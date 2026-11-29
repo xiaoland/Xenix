@@ -4,8 +4,10 @@ from PySide6.QtGui import QColor, QIcon
 
 import qtawesome as qta
 
-DEFAULT_ICON_COLOR = "#4b5563"
-DEFAULT_CHEVRON_COLOR = "#374151"
+from .design import COLORS
+
+DEFAULT_ICON_COLOR = COLORS.muted
+DEFAULT_CHEVRON_COLOR = COLORS.muted
 
 _TOOL_ICON_NAMES: dict[str, str] = {
     "table": "ph.table",
@@ -33,8 +35,12 @@ def tool_icon(icon_key: str | None, *, color: QColor | str = DEFAULT_ICON_COLOR)
     return icon(_TOOL_ICON_NAMES.get(icon_key or "tool", _TOOL_ICON_NAMES["tool"]), color=color)
 
 
-def chevron_icon(*, expanded: bool, color: QColor | str = DEFAULT_CHEVRON_COLOR) -> QIcon:
+def chevron_icon(
+    *, expanded: bool, color: QColor | str = DEFAULT_CHEVRON_COLOR, rotation: int = 0,
+) -> QIcon:
     name = "ph.caret-down" if expanded else "ph.caret-right"
+    if rotation:
+        return qta.icon(name, color=_color_value(color), rotated=rotation, draw="path")
     return icon(name, color=color)
 
 
@@ -50,7 +56,7 @@ def spinner_icon(*, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
     return icon("ph.spinner", color=color)
 
 
-def status_error_icon(*, color: QColor | str = "#b91c1c") -> QIcon:
+def status_error_icon(*, color: QColor | str = COLORS.error) -> QIcon:
     return icon("ph.warning-circle", color=color)
 
 

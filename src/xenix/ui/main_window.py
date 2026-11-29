@@ -3,7 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Signal
+from PySide6.QtCore import QEvent, QSize, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..resources import package_resource_path
 from ..services.agent import AgentHarnessService
 from ..services.artifact_service import ArtifactService
 from ..services.link_router import LinkRouter
@@ -21,9 +23,10 @@ from .chat_workspace import ChatWorkspace
 from .chatbot import ThreadDetailView
 from .conversation.execution import SubmissionExecutor
 from .conversation.shortcuts import ConversationShortcuts
+from .design import GEOMETRY, apply_theme, style_button, style_text
 from .history import HistoryPanel, HistoryPort
+from .icons import icon
 from .layout_debug import dump_layout_if_enabled
-from .native_widgets import emphasize_label
 from .semantic_identity import identify
 from .settings.contracts import SettingsTab
 from .windows.auxiliary import AuxiliaryWindowCoordinator
@@ -60,12 +63,16 @@ class MainWindow(QMainWindow):
 
         self._title_label = QLabel(parent=self)
         self._settings_button = QPushButton(parent=self)
+        self._settings_button.setIcon(icon("ph.gear"))
         self._settings_button.clicked.connect(self._open_settings)
         self._knowledge_button = QPushButton(parent=self)
+        self._knowledge_button.setIcon(icon("ph.books"))
         self._knowledge_button.clicked.connect(self._open_knowledge_workspace)
         self._jobs_button = QPushButton(parent=self)
+        self._jobs_button.setIcon(icon("ph.clock"))
         self._jobs_button.clicked.connect(self._open_jobs)
         self._audit_button = QPushButton(parent=self)
+        self._audit_button.setIcon(icon("ph.file-text"))
         self._audit_button.clicked.connect(self._open_audit_center)
 
         self._history_panel = HistoryPanel(
@@ -116,20 +123,27 @@ class MainWindow(QMainWindow):
     def _setup_ui(self) -> None:
         root = QWidget(self)
         root.setObjectName("mainWindowRoot")
+        apply_theme(root)
         layout = QVBoxLayout(root)
         layout.setObjectName("mainWindowRootLayout")
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(12)
+        margin = GEOMETRY.window_padding
+        layout.setContentsMargins(margin, margin, margin, margin)
+        layout.setSpacing(GEOMETRY.content_gap)
 
         header_layout = QHBoxLayout()
         header_layout.setObjectName("mainHeaderLayout")
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(12)
-        emphasize_label(self._title_label, point_delta=2)
+        mark = QLabel(root)
+        mark.setPixmap(QIcon(str(package_resource_path("app-icon.svg"))).pixmap(QSize(24, 24), self.devicePixelRatioF()))
+        style_text(self._title_label, "title")
         self._settings_button.setMinimumWidth(96)
         self._knowledge_button.setMinimumWidth(112)
         self._jobs_button.setMinimumWidth(72)
         self._audit_button.setMinimumWidth(88)
+        for button in (self._jobs_button, self._audit_button, self._knowledge_button, self._settings_button):
+            style_button(button, "quiet")
+        header_layout.addWidget(mark)
         header_layout.addWidget(self._title_label)
         header_layout.addStretch(1)
         header_layout.addWidget(self._jobs_button)

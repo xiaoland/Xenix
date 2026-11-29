@@ -75,12 +75,15 @@ def __getattr__(name: str) -> object:
 
 
 def create_application() -> QApplication:
+    from .ui.design import configure_application_font
+
     app = QApplication.instance()
     if app is None:
         app = QApplication(sys.argv)
 
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ORGANIZATION)
+    configure_application_font(app)
 
     icon_path = package_resource_path("logo.png")
     app.setWindowIcon(QIcon(str(icon_path)))

@@ -8,6 +8,8 @@ from marko.ext.gfm import GFM
 from marko.ext.gfm.renderer import GFMRendererMixin
 from marko.helpers import MarkoExtension
 
+from .design import COLORS
+
 
 def render_chat_markdown(markdown: str, *, inline_artifact_images: bool) -> str:
     """Render a Chatbot markdown string into display HTML.
@@ -184,13 +186,13 @@ class _SafeGFMRendererMixin(GFMRendererMixin):
             )
         return (
             '<table border="1" cellspacing="0" cellpadding="4" '
-            'style="border-collapse: collapse; border: 1px solid #c7cdd4;">\n'
+            f'style="border-collapse: collapse; border: 1px solid {COLORS.line};">\n'
             f"{theader}{tbody}</table>"
         )
 
     def render_table_cell(self, element) -> str:  # type: ignore[override]
         tag = "th" if element.header else "td"
-        declarations = ["border: 1px solid #c7cdd4", "padding: 4px 6px"]
+        declarations = [f"border: 1px solid {COLORS.line}", "padding: 4px 6px"]
         if element.header:
             declarations.append("font-weight: bold")
         if element.align:

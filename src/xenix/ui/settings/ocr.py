@@ -7,6 +7,7 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QFormLayout, QLabel, QMessageBox, QPushButton, QWidget
 
 from ...services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
+from ..design import style_button, style_text
 from ..ocr_deployment_tasks import OcrInstallTask, OcrStatusTask, PaddleOcrDeploymentPort
 from ..semantic_identity import identify
 
@@ -28,6 +29,8 @@ class OcrSettings(QWidget):
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
         self._setup_button = QPushButton()
+        style_text(self._title_label, "heading")
+        style_button(self._setup_button)
         identify(self._setup_button, "settings.knowledge.ocr.setup")
         layout = QFormLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

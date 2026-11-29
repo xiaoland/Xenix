@@ -800,8 +800,8 @@
     </message>
     <message>
         <location filename="../ui/job_center.py" line="269"/>
-        <source>%1 jobs · %2 active · %3 failed</source>
-        <translation>%1 jobs · %2 active · %3 failed</translation>
+        <source>%1 jobs, %2 active, %3 failed</source>
+        <translation>%1 jobs, %2 active, %3 failed</translation>
     </message>
     <message>
         <location filename="../ui/job_center.py" line="314"/>
@@ -1754,10 +1754,6 @@ Trigger: %2</translation>
         <translation type="vanished">Knowledge index status is unavailable</translation>
     </message>
     <message>
-        <source>Keyword: %1  ·  Text vectors: %2</source>
-        <translation type="vanished">Keyword: %1  ·  Text vectors: %2</translation>
-    </message>
-    <message>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="548"/>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="558"/>
         <source>Ready</source>
@@ -1803,8 +1799,8 @@ Trigger: %2</translation>
     </message>
     <message>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="413"/>
-        <source>OCR: %1  ·  Keyword: %2  ·  Text vectors: %3</source>
-        <translation>OCR: %1  ·  Keyword: %2  ·  Text vectors: %3</translation>
+        <source>OCR: %1, Keyword: %2, Text vectors: %3</source>
+        <translation>OCR: %1, Keyword: %2, Text vectors: %3</translation>
     </message>
     <message>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="447"/>
@@ -3405,8 +3401,8 @@ Text vectors: %2</translation>
     </message>
     <message>
         <location filename="../ui/conversation/presentation.py" line="471"/>
-        <source>↑ {input} · ↓ {output}</source>
-        <translation>↑ {input} · ↓ {output}</translation>
+        <source>↑ {input}    ↓ {output}</source>
+        <translation>↑ {input}    ↓ {output}</translation>
     </message>
 </context>
 <context>

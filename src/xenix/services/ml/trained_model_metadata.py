@@ -79,7 +79,7 @@ def build_saved_name(
     created_at: datetime,
 ) -> str:
     timestamp = created_at.strftime(_SAVE_LABEL_DATETIME_FORMAT)
-    return f"{run_name} · {model_display_name} · {timestamp}"
+    return f"{run_name} ({model_display_name}, {timestamp})"
 
 
 def build_artifact_file_name(

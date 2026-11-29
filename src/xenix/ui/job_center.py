@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import QEvent, QObject, QRunnable, QSignalBlocker, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
+from PySide6.QtGui import QColor, QCloseEvent, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -23,6 +23,17 @@ from PySide6.QtWidgets import (
 from ..exceptions import report_exception
 from ..services.audit_contracts import AuditScope
 from .async_read import AsyncRead
+from .design import (
+    COLORS,
+    apply_theme,
+    style_button,
+    style_combo,
+    style_input,
+    style_panel,
+    style_scrollbar,
+    style_table,
+    style_text,
+)
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobScheduler
 from ..services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
@@ -87,6 +98,7 @@ class JobCenterDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self.setWindowModality(Qt.WindowModality.NonModal)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self._service = service
@@ -112,11 +124,15 @@ class JobCenterDialog(QDialog):
         self._domain_filter.currentIndexChanged.connect(self._filters_changed)
         self._status_filter = QComboBox(self)
         self._status_filter.currentIndexChanged.connect(self._filters_changed)
+        for combo in (self._scope_filter, self._domain_filter, self._status_filter):
+            style_combo(combo)
         self._search = QLineEdit(self)
+        style_input(self._search)
         self._search.setClearButtonEnabled(True)
         self._search.textChanged.connect(self._filters_changed)
 
         self._table = QTableWidget(0, 6, self)
+        style_table(self._table)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -127,6 +143,7 @@ class JobCenterDialog(QDialog):
         self._table.itemDoubleClicked.connect(self._show_details)
 
         self._summary = QLabel(self)
+        style_text(self._summary, "caption")
         self._cancel_button = QPushButton(self)
         self._cancel_button.clicked.connect(self._cancel_selected_job)
         self._refresh_button = QPushButton(self)
@@ -139,6 +156,8 @@ class JobCenterDialog(QDialog):
         self._table.itemSelectionChanged.connect(self._update_action_buttons)
         self._table.itemSelectionChanged.connect(self._show_details)
         self._detail = QTextBrowser(self)
+        style_panel(self._detail)
+        style_scrollbar(self._detail.verticalScrollBar())
         self._detail.setMaximumHeight(130)
         self._logs = TaskLogView(self)
         self._logs.setMaximumHeight(160)
@@ -146,6 +165,11 @@ class JobCenterDialog(QDialog):
         self._source_button.clicked.connect(self._open_source)
         self._outputs_button = QPushButton(self)
         self._outputs_button.clicked.connect(self._open_outputs)
+        style_button(self._cancel_button, "destructive")
+        style_button(self._outputs_button, "primary")
+        style_button(self._close_button)
+        for button in (self._source_button, self._load_more_button, self._refresh_button):
+            style_button(button, "quiet")
 
         filters = QHBoxLayout()
         filters.addWidget(self._scope_filter)
@@ -251,6 +275,12 @@ class JobCenterDialog(QDialog):
                 item = QTableWidgetItem(value)
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, job)
+                elif column == 3:
+                    item.setForeground(QColor({
+                        JobStatus.RUNNING: COLORS.info,
+                        JobStatus.SUCCEEDED: COLORS.success,
+                        JobStatus.FAILED: COLORS.error,
+                    }.get(job.status, COLORS.muted)))
                 self._table.setItem(row_index, column, item)
             if job.reference == selected:
                 selected_row = row_index
@@ -266,7 +296,7 @@ class JobCenterDialog(QDialog):
         active_count = sum(job.active for job in jobs)
         failed_count = sum(job.status is JobStatus.FAILED for job in jobs)
         self._summary.setText(
-            self.tr("%1 jobs · %2 active · %3 failed")
+            self.tr("%1 jobs, %2 active, %3 failed")
             .replace("%1", str(len(jobs)))
             .replace("%2", str(active_count))
             .replace("%3", str(failed_count))

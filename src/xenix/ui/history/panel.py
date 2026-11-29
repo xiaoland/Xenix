@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from ..design import style_button, style_list, style_panel, style_text
 from ..icons import plus_icon
 from ..semantic_identity import identify, identify_repeated_item
 
@@ -96,7 +97,7 @@ class _HistoryThreadRow(QWidget):
             role="main.history.thread-item",
             item_reference=str(thread_id),
         )
-        self.setMinimumHeight(24)
+        self.setMinimumHeight(28)
 
     def set_title(self, title: str) -> None:
         self._label.setText(title)
@@ -130,16 +131,20 @@ class HistoryPanel(QFrame):
 
         self.setObjectName("historySidebar")
         self.setFrameShape(QFrame.Shape.StyledPanel)
+        style_panel(self, "subtle", outline=False)
         self._label = QLabel(self)
         self._label.setObjectName("historySidebarTitle")
+        style_text(self._label, "heading")
         self._new_button = QPushButton(self)
         self._new_button.setObjectName("newThreadButton")
         self._new_button.setIcon(plus_icon())
         self._new_button.setFixedSize(28, 28)
         self._new_button.setIconSize(QSize(14, 14))
+        style_button(self._new_button, "quiet", compact=True)
         self._new_button.clicked.connect(self._request_new_thread)
         self._list = QListWidget(self)
         self._list.setObjectName("historyList")
+        style_list(self._list)
         self._list.itemClicked.connect(self._on_item_clicked)
         self._list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._list.customContextMenuRequested.connect(self._open_context_menu)
@@ -190,7 +195,7 @@ class HistoryPanel(QFrame):
             item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
             self._list.addItem(item)
             row = _HistoryThreadRow(summary.id, title, self._list)
-            item.setSizeHint(row.sizeHint())
+            item.setSizeHint(row.sizeHint().expandedTo(row.minimumSize()))
             self._list.setItemWidget(item, row)
         self._selected_thread_id = requested if requested in self._threads else None
         if self._selected_thread_id is not None:

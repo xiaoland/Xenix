@@ -34,6 +34,7 @@ from ...services.paddle_ocr import PaddleOcrDeploymentService
 from ...services.update_service import UpdateService
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
+from ..design import apply_theme, style_button, style_combo, style_scrollbar, style_tabs
 from ..semantic_identity import identify
 from ._card import Card
 from .contracts import SettingsTab
@@ -66,6 +67,7 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self._paths = paths
         self._log_path = log_path
         self._db_path = db_path
@@ -83,8 +85,12 @@ class SettingsDialog(QDialog):
         self._language_selector = QComboBox()
         self._about_button = QPushButton()
         self._save_button = QPushButton()
+        style_combo(self._language_selector)
+        style_button(self._about_button, "quiet")
+        style_button(self._save_button, "primary")
 
         self._tabs = QTabWidget()
+        style_tabs(self._tabs)
         self._provider_editor = ProviderSettingsEditor(saved_settings.providers, parent=self)
 
         self._conversation_card = Card()
@@ -141,6 +147,7 @@ class SettingsDialog(QDialog):
         layout.addLayout(header_layout)
 
         scroll = QScrollArea()
+        style_scrollbar(scroll.verticalScrollBar())
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll_content = QWidget()

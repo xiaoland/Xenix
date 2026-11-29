@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QSpinBox, QWidget
 
 from ...services.ai_providers import AIModelOption
 from ...services.llm.service import ConversationSettings
+from ..design import style_combo, style_input
 from ..semantic_identity import identify
 from .model_selection import replace_model_options
 
@@ -16,8 +17,11 @@ class ConversationSettingsEditor(QWidget):
         self._default_model_selector = QComboBox()
         self._guard_model_selector = QComboBox()
         self._thread_title_model_selector = QComboBox()
+        for combo in (self._default_model_selector, self._guard_model_selector, self._thread_title_model_selector):
+            style_combo(combo)
         self._retry_attempts_input = QSpinBox()
         self._retry_attempts_input.setRange(1, 20)
+        style_input(self._retry_attempts_input)
         self._default_model_label = QLabel()
         self._guard_model_label = QLabel()
         self._thread_title_model_label = QLabel()

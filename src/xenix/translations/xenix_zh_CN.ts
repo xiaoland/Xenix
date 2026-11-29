@@ -872,8 +872,8 @@ This route will stay available after model selection is connected.</source>
     </message>
     <message>
         <location filename="../ui/job_center.py" line="269"/>
-        <source>%1 jobs · %2 active · %3 failed</source>
-        <translation>%1 个任务 · %2 个进行中 · %3 个失败</translation>
+        <source>%1 jobs, %2 active, %3 failed</source>
+        <translation>%1 个任务，%2 个进行中，%3 个失败</translation>
     </message>
     <message>
         <location filename="../ui/job_center.py" line="314"/>
@@ -1872,10 +1872,6 @@ Trigger: %2</source>
         <translation type="vanished">无法获取知识库索引状态</translation>
     </message>
     <message>
-        <source>Keyword: %1  ·  Text vectors: %2</source>
-        <translation type="vanished">关键词：%1  ·  文本向量：%2</translation>
-    </message>
-    <message>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="559"/>
         <source>Building</source>
         <translation>正在构建</translation>
@@ -1915,8 +1911,8 @@ Trigger: %2</source>
     </message>
     <message>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="413"/>
-        <source>OCR: %1  ·  Keyword: %2  ·  Text vectors: %3</source>
-        <translation>OCR：%1  ·  关键词：%2  ·  文本向量：%3</translation>
+        <source>OCR: %1, Keyword: %2, Text vectors: %3</source>
+        <translation>OCR：%1，关键词：%2，文本向量：%3</translation>
     </message>
     <message>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="447"/>
@@ -3664,8 +3660,8 @@ Text vectors: %2</source>
     </message>
     <message>
         <location filename="../ui/conversation/presentation.py" line="471"/>
-        <source>↑ {input} · ↓ {output}</source>
-        <translation>↑ {input} · ↓ {output}</translation>
+        <source>↑ {input}    ↓ {output}</source>
+        <translation>↑ {input}    ↓ {output}</translation>
     </message>
 </context>
 <context>

@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QSizePolicy,
-    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -34,6 +33,8 @@ from .conversation.widgets import (
     ToolCallItem,
     UsageOverviewItem,
 )
+from .design import COLORS, apply_theme, style_button, style_panel
+from .icons import icon, remove_icon, status_error_icon
 
 
 class _OperationNotificationBar(QFrame):
@@ -59,7 +60,8 @@ class _OperationNotificationBar(QFrame):
         self._close_button = QToolButton(self)
         self._close_button.setObjectName("chatOperationNotificationClose")
         self._close_button.setAutoRaise(True)
-        self._close_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton))
+        self._close_button.setIcon(remove_icon())
+        style_button(self._close_button, "quiet", compact=True)
         self._close_button.clicked.connect(self.dismiss)
 
         layout = QHBoxLayout(self)
@@ -83,8 +85,9 @@ class _OperationNotificationBar(QFrame):
         text = message.strip()
         if not text:
             return
-        icon = QStyle.StandardPixmap.SP_MessageBoxCritical if error else QStyle.StandardPixmap.SP_MessageBoxInformation
-        self._icon.setPixmap(self.style().standardIcon(icon).pixmap(18, 18))
+        style_panel(self, "error" if error else "info")
+        indicator = status_error_icon() if error else icon("ph.info", color=COLORS.info)
+        self._icon.setPixmap(indicator.pixmap(18, 18))
         self._message.setText(text)
         self.show()
         self.raise_()
@@ -115,6 +118,7 @@ class ThreadDetailView(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("threadDetailView")
+        apply_theme(self)
 
         self.timeline = ChatTimeline(self)
         self.composer = ChatComposer(self)

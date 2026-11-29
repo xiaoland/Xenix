@@ -33,7 +33,7 @@ class SyntheticAudit:
         self.fail = False
         model = AuditSummary(
             reference=AuditReference(kind="model", id=105),
-            title="区域需求预测 · 线性回归",
+            title="区域需求预测（线性回归）",
             category="model",
             created_at=NOW,
             thread_id=201,
@@ -261,7 +261,7 @@ def build_jobs(_context, *, variant):
 AUDIT_SCENARIOS = tuple(
     ScenarioSpec(
         id=f"audit.{variant}",
-        title=f"Audit · {variant}",
+        title=f"Audit ({variant})",
         description="Production Audit Center with synthetic recorded evidence.",
         viewport_width=800 if variant == "compact-zh" else 1280 if variant == "wide-en" else 1100,
         viewport_height=600 if variant == "compact-zh" else 800 if variant == "wide-en" else 740,
@@ -282,7 +282,7 @@ AUDIT_SCENARIOS = tuple(
 ) + tuple(
     ScenarioSpec(
         id=f"jobs.{variant}",
-        title=f"Jobs · {variant}",
+        title=f"Jobs ({variant})",
         description="Production Job Center with scoped synthetic tasks and logs.",
         viewport_width=1100,
         viewport_height=740,

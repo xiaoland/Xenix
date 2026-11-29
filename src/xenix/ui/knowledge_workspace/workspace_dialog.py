@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -28,6 +27,7 @@ from ...services.knowledge_formats import (
     SUPPORTED_KNOWLEDGE_SUFFIXES,
     knowledge_file_dialog_filter,
 )
+from ..design import apply_theme, style_button, style_table, style_text
 from ._tasks import (
     WORKSPACE_ACTIVE_POLL_INTERVAL_MS,
     _DocumentRemovalTask,
@@ -73,6 +73,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self.setWindowModality(Qt.NonModal)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
         self._import_service = import_service
@@ -105,6 +106,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._drop_adapter.files_dropped.connect(self._submit_import_paths)
 
         self._documents = QTableWidget(0, 4, self)
+        style_table(self._documents)
         self._documents.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._documents.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._documents.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -118,18 +120,18 @@ class KnowledgeWorkspaceDialog(QDialog):
             self._documents.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
         self._empty_state = QLabel(self)
         self._empty_state.setAlignment(Qt.AlignCenter)
+        style_text(self._empty_state, "body")
         self._footer_status = QLabel(self)
-        footer_font = self._footer_status.font()
-        footer_font.setPointSize(max(8, footer_font.pointSize() - 1))
-        self._footer_status.setFont(footer_font)
-        footer_palette = self._footer_status.palette()
-        footer_palette.setColor(QPalette.WindowText, footer_palette.color(QPalette.Mid))
-        self._footer_status.setPalette(footer_palette)
+        style_text(self._footer_status, "caption")
 
         self._import_button = QPushButton(self)
         self._queue_button = QPushButton(self)
         self._rebuild_button = QPushButton(self)
         self._settings_button = QPushButton(self)
+        style_button(self._import_button, "primary")
+        style_button(self._queue_button)
+        style_button(self._rebuild_button, "quiet")
+        style_button(self._settings_button, "quiet")
         self._import_button.clicked.connect(self._choose_files)
         self._queue_button.clicked.connect(self.open_task_queue)
         self._rebuild_button.clicked.connect(self._open_index_rebuild)
@@ -410,7 +412,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         vector = self._translated_index_state(index.text_vector_state) if index else self.tr("Unavailable")
         ocr = self._translated_ocr_state(str(status.ocr.state))
         self._footer_status.setText(
-            self.tr("OCR: %1  ·  Keyword: %2  ·  Text vectors: %3")
+            self.tr("OCR: %1, Keyword: %2, Text vectors: %3")
             .replace("%1", ocr)
             .replace("%2", keyword)
             .replace("%3", vector)

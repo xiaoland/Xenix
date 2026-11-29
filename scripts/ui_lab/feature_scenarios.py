@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from xenix.services.ai_providers import AIProviderConfig
 from xenix.services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
+from xenix.ui.design import apply_theme
 from xenix.ui.history import HistoryPanel, HistoryThreadSummary
+from xenix.ui.settings._card import Card
 from xenix.ui.settings.ocr import OcrSettings
 from xenix.ui.settings.provider import ProviderSettingsEditor
 
@@ -65,6 +67,7 @@ class _SyntheticOcr:
 
 def build_settings_provider_and_ocr(_context: ScenarioContext) -> ScenarioHandle:
     root = QWidget()
+    apply_theme(root)
     layout = QHBoxLayout(root)
     editor = ProviderSettingsEditor([AIProviderConfig(
         key="synthetic", display_name="Synthetic provider",
@@ -72,11 +75,8 @@ def build_settings_provider_and_ocr(_context: ScenarioContext) -> ScenarioHandle
         models=["fast", "reasoning"], embedding_models=["semantic-search"],
     )], root)
     ocr = OcrSettings(_SyntheticOcr())
-    ocr_card = QFrame()
-    ocr_card.setFrameShape(QFrame.Shape.StyledPanel)
-    ocr_card_layout = QVBoxLayout(ocr_card)
-    ocr_card_layout.setContentsMargins(12, 12, 12, 12)
-    ocr_card_layout.addWidget(ocr)
+    ocr_card = Card()
+    ocr_card.set_content(ocr)
     layout.addWidget(editor, 2)
     status_column = QVBoxLayout()
     status_column.addWidget(ocr_card)

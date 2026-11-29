@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from .contracts import ScenarioSpec
 from .audit_scenarios import AUDIT_SCENARIOS
+from .design_scenarios import build_design_conversation, build_design_foundations
 from .feature_scenarios import build_history_populated, build_settings_provider_and_ocr
 from .scenarios import (
     build_chat_empty,
@@ -11,6 +12,25 @@ from .scenarios import (
 
 
 _SCENARIOS = (*AUDIT_SCENARIOS,
+    ScenarioSpec(
+        id="design.foundations",
+        title="Xenix 设计系统",
+        description="Logo 色彩、基础控件和任务状态。用 Tab 查看焦点样式。",
+        viewport_width=840,
+        viewport_height=580,
+        font_family="Microsoft YaHei",
+        font_point_size=10,
+        locale_name="zh_CN",
+        build=build_design_foundations,
+    ),
+    ScenarioSpec(
+        id="design.conversation",
+        title="Xenix 会话视觉样板",
+        description="现有会话与输入器。可移除失败附件，检验发送按钮状态。",
+        viewport_width=840,
+        viewport_height=550,
+        build=build_design_conversation,
+    ),
     ScenarioSpec(
         id="main.history-populated",
         title="Populated history panel",

@@ -10,6 +10,7 @@ from ...services.knowledge_index_service import (
     KnowledgeIndexOverview,
     KnowledgeIndexService,
 )
+from ..design import style_button, style_text
 from ..knowledge_index_status import KnowledgeIndexStatusRequest
 from ..knowledge_index_ui import KnowledgeIndexRebuildDialog
 from ..semantic_identity import identify
@@ -42,6 +43,8 @@ class KnowledgeIndexStatus(QWidget):
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
         self._rebuild_button = QPushButton()
+        style_text(self._title_label, "heading")
+        style_button(self._rebuild_button)
         identify(self._rebuild_button, "settings.knowledge.indexes.rebuild")
 
         layout = QFormLayout(self)

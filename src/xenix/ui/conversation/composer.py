@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..design import style_button, style_combo, style_input, style_panel, style_text
 from ..icons import attach_file_icon, spinner_icon
 from ..semantic_identity import identify
 from .presentation import (
@@ -56,6 +57,7 @@ class ChatComposer(QWidget):
         self._composer = QFrame()
         self._composer.setObjectName("chatComposer")
         self._composer.setFrameShape(QFrame.StyledPanel)
+        style_panel(self._composer)
         composer_layout = QVBoxLayout(self._composer)
         composer_layout.setObjectName("chatComposerLayout")
         composer_layout.setContentsMargins(10, 8, 10, 8)
@@ -71,10 +73,12 @@ class ChatComposer(QWidget):
 
         self._attach_button = QPushButton()
         self._configure_attach_button(self._attach_button)
+        style_button(self._attach_button, "quiet", compact=True)
         self._attach_button.clicked.connect(self._choose_files)
 
         self._editor = AutoGrowingTextEdit(max_lines=6)
         self._editor.setObjectName("chatComposerEditor")
+        style_input(self._editor)
         self._editor.submit_requested.connect(self._handle_button_clicked)
         self._editor.steer_requested.connect(self._handle_steer_clicked)
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
@@ -83,16 +87,20 @@ class ChatComposer(QWidget):
         self._model_picker.setObjectName("modelPicker")
         self._model_picker.setMinimumWidth(180)
         self._model_picker.setFixedHeight(34)
+        style_combo(self._model_picker, quiet=True)
         self._model_picker.currentIndexChanged.connect(self._handle_model_picker_changed)
 
         self._send_button = QPushButton()
         self._send_button.setObjectName("sendButton")
         self._send_button.setMinimumWidth(76)
         self._send_button.setFixedHeight(34)
+        style_button(self._send_button, "primary")
         self._send_button.clicked.connect(self._handle_button_clicked)
         self._steer_button = QPushButton()
+        style_button(self._steer_button)
         self._steer_button.clicked.connect(self._handle_steer_clicked)
         self._stop_button = QPushButton()
+        style_button(self._stop_button, "destructive")
         self._stop_button.clicked.connect(self.stop_requested.emit)
         self._steer_button.hide()
         self._stop_button.hide()
@@ -101,6 +109,7 @@ class ChatComposer(QWidget):
         self._step_confirmation_bar = QFrame()
         self._step_confirmation_bar.setObjectName("stepConfirmationBar")
         self._step_confirmation_bar.setFrameShape(QFrame.StyledPanel)
+        style_panel(self._step_confirmation_bar, "warning", compact=True)
         step_confirmation_layout = QHBoxLayout(self._step_confirmation_bar)
         step_confirmation_layout.setContentsMargins(10, 8, 10, 8)
         step_confirmation_layout.setSpacing(8)
@@ -111,10 +120,12 @@ class ChatComposer(QWidget):
 
         self._step_continue_button = QPushButton()
         self._step_continue_button.setObjectName("stepContinueButton")
+        style_button(self._step_continue_button, "primary")
         self._step_continue_button.clicked.connect(self.step_budget_continue_requested.emit)
 
         self._step_stop_button = QPushButton()
         self._step_stop_button.setObjectName("stepStopButton")
+        style_button(self._step_stop_button, "destructive")
         self._step_stop_button.clicked.connect(self.step_budget_stop_requested.emit)
         self._assign_semantic_identities()
 
@@ -153,6 +164,7 @@ class ChatComposer(QWidget):
         self._composer_drop_overlay.setAutoFillBackground(True)
         self._composer_drop_overlay.setFrameShape(QFrame.StyledPanel)
         self._composer_drop_overlay.setFrameShadow(QFrame.Raised)
+        style_panel(self._composer_drop_overlay, "info")
         composer_drop_layout = QVBoxLayout(self._composer_drop_overlay)
         composer_drop_layout.setContentsMargins(12, 10, 12, 10)
         composer_drop_layout.setSpacing(3)
@@ -160,6 +172,7 @@ class ChatComposer(QWidget):
 
         self._composer_drop_title = QLabel()
         self._composer_drop_title.setObjectName("composerDropTitle")
+        style_text(self._composer_drop_title, "heading")
         self._composer_drop_title.setAlignment(Qt.AlignCenter)
         composer_drop_title_font = QFont(self._composer_drop_title.font())
         composer_drop_title_font.setBold(True)
@@ -167,6 +180,7 @@ class ChatComposer(QWidget):
 
         self._composer_drop_hint = QLabel()
         self._composer_drop_hint.setObjectName("composerDropHint")
+        style_text(self._composer_drop_hint, "caption")
         self._composer_drop_hint.setAlignment(Qt.AlignCenter)
 
         composer_drop_layout.addWidget(self._composer_drop_title)

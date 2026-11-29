@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -26,6 +27,17 @@ from PySide6.QtWidgets import (
 from ..exceptions import report_exception
 from ..services.audit_contracts import AuditDetail, AuditReference, AuditScope, AuditSummary
 from .async_read import AsyncRead
+from .design import (
+    COLORS,
+    apply_theme,
+    style_button,
+    style_combo,
+    style_input,
+    style_scrollbar,
+    style_table,
+    style_tabs,
+    style_text,
+)
 from .semantic_identity import identify
 
 
@@ -36,6 +48,7 @@ class AuditCenterDialog(QDialog):
 
     def __init__(self, *, service, thread_id: int | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self._service = service
         self._thread_id = thread_id
         self._task_id: int | None = None
@@ -57,8 +70,10 @@ class AuditCenterDialog(QDialog):
         self._scope = identify(QComboBox(self), "audit.scope")
         self._category = QComboBox(self)
         self._search = QLineEdit(self)
+        style_input(self._search)
         self._search.setClearButtonEnabled(True)
         self._context = QLabel(self)
+        style_text(self._context, "caption")
         self._refresh = QPushButton(self)
         self._refresh.clicked.connect(self.refresh)
         self._scope.currentIndexChanged.connect(self._filter_changed)
@@ -69,6 +84,7 @@ class AuditCenterDialog(QDialog):
         top.addWidget(self._context, 1)
         top.addWidget(self._refresh)
         self._list = identify(QTableWidget(0, 1, self), "audit.output.list")
+        style_table(self._list)
         self._list.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._list.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._list.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -91,12 +107,17 @@ class AuditCenterDialog(QDialog):
         self._clear_task.clicked.connect(self._clear_task_filter)
         self._title = QLabel(self)
         self._title.setWordWrap(True)
-        self._title.setStyleSheet("font-size: 18px; font-weight: 600;")
+        style_text(self._title, "heading")
         self._state = QLabel(self)
         self._state.setWordWrap(True)
+        style_text(self._state, "caption")
         self._tabs = QTabWidget(self)
+        style_tabs(self._tabs)
         self._pages = [QTextBrowser(self) for _ in range(3)]
         for page in self._pages:
+            page.setFrameShape(QFrame.NoFrame)
+            page.document().setDefaultStyleSheet(f"a {{ color: {COLORS.link}; }}")
+            style_scrollbar(page.verticalScrollBar())
             page.setOpenLinks(False)
             page.anchorClicked.connect(self._activate)
             self._tabs.addTab(page, "")
@@ -112,6 +133,11 @@ class AuditCenterDialog(QDialog):
         self._raw = QPushButton(self)
         self._raw.setCheckable(True)
         self._raw.toggled.connect(lambda: self._render_detail())
+        for combo in (self._scope, self._category, self._files):
+            style_combo(combo)
+        style_button(self._open, "primary")
+        for button in (self._refresh, self._more, self._back, self._clear_task, self._job, self._thread, self._raw):
+            style_button(button, "quiet")
         actions = QHBoxLayout()
         for control in (self._files, self._open, self._job, self._thread):
             actions.addWidget(control)
@@ -224,7 +250,7 @@ class AuditCenterDialog(QDialog):
         self._list.setRowCount(len(self._items))
         selected = 0
         for index, item in enumerate(self._items):
-            text = f"{item.title}\n{self._category_label(item.category)} · {item.created_at.astimezone():%m-%d %H:%M}"
+            text = f"{item.title}\n{self._category_label(item.category)}  {item.created_at.astimezone():%m-%d %H:%M}"
             row = QTableWidgetItem(text)
             row.setData(Qt.UserRole, item.reference)
             row.setToolTip(item.title)
@@ -367,7 +393,7 @@ class AuditCenterDialog(QDialog):
         self._state.setText(
             state
             + (
-                " · " + self.tr("Task: {status}").format(status=statuses.get(summary.status, summary.status))
+                "  " + self.tr("Task: {status}").format(status=statuses.get(summary.status, summary.status))
                 if summary.status
                 else ""
             )
@@ -376,13 +402,13 @@ class AuditCenterDialog(QDialog):
         if detail.explanations:
             interpretation = detail.explanations[0]
             body += f"<h3>{labels['What the result means']}</h3><p>{self._text(interpretation.text)}</p>"
-            body += f"<p><small>{labels['Agent-authored interpretation; inspect the recorded evidence.']} · {interpretation.created_at.astimezone():%Y-%m-%d %H:%M}</small></p>"
+            body += f"<p><small>{labels['Agent-authored interpretation; inspect the recorded evidence.']}&emsp;{interpretation.created_at.astimezone():%Y-%m-%d %H:%M}</small></p>"
             for ref in interpretation.evidence:
                 body += f"<p><a href='audit:{ref.kind}:{ref.id}'>{labels['View evidence']}: {ref.key}</a></p>"
             if len(detail.explanations) > 1 and self._raw.isChecked():
                 body += f"<h3>{labels['Earlier and other-conversation interpretations']}</h3>"
                 for old in detail.explanations[1:]:
-                    body += f"<p>{old.created_at.astimezone():%Y-%m-%d %H:%M} · {old.thread_id}<br>{self._text(old.text)}</p>"
+                    body += f"<p>{old.created_at.astimezone():%Y-%m-%d %H:%M}&emsp;{old.thread_id}<br>{self._text(old.text)}</p>"
         else:
             body += f"<h3>{labels['What the result means']}</h3><p>{state}</p>"
         evidence = detail.evidence
@@ -408,7 +434,7 @@ class AuditCenterDialog(QDialog):
         self._pages[0].setHtml(body)
         inputs = f"<h3>{labels['Inputs and source']}</h3>"
         for item in detail.inputs:
-            inputs += f"<p>{self._text(item.role)} · <a href='audit:{item.reference.kind}:{item.reference.id}'>{self._text(item.title)}</a></p>"
+            inputs += f"<p>{self._text(item.role)}&emsp;<a href='audit:{item.reference.kind}:{item.reference.id}'>{self._text(item.title)}</a></p>"
         if not detail.inputs:
             inputs += f"<p>{labels['No upstream inputs recorded.']}</p>"
         inputs += self._table(
@@ -431,9 +457,8 @@ class AuditCenterDialog(QDialog):
         blocker = QSignalBlocker(self._files)
         self._files.clear()
         for file in detail.files:
-            self._files.addItem(
-                file.title + ("" if file.available else " · " + self.tr("File unavailable")), file.artifact_id
-            )
+            title = file.title + ("" if file.available else " (" + self.tr("File unavailable") + ")")
+            self._files.addItem(title, file.artifact_id)
         self._files.setCurrentIndex(max(0, self._files.findData(selected_file)))
         blocker.unblock()
         self._back.setVisible(bool(self._history))

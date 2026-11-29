@@ -7,6 +7,7 @@ from typing import cast
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
+from ..design import style_button, style_list, style_text
 from ..semantic_identity import identify
 
 
@@ -28,12 +29,17 @@ class MessageQueuePanel(QWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self._title = QLabel()
+        style_text(self._title, "heading")
         self._items = QListWidget()
+        style_list(self._items)
         self._items.setMaximumHeight(104)
         self._items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._remove = QPushButton()
         self._restore = QPushButton()
         self._resume = QPushButton()
+        style_button(self._remove, "destructive")
+        style_button(self._restore)
+        style_button(self._resume, "primary")
         self._restore.setEnabled(False)
         self._remove.setEnabled(False)
         self._remove.clicked.connect(lambda: self._emit_selected(self.remove_requested.emit))
@@ -74,8 +80,8 @@ class MessageQueuePanel(QWidget):
             preview = " ".join(message.text.split())[:160]
             if message.attachment_count:
                 attachments = self.tr("%n attachment(s)", "", message.attachment_count)
-                preview = f"{preview} · {attachments}" if preview else attachments
-            item = QListWidgetItem(f"{label} · {preview}", self._items)
+                preview = f"{preview}  ({attachments})" if preview else attachments
+            item = QListWidgetItem(f"{label}  {preview}", self._items)
             item.setData(Qt.ItemDataRole.UserRole, message.submission_id)
             item.setToolTip(message.failure)
             if message.submission_id == selected:

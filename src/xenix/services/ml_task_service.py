@@ -840,7 +840,7 @@ class MLTaskService:
     @staticmethod
     def _public_artifact_title(row: MLTaskRow, artifact: MLTaskArtifactInput) -> str:
         label = artifact.artifact_kind.value.replace("_", " ").title()
-        return f"{label} · {row.id}"
+        return f"{label} #{row.id}"
 
     @staticmethod
     def _artifact_mime_type(path: Path) -> str | None:

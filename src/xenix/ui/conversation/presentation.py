@@ -470,7 +470,7 @@ def usage_overview_text(payload: UsagePayload | None) -> str:
         ).format(cached=format_token_count(payload.cached_input_tokens))
     text = QCoreApplication.translate(
         "UsageOverviewItem",
-        "↑ {input} · ↓ {output}",
+        "↑ {input}    ↓ {output}",
     ).format(
         input=input_text,
         output=format_token_count(payload.output_tokens),

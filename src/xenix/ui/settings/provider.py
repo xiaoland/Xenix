@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...services.ai_providers import AIProtocol, AIProviderConfig
+from ..design import style_button, style_checkbox, style_combo, style_input, style_text
 from ..semantic_identity import identify
 from ._card import Card
 
@@ -64,6 +65,22 @@ class ProviderSettingsEditor(QWidget):
         self._provider_timeout_input.setRange(1, 3600)
         self._provider_timeout_input.setSuffix(" s")
         self._provider_streaming_checkbox = QCheckBox()
+        style_text(self._llm_title_label, "heading")
+        style_combo(self._provider_selector)
+        style_combo(self._provider_dialect_selector)
+        style_button(self._add_provider_button)
+        style_button(self._remove_provider_button, "destructive")
+        style_checkbox(self._provider_streaming_checkbox)
+        for field in (
+            self._provider_key_input,
+            self._provider_name_input,
+            self._provider_base_url_input,
+            self._provider_api_key_input,
+            self._provider_models_input,
+            self._embedding_models_input,
+            self._provider_timeout_input,
+        ):
+            style_input(field)
         self._assign_semantic_identities()
         self._build_ui()
         self._wire_events()

@@ -10,8 +10,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PySide6.QtCore import QEvent, QSize, QTimer, Signal
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QScrollArea,
     QToolButton,
@@ -27,6 +29,7 @@ from ...services.agent import (
     ChatbotEventStatus,
     project_chatbot_events,
 )
+from ..design import style_button, style_scrollbar
 from ..icons import scroll_to_bottom_icon
 from ..semantic_identity import identify
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
@@ -73,7 +76,9 @@ class ChatTimeline(QWidget):
         self._scroll.setWidgetResizable(True)
         self._scroll.setWidget(self._message_container)
         self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.viewport().setBackgroundRole(QPalette.ColorRole.Window)
         scrollbar = self._scroll.verticalScrollBar()
+        style_scrollbar(scrollbar)
         scrollbar.valueChanged.connect(self._handle_scroll_value_changed)
         scrollbar.rangeChanged.connect(self._handle_scroll_range_changed)
 
@@ -83,6 +88,12 @@ class ChatTimeline(QWidget):
         self._scroll_to_bottom_button.setIcon(scroll_to_bottom_icon())
         self._scroll_to_bottom_button.setIconSize(QSize(18, 18))
         self._scroll_to_bottom_button.setAutoRaise(True)
+        style_button(self._scroll_to_bottom_button, compact=True)
+        shadow = QGraphicsDropShadowEffect(self._scroll_to_bottom_button)
+        shadow.setBlurRadius(14.0)
+        shadow.setOffset(0.0, 2.0)
+        shadow.setColor(QColor(24, 25, 29, 40))
+        self._scroll_to_bottom_button.setGraphicsEffect(shadow)
         self._scroll_to_bottom_button.clicked.connect(self._handle_scroll_to_bottom_clicked)
         self._scroll_to_bottom_button.hide()
         identify(self._scroll_to_bottom_button, "chat.timeline.scroll-to-bottom")

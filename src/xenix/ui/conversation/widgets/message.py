@@ -1,11 +1,11 @@
-"""Chat message rendering, including the black user-message card path."""
+"""Chat message rendering and the custom-painted user-message card."""
 
 from __future__ import annotations
 
 import secrets
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QTextDocument, QTextOption
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QTextDocument, QTextOption
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...design import COLORS, GEOMETRY, style_button, style_panel, style_text
 from ...icons import icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify
@@ -24,15 +25,14 @@ from .artifacts import ArtifactPreviewDocument
 from .common import _propagate_geometry_change
 from .text import AutoHeightTextBrowser
 
-USER_MESSAGE_BACKGROUND = QColor("#000000")
-USER_MESSAGE_FOREGROUND = QColor("#ffffff")
-USER_MESSAGE_DOCUMENT_STYLE_SHEET = """
-body, p, li, pre, code, table, thead, tbody, tr, td, th {
-    color: #ffffff;
-}
-a {
-    color: #ffffff;
-}
+USER_MESSAGE_BACKGROUND = QColor(COLORS.user_message)
+USER_MESSAGE_DOCUMENT_STYLE_SHEET = f"""
+body, p, li, pre, code, table, thead, tbody, tr, td, th {{
+    color: {COLORS.ink};
+}}
+a {{
+    color: {COLORS.link};
+}}
 """.strip()
 
 
@@ -44,7 +44,11 @@ class UserMessageCard(QWidget):
 
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
-        painter.fillRect(self.rect(), USER_MESSAGE_BACKGROUND)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(USER_MESSAGE_BACKGROUND)
+        radius = GEOMETRY.panel_radius
+        painter.drawRoundedRect(QRectF(self.rect()), radius, radius)
         super().paintEvent(event)
 
 
@@ -171,6 +175,7 @@ class ChatMessageBubble(QFrame):
             card.setObjectName(self._card_object_name(author, blocks))
             card.setFrameShape(QFrame.StyledPanel)
             card.setAutoFillBackground(False)
+            style_panel(card, "subtle" if author == "System" else "surface", outline=False)
         self._card = card
 
         card_layout = QVBoxLayout(card)
@@ -182,9 +187,7 @@ class ChatMessageBubble(QFrame):
             author_label = QLabel(self._display_author())
             self._author_label = author_label
             author_label.setObjectName("chatMessageAuthor")
-            author_font = QFont(author_label.font())
-            author_font.setBold(True)
-            author_label.setFont(author_font)
+            style_text(author_label, "heading")
             card_layout.addWidget(author_label)
 
         self._blocks = list(blocks)
@@ -240,6 +243,7 @@ class ChatMessageBubble(QFrame):
         button.setIconSize(QSize(15, 15))
         button.setFixedSize(24, 24)
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        style_button(button, "quiet", compact=True)
         identify(button, identifier)
         return button
 
