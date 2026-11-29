@@ -142,6 +142,8 @@ def _prompt_storage_recovery(
     db_path: Path,
     exc: BaseException,
 ) -> StorageRecoveryAction:
+    from .ui.dialogs import style_message_box
+
     message_box = QMessageBox()
     message_box.setIcon(QMessageBox.Critical)
     message_box.setWindowTitle(QCoreApplication.translate("XenixStartup", "Local database recovery"))
@@ -177,6 +179,7 @@ def _prompt_storage_recovery(
         QMessageBox.RejectRole,
     )
     message_box.setDefaultButton(rebuild_button)
+    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -190,6 +193,8 @@ def _prompt_storage_recovery(
 
 
 def _prompt_trial_lock(check: TrialLockCheck) -> None:
+    from .ui.dialogs import style_message_box
+
     purchase_url = trial_purchase_url()
     message_box = QMessageBox()
     message_box.setIcon(QMessageBox.Warning)
@@ -226,6 +231,7 @@ def _prompt_trial_lock(check: TrialLockCheck) -> None:
         QMessageBox.RejectRole,
     )
     message_box.setDefaultButton(buy_button)
+    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -503,8 +509,11 @@ def run(*, smoke_test: bool = False) -> int:
     except Exception as exc:
         if smoke_test:
             raise
+        from .ui.dialogs import show_message
+
         app = QApplication.instance() or create_application()
-        QMessageBox.critical(
+        show_message(
+            "error",
             None,
             QCoreApplication.translate("XenixStartup", "Unable to start Xenix"),
             QCoreApplication.translate(

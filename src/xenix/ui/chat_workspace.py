@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import QDialog, QMessageBox, QProgressDialog
+from PySide6.QtWidgets import QDialog, QProgressDialog
 
 from ..exceptions import XenixError, report_exception
 from ..services.agent.harness_service import (
@@ -32,6 +32,7 @@ from ..services.link_router import LinkRouter
 from ..services.llm import ConversationSnapshot, LLMService
 from ..services.llm.conversation_models import UserMessageReplacement
 from .chatbot import ComposerAttachmentStatus, ThreadDetailView
+from .dialogs import confirm_action, style_progress_dialog
 from .conversation.clipboard import message_clipboard
 from .conversation.execution import SubmissionExecutor, ThreadedSubmissionExecutor
 from .conversation.message_editor import UserMessageEditor
@@ -467,13 +468,13 @@ class ChatWorkspace(QObject):
             self._thread_detail_view.show_operation_error(str(exc))
             return False
         following = draft.following_ids
-        if following and QMessageBox.question(
+        if following and not confirm_action(
             self._thread_detail_view,
             self.tr("Replace this message?"),
             self.tr("Saving will remove %n later conversation record(s) and send the edited message.", "", len(following)),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel,
-        ) != QMessageBox.StandardButton.Yes:
+            destructive=True,
+            cancel_button=True,
+        ):
             return False
         entry.input.replacement = replacement.model_copy(update={"confirmed_following_ids": following})
         return True
@@ -657,6 +658,7 @@ class ChatWorkspace(QObject):
         dialog.setWindowModality(Qt.WindowModality.NonModal)
         dialog.setMinimumDuration(0)
         dialog.setCancelButton(None)
+        style_progress_dialog(dialog)
         self._service_link_progress_dialog = dialog
         self._retranslate_service_link_progress()
         dialog.show()

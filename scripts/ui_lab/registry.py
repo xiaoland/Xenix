@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from .contracts import ScenarioSpec
 from .audit_scenarios import AUDIT_SCENARIOS
-from .design_scenarios import build_design_conversation, build_design_foundations
+from .design_scenarios import (
+    build_design_confirmation,
+    build_design_conversation,
+    build_design_foundations,
+    build_design_progress,
+)
 from .feature_scenarios import build_history_populated, build_settings_provider_and_ocr
 from .scenarios import (
     build_chat_empty,
@@ -30,6 +35,24 @@ _SCENARIOS = (*AUDIT_SCENARIOS,
         viewport_width=840,
         viewport_height=550,
         build=build_design_conversation,
+    ),
+    ScenarioSpec(
+        id="design.confirmation",
+        title="会话确认弹窗",
+        description="带默认取消动作的重发确认。用 Enter 或 Esc 核对默认行为。",
+        viewport_width=440,
+        viewport_height=160,
+        locale_name="zh_CN",
+        build=build_design_confirmation,
+    ),
+    ScenarioSpec(
+        id="design.progress",
+        title="更新进度窗口",
+        description="软件更新采用的进度条与窗口样式。",
+        viewport_width=420,
+        viewport_height=116,
+        locale_name="zh_CN",
+        build=build_design_progress,
     ),
     ScenarioSpec(
         id="main.history-populated",

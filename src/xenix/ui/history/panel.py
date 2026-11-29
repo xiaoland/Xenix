@@ -13,12 +13,10 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMenu,
-    QMessageBox,
     QProgressDialog,
     QPushButton,
     QVBoxLayout,
@@ -27,6 +25,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from ..design import style_button, style_list, style_menu, style_panel, style_text
+from ..dialogs import confirm_action, prompt_text, show_message, style_progress_dialog
 from ..icons import plus_icon
 from ..semantic_identity import identify, identify_repeated_item
 
@@ -278,7 +277,7 @@ class HistoryPanel(QFrame):
         summary = self._threads.get(thread_id)
         if summary is None:
             return
-        title, accepted = QInputDialog.getText(
+        title, accepted = prompt_text(
             self, QCoreApplication.translate("MainWindow", "Rename Thread"),
             QCoreApplication.translate("MainWindow", "Thread name"),
             text=summary.title or QCoreApplication.translate("MainWindow", "Untitled conversation"),
@@ -289,7 +288,8 @@ class HistoryPanel(QFrame):
             renamed = self._port.rename_thread(thread_id, title.strip() or None)
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("MainWindow", "Rename Thread"),
                 str(exc),
@@ -303,7 +303,8 @@ class HistoryPanel(QFrame):
         if thread_id not in self._threads:
             return
         if self._is_thread_running(thread_id):
-            QMessageBox.information(
+            show_message(
+                "info",
                 self, QCoreApplication.translate("MainWindow", "Delete Thread"),
                 QCoreApplication.translate("MainWindow", "Stop the current run before deleting this thread."),
             )
@@ -311,21 +312,20 @@ class HistoryPanel(QFrame):
         title = self._threads[thread_id].title or QCoreApplication.translate(
             "MainWindow", "Untitled conversation"
         )
-        response = QMessageBox.question(
+        if not confirm_action(
             self, QCoreApplication.translate("MainWindow", "Delete Thread"),
             QCoreApplication.translate(
                 "MainWindow", 'Delete "{title}"? This action cannot be undone.'
             ).format(title=title),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if response != QMessageBox.StandardButton.Yes:
+            destructive=True,
+        ):
             return
         try:
             self._port.delete_thread(thread_id)
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("MainWindow", "Delete Thread"),
                 str(exc),
@@ -342,7 +342,8 @@ class HistoryPanel(QFrame):
         if self._shutdown or thread_id not in self._threads or self._active_title is not None:
             return
         if not self._port.has_title_provider():
-            QMessageBox.information(
+            show_message(
+                "info",
                 self, QCoreApplication.translate("MainWindow", "Generate Thread Title"),
                 QCoreApplication.translate("MainWindow", "Thread title model is not configured."),
             )
@@ -379,7 +380,8 @@ class HistoryPanel(QFrame):
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             self._close_title_progress()
             self._active_title = None
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self, QCoreApplication.translate("MainWindow", "Generate Thread Title"), str(exc)
             )
 
@@ -397,7 +399,7 @@ class HistoryPanel(QFrame):
         if not self._accept_title_result(generation, thread_id):
             return
         self._close_title_progress()
-        title, accepted = QInputDialog.getText(
+        title, accepted = prompt_text(
             self, QCoreApplication.translate("MainWindow", "Apply Generated Title"),
             QCoreApplication.translate("MainWindow", "Thread name"), text=proposal,
         )
@@ -412,7 +414,8 @@ class HistoryPanel(QFrame):
             renamed = self._port.rename_thread(thread_id, title.strip() or None)
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self, QCoreApplication.translate("MainWindow", "Generate Thread Title"), str(exc)
             )
             return
@@ -423,7 +426,8 @@ class HistoryPanel(QFrame):
             return
         self._close_title_progress()
         self._active_title = None
-        QMessageBox.warning(
+        show_message(
+                "warning",
             self, QCoreApplication.translate("MainWindow", "Generate Thread Title"), message
         )
 
@@ -445,6 +449,7 @@ class HistoryPanel(QFrame):
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         dialog.setMinimumDuration(0)
         dialog.setCancelButton(None)
+        style_progress_dialog(dialog)
         self._title_progress = dialog
         dialog.show()
 

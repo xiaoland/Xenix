@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 from shiboken6 import isValid
 
 from xenix.ui.history import HistoryPanel, HistoryThreadSummary
+from xenix.ui.history import panel as history_panel
 from xenix.ui.semantic_identity import item_reference
 
 
@@ -95,11 +96,7 @@ def test_delete_invalidates_late_title_completion(qtbot: QtBot, monkeypatch) -> 
     qtbot.addWidget(panel)
     panel.refresh()
     panel._start_title(102)
-    monkeypatch.setattr(
-        QMessageBox,
-        "question",
-        lambda *_args: QMessageBox.StandardButton.Yes,
-    )
+    monkeypatch.setattr(history_panel, "confirm_action", lambda *_args, **_kwargs: True)
     panel._delete(102)
     callbacks["succeeded"]("Late")
     qtbot.wait(10)
@@ -141,7 +138,7 @@ def test_running_thread_delete_is_guarded_before_confirmation(qtbot: QtBot, monk
     qtbot.addWidget(panel)
     panel.refresh()
     messages: list[str] = []
-    monkeypatch.setattr(QMessageBox, "information", lambda *_args: messages.append("blocked"))
+    monkeypatch.setattr(history_panel, "show_message", lambda *_args: messages.append("blocked"))
     panel._delete(102)
     assert messages == ["blocked"]
     assert port.deleted == []
@@ -157,8 +154,8 @@ def test_delete_port_exception_shows_warning_and_keeps_thread(qtbot: QtBot, monk
     qtbot.addWidget(panel)
     panel.refresh()
     warnings: list[str] = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *_args: warnings.append("warned"))
-    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(history_panel, "show_message", lambda *_args: warnings.append("warned"))
+    monkeypatch.setattr(history_panel, "confirm_action", lambda *_args, **_kwargs: True)
 
     panel._delete(102)
 
@@ -177,8 +174,8 @@ def test_rename_port_exception_shows_warning(qtbot: QtBot, monkeypatch) -> None:
     qtbot.addWidget(panel)
     panel.refresh()
     warnings: list[str] = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *_args: warnings.append("warned"))
-    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **kwargs: ("New title", True))
+    monkeypatch.setattr(history_panel, "show_message", lambda *_args: warnings.append("warned"))
+    monkeypatch.setattr(history_panel, "prompt_text", lambda *_args, **_kwargs: ("New title", True))
 
     panel._rename(102)
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QFormLayout, QLabel, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QFormLayout, QLabel, QPushButton, QWidget
 
 from ...services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
+from ..dialogs import show_message
 from ..design import style_button, style_text
 from ..ocr_deployment_tasks import OcrInstallTask, OcrStatusTask, PaddleOcrDeploymentPort
 from ..semantic_identity import identify
@@ -128,7 +129,8 @@ class OcrSettings(QWidget):
             return
         self._render_status()
         if status.state is PaddleOcrState.FAILED:
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("SettingsDialog", "Local OCR Setup Failed"),
                 self._failure_message(status.reason_code),

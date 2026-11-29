@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...services.ai_providers import AIProtocol, AIProviderConfig
+from ..dialogs import show_message
 from ..design import style_button, style_checkbox, style_combo, style_input, style_text
 from ..semantic_identity import identify
 from ._card import Card
@@ -187,7 +187,8 @@ class ProviderSettingsEditor(QWidget):
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             self._revert_provider_selection()
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("SettingsDialog", "Settings"),
                 str(exc),
@@ -210,7 +211,8 @@ class ProviderSettingsEditor(QWidget):
             self._store_current_provider_fields()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("SettingsDialog", "Settings"),
                 str(exc),

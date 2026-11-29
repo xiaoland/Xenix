@@ -35,6 +35,7 @@ from ...services.update_service import UpdateService
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
 from ..design import apply_theme, style_button, style_combo, style_scrollbar, style_tabs
+from ..dialogs import show_message, style_message_box
 from ..semantic_identity import identify
 from ._card import Card
 from .contracts import SettingsTab
@@ -305,7 +306,8 @@ class SettingsDialog(QDialog):
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             self._reload_language_options()
-            QMessageBox.critical(
+            show_message(
+                "error",
                 self,
                 self.tr("Language Switch Failed"),
                 self.tr("Unable to switch the application language.\n\n{details}").format(details=str(exc)),
@@ -344,11 +346,12 @@ class SettingsDialog(QDialog):
             shortcuts = self._shortcut_settings.current_settings()
         except ValueError:
             self.show_tab(SettingsTab.SHORTCUTS)
-            QMessageBox.warning(self, self.tr("Settings"), self.tr("Choose two distinct keyboard shortcuts."))
+            show_message("warning", self, self.tr("Settings"), self.tr("Choose two distinct keyboard shortcuts."))
             return
         knowledge = self._embedding_settings.current_settings()
         if knowledge.enabled and not knowledge.fq_model_key:
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self, self.tr("Settings"), self.tr("Select an embedding model to enable text vectors."),
             )
             return
@@ -362,7 +365,7 @@ class SettingsDialog(QDialog):
             embedding_settings = settings.embedding_settings()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(self, self.tr("Settings"), str(exc))
+            show_message("warning", self, self.tr("Settings"), str(exc))
             return
         try:
             confirmation_required = (
@@ -385,7 +388,7 @@ class SettingsDialog(QDialog):
                 shortcuts.save(self._shortcut_path)
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(self, self.tr("Settings"), str(exc))
+            show_message("warning", self, self.tr("Settings"), str(exc))
             return
         self._saved_embedding = embedding_settings
         self._saved_shortcuts = shortcuts
@@ -403,7 +406,6 @@ class SettingsDialog(QDialog):
 
     def _confirm_embedding_compatibility_change(self) -> str:
         message = QMessageBox(self)
-        apply_theme(message)
         message.setIcon(QMessageBox.Icon.Warning)
         message.setWindowTitle(self.tr("Rebuild text vectors?"))
         message.setText(
@@ -421,10 +423,8 @@ class SettingsDialog(QDialog):
             QMessageBox.ButtonRole.ActionRole,
         )
         cancel = message.addButton(QMessageBox.StandardButton.Cancel)
-        style_button(rebuild, "primary")
-        style_button(save_only)
-        style_button(cancel, "quiet")
         message.setDefaultButton(rebuild)
+        style_message_box(message)
         message.exec()
         selected = message.clickedButton()
         if selected is rebuild:

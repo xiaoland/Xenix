@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog, QWidget
+from PySide6.QtWidgets import QApplication, QProgressDialog, QWidget
 from shiboken6 import isValid
 
+from .dialogs import confirm_action, show_message, style_progress_dialog
 from ..services.update_service import UpdateService, UpdateState, UpdateStatus
 
 
@@ -171,34 +172,37 @@ class SoftwareUpdateController(QObject):
             return
         if status.state is UpdateState.UNAVAILABLE:
             if interactive:
-                QMessageBox.information(
+                show_message(
+                "info",
                     self._parent_window,
                     self.tr("Updates"),
                     self.tr("Updates are unavailable in this build."),
                 )
         elif status.state is UpdateState.IDLE:
             if interactive:
-                QMessageBox.information(
+                show_message(
+                "info",
                     self._parent_window,
                     self.tr("Updates"),
                     self.tr("Xenix is up to date."),
                 )
         elif status.state is UpdateState.FAILED:
             if interactive:
-                QMessageBox.warning(
+                show_message(
+                "warning",
                     self._parent_window,
                     self.tr("Updates"),
                     status.message,
                 )
         elif status.state is UpdateState.UPDATE_AVAILABLE and interactive:
-            answer = QMessageBox.question(
+            confirmed = confirm_action(
                 self._parent_window,
                 self.tr("Update available"),
                 self.tr(
                     "Xenix {version} is available. Download it now?"
                 ).format(version=status.target_version),
             )
-            if answer == QMessageBox.Yes:
+            if confirmed:
                 self._show_progress(status.target_version or "")
                 self._run_operation(
                     _SoftwareUpdateOperation.DOWNLOAD,
@@ -208,14 +212,14 @@ class SoftwareUpdateController(QObject):
                     interactive=True,
                 )
         elif status.state is UpdateState.READY and interactive:
-            answer = QMessageBox.question(
+            confirmed = confirm_action(
                 self._parent_window,
                 self.tr("Update ready"),
                 self.tr(
                     "Restart Xenix now to apply version {version}?"
                 ).format(version=status.target_version),
             )
-            if answer == QMessageBox.Yes:
+            if confirmed:
                 self._run_operation(
                     _SoftwareUpdateOperation.APPLY,
                     self._apply_update,
@@ -240,6 +244,7 @@ class SoftwareUpdateController(QObject):
         dialog.setAutoClose(False)
         dialog.setAutoReset(False)
         dialog.setValue(0)
+        style_progress_dialog(dialog)
         self._progress_dialog = dialog
         self.retranslate_ui()
         dialog.show()

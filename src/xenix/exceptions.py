@@ -10,7 +10,7 @@ from types import TracebackType
 from typing import Any
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, Signal, Slot
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
 LOGGER = logging.getLogger("xenix.runtime")
 
@@ -96,21 +96,21 @@ class _ExceptionPresenter(QObject):
             self._showing = False
 
     def _show_dialog(self, summary: str) -> None:
+        from .ui.dialogs import show_message
+
         app = QApplication.instance()
         if not isinstance(app, QApplication):
             return
         for window in app.topLevelWindows():
             if window.type() == Qt.WindowType.SplashScreen:
                 window.hide()
-        message_box = QMessageBox(app.activeWindow())
-        message_box.setIcon(QMessageBox.Icon.Critical)
-        message_box.setWindowTitle(QCoreApplication.translate("Exceptions", "Xenix"))
-        message_box.setText(QCoreApplication.translate(
-            "Exceptions",
-            "An unexpected error occurred. Check the log file for details.",
-        ))
-        message_box.setDetailedText(summary)
-        message_box.exec()
+        show_message(
+            "error",
+            app.activeWindow(),
+            QCoreApplication.translate("Exceptions", "Xenix"),
+            QCoreApplication.translate("Exceptions", "An unexpected error occurred. Check the log file for details."),
+            details=summary,
+        )
 
 
 _presenter: _ExceptionPresenter | None = None

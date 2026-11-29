@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from ..services.ml.ssh_worker_setup import SshWorkerSetupInput, SshWorkerSetupResult, SshWorkerSetupService
 from ..services.ml.worker_settings import MLWorkerSettingsService
+from .design import apply_theme, style_button, style_checkbox, style_input, style_panel, style_scrollbar
 
 
 class SshWorkerSetupWizard(QWizard):
@@ -36,6 +37,7 @@ class SshWorkerSetupWizard(QWizard):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self._settings_service = settings_service
         self._setup_service = setup_service or SshWorkerSetupService()
         self._completed = False
@@ -74,6 +76,16 @@ class SshWorkerSetupWizard(QWizard):
         self._status_output = QPlainTextEdit()
         self._status_output.setReadOnly(True)
         self._status_output.setMinimumHeight(220)
+        style_panel(self._status_output)
+        style_scrollbar(self._status_output.verticalScrollBar())
+        style_button(self._run_setup_button, "primary")
+        for editor in (
+            self._name_input, self._alias_input, self._host_input, self._user_input,
+            self._port_input, self._identity_input, self._remote_root_input, self._python_input,
+        ):
+            style_input(editor)
+        for checkbox in (self._write_config_checkbox, self._install_deps_checkbox):
+            style_checkbox(checkbox)
 
         self._build_ui()
         self._wire_events()
@@ -110,6 +122,10 @@ class SshWorkerSetupWizard(QWizard):
 
         self.addPage(self._connection_page)
         self.addPage(self._setup_page)
+        for role in (QWizard.BackButton, QWizard.NextButton, QWizard.FinishButton, QWizard.CancelButton):
+            button = self.button(role)
+            if isinstance(button, QPushButton):
+                style_button(button, "primary" if role == QWizard.NextButton else "secondary")
         self.resize(680, 560)
 
     def _wire_events(self) -> None:

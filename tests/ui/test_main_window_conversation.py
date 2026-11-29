@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QToolButton
+from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
 from pytestqt.qtbot import QtBot
 
 from tests.ui.pytest_plugin import UiArtifactRegistry
@@ -20,6 +20,7 @@ from xenix.services.agent import (
     SubmitUserTurnInput,
 )
 from xenix.ui.chatbot import ComposerAttachmentStatus
+from xenix.ui import chat_workspace
 from xenix.services.agent.chatbot_events import (
     ChatbotEvent,
     ChatbotEventAuthor,
@@ -239,8 +240,8 @@ def test_copy_message_to_other_composer_keeps_original_attachment_paths(qtbot, u
 def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_path, monkeypatch, following) -> None:
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     harness.message_draft = Mock(return_value=MessageDraft("Original", following, ()))
-    confirm = Mock(return_value=QMessageBox.StandardButton.Yes)
-    monkeypatch.setattr(QMessageBox, "question", confirm)
+    confirm = Mock(return_value=True)
+    monkeypatch.setattr(chat_workspace, "confirm_action", confirm)
     view = window._thread_detail_view
     window._history_panel.open_thread(102)
     view.timeline.add_message("You", [], message_id=42, actions=True)

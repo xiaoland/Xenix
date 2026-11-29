@@ -12,9 +12,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -24,6 +22,7 @@ from PySide6.QtWidgets import (
 from ...exceptions import report_exception
 from ...services.knowledge_formats import knowledge_file_dialog_filter
 from ..design import apply_theme, style_button, style_table
+from ..dialogs import prompt_text, show_message
 from ._tasks import TASK_POLL_INTERVAL_MS, _TaskListLoad
 from .import_log_dialog import KnowledgeImportLogDialog
 
@@ -188,7 +187,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         password: str | None = None
         source_path: Path | None = None
         if task.error_code in {"knowledge_password_required", "knowledge_password_invalid"}:
-            password, accepted = QInputDialog.getText(
+            password, accepted = prompt_text(
                 self,
                 self.tr("Document password"),
                 self.tr("Enter the password for this document. It will not be saved."),
@@ -235,7 +234,7 @@ class KnowledgeTaskQueueDialog(QDialog):
             details += "\n" + self.tr("Details: %1").replace(
                 "%1", task.error_summary
             )
-        QMessageBox.information(self, self.tr("Task Details"), details)
+        show_message("info", self, self.tr("Task Details"), details)
 
     def _sync_actions(self, *_args) -> None:
         task = self._selected_task()

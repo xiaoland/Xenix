@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import ClassVar
 
-from PySide6.QtCore import QLocale, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtWidgets import QApplication
 
 from .config import AppPaths, package_root
@@ -24,6 +24,15 @@ def locale_config_path(paths: AppPaths) -> Path:
 
 def translation_file_path(locale_code: str) -> Path:
     return package_root() / "translations" / f"{TRANSLATION_BASENAME}_{locale_code}.qm"
+
+
+def load_qt_translation(app: QApplication, locale_code: str) -> QTranslator:
+    directory = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    translator = QTranslator(app)
+    if not translator.load(f"qtbase_{locale_code}", directory):
+        translator.deleteLater()
+        raise RuntimeError(f"Unable to load Qt widgets translation for '{locale_code}' from '{directory}'.")
+    return translator
 
 
 def normalize_locale(locale_name: str | None) -> str | None:
@@ -81,12 +90,11 @@ class TranslationManager:
     # QTranslator installs are QApplication-global, not per-manager. Track the
     # live translator by app id so managers sharing one QApplication (windows,
     # tests) replace each other's translator instead of leaking stale installs.
-    _active_translators: ClassVar[dict[int, QTranslator]] = {}
+    _active_translators: ClassVar[dict[int, tuple[QTranslator, ...]]] = {}
 
     def __init__(self, app: QApplication, paths: AppPaths) -> None:
         self._app = app
         self._paths = paths
-        self._translator: QTranslator | None = None
         self._current_locale = DEFAULT_LOCALE
 
     def initialize(self) -> str:
@@ -106,33 +114,34 @@ class TranslationManager:
             raise ValueError(f"Unsupported locale '{locale_code}'.")
 
         app_key = id(self._app)
-        active_translator = self._active_translators.get(app_key)
+        active_translators = self._active_translators.get(app_key, ())
         if resolved_locale == self._current_locale and (
-            resolved_locale != DEFAULT_LOCALE or active_translator is None
+            bool(active_translators) == (resolved_locale != DEFAULT_LOCALE)
         ):
             if persist:
                 write_saved_locale(self._paths, resolved_locale)
             return False
 
-        next_translator: QTranslator | None = None
+        next_translators: tuple[QTranslator, ...] = ()
         if resolved_locale != DEFAULT_LOCALE:
             translation_path = translation_file_path(resolved_locale)
             if not translation_path.exists():
                 raise FileNotFoundError(f"Translation file not found: {translation_path}")
-            next_translator = QTranslator(self._app)
+            next_translator = QTranslator()
             if not next_translator.load(str(translation_path)):
                 raise RuntimeError(f"Unable to load translation file '{translation_path}'.")
+            qt_translator = load_qt_translation(self._app, resolved_locale)
+            next_translator.setParent(self._app)
+            next_translators = (qt_translator, next_translator)
 
-        if active_translator is not None:
-            self._app.removeTranslator(active_translator)
-            self._active_translators.pop(app_key, None)
-        elif self._translator is not None:
-            self._app.removeTranslator(self._translator)
-
-        self._translator = next_translator
-        if next_translator is not None:
-            self._app.installTranslator(next_translator)
-            self._active_translators[app_key] = next_translator
+        for translator in active_translators:
+            self._app.removeTranslator(translator)
+            translator.deleteLater()
+        self._active_translators.pop(app_key, None)
+        for translator in next_translators:
+            self._app.installTranslator(translator)
+        if next_translators:
+            self._active_translators[app_key] = next_translators
         self._current_locale = resolved_locale
 
         if persist:

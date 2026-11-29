@@ -28,6 +28,7 @@ from ...services.knowledge_formats import (
     knowledge_file_dialog_filter,
 )
 from ..design import apply_theme, style_button, style_menu, style_table, style_text
+from ..dialogs import show_message, style_message_box
 from ._tasks import (
     WORKSPACE_ACTIVE_POLL_INTERVAL_MS,
     _DocumentRemovalTask,
@@ -203,7 +204,8 @@ class KnowledgeWorkspaceDialog(QDialog):
             self.open_task_queue()
             self.refresh_documents()
         if failed_count:
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 self.tr("Knowledge Import Failed"),
                 self.tr("%1 file(s) could not be queued for import.").replace("%1", str(failed_count)),
@@ -467,7 +469,6 @@ class KnowledgeWorkspaceDialog(QDialog):
         if self._removal_task is not None:
             return
         message = QMessageBox(self)
-        apply_theme(message)
         message.setIcon(QMessageBox.Warning)
         message.setWindowTitle(self.tr("Delete document"))
         message.setText(
@@ -488,9 +489,8 @@ class KnowledgeWorkspaceDialog(QDialog):
             QMessageBox.DestructiveRole,
         )
         cancel_button = message.addButton(QMessageBox.Cancel)
-        style_button(delete_button, "destructive")
-        style_button(cancel_button)
         message.setDefaultButton(cancel_button)
+        style_message_box(message)
         message.exec()
         if message.clickedButton() is delete_button:
             self._start_document_removal(document)
@@ -539,7 +539,8 @@ class KnowledgeWorkspaceDialog(QDialog):
                 self.refresh_documents()
             else:
                 text = self.tr("The document could not be deleted.")
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 self.tr("Delete document"),
                 text,

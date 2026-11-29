@@ -24,7 +24,7 @@ Xenix 是供业务人员分析表格数据的桌面工作台。视觉以清晰�
 | 输入 | 用清晰的边界表示可编辑区域。会话模型选择器采用轻量下拉样式，悬停和焦点时显露边界。复选框和标签页用独立的轮廓标记键盘焦点，在选中状态也能辨认。错误边界与原因一起出现。输入法、选择、粘贴与快捷键沿用对应 Qt 控件。 |
 | 状态 | 用简短文字表达状态，底色帮助扫读。任务、对话与审计各自拥有状态含义，按语义匹配视觉色调。 |
 | 面板、选中与图标 | 历史与表格用浅灰标出选中项。顶部入口在文字旁使用 Phosphor 图标，图标按钮保留可访问名称。阴影用于悬浮在内容上的回到底部按钮。 |
-| 弹窗和菜单 | 应用自有弹窗和上下文菜单复用中性表面及现有动作层级。破坏性确认保持取消键为默认动作。文件选择和系统窗口沿用平台控件。 |
+| 弹窗和菜单 | 应用自有弹窗和上下文菜单复用中性表面及现有动作层级。破坏性确认保持取消键为默认动作。进度窗口用同一语义色显示可测量进度和等待状态。文件选择和系统窗口沿用平台控件。 |
 | 会话 | 用户消息采用浅灰底和深色文字，助手回答使用白色内容面。附件色调表达原有就绪、待处理或失败状态。 |
 | 动效 | 工具结果和连接重试详情即时展开。箭头最多用 120 ms 的缓出旋转交代变化。Qt 样式关闭控件动画时，箭头即时切换。 |
 
@@ -32,6 +32,10 @@ Xenix 是供业务人员分析表格数据的桌面工作台。视觉以清晰�
 
 [Qt 设计层](src/xenix/ui/design.py) 集中维护颜色、字级、间距和组件样式。主工作台、对话、任务中心、审计中心、知识库和设置从各自的 Qt 构造入口接入。页面在负责的控件上选用样式角色，现有信号、可访问标识和业务状态继续由页面所有者维护。共享样式表作用于调用方指定的控件，主题调色板和正文字级作用于指定的控件子树。
 
+接入新窗体时先在根控件应用主题，然后用输入、面板、表格、状态和语义按钮组合原生 Qt 布局。确认、提示、进度和单行文本输入使用应用内弹窗入口。调用方继续提供文案、是否为破坏性动作及业务结果。Qt 标准按钮和窗口内置操作跟随应用语言。工作器配置向导展示了表单、导航按钮与只读反馈窗口的组合。 [应用内弹窗](src/xenix/ui/dialogs.py) [工作器配置向导](src/xenix/ui/ssh_worker_setup_wizard.py)
+
 使用 `pdm run ui-lab -- design.foundations` 查看品牌色、按钮、输入和状态。用 Tab 检查焦点，悬停和按压查看按钮反馈。使用 `pdm run ui-lab -- design.conversation` 查看生产会话控件和合成事件，移除失败附件可检查原有发送状态。
+
+使用 `pdm run ui-lab -- design.confirmation` 检查危险动作的默认取消，使用 `pdm run ui-lab -- design.progress` 查看应用内进度窗口。
 
 视觉评审先看真实界面中的操作层级、边界和密度。在相同窗口尺寸与任务状态下比较前后。单个组件还需检查焦点、悬停、按下和禁用。动效用来解释状态变化，优先保证反馈及时。 [Linear 界面改版](https://linear.app/now/behind-the-latest-design-refresh) [Emil 的 learn-taste](https://github.com/emilkowalski/skills/blob/main/skills/learn-taste/SKILL.md) [Emil 的 find-animation-opportunities](https://github.com/emilkowalski/skills/blob/main/skills/find-animation-opportunities/SKILL.md) [Fluent 2 按钮](https://fluent2.microsoft.design/components/web/react/core/button/usage)

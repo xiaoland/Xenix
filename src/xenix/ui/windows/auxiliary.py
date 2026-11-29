@@ -11,8 +11,9 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeAlias
 
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QWidget
 
+from ..dialogs import show_message
 from ..settings.contracts import SettingsTab
 
 if TYPE_CHECKING:
@@ -88,7 +89,8 @@ class AuxiliaryWindowCoordinator(QObject):
         if self._shutdown:
             return
         if self._knowledge_factory is None:
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self._owner,
                 QCoreApplication.translate("MainWindow", "Knowledge Workspace"),
                 QCoreApplication.translate(
