@@ -5,6 +5,7 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QFormLayout, QKeySequenceEdit, QLabel, QWidget
 
 from ..conversation.shortcuts import ConversationShortcuts, PORTABLE
+from ..design import style_input
 from ..semantic_identity import identify
 
 
@@ -22,6 +23,7 @@ class ShortcutSettingsEditor(QWidget):
             (self._steer_label, self.steer_editor, "settings.shortcuts.steer"),
         ):
             editor.setMaximumSequenceLength(1)
+            style_input(editor)
             label.setBuddy(editor)
             identify(editor, identifier)
             layout.addRow(label, editor)

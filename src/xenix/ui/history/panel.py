@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from ..design import style_button, style_list, style_panel, style_text
+from ..design import style_button, style_list, style_menu, style_panel, style_text
 from ..icons import plus_icon
 from ..semantic_identity import identify, identify_repeated_item
 
@@ -257,6 +257,7 @@ class HistoryPanel(QFrame):
         if thread_id is None:
             return
         menu = QMenu(self)
+        style_menu(menu)
         rename = menu.addAction(QCoreApplication.translate("MainWindow", "Rename"))
         generate = menu.addAction(QCoreApplication.translate("MainWindow", "Generate title..."))
         copy_id = menu.addAction(QCoreApplication.translate("MainWindow", "Copy thread ID"))

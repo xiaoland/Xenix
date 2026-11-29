@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...exceptions import report_exception
+from ..design import apply_theme, style_button, style_panel, style_scrollbar
 from ._tasks import TASK_POLL_INTERVAL_MS
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 class KnowledgeImportLogDialog(QDialog):
     def __init__(self, import_service: KnowledgeImportService, parent=None) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self.setWindowModality(Qt.NonModal)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
         self._service = import_service
@@ -30,7 +32,10 @@ class KnowledgeImportLogDialog(QDialog):
         self._file_name = ""
         self._content = QPlainTextEdit(self)
         self._content.setReadOnly(True)
+        style_panel(self._content)
+        style_scrollbar(self._content.verticalScrollBar())
         self._close_button = QPushButton(self)
+        style_button(self._close_button)
         self._close_button.clicked.connect(self.hide)
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(TASK_POLL_INTERVAL_MS)

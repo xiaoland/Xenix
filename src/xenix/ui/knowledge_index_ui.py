@@ -15,6 +15,7 @@ from ..services.knowledge_index_service import (
     KnowledgeIndexOverview,
     KnowledgeIndexService,
 )
+from .design import apply_theme, style_button, style_checkbox
 from .knowledge_index_status import KnowledgeIndexStatusRequest
 
 
@@ -27,6 +28,7 @@ class KnowledgeIndexRebuildDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self.setWindowModality(Qt.WindowModal)
         self._service = index_service
         self._active = False
@@ -38,6 +40,8 @@ class KnowledgeIndexRebuildDialog(QDialog):
         self._summary.setWordWrap(True)
         self._keyword_checkbox = QCheckBox(self)
         self._text_vector_checkbox = QCheckBox(self)
+        style_checkbox(self._keyword_checkbox)
+        style_checkbox(self._text_vector_checkbox)
         self._buttons = QDialogButtonBox(parent=self)
         self._rebuild_button = self._buttons.addButton(
             "",
@@ -47,6 +51,8 @@ class KnowledgeIndexRebuildDialog(QDialog):
             "",
             QDialogButtonBox.RejectRole,
         )
+        style_button(self._rebuild_button, "primary")
+        style_button(self._cancel_button)
         self._buttons.accepted.connect(self._submit)
         self._buttons.rejected.connect(self.reject)
         self._keyword_checkbox.toggled.connect(self._sync_submit_state)

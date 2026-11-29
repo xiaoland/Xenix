@@ -13,9 +13,11 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
+    QKeySequenceEdit,
     QLabel,
     QLineEdit,
     QListWidget,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollBar,
@@ -113,7 +115,7 @@ class _ButtonColors:
 _BUTTONS = {
     "primary": _ButtonColors(
         COLORS.action, COLORS.on_action, COLORS.action_hover,
-        COLORS.action_pressed, COLORS.on_action,
+        COLORS.action_pressed, COLORS.control_border,
     ),
     "secondary": _ButtonColors(
         COLORS.button_neutral, COLORS.ink, COLORS.button_neutral_hover,
@@ -266,7 +268,7 @@ def style_combo(combo: QComboBox, *, quiet: bool = False) -> None:
             width: 12px;
             height: 12px;
         }}
-        QComboBox:hover {{ background-color: {COLORS.button_neutral_hover}; }}
+        QComboBox:hover {{ background-color: {COLORS.button_neutral_hover}; border-color: {COLORS.control_border}; }}
         QComboBox:focus {{ border-color: {COLORS.focus}; }}
         QComboBox:disabled {{
             background-color: {COLORS.canvas};
@@ -333,6 +335,23 @@ def style_list(view: QListWidget) -> None:
     """)
 
 
+def style_menu(menu: QMenu) -> None:
+    menu.setStyleSheet(f"""
+        QMenu {{
+            background: {COLORS.surface};
+            color: {COLORS.ink};
+            border: 1px solid {COLORS.line};
+            padding: {GEOMETRY.micro_gap}px;
+        }}
+        QMenu::item {{
+            padding: {GEOMETRY.micro_gap}px {GEOMETRY.content_gap}px;
+            border-radius: {GEOMETRY.control_radius}px;
+        }}
+        QMenu::item:selected {{ background: {COLORS.selected}; }}
+        QMenu::item:disabled {{ color: {COLORS.button_disabled_text}; }}
+    """)
+
+
 def style_table(table: QTableWidget) -> None:
     table.setShowGrid(False)
     table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -368,21 +387,27 @@ def style_tabs(tabs: QTabWidget) -> None:
         QTabBar::tab {{
             color: {COLORS.muted};
             background: {COLORS.canvas};
+            border-top: 2px solid transparent;
             border-bottom: 2px solid transparent;
-            padding: {GEOMETRY.control_gap}px {GEOMETRY.content_gap}px;
+            padding: {GEOMETRY.control_gap - 2}px {GEOMETRY.content_gap}px {GEOMETRY.control_gap}px;
         }}
         QTabBar::tab:hover {{ background: {COLORS.subtle}; }}
         QTabBar::tab:selected {{ color: {COLORS.ink}; border-bottom-color: {COLORS.action}; }}
-        QTabBar::tab:focus {{ color: {COLORS.action_pressed}; }}
+        QTabBar::tab:focus {{ border-top-color: {COLORS.focus}; }}
     """)
 
 
-def style_input(editor: QLineEdit | QPlainTextEdit | QSpinBox, *, invalid: bool = False) -> None:
+def style_input(editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit, *, invalid: bool = False) -> None:
     if isinstance(editor, QPlainTextEdit):
         selector = "QPlainTextEdit"
     else:
         editor.setMinimumHeight(max(editor.minimumHeight(), GEOMETRY.control_height))
-        selector = "QSpinBox" if isinstance(editor, QSpinBox) else "QLineEdit"
+        if isinstance(editor, QSpinBox):
+            selector = "QSpinBox"
+        elif isinstance(editor, QKeySequenceEdit):
+            selector = "QKeySequenceEdit QLineEdit"
+        else:
+            selector = "QLineEdit"
     border = COLORS.error if invalid else COLORS.control_border
     focus = COLORS.error if invalid else COLORS.focus
     style = f"""
@@ -426,7 +451,13 @@ def style_input(editor: QLineEdit | QPlainTextEdit | QSpinBox, *, invalid: bool 
 def style_checkbox(checkbox: QCheckBox) -> None:
     check = package_resource_path("check-mark.svg").as_posix()
     checkbox.setStyleSheet(f"""
-        QCheckBox {{ color: {COLORS.ink}; spacing: {GEOMETRY.control_gap}px; }}
+        QCheckBox {{
+            color: {COLORS.ink};
+            spacing: {GEOMETRY.control_gap}px;
+            border: 1px solid transparent;
+            border-radius: {GEOMETRY.control_radius}px;
+        }}
+        QCheckBox:focus {{ border-color: {COLORS.focus}; }}
         QCheckBox::indicator {{
             width: 14px;
             height: 14px;
@@ -439,7 +470,6 @@ def style_checkbox(checkbox: QCheckBox) -> None:
             border-color: {COLORS.action};
             image: url("{check}");
         }}
-        QCheckBox::indicator:focus {{ border-color: {COLORS.ink}; }}
         QCheckBox::indicator:disabled {{ background: {COLORS.canvas}; border-color: {COLORS.line}; }}
         QCheckBox::indicator:checked:disabled {{ background: {COLORS.control_border}; }}
     """)

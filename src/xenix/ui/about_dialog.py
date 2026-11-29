@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from ..build_info import APP_VERSION, BUILD_COMMIT, BUILD_COMMIT_DISPLAY
 from ..config import AppPaths
+from .design import apply_theme, style_button, style_panel
 
 
 class AboutDialog(QDialog):
@@ -34,6 +35,7 @@ class AboutDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self._paths = paths
         self._log_path = log_path
         self._db_path = db_path
@@ -42,6 +44,7 @@ class AboutDialog(QDialog):
 
         self._runtime_card = QFrame()
         self._runtime_card.setFrameShape(QFrame.StyledPanel)
+        style_panel(self._runtime_card)
         self._runtime_card_layout = QFormLayout(self._runtime_card)
         self._runtime_card_layout.setContentsMargins(12, 12, 12, 12)
 
@@ -54,6 +57,8 @@ class AboutDialog(QDialog):
         self._build_commit_label = QLabel()
         self._open_logs_button = QPushButton()
         self._check_updates_button = QPushButton()
+        style_button(self._open_logs_button)
+        style_button(self._check_updates_button)
 
         self._app_home_value = QLabel(str(self._paths.home))
         self._state_value = QLabel(str(self._paths.state))

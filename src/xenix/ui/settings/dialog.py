@@ -403,6 +403,7 @@ class SettingsDialog(QDialog):
 
     def _confirm_embedding_compatibility_change(self) -> str:
         message = QMessageBox(self)
+        apply_theme(message)
         message.setIcon(QMessageBox.Icon.Warning)
         message.setWindowTitle(self.tr("Rebuild text vectors?"))
         message.setText(
@@ -420,6 +421,9 @@ class SettingsDialog(QDialog):
             QMessageBox.ButtonRole.ActionRole,
         )
         cancel = message.addButton(QMessageBox.StandardButton.Cancel)
+        style_button(rebuild, "primary")
+        style_button(save_only)
+        style_button(cancel, "quiet")
         message.setDefaultButton(rebuild)
         message.exec()
         selected = message.clickedButton()

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from ...exceptions import report_exception
 from ...services.knowledge_formats import knowledge_file_dialog_filter
+from ..design import apply_theme, style_button, style_table
 from ._tasks import TASK_POLL_INTERVAL_MS, _TaskListLoad
 from .import_log_dialog import KnowledgeImportLogDialog
 
@@ -44,6 +45,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self.setWindowModality(Qt.NonModal)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
         self._query = task_query
@@ -58,6 +60,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._load_pending = False
         self._active = False
         self._table = QTableWidget(0, 4, self)
+        style_table(self._table)
         self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -76,6 +79,11 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._details_button.clicked.connect(self._view_selected_details)
         self._close_button = QPushButton(self)
         self._close_button.clicked.connect(self.hide)
+        style_button(self._retry_button, "primary")
+        style_button(self._cancel_button, "destructive")
+        style_button(self._view_log_button, "quiet")
+        style_button(self._details_button, "quiet")
+        style_button(self._close_button)
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(TASK_POLL_INTERVAL_MS)
         self._refresh_timer.timeout.connect(self.refresh)

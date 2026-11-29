@@ -27,7 +27,7 @@ from ...services.knowledge_formats import (
     SUPPORTED_KNOWLEDGE_SUFFIXES,
     knowledge_file_dialog_filter,
 )
-from ..design import apply_theme, style_button, style_table, style_text
+from ..design import apply_theme, style_button, style_menu, style_table, style_text
 from ._tasks import (
     WORKSPACE_ACTIVE_POLL_INTERVAL_MS,
     _DocumentRemovalTask,
@@ -446,6 +446,7 @@ class KnowledgeWorkspaceDialog(QDialog):
             return
         self._documents.selectRow(item.row())
         menu = QMenu(self)
+        style_menu(menu)
         delete_action = menu.addAction(self.tr("Delete"))
         delete_action.setEnabled(self._removal_task is None)
         selected_action = self._exec_document_context_menu(
@@ -466,6 +467,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         if self._removal_task is not None:
             return
         message = QMessageBox(self)
+        apply_theme(message)
         message.setIcon(QMessageBox.Warning)
         message.setWindowTitle(self.tr("Delete document"))
         message.setText(
@@ -486,6 +488,8 @@ class KnowledgeWorkspaceDialog(QDialog):
             QMessageBox.DestructiveRole,
         )
         cancel_button = message.addButton(QMessageBox.Cancel)
+        style_button(delete_button, "destructive")
+        style_button(cancel_button)
         message.setDefaultButton(cancel_button)
         message.exec()
         if message.clickedButton() is delete_button:
