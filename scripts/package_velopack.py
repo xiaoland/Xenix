@@ -71,7 +71,7 @@ def main() -> int:
     elif output.exists() and any(output.iterdir()):
         raise RuntimeError(f"Packaging output already contains files: {output}")
     shutil.copytree(source, staging)
-    output.mkdir(parents=True)
+    output.mkdir(parents=True, exist_ok=True)
     command = [
         "dotnet", "tool", "run", "vpk", "--", "pack",
         "--packId", app["pack_id"],
