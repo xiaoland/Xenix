@@ -190,10 +190,8 @@ class KnowledgeIndexService:
                 session,
                 library_id=library_id,
             )
-        active = next(
-            (task for task in tasks if task.status in {"queued", "running"}),
-            None,
-        )
+        active_tasks = [task for task in tasks if task.status in {"queued", "running"}]
+        active = active_tasks[0] if active_tasks else None
         latest_keyword_task = next(
             (
                 task
@@ -212,7 +210,7 @@ class KnowledgeIndexService:
             ),
             None,
         )
-        active_kinds = set(active.index_kinds_payload) if active is not None else set()
+        active_kinds = {kind for task in active_tasks for kind in task.index_kinds_payload}
         if KnowledgeIndexKind.KEYWORD.value in active_kinds:
             keyword_state = "building"
         elif unit_count == 0:
