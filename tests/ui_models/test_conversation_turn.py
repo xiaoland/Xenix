@@ -59,6 +59,9 @@ def test_attachment_index_is_bounded_by_pending_submission() -> None:
     )
     assert controller.route(valid).attachment_index == 0
     assert controller.route(invalid).action is TurnAction.IGNORE
+    controller.route(_event(kind="snapshot", client_submission_id="generation-1", snapshot=_snapshot(101)))
+    assert controller.route(valid).action is TurnAction.IGNORE
+    assert not controller.begin("generation-2", attachment_count=0)
 
 
 def test_old_generation_failure_and_event_cannot_disturb_new_turn() -> None:
