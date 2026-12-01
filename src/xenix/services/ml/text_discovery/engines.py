@@ -486,8 +486,8 @@ class MultilingualTextRetriever:
             raise ValidationError("Retrieval evaluation source membership no longer matches the retained index.")
         matches = self._rank(
             self.matrix,
+            query_positions=range(len(self.document_ids)),
             query_identity_hashes=self.document_identity_hashes,
-            exclude_known_self=True,
         )
         diagnostics = self._diagnostics(
             matches,
@@ -521,27 +521,18 @@ class MultilingualTextRetriever:
     def apply(self, texts: pd.Series, *, document_ids: pd.Series | None = None) -> TextRetrievalApplication:
         corpus = self.preparer.prepare_series(_as_text_series(texts))
         eligible = corpus.prepared_texts.ne("")
-        eligible_texts = corpus.prepared_texts.loc[eligible].reset_index(drop=True)
-        query_matrix = self.vectorizer.transform(eligible_texts.tolist())
+        positions = np.flatnonzero(eligible.to_numpy(dtype=bool)).tolist()
         query_hashes: tuple[str, ...] | None = None
         if document_ids is not None:
             normalized = _validate_identity_series(document_ids, "document_id", len(corpus.prepared_texts.index))
-            query_hashes = tuple(_sha256(value) for value in normalized.loc[eligible].astype(str).tolist())
-        eligible_matches = self._rank(
-            query_matrix,
-            query_identity_hashes=query_hashes,
-            exclude_known_self=query_hashes is not None,
-        )
-        positions = np.flatnonzero(eligible.to_numpy(dtype=bool)).tolist()
-        matches = tuple(
-            RetrievalMatch(
-                query_position=int(positions[item.query_position]),
-                matched_document_position=item.matched_document_position,
-                rank=item.rank,
-                similarity=item.similarity,
+            query_hashes = tuple(_sha256(value) for value in normalized.tolist())
+        matches: tuple[RetrievalMatch, ...] = ()
+        if positions:
+            matches = self._rank(
+                self.vectorizer.transform(corpus.prepared_texts.iloc[positions].tolist()),
+                query_positions=positions,
+                query_identity_hashes=query_hashes,
             )
-            for item in eligible_matches
-        )
         facts = TextRetrievalApplyFacts(
             specification=self.preparer.specification,
             preparation=corpus.quality_facts,
@@ -566,12 +557,12 @@ class MultilingualTextRetriever:
         self,
         query_matrix: Any,
         *,
+        query_positions: Sequence[int],
         query_identity_hashes: Sequence[str] | None,
-        exclude_known_self: bool,
     ) -> tuple[RetrievalMatch, ...]:
         similarities = cosine_similarity(query_matrix, self.matrix)
         matches: list[RetrievalMatch] = []
-        for query_position, row in enumerate(np.asarray(similarities)):
+        for query_position, row in zip(query_positions, np.asarray(similarities), strict=True):
             ordered = sorted(
                 range(len(self.document_ids)),
                 key=lambda position: (-float(row[position]), self.document_identity_hashes[position]),
@@ -579,8 +570,7 @@ class MultilingualTextRetriever:
             rank = 0
             for document_position in ordered:
                 if (
-                    exclude_known_self
-                    and query_identity_hashes is not None
+                    query_identity_hashes is not None
                     and query_identity_hashes[query_position] == self.document_identity_hashes[document_position]
                 ):
                     continue
@@ -618,7 +608,6 @@ class MultilingualTextRetriever:
         )
         self_violations = sum(
             query_identity_hashes is not None
-            and item.query_position < len(query_identity_hashes)
             and query_identity_hashes[item.query_position]
             == self.document_identity_hashes[item.matched_document_position]
             for item in matches
