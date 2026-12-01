@@ -125,7 +125,7 @@ class ConversationTurnController:
     def stop_disposition(self) -> StopDisposition:
         if self._closed:
             return StopDisposition.NO_THREAD
-        if self._pending is not None and self._active_pending_message_id is None:
+        if self._pending is not None and not self._pending.acknowledged:
             return StopDisposition.PREPARING
         if self._thread_id is None:
             return StopDisposition.NO_THREAD

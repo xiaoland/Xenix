@@ -101,10 +101,10 @@ def test_failure_stop_and_shutdown_gates() -> None:
         kind="snapshot",
         thread_id=101,
         client_submission_id="generation-2",
-        pending_message_id=103,
         snapshot=_snapshot(101),
     )
     controller.route(acknowledged)
+    assert controller.busy
     assert controller.stop_disposition() is StopDisposition.PAUSE
     assert controller.fail("generation-2") is FailureRecovery.RESTORE_SNAPSHOT
     controller.shutdown()

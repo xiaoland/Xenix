@@ -436,7 +436,10 @@ def test_history_switch_clears_preparing_turn_and_old_callbacks_cannot_mutate_ne
     assert harness.get_thread_snapshot.call_count == 0
 
 
-def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
+@pytest.mark.parametrize("thinking_started", [False, True])
+def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(
+    qtbot: QtBot, ui_artifacts, tmp_path, thinking_started: bool,
+) -> None:
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     view = window._thread_detail_view
     _submit(view, "Stop after append")
@@ -451,32 +454,21 @@ def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(qtbot: 
             snapshot=appended,
         )
     )
-    recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="thinking",
-            thread_id=102,
-            client_submission_id=submission_id,
+    thinking = AgentHarnessStreamEvent(
+        kind="thinking",
+        thread_id=102,
+        client_submission_id=submission_id,
+        pending_message_id=103,
+        chatbot_event=build_thinking_chatbot_event(
             pending_message_id=103,
-            chatbot_event=build_thinking_chatbot_event(
-                pending_message_id=103,
-                status=ChatbotEventStatus.IN_PROGRESS,
-            ),
-        )
+            status=ChatbotEventStatus.IN_PROGRESS,
+        ),
     )
+    if thinking_started:
+        recorded.on_event(thinking)
     view.stop_requested.emit()
     harness.pause_thread.assert_called_once_with(102)
-    recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="thinking",
-            thread_id=102,
-            client_submission_id=submission_id,
-            pending_message_id=103,
-            chatbot_event=build_thinking_chatbot_event(
-                pending_message_id=103,
-                status=ChatbotEventStatus.IN_PROGRESS,
-            ),
-        )
-    )
+    recorded.on_event(thinking)
     assert not view.composer.running
 
     recorded.on_event(
