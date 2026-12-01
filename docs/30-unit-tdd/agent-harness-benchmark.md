@@ -86,6 +86,8 @@ Reported Subject tokens are counted after every response; there is no benchmark 
 
 Stopping because provider usage is missing is a measurement error, not proof that the Agent exhausted its task allowance. Conversely, an observed wall timeout is still a failed execution even when the interrupted response has unknown usage; scoring and accounting coverage answer different questions.
 
+If the child times out or crashes after journaling unavailable usage, the report keeps the observed execution failure and the recorded accounting reason. The invocation stops before the next cell. When sampling started and its usage never reached the journal, recovery also marks accounting unavailable.
+
 A runtime error, failed integrity check, or exhausted cell does not automatically cancel unrelated remaining cases. Pytest `-x` and `--maxfail` control that choice. The invocation stops when its aggregate token limit is reached, accounting is unavailable, output cannot be persisted, or the user interrupts it.
 
 The invocation token cap controls admission of subsequent cells. A cell admitted before that cap retains its own execution status, budget and Judge result even when its returned usage takes the invocation total past the cap; results must not depend on the cost of earlier tasks. The report retains the aggregate consumption. A direct call attempted after the cap produces an unexecuted result, not evidence of an Agent failing the business task.
