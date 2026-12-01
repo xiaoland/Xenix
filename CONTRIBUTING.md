@@ -32,7 +32,7 @@ Group related commits by failure. For a newly relevant failure, preserve its sou
 
 ## Run the Development App
 
-Run from the changed worktree with its persistent `.runtime/dev` data. For a restart, close that worktree's existing development instance and wait for it to exit before launching again. VS Code's **PDM: dev** task and **Xenix Native: Debug App** launch both set up the development environment.
+Run code from the changed worktree. Its persistent `.runtime/dev` is the default data directory. When manual acceptance calls for an existing dataset or conversation history, set `XENIX_APP_HOME` to the designated development home or a compatible copy. For a restart, close the previous development instance and wait for it to exit before launching again. VS Code's **PDM: dev** task and **Xenix Native: Debug App** set up the default development environment.
 
 ```powershell
 $env:XENIX_APP_HOME = Join-Path $PWD.Path '.runtime/dev'
@@ -40,7 +40,7 @@ $env:XENIX_ENV = 'development'
 pdm run dev
 ```
 
-Check the startup manifest's `runtime_home` and confirm the main window has opened before handing it over for manual acceptance. Without an override the launcher uses the [platform default app home](docs/40-deployment/runtime-state.md#locate-and-inspect). Use `pdm run dev --isolated` for a fresh temporary home.
+Check the startup manifest's `runtime_home` and confirm the main window and expected data are visible before handing it over for manual acceptance. Without an override the launcher uses the [platform default app home](docs/40-deployment/runtime-state.md#locate-and-inspect). Use `pdm run dev --isolated` for a fresh temporary home.
 
 ## Development Commands
 

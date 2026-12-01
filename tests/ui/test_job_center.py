@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from PySide6.QtCore import Qt
 
+from xenix.services.audit_service import AuditQueryService
 from xenix.services.job_scheduler import JobCapabilities
 from xenix.services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
-from xenix.ui.job_center import JOB_PAGE_SIZE, JobCenterDialog
+from xenix.ui.job_center import JOB_PAGE_SIZE, JobCenterView
 
 
 class _FakeScheduler:
@@ -48,7 +50,7 @@ def test_job_center_filters_status_domain_and_search_through_qt(qtbot, storage, 
 
     monkeypatch.setattr(service, "_ml_jobs", all_ml_jobs)
     monkeypatch.setattr(service, "_knowledge_jobs", lambda: [knowledge])
-    dialog = JobCenterDialog(service)
+    dialog = JobCenterView(service)
     qtbot.addWidget(dialog)
 
     def references():
@@ -58,7 +60,6 @@ def test_job_center_filters_status_domain_and_search_through_qt(qtbot, storage, 
         }
 
     try:
-        dialog._scope_filter.setCurrentIndex(1)
         dialog.show()
         qtbot.waitUntil(lambda: dialog._table.rowCount() == 6)
         for status in JobStatus:
@@ -88,7 +89,7 @@ def test_job_center_filters_status_domain_and_search_through_qt(qtbot, storage, 
 
 def test_job_center_cancel_routes_to_scheduler(qtbot, storage) -> None:
     scheduler = _FakeScheduler(can_cancel=True)
-    dialog = JobCenterDialog(JobQueryService(storage.session_factory), scheduler=scheduler)
+    dialog = JobCenterView(JobQueryService(storage.session_factory), scheduler=scheduler)
     qtbot.addWidget(dialog)
     try:
         dialog._render_jobs([_job_item()])
@@ -104,7 +105,7 @@ def test_job_center_cancel_routes_to_scheduler(qtbot, storage) -> None:
 
 def test_job_center_disables_cancel_when_not_cancellable(qtbot, storage) -> None:
     scheduler = _FakeScheduler(can_cancel=False)
-    dialog = JobCenterDialog(JobQueryService(storage.session_factory), scheduler=scheduler)
+    dialog = JobCenterView(JobQueryService(storage.session_factory), scheduler=scheduler)
     qtbot.addWidget(dialog)
     try:
         dialog._render_jobs([_job_item()])
@@ -117,8 +118,31 @@ def test_job_center_disables_cancel_when_not_cancellable(qtbot, storage) -> None
         dialog.shutdown()
 
 
+def test_task_without_output_has_no_output_action_after_refresh(qtbot, storage, monkeypatch) -> None:
+    service = JobQueryService(storage.session_factory)
+    job = replace(_job_item(), reference="ml:103", raw_reference=103, thread_id=201, thread_title="Analysis")
+    monkeypatch.setattr(service, "_ml_jobs", lambda _thread_id: [job])
+    view = JobCenterView(
+        service, thread_id=201, audit=AuditQueryService(storage.session_factory),
+        ml_service=SimpleNamespace(get_task_details=lambda _task_id: SimpleNamespace(logs=[], artifacts=[])),
+    )
+    qtbot.addWidget(view)
+    try:
+        view.show()
+        view.focus_task(103)
+        qtbot.waitUntil(lambda: view._view.currentWidget() is view._detail_page
+                       and not view._details_read.busy and not view._outputs_read.busy)
+        assert view._outputs_button.isHidden() and view._source.isHidden()
+        view.refresh()
+        assert view._outputs_button.isHidden()
+        qtbot.waitUntil(lambda: view._load is None and not view._details_read.busy and not view._outputs_read.busy)
+        assert view._outputs_button.isHidden()
+    finally:
+        view.shutdown()
+
+
 def test_job_center_load_more_reveals_lazy_page(qtbot, storage) -> None:
-    dialog = JobCenterDialog(JobQueryService(storage.session_factory))
+    dialog = JobCenterView(JobQueryService(storage.session_factory))
     qtbot.addWidget(dialog)
     try:
         # Below a full page the lazy-load control stays hidden.

@@ -126,10 +126,10 @@ def build_workbench_window(
     lifetime.add_cleanup("job scheduler", scheduler.shutdown)
 
     from .ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE
-    from .ui.audit_center import AuditCenterDialog
     from .services.audit_service import AuditQueryService
+    from .services.project_workspace import ProjectWorkspaceService
     from .ui.history import HarnessHistoryAdapter
-    from .ui.job_center import JobCenterDialog
+    from .ui.job_center import JobCenterView
     from .ui.knowledge_workspace import KnowledgeWorkspaceDialog
     from .ui.settings import SettingsDialog
     from .ui.software_update import SoftwareUpdateController
@@ -163,18 +163,14 @@ def build_workbench_window(
             parent=owner,
         )
 
-    def create_job_center(owner: QWidget) -> JobCenterDialog:
-        return JobCenterDialog(
+    audit = AuditQueryService(context.session_factory)
+
+    def create_job_center(owner: QWidget) -> JobCenterView:
+        return JobCenterView(
             job_query_service,
             scheduler=scheduler,
             ml_service=agent_services.ml,
-            parent=owner,
-        )
-
-    def create_audit_center(owner: QWidget, thread_id: int | None) -> AuditCenterDialog:
-        return AuditCenterDialog(
-            service=AuditQueryService(context.session_factory),
-            thread_id=thread_id,
+            audit=audit,
             parent=owner,
         )
 
@@ -183,8 +179,6 @@ def build_workbench_window(
             owner,
             settings_factory=create_settings,
             knowledge_factory=create_knowledge,
-            job_center_factory=create_job_center,
-            audit_center_factory=create_audit_center,
             update_controller=(SoftwareUpdateController(owner, update_service) if update_service is not None else None),
         )
 
@@ -196,6 +190,10 @@ def build_workbench_window(
         artifact_service=agent_services.artifacts,
         link_router=link_router,
         history_port=HarnessHistoryAdapter(agent_services.harness),
+        project_workspace=ProjectWorkspaceService(context.session_factory),
+        audit=audit,
+        datasets=agent_services.datasets,
+        jobs_factory=create_job_center,
         auxiliary_factory=create_auxiliary,
     )
     lifetime.add_cleanup("main window", window.close)

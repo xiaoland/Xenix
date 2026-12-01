@@ -131,13 +131,13 @@ class SettingsDialog(QDialog):
         self._tab_indexes: dict[SettingsTab, int] = {}
         self._assign_semantic_identities()
 
-        self.resize(760, 760)
         self._build_ui()
         self._wire_events()
         self._refresh_model_choices(saved_settings.providers)
         self._conversation_settings.load_settings(saved_settings.conversation)
         self._embedding_settings.load_settings(saved_settings.knowledge)
         self.retranslate_ui()
+        self.resize(760, 760)
 
     def _assign_semantic_identities(self) -> None:
         identify(self._language_selector, "settings.general.language")
@@ -157,7 +157,7 @@ class SettingsDialog(QDialog):
         layout.addLayout(header_layout)
 
         scroll = QScrollArea()
-        style_scrollbar(scroll.verticalScrollBar())
+        style_scrollbar(scroll.verticalScrollBar(), transient=True)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll_content = QWidget()
@@ -223,8 +223,13 @@ class SettingsDialog(QDialog):
         self._about_button.clicked.connect(self._open_about_dialog)
         self._language_selector.currentIndexChanged.connect(self._on_language_changed)
         self._save_button.clicked.connect(self._save_agent_settings)
+        self._tabs.currentChanged.connect(self._sync_footer)
         self._provider_editor.providers_changed.connect(self._refresh_model_choices)
         self._ml_workers.worker_saved.connect(self.ml_worker_settings_saved.emit)
+        self._sync_footer()
+
+    def _sync_footer(self) -> None:
+        self._save_button.setVisible(self._tabs.currentIndex() != self._tab_indexes[SettingsTab.ML_WORKERS])
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Settings"))

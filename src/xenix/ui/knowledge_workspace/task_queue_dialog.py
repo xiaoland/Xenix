@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import (
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
+    QLabel,
     QLineEdit,
     QPushButton,
     QTableWidget,
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from ...exceptions import report_exception
 from ...services.knowledge_formats import knowledge_file_dialog_filter
-from ..design import apply_theme, style_button, style_table
+from ..design import apply_theme, style_button, style_table, style_text
 from ..dialogs import prompt_text, show_message
 from ._tasks import TASK_POLL_INTERVAL_MS, _TaskListLoad
 from .import_log_dialog import KnowledgeImportLogDialog
@@ -58,8 +59,9 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._load_task: _TaskListLoad | None = None
         self._load_pending = False
         self._active = False
+        self._state: Literal["loading", "ready", "empty", "error"] = "loading"
         self._table = QTableWidget(0, 4, self)
-        style_table(self._table)
+        style_table(self._table, transient_scrollbar=True)
         self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -76,9 +78,15 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._view_log_button.clicked.connect(self._view_selected_log)
         self._details_button = QPushButton(self)
         self._details_button.clicked.connect(self._view_selected_details)
+        self._refresh_button = QPushButton(self)
+        self._refresh_button.clicked.connect(self.refresh)
+        self._notice = QLabel(self)
+        self._notice.setWordWrap(True)
+        style_text(self._notice, "caption")
         self._close_button = QPushButton(self)
         self._close_button.clicked.connect(self.hide)
-        style_button(self._retry_button, "primary")
+        style_button(self._retry_button)
+        style_button(self._refresh_button, "primary")
         style_button(self._cancel_button, "destructive")
         style_button(self._view_log_button, "quiet")
         style_button(self._details_button, "quiet")
@@ -88,12 +96,14 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._refresh_timer.timeout.connect(self.refresh)
         layout = QVBoxLayout(self)
         layout.addWidget(self._table, 1)
+        layout.addWidget(self._notice)
         actions = QHBoxLayout()
         for button in (
             self._retry_button,
             self._cancel_button,
             self._view_log_button,
             self._details_button,
+            self._refresh_button,
         ):
             actions.addWidget(button)
         actions.addStretch(1)
@@ -108,6 +118,9 @@ class KnowledgeTaskQueueDialog(QDialog):
         if self._load_task is not None:
             self._load_pending = True
             return
+        if self._state == "error":
+            self._state = "loading"
+            self._render_state()
         task = _TaskListLoad(self._query, self._lifecycle_generation)
         task.signals.finished.connect(self._on_tasks_loaded)
         self._load_task = task
@@ -123,6 +136,8 @@ class KnowledgeTaskQueueDialog(QDialog):
         if isinstance(tasks, Exception):
             self._load_pending = False
             self._refresh_timer.stop()
+            self._state = "error"
+            self._render_state()
             report_exception(tasks)
             return
         self._render_tasks(tasks if isinstance(tasks, list) else [])
@@ -150,7 +165,8 @@ class KnowledgeTaskQueueDialog(QDialog):
                 selected_row = row_index
         if selected_row >= 0:
             self._table.selectRow(selected_row)
-        self._sync_actions()
+        self._state = "ready" if tasks else "empty"
+        self._render_state()
         if self._active:
             self._refresh_timer.start()
         else:
@@ -237,11 +253,23 @@ class KnowledgeTaskQueueDialog(QDialog):
         show_message("info", self, self.tr("Task Details"), details)
 
     def _sync_actions(self, *_args) -> None:
-        task = self._selected_task()
-        self._retry_button.setEnabled(bool(task and task.can_retry))
-        self._cancel_button.setEnabled(bool(task and task.can_cancel))
-        self._view_log_button.setEnabled(bool(task and task.can_view_log))
-        self._details_button.setEnabled(bool(task and task.can_view_details))
+        task = self._selected_task() if self._state == "ready" else None
+        self._retry_button.setVisible(bool(task and task.can_retry))
+        self._cancel_button.setVisible(bool(task and task.can_cancel))
+        self._view_log_button.setVisible(bool(task and task.can_view_log))
+        self._details_button.setVisible(bool(task and task.can_view_details))
+
+    def _render_state(self) -> None:
+        self._table.setVisible(self._table.rowCount() > 0)
+        self._notice.setVisible(self._state != "ready")
+        if self._state == "loading":
+            self._notice.setText(self.tr("Loading tasks…"))
+        elif self._state == "empty":
+            self._notice.setText(self.tr("No Knowledge tasks yet."))
+        elif self._state == "error":
+            self._notice.setText(self.tr("Knowledge tasks could not be loaded."))
+        self._refresh_button.setVisible(self._state == "error")
+        self._sync_actions()
 
     def _translated_kind(self, kind: str) -> str:
         return {
@@ -273,7 +301,9 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._cancel_button.setText(self.tr("Cancel"))
         self._view_log_button.setText(self.tr("View log"))
         self._details_button.setText(self.tr("Details"))
+        self._refresh_button.setText(self.tr("Refresh"))
         self._close_button.setText(self.tr("Close"))
+        self._render_state()
 
     def showEvent(self, event) -> None:
         if self._shutdown:

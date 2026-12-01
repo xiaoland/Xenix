@@ -22,15 +22,17 @@ supports, and what uncertainty remains.
 | Product state and canonical outputs remain locally authoritative. | Optional remote capacity must not turn Xenix into a hosted backend. | Local services retain conversation, task, dataset, model, and artifact authority when remote ML execution is used. | Storage, worker, and artifact boundary coverage. |
 | User knowledge can guide data analysis with source-linked evidence. | Business rules and operating experience often live outside datasets. | A user can import a supported document once and the Agent can retrieve a bounded, citable passage while analyzing data. | Knowledge import, lookup-tool, citation, and Agent benchmark coverage. |
 | The interface supports English and Simplified Chinese. | Business users should work in the configured interface language. | The selected language persists and also guides the conversation language for new work. | Locale persistence and UI-switch coverage. |
-| Background work is visible and controllable in one place. | Users should be able to see and stop long-running work without leaving the app. | The Jobs window lists ML and Knowledge background work with a shared status, and a queued or running job can be cancelled. | Job-layer scheduling and Job Center coverage. |
+| Background work is visible and controllable in one place. | Users should be able to see and stop long-running work without leaving the app. | The Background tasks window lists ML and Knowledge work with a shared status, and a queued or running job can be cancelled. | Job-layer scheduling and background task coverage. |
 
 ## Capabilities and Workflows
 
-1. Start or reopen a conversation and attach a supported local CSV or Excel file.
+The desktop opens to the new-analysis composer. The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
+
+1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the
    registered data.
 3. When useful, define data roles and train, tune, or apply a reusable analyzer.
-4. 在审计中心查看数据集、模型、训练和调参参数、图表、报告及应用结果；先阅读 Agent 的方法理由和结果解读，再按需检查来源与证据，并打开本地产出。解释缺失和证据缺失必须明确呈现。
+4. 从会话打开成果，在可收起的「数据与成果」栏查看支持的预览、Agent 解读和打开原件的入口。展开成果的「来源与依据」可追溯输入数据、执行参数、原始记录及历史解读。成果列表默认显示本会话生成的成果，也可以筛选本会话引用的历史成果。
 5. Configure a supported LLM provider with your own credentials before using chat. Choose the model for the next assistant response without changing sampling already in progress.
 6. Open the Knowledge Workspace, select or drop TXT, DOC/DOCX, PPT/PPTX, RTF, EPUB, ODT/ODP, PDF,
    JPEG, or PNG material, and let the Agent apply relevant saved knowledge through
@@ -39,13 +41,14 @@ supports, and what uncertainty remains.
    software updates. A confirmed download reports percentage progress in a
    modeless window before the user explicitly chooses whether to restart and
    apply it.
-8. Open the Jobs window to review background work — knowledge import and index
+8. Open Background tasks from the sidebar to review application-wide work, including knowledge import and index
    builds, model training, evaluation, and apply runs — and cancel a queued or
    running job. Knowledge work resumes after a restart; model training is not
    automatically resumed.
 
 ## Rules and Scope
 
+- Choose a project when starting an analysis, or move a saved conversation to a different project from the sidebar. Removing it from a project returns it to independent analyses. Moving keeps the conversation, draft, and access to its past inputs and results. Files already registered keep their existing data ownership. Files sent after the move are registered in the conversation's destination project.
 - Xenix serves one local operator. Accounts, roles, tenancy, and concurrent-user
   coordination are out of scope.
 - Xenix does not mutate or delete user-selected source files. Cleaning,
@@ -87,4 +90,4 @@ supports, and what uncertainty remains.
 - **Knowledge Unit**: a bounded, source-located passage derived from the current
   canonical document and used as the atomic retrieval result.
 
-审计中心和任务中心均可选择当前会话或所有会话；任务中心集中呈现执行状态、日志与取消能力，审计中心集中呈现产出及解释，二者可按任务相互定位。训练工具消息不再提供专属详情窗口。
+「数据与成果」栏的「成果」和「后台任务」跟随当前会话。侧栏「后台任务」打开应用级总览。后台任务呈现执行状态、日志与取消能力。「查看成果」打开对应的单项成果，或按任务筛选多个成果。成果详情也可回到对应任务。训练工具消息使用通用的工具结果详情。

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from ....services.agent import ChatbotEvent
-from ...design import COLORS, style_button, style_event_row, style_text
+from ...design import COLORS, style_button, style_text
 from ...icons import chevron_icon, tool_icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify_repeated_item
@@ -92,7 +92,6 @@ class ToolCallItem(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("chatToolCallItem")
-        style_event_row(self)
         self._card = self
         self._event = event
         self._artifact_resolver = artifact_resolver
@@ -149,7 +148,7 @@ class ToolCallItem(QFrame):
             role="chat.tool-call.toggle-details",
             item_reference=event.id,
         )
-        self._icon_label.setPixmap(tool_icon(event.icon_key).pixmap(QSize(16, 16)))
+        self._icon_label.setPixmap(tool_icon(event.icon_key).pixmap(QSize(16, 16), self.devicePixelRatioF()))
         self._summary_label.setText(self._summary_text(event))
         has_detail = bool(event.detail_blocks)
         self._chevron_button.setVisible(has_detail)
@@ -198,7 +197,6 @@ class ConnectionRetryItem(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("chatConnectionRetryItem")
-        style_event_row(self)
         self._card = self
         self._event = event
         self._expanded = False
@@ -251,7 +249,9 @@ class ConnectionRetryItem(QFrame):
             role="chat.connection-retry.toggle-details",
             item_reference=event.id,
         )
-        self._icon_label.setPixmap(tool_icon(event.icon_key, color=COLORS.warning).pixmap(QSize(16, 16)))
+        self._icon_label.setPixmap(
+            tool_icon(event.icon_key, color=COLORS.warning).pixmap(QSize(16, 16), self.devicePixelRatioF())
+        )
         detail_blocks = coerce_blocks(event.detail_blocks)
         attempt_number, max_attempts = connection_attempt_counts(detail_blocks)
         self._summary_label.setText(

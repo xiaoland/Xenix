@@ -39,6 +39,7 @@ class ComposerAttachmentState:
     path: str
     status: ComposerAttachmentStatus = ComposerAttachmentStatus.PENDING
     error: str | None = None
+    label: str | None = None
 
 
 class UsagePayload(BaseModel):

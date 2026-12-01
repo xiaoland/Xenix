@@ -26,6 +26,8 @@ Register each acquired resource with `ApplicationLifetime` immediately. Release 
 
 `ApplicationServices` is an observer callback payload for diagnostics and headed benchmarks. It is not a widget dependency bag. Window factories close over the exact service ports each feature needs; `MainWindow` continues to own shell navigation rather than feature-service construction.
 
+MainWindow owns navigation, grouped project history, and the scope of the in-window inspector. ChatWorkspace keeps unsent input with its conversation or its new-analysis project during a window session. It binds the draft to a durable conversation on first submission. Registered dataset selections enter the existing turn input as dataset IDs. A submitted input belongs to its original turn and can be recovered in that conversation's queue if preparation fails after the user leaves it.
+
 ## Desktop Rendering Seams
 
 The bootstrap path performs process-global Python and C-extension imports on the application thread because importing them concurrently with PySide has caused native aborts. Keep the splash as a top-level `QQuickView` and keep its continuous motion in Qt Quick `Animator` types so the scene-graph render thread can present frames while the application thread is blocked. Do not replace it with a `QWidget` timer, a regular QML animation, or `QQuickWidget`; those all depend on the application thread. Stage text may continue to update at bootstrap boundaries.
@@ -54,6 +56,6 @@ Expected validation, cancellation, and unavailable optional resources retain the
 
 Existing verification includes `tests/ui/test_exception_dialog.py` and the background-loading routes in `tests/ui/test_knowledge_background_loading.py`; source owns exact signatures and callback mechanics.
 
-`tests/runtime/test_application_lifetime.py`, `tests/runtime/test_lazy_services.py`, and the scheduler/Knowledge integration routes in the Job contract verify the local invariants. [Desktop composition acceptance](../../tests/runtime/test_application_composition.py) starts the actual desktop graph in a separate Qt process. It follows a local text file through scheduled import, derivation, index building, and retrieval, then uses the main window's Jobs button to open the Job Center. `pdm run smoke --isolated` exercises the broader desktop integration. After changing import paths, run the packaged gate to cover frozen discovery and worker imports.
+`tests/runtime/test_application_lifetime.py`, `tests/runtime/test_lazy_services.py`, and the scheduler/Knowledge integration routes in the Job contract verify the local invariants. [Desktop composition acceptance](../../tests/runtime/test_application_composition.py) starts the actual desktop graph in a separate Qt process. It follows a local text file through scheduled import, derivation, index building, and retrieval, then checks that the completed work appears in the inspector’s Background tasks tab. `pdm run smoke --isolated` exercises the broader desktop integration. After changing import paths, run the packaged gate to cover frozen discovery and worker imports.
 
-审计中心由 Application Composition 注入 AuditQueryService，任务中心接收 JobQueryService、调度器及 ML 日志查询能力；AuxiliaryWindowCoordinator 连接任务、产出、来源会话与 Artifact URI 导航。ChatWorkspace 发出会话变化，主窗口只转发上下文和导航，不读取审计存储。
+成果目录和详情使用 AuditQueryService。后台任务页使用 JobQueryService 查询任务，并复用 AuditQueryService 判断任务成果是否可用，两页通过任务及来源会话标识相互定位。数据栏通过 DatasetService 读取已登记数据的有界预览。ChatWorkspace 发出会话变化，主窗口据此切换检查栏的项目与会话上下文。新建分析按需从附件菜单打开数据选择，侧栏提供应用级后台任务入口。

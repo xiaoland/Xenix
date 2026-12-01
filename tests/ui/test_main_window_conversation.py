@@ -7,8 +7,9 @@ from typing import Callable
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QEvent, QTimer, Qt
-from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
+from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QFrame, QLineEdit, QListWidget, QPushButton, QSplitterHandle, QToolButton
 from pytestqt.qtbot import QtBot
 
 from tests.ui.pytest_plugin import UiArtifactRegistry
@@ -30,10 +31,12 @@ from xenix.services.agent.chatbot_events import (
 )
 from xenix.services.agent.harness_service import MessageDraft, MessageDraftAttachment
 from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
+from xenix.services.project_workspace import ProjectWorkspaceService
 from xenix.ui.main_window import MainWindow
 from xenix.ui.conversation.message_editor import UserMessageEditor
 from xenix.ui.conversation.shortcuts import ConversationShortcuts
 from xenix.ui.history import HarnessHistoryAdapter
+from xenix.ui.job_center import JobCenterView
 from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
 
 
@@ -78,7 +81,7 @@ class _Harness:
 
 
 def _thread(thread_id: int, title: str) -> SimpleNamespace:
-    return SimpleNamespace(id=thread_id, title=title, selected_fq_model_key=None)
+    return SimpleNamespace(id=thread_id, title=title, project_id=None, selected_fq_model_key=None)
 
 
 def _snapshot(thread_id: int, title: str, events: list[ChatbotEvent] | None = None) -> SimpleNamespace:
@@ -101,6 +104,8 @@ def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_ser
     executor = _ControlledExecutor()
     harness = _Harness()
     llm = llm_service or SimpleNamespace(model_options=lambda: [], default_fq_model_key=lambda: None)
+    projects = Mock(spec=ProjectWorkspaceService)
+    projects.list_projects.return_value = []
     window = MainWindow(
         current_locale=lambda: "en_US",
         agent_harness_service=harness,
@@ -108,6 +113,10 @@ def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_ser
         artifact_service=SimpleNamespace(resolve_uri=lambda _uri: None),
         link_router=Mock(),
         history_port=HarnessHistoryAdapter(harness),
+        project_workspace=projects,
+        audit=Mock(),
+        datasets=Mock(),
+        jobs_factory=lambda owner: JobCenterView(Mock(list_jobs=Mock(return_value=[])), parent=owner),
         auxiliary_factory=lambda owner: AuxiliaryWindowCoordinator(
             owner, settings_factory=Mock(), knowledge_factory=None,
         ),
@@ -116,6 +125,7 @@ def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_ser
     qtbot.addWidget(window)
     ui_artifacts.register(window, name="main-window-conversation")
     window.show()
+    window._history_panel.open_thread(102)
     return window, harness, executor
 
 
@@ -134,6 +144,69 @@ def _snapshot_event(recorded, *, final: bool) -> AgentHarnessStreamEvent:
         kind="snapshot", client_submission_id=recorded.submission.client_submission_id,
         thread_id=102, snapshot=_snapshot(102, "Thread A"), is_final=final,
     )
+
+
+def test_analysis_search_opens_in_place_and_supports_keyboard_navigation(qtbot, ui_artifacts, tmp_path) -> None:
+    from tests.support.ui_queries import find_control
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    editor = window._thread_detail_view.composer.editor
+    button = find_control(window, "workbench.search", QPushButton)
+    dropdown = find_control(window, "workbench.search.dropdown", QFrame)
+    query = find_control(window, "workbench.search.query", QLineEdit)
+    listing = find_control(window, "workbench.search.results", QListWidget)
+    window.activateWindow()
+    qtbot.waitUntil(window.isActiveWindow)
+    editor.setFocus()
+
+    qtbot.keyClick(editor, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
+    assert dropdown.isVisible() and dropdown.window() is window
+    assert query.hasFocus()
+    assert dropdown.mapToGlobal(dropdown.rect().topLeft()).y() > button.mapToGlobal(button.rect().bottomLeft()).y()
+    qtbot.keyClick(query, Qt.Key.Key_Escape)
+    assert not dropdown.isVisible() and editor.hasFocus()
+
+    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    query.setText("thread")
+    assert listing.count() == 2
+    qtbot.keyClick(query, Qt.Key.Key_Down)
+    assert listing.currentItem().text() == "Thread B"
+    qtbot.keyClick(query, Qt.Key.Key_Return)
+    assert not dropdown.isVisible()
+    assert window.conversation_thread_id == 101
+
+    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert dropdown.isVisible()
+    qtbot.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton)
+    assert not dropdown.isVisible()
+
+
+def test_fullscreen_sidebar_drag_resizes_the_sidebar_independently(qtbot, ui_artifacts, tmp_path) -> None:
+    from tests.support.ui_queries import find_control
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    window._inspector._audit.list_outputs.return_value = []
+    window._history_panel.open_thread(101)
+    sidebar = find_control(window, "main.history.panel", QFrame)
+    handle = find_control(window, "workbench.sidebar.resize", QSplitterHandle)
+    inspector = find_control(window, "workbench.inspect", QPushButton)
+    window.showFullScreen()
+    qtbot.waitUntil(lambda: window.isFullScreen() and handle.isVisible())
+    initial = sidebar.width()
+    start = handle.rect().center()
+    end = start + QPoint(68, 0)
+    qtbot.mousePress(handle, Qt.MouseButton.LeftButton, pos=start)
+    QApplication.sendEvent(handle, QMouseEvent(
+        QEvent.Type.MouseMove, QPointF(end), QPointF(handle.mapToGlobal(end)),
+        Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+    ))
+    qtbot.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=handle.rect().center())
+    adjusted = sidebar.width()
+    assert adjusted > initial
+    inspector.click()
+    assert window._inspector.isVisible() and sidebar.width() == adjusted
+    inspector.click()
+    assert sidebar.width() == adjusted
 
 
 def test_composer_queues_and_prioritizes_steering_at_the_next_boundary(qtbot, ui_artifacts, tmp_path) -> None:
@@ -287,15 +360,85 @@ def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_p
     assert confirm.call_count == bool(following)
 
 
-def test_main_window_exposes_dataset_audit_entry(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
-    from PySide6.QtWidgets import QPushButton
+def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
+    from PySide6.QtWidgets import QTabBar
+    from tests.support.ui_queries import find_control, find_controls
+    from xenix.ui.results_view import ResultsView
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    window._inspector._audit.list_outputs.return_value = []
+    assert not find_controls(window, "main.header.audit")
+    window._history_panel.open_thread(102)
+    find_control(window, "workbench.inspect", QPushButton).click()
+    tabs = find_control(window, "workbench.inspector.tabs", QTabBar)
+    assert [tabs.tabText(index) for index in range(tabs.count())] == [
+        window._inspector.tr(text) for text in ("Results", "Data", "Tasks")
+    ]
+    results = find_control(window, "workbench.results", ResultsView)
+    assert results.isVisible() and results.window() is window
+    jobs = find_control(window, "workbench.jobs", JobCenterView)
+    tasks_tab = next(index for index in range(tabs.count()) if tabs.tabText(index) == window._inspector.tr("Tasks"))
+    qtbot.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(tasks_tab).center())
+    assert jobs.isVisible() and jobs.window() is window and not results.isVisible()
+    jobs.output_requested.emit(103, 101)
+    qtbot.waitUntil(lambda: any(call.args[0].thread_id == 101 and call.kwargs.get("task_id") == 103
+                               for call in window._inspector._audit.list_outputs.call_args_list))
+    assert window.conversation_thread_id == 101 and results.isVisible()
+
+
+@pytest.mark.parametrize(("locale", "tasks_label"), [("en_US", "Tasks"), ("zh_CN", "后台任务")])
+def test_inspector_tabs_fit_at_the_smallest_panel_width(qtbot, ui_artifacts, tmp_path, locale, tasks_label) -> None:
+    from PySide6.QtCore import QTranslator
+    from PySide6.QtWidgets import QTabBar
+    from tests.support.ui_queries import find_control
+    from xenix.i18n import translation_file_path
+
+    translator = QTranslator()
+    assert translator.load(str(translation_file_path(locale)))
+    assert QApplication.installTranslator(translator)
+    try:
+        window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+        window._inspector._audit.list_outputs.return_value = []
+        window.resize(1050, 730)
+        find_control(window, "workbench.inspect", QPushButton).click()
+        panel = window._inspector
+        window._splitter.setSizes([window._splitter.width(), 0])
+        tabs = find_control(panel, "workbench.inspector.tabs", QTabBar)
+        qtbot.waitUntil(lambda: panel.width() == panel.minimumWidth())
+        assert tabs.tabText(2) == tasks_label
+        for index in range(3):
+            tabs.setCurrentIndex(index)
+            assert all(tabs.rect().contains(tabs.tabRect(tab)) for tab in range(3))
+    finally:
+        QApplication.removeTranslator(translator)
+
+
+def test_new_analysis_closes_workspace_panel_and_keeps_global_tasks_reachable(
+    qtbot: QtBot, ui_artifacts, tmp_path,
+) -> None:
+    from PySide6.QtWidgets import QTabBar, QWidget
     from tests.support.ui_queries import find_control
 
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    audit_button = find_control(window, "main.header.audit", QPushButton)
-
-    assert audit_button.isVisible()
-    assert audit_button.text() == window.tr("Audit Center")
+    window._inspector._audit.list_outputs.return_value = []
+    header = find_control(window, "workbench.conversation.header", QWidget)
+    inspect = find_control(window, "workbench.inspect", QPushButton)
+    new = find_control(window, "main.history.new-thread", QPushButton)
+    background = find_control(window, "workbench.background-tasks", QPushButton)
+    tabs = find_control(window, "workbench.inspector.tabs", QTabBar)
+    new.click()
+    assert not header.isVisible() and not window._inspector.isVisible()
+    window._history_panel.open_thread(101)
+    assert header.isVisible() and inspect.isVisible()
+    inspect.click()
+    assert tabs.isVisible() and all(tabs.isTabVisible(index) for index in range(tabs.count()))
+    new.click()
+    assert not header.isVisible() and not window._inspector.isVisible()
+    background.click()
+    assert find_control(window, "workbench.jobs", JobCenterView).isVisible()
+    assert not tabs.isVisible() and not header.isVisible()
+    new.click()
+    assert not window._inspector.isVisible() and not background.isChecked()
 
 
 def test_opening_old_trial_thread_sends_with_current_default_model(qtbot: QtBot, ui_artifacts, tmp_path) -> None:

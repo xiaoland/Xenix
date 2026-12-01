@@ -126,6 +126,7 @@ class ProjectRow(SQLModel, table=True):
     id: int = Field(sa_column=identity_column(primary_key=True))
     name: str = Field(index=True)
     description: str | None = None
+    is_workspace: bool = Field(default=False)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -344,6 +345,7 @@ class ConversationThreadRow(SQLModel, table=True):
 
     id: int = Field(sa_column=identity_column(primary_key=True))
     title: str | None = Field(default=None, index=True)
+    project_id: int | None = Field(default=None, foreign_key="project.id", index=True)
     system_prompt: str = Field(default=DEFAULT_AGENT_THREAD_SYSTEM_PROMPT)
     selected_fq_model_key: str | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utc_now)

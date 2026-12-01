@@ -142,10 +142,13 @@ class ThreadDetailView(QWidget):
         root.setObjectName("threadDetailLayout")
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
+        root.addStretch(0)
         root.addWidget(self.timeline, 1)
         root.addWidget(self.notification_bar, 0)
         root.addWidget(self.message_queue, 0)
         root.addWidget(self.composer, 0)
+        root.addStretch(0)
+        self._root_layout = root
 
     def retranslate_ui(self) -> None:
         self.timeline.retranslate_ui()
@@ -168,6 +171,11 @@ class ThreadDetailView(QWidget):
 
     def clear_messages(self) -> None:
         self.timeline.clear_messages()
+
+    def set_draft_view(self, draft: bool) -> None:
+        self.timeline.setVisible(not draft)
+        self._root_layout.setStretch(0, int(draft))
+        self._root_layout.setStretch(self._root_layout.count() - 1, int(draft))
 
     def apply_chatbot_event(self, event: Any, *, auto_scroll: bool = True) -> None:
         self.timeline.apply_chatbot_event(event, auto_scroll=auto_scroll)

@@ -52,4 +52,4 @@ Read the nearest `src/xenix/services/agent/AGENTS.md` before changing this loop.
 
 [Agent Harness Benchmark](agent-harness-benchmark.md) records the local evaluation boundary for real-provider benchmark cases, semantic judging, integrity, measurements, and the offline/live policy.
 
-- **审计投影与说明写入：** AuditQueryService 从 storage.repositories.audit 组合领域记录，AuditExplanationService 只追加带证据引用的 Agent 解读；AsyncRead 为列表与详情提供独立的过期回包抑制和最新请求合并。范围、持久化与导航语义由[审计中心契约](../20-prd-tdd/audit-center-contract.md)拥有。
+- **成果查询与解读写入。** AuditQueryService 从 storage.repositories.audit 组合领域记录，AuditExplanationService 追加带证据引用的 Agent 解读。AsyncRead 分别处理列表和详情的过期回包与最新请求。范围、持久化与导航见[成果追溯契约](../20-prd-tdd/audit-center-contract.md)。

@@ -37,6 +37,7 @@ def _utc_now() -> datetime:
 
 class CreateConversationThreadInput(SQLModel):
     title: str | None = None
+    project_id: int | None = None
     system_prompt: str | None = None
     interface_locale: str | None = None
     selected_fq_model_key: str | None = None

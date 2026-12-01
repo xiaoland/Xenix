@@ -29,7 +29,7 @@ from ...services.agent import (
     ChatbotEventStatus,
     project_chatbot_events,
 )
-from ..design import style_button, style_scrollbar
+from ..design import apply_theme, style_button, style_scrollbar
 from ..icons import scroll_to_bottom_icon
 from ..semantic_identity import identify
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
@@ -56,9 +56,10 @@ class ChatTimeline(QWidget):
 
         self._message_container = QWidget()
         self._message_container.setObjectName("chatMessageContainer")
+        apply_theme(self._message_container)
         self._message_outer_layout = QHBoxLayout(self._message_container)
         self._message_outer_layout.setObjectName("chatMessageOuterLayout")
-        self._message_outer_layout.setContentsMargins(20, 0, 20, 0)
+        self._message_outer_layout.setContentsMargins(0, 0, 0, 0)
         self._message_outer_layout.setSpacing(0)
 
         self._message_column = QWidget()
@@ -77,8 +78,9 @@ class ChatTimeline(QWidget):
         self._scroll.setWidget(self._message_container)
         self._scroll.setFrameShape(QFrame.NoFrame)
         self._scroll.viewport().setBackgroundRole(QPalette.ColorRole.Window)
+        apply_theme(self._scroll.viewport())
         scrollbar = self._scroll.verticalScrollBar()
-        style_scrollbar(scrollbar)
+        style_scrollbar(scrollbar, transient=True)
         scrollbar.valueChanged.connect(self._handle_scroll_value_changed)
         scrollbar.rangeChanged.connect(self._handle_scroll_range_changed)
 

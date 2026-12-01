@@ -34,6 +34,7 @@ from .v16_to_v27 import (
 )
 from .v28 import migrate_v27_to_v28
 from .v29 import migrate_v28_to_v29
+from .v30 import migrate_v29_to_v30
 
 __all__ = [
     "CURRENT_SCHEMA_VERSION",
@@ -67,6 +68,7 @@ __all__ = [
     "migrate_v26_to_v27",
     "migrate_v27_to_v28",
     "migrate_v28_to_v29",
+    "migrate_v29_to_v30",
     "run_migrations",
     "set_user_version",
 ]

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QEnterEvent
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 from pytestqt.qtbot import QtBot
 from shiboken6 import isValid
 
+from tests.support.ui_queries import find_control
 from xenix.ui.history import HistoryPanel, HistoryThreadSummary
 from xenix.ui.history import panel as history_panel
 from xenix.ui.semantic_identity import item_reference
@@ -24,6 +27,10 @@ class _Port:
         summary = HistoryThreadSummary(thread_id, title)
         self.threads = [summary if thread.id == thread_id else thread for thread in self.threads]
         return summary
+    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
+        self.threads = [
+            replace(thread, project_id=project_id) if thread.id == thread_id else thread for thread in self.threads
+        ]
     def delete_thread(self, thread_id: str) -> None:
         self.deleted.append(thread_id)
         self.threads = [thread for thread in self.threads if thread.id != thread_id]
@@ -66,6 +73,49 @@ def test_row_overlay_keeps_list_clickable(qtbot: QtBot) -> None:
     with qtbot.waitSignal(panel.thread_open_requested) as signal:
         qtbot.mouseClick(panel._list.viewport(), Qt.MouseButton.LeftButton, pos=panel._list.visualItemRect(item).center())
     assert signal.args == [101]
+
+
+def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> None:
+    port = _Port()
+    port.move_thread_to_project(102, 10)
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.set_projects({10: "Retail"})
+    panel.refresh()
+    panel.show()
+    panel.activateWindow()
+    qtbot.waitUntil(panel.isActiveWindow)
+
+    assert panel._list.item(1).data(Qt.ItemDataRole.UserRole) == 102
+    heading = panel._list.itemWidget(panel._list.item(2))
+    assert isinstance(heading, QLabel) and heading.text() == "No project"
+    assert heading.font() == panel._projects_button.font()
+
+    create_project = find_control(panel, "workbench.navigation.create-project", QPushButton)
+    project_row = panel._list.itemWidget(panel._list.item(0))
+    assert project_row is not None
+    start_analysis = find_control(project_row, "main.history.project-new-analysis", QPushButton)
+    for action, signal in (
+        (create_project, panel.create_project_requested), (start_analysis, panel.project_analysis_requested),
+    ):
+        row = action.parentWidget()
+        assert row is not None
+        QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
+        assert action.icon().isNull()
+        bounds = action.geometry()
+        QApplication.sendEvent(row, QEnterEvent(QPointF(), QPointF(), QPointF()))
+        assert not action.icon().isNull() and action.geometry() == bounds
+        QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
+        assert action.icon().isNull()
+        action.setFocus(Qt.FocusReason.TabFocusReason)
+        assert not action.icon().isNull()
+        with qtbot.waitSignal(signal):
+            qtbot.keyClick(action, Qt.Key.Key_Space)
+        panel._new_button.setFocus()
+        assert action.icon().isNull()
+
+    panel.set_projects_active(True, project_id=10)
+    assert panel._list.selectedItems() == [panel._list.item(0)]
 
 
 def test_late_title_completion_after_shutdown_has_no_service_effect(qtbot: QtBot) -> None:

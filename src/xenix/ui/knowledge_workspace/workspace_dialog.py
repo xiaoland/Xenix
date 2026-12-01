@@ -55,7 +55,6 @@ if TYPE_CHECKING:
         KnowledgeWorkspaceStatus,
     )
     from ...services.paddle_ocr import PaddleOcrDeploymentService
-    from ..knowledge_index_ui import KnowledgeIndexRebuildDialog
 
 
 class KnowledgeWorkspaceDialog(QDialog):
@@ -85,7 +84,6 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._document_lifecycle = document_lifecycle_service
         self._open_knowledge_settings = open_knowledge_settings
         self._queue_dialog: KnowledgeTaskQueueDialog | None = None
-        self._index_dialog: KnowledgeIndexRebuildDialog | None = None
         self._thread_pool = QThreadPool(self)
         self._shutdown = False
         self._lifecycle_generation = 0
@@ -127,18 +125,18 @@ class KnowledgeWorkspaceDialog(QDialog):
 
         self._import_button = QPushButton(self)
         self._queue_button = QPushButton(self)
-        self._rebuild_button = QPushButton(self)
         self._settings_button = QPushButton(self)
+        self._refresh_button = QPushButton(self)
         style_button(self._import_button, "primary")
         style_button(self._queue_button)
-        style_button(self._rebuild_button, "quiet")
         style_button(self._settings_button, "quiet")
+        style_button(self._refresh_button, "quiet")
         self._import_button.clicked.connect(self._choose_files)
         self._queue_button.clicked.connect(self.open_task_queue)
-        self._rebuild_button.clicked.connect(self._open_index_rebuild)
         self._settings_button.clicked.connect(self._open_settings)
-        self._settings_button.setEnabled(self._open_knowledge_settings is not None)
-        self._rebuild_button.setEnabled(self._knowledge_index_service is not None)
+        self._refresh_button.clicked.connect(self.refresh_documents)
+        self._settings_button.setVisible(self._open_knowledge_settings is not None)
+        self._queue_button.setVisible(self._task_query is not None)
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(WORKSPACE_ACTIVE_POLL_INTERVAL_MS)
         self._refresh_timer.timeout.connect(self.refresh_documents)
@@ -146,14 +144,17 @@ class KnowledgeWorkspaceDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addWidget(self._import_button)
         buttons.addWidget(self._queue_button)
-        buttons.addWidget(self._rebuild_button)
         buttons.addStretch(1)
         buttons.addWidget(self._settings_button)
         layout = QVBoxLayout(self)
         layout.addLayout(buttons)
         layout.addWidget(self._documents, 1)
         layout.addWidget(self._empty_state, 1)
-        layout.addWidget(self._footer_status)
+        footer = QHBoxLayout()
+        self._footer_status.setWordWrap(True)
+        footer.addWidget(self._footer_status, 1)
+        footer.addWidget(self._refresh_button)
+        layout.addLayout(footer)
         for drop_target in (self, self._documents.viewport(), self._empty_state):
             self._drop_adapter.attach(drop_target)
         self.resize(860, 520)
@@ -214,16 +215,6 @@ class KnowledgeWorkspaceDialog(QDialog):
     def _open_settings(self) -> None:
         if self._open_knowledge_settings is not None:
             self._open_knowledge_settings()
-
-    def _open_index_rebuild(self) -> None:
-        if self._knowledge_index_service is None:
-            return
-        if self._index_dialog is None:
-            from ..knowledge_index_ui import KnowledgeIndexRebuildDialog
-
-            self._index_dialog = KnowledgeIndexRebuildDialog(self._knowledge_index_service, self)
-            self._index_dialog.submitted.connect(lambda _task_id: self.refresh_documents())
-        self._index_dialog.open()
 
     def refresh_documents(self) -> None:
         if self._shutdown or not self._active or self._workspace_service is None:
@@ -398,9 +389,16 @@ class KnowledgeWorkspaceDialog(QDialog):
             self._empty_state.setText(
                 self.tr("No Knowledge documents yet. Import a file to get started.")
             )
+        self._render_status()
 
     def _render_status(self) -> None:
         status = self._last_status
+        documents_failed = self._document_state is _DocumentViewportState.UNAVAILABLE
+        self._refresh_button.setVisible(self._workspace_service is not None and (documents_failed or self._status_failed))
+        if documents_failed:
+            self._footer_status.setText(self.tr("Knowledge documents could not be loaded."))
+            self._refresh_timer.stop()
+            return
         if self._status_failed:
             self._footer_status.setText(self.tr("Knowledge status could not be loaded."))
             self._refresh_timer.stop()
@@ -581,7 +579,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         self.setWindowTitle(self.tr("Knowledge Workspace"))
         self._import_button.setText(self.tr("Import documents"))
         self._queue_button.setText(self.tr("Task queue"))
-        self._rebuild_button.setText(self.tr("Rebuild indexes"))
+        self._refresh_button.setText(self.tr("Refresh"))
         self._settings_button.setText(self.tr("Settings"))
         self._documents.setHorizontalHeaderLabels(
             [
@@ -628,8 +626,6 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._refresh_timer.stop()
         if self._queue_dialog is not None:
             self._queue_dialog.hide()
-        if self._index_dialog is not None:
-            self._index_dialog.hide()
 
     def shutdown(self) -> None:
         """Quiesce UI-owned tasks before their application services are closed."""

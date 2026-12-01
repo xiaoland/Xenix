@@ -83,6 +83,12 @@ def test_settings_controls_have_stable_unique_semantic_identities(
     )
     for semantic_id in expected_ids:
         assert find_control(dialog, semantic_id) is not None
+    dialog.show()
+    assert dialog.height() >= 500
+    dialog.show_tab(SettingsTab.ML_WORKERS)
+    assert not find_control(dialog, "settings.save").isVisible()
+    dialog.show_tab(SettingsTab.AI)
+    assert find_control(dialog, "settings.save").isVisible()
     dialog.close()
     dialog.shutdown()
 

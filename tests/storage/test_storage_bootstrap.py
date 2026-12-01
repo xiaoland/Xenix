@@ -42,6 +42,13 @@ def _create_v14_fixture(db_path: Path) -> None:
         connection.execute("PRAGMA foreign_keys=OFF")
         connection.executescript(
             """
+            CREATE TABLE project (
+                id VARCHAR NOT NULL PRIMARY KEY,
+                name VARCHAR NOT NULL,
+                description VARCHAR,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME NOT NULL
+            );
             CREATE TABLE agent_thread (
                 id VARCHAR NOT NULL PRIMARY KEY,
                 title VARCHAR,

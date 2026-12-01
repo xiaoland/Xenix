@@ -15,6 +15,7 @@ from .audit_contracts import (
     AuditExplanation,
     AuditFile,
     AuditInput,
+    AuditMembership,
     AuditReference,
     AuditScope,
     AuditSummary,
@@ -40,13 +41,15 @@ class AuditQueryService:
         limit: int = 50,
         task_id: int | None = None,
         offset: int = 0,
+        membership: AuditMembership | None = None,
     ) -> list[AuditSummary]:
         if not scope.all_threads and scope.thread_id is None:
             return []
         with self._session_factory() as session:
             catalog = self._repository.catalog(session, scope.thread_id, details=False)
             return self._list(
-                catalog, scope, category=category, search=search, limit=limit, task_id=task_id, offset=offset
+                catalog, scope, category=category, search=search, limit=limit, task_id=task_id,
+                offset=offset, membership=membership,
             )
 
     def _list(
@@ -59,16 +62,25 @@ class AuditQueryService:
         limit: int = 50,
         task_id: int | None = None,
         offset: int = 0,
+        project_id: int | None = None,
+        membership: AuditMembership | None = None,
     ) -> list[AuditSummary]:
         summaries = []
         for kind, rows in (("dataset", catalog.datasets), ("model", catalog.models), ("artifact", catalog.artifacts)):
             for object_id in rows:
                 summary = self._summary(catalog, AuditReference(kind=kind, id=object_id))
+                if project_id is not None:
+                    thread = catalog.threads.get(summary.thread_id) if summary.thread_id is not None else None
+                    if thread is None or thread.project_id != project_id:
+                        continue
                 if kind == "artifact" and self._represented_file(catalog, object_id):
                     continue
                 generated = scope.thread_id is not None and summary.thread_id == scope.thread_id
                 referenced = (kind, object_id) in catalog.references or ("task", summary.task_id) in catalog.references
                 if not scope.all_threads and not (generated or referenced):
+                    continue
+                summary.membership = "generated" if generated or scope.all_threads else "referenced"
+                if membership is not None and summary.membership != membership:
                     continue
                 if category and summary.category != category:
                     continue
@@ -76,10 +88,19 @@ class AuditQueryService:
                     continue
                 if search.strip().casefold() not in f"{summary.title} {summary.reference.key}".casefold():
                     continue
-                summary.membership = "generated" if generated or scope.all_threads else "referenced"
                 summaries.append(summary)
         summaries.sort(key=lambda item: (item.created_at, item.reference.key), reverse=True)
         return summaries[max(0, offset) : max(0, offset) + max(1, limit)]
+
+    def list_project_outputs(
+        self, project_id: int, *, category: str = "", search: str = "", limit: int = 50,
+    ) -> list[AuditSummary]:
+        with self._session_factory() as session:
+            catalog = self._repository.catalog(session, None, details=False)
+            return self._list(
+                catalog, AuditScope(all_threads=True), category=category, search=search, limit=limit,
+                project_id=project_id,
+            )
 
     @staticmethod
     def _represented_file(catalog: AuditCatalog, artifact_id: int) -> bool:

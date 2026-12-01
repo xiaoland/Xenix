@@ -61,7 +61,7 @@ class ArtifactPreviewDocument(QTextDocument):
             # Render once at the maximum preview size for this screen density.
             # Dragging a window only resizes this source, never reruns SVG text
             # layout or resamples an already narrowed image.
-            self._preview_sources[uri] = _load_artifact_preview_pixmap(
+            self._preview_sources[uri] = load_artifact_preview_pixmap(
                 self._artifact_resolver, uri,
                 available_width=_ARTIFACT_PREVIEW_MAX_WIDTH + 24,
                 device_pixel_ratio=ratio,
@@ -95,7 +95,7 @@ class ArtifactPreviewDocument(QTextDocument):
             self.markContentsDirty(0, self.characterCount())
 
 
-def _load_artifact_preview_pixmap(
+def load_artifact_preview_pixmap(
     artifact_resolver: ArtifactResolver | None,
     uri: str,
     *,

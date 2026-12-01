@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...design import COLORS, GEOMETRY, style_button, style_panel, style_text
-from ...icons import icon
+from ...icons import EDIT_OUTLINE_ICON, icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify
 from ..presentation import ArtifactResolver, ChatbotBlock, render_content_blocks
@@ -175,7 +175,10 @@ class ChatMessageBubble(QFrame):
             card.setObjectName(self._card_object_name(author, blocks))
             card.setFrameShape(QFrame.StyledPanel)
             card.setAutoFillBackground(False)
-            style_panel(card, "subtle" if author == "System" else "surface", outline=False)
+            if author != "Xenix":
+                style_panel(card, "subtle" if author == "System" else "surface", outline=False)
+            else:
+                card.setFrameShape(QFrame.Shape.NoFrame)
         self._card = card
 
         card_layout = QVBoxLayout(card)
@@ -205,6 +208,7 @@ class ChatMessageBubble(QFrame):
             browser.setOpenLinks(False)
             browser.setOpenExternalLinks(False)
             browser.setFrameShape(QFrame.NoFrame)
+            browser.document().setDefaultStyleSheet(f"a {{ color: {COLORS.link}; }}")
             browser.anchorClicked.connect(self._handle_link_activated)
             browser.setHtml(self._render_blocks(blocks))
             card_layout.addWidget(browser)
@@ -226,7 +230,7 @@ class ChatMessageBubble(QFrame):
             footer.setSpacing(2)
             footer.addStretch(1)
             if author == "You":
-                self._edit_button = self._action_button("chat.message.edit", "ph.pencil-simple")
+                self._edit_button = self._action_button("chat.message.edit", EDIT_OUTLINE_ICON)
                 self._edit_button.clicked.connect(self.edit_requested.emit)
                 footer.addWidget(self._edit_button)
             self._copy_button = self._action_button("chat.message.copy", "ph.copy")

@@ -6,7 +6,7 @@ import sys
 from dataclasses import dataclass
 from typing import Literal
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -22,11 +22,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollBar,
     QSpinBox,
+    QStyledItemDelegate,
     QTableWidget,
     QTabWidget,
     QToolButton,
+    QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
 from ..resources import package_resource_path
 
@@ -34,26 +37,28 @@ from ..resources import package_resource_path
 @dataclass(frozen=True)
 class _Colors:
     brand_orange: str = "#ED6609"
-    ink: str = "#242429"
-    muted: str = "#5E5F68"
-    canvas: str = "#F7F7F8"
+    ink: str = "#262626"
+    muted: str = "#5F5F5F"
+    canvas: str = "#FAFAFA"
     surface: str = "#FFFFFF"
-    subtle: str = "#F0F0F2"
-    user_message: str = "#EDEDF0"
-    line: str = "#E4E4E8"
-    control_border: str = "#8A8B93"
-    action: str = "#2E2F34"
-    action_hover: str = "#404147"
-    action_pressed: str = "#222328"
+    chrome: str = "#EFEFEF"
+    sidebar: str = "#F2F2F2"
+    subtle: str = "#F4F4F4"
+    user_message: str = "#EFEFEF"
+    line: str = "#DFDFDF"
+    control_border: str = "#898989"
+    action: str = "#2C2C2C"
+    action_hover: str = "#434343"
+    action_pressed: str = "#1F1F1F"
     on_action: str = "#FFFFFF"
-    selected: str = "#E6E6EA"
-    focus: str = "#686A75"
-    link: str = "#46536B"
-    button_neutral: str = "#EFEFF1"
-    button_neutral_hover: str = "#E8E8EC"
-    button_neutral_pressed: str = "#DEDEE3"
-    button_disabled_text: str = "#777882"
-    disabled: str = "#EBEBEE"
+    selected: str = "#E3E3E3"
+    focus: str = "#696969"
+    link: str = "#454545"
+    button_neutral: str = "#EFEFEF"
+    button_neutral_hover: str = "#E7E7E7"
+    button_neutral_pressed: str = "#DFDFDF"
+    button_disabled_text: str = "#707070"
+    disabled: str = "#EEEEEE"
     success: str = "#236045"
     success_surface: str = "#E7F3EB"
     info: str = "#34516F"
@@ -75,6 +80,11 @@ class _Geometry:
     panel_radius: int = 10
     control_height: int = 34
     icon_size: int = 16
+    sidebar_width: int = 232
+    sidebar_min_width: int = 216
+    sidebar_max_width: int = 440
+    conversation_width: int = 880
+    inspector_record_height: int = 54
 
 
 COLORS = _Colors()
@@ -82,8 +92,8 @@ GEOMETRY = _Geometry()
 WINDOWS_UI_FAMILY = "Segoe UI"
 WINDOWS_CJK_FAMILY = "Microsoft YaHei UI"
 
-TextRole = Literal["title", "heading", "body", "caption"]
-ButtonRole = Literal["primary", "secondary", "quiet", "destructive"]
+TextRole = Literal["title", "heading", "body", "caption", "wordmark"]
+ButtonRole = Literal["primary", "secondary", "quiet", "destructive", "navigation", "field"]
 StatusTone = Literal["neutral", "info", "success", "warning", "error"]
 PanelTone = Literal["surface", "subtle", "info", "warning", "error"]
 
@@ -92,6 +102,7 @@ _TYPE = {
     "heading": (12.0, QFont.Weight.DemiBold),
     "body": (10.5, QFont.Weight.Normal),
     "caption": (9.0, QFont.Weight.Normal),
+    "wordmark": (13.5, QFont.Weight.DemiBold),
 }
 
 _TONES = {
@@ -110,6 +121,7 @@ class _ButtonColors:
     hover: str
     pressed: str
     focus: str
+    border: str = "transparent"
 
 
 _BUTTONS = {
@@ -127,12 +139,23 @@ _BUTTONS = {
     "destructive": _ButtonColors(
         "transparent", COLORS.error, COLORS.error_surface, COLORS.button_neutral_hover, COLORS.error,
     ),
+    "navigation": _ButtonColors(
+        COLORS.chrome, COLORS.ink, COLORS.button_neutral_hover,
+        COLORS.selected, COLORS.focus, COLORS.control_border,
+    ),
+    "field": _ButtonColors(
+        COLORS.surface, COLORS.ink, COLORS.subtle, COLORS.button_neutral_hover,
+        COLORS.focus, COLORS.control_border,
+    ),
 }
 
 
 def _text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = None) -> QFont:
     if sys.platform == "win32":
-        font.setFamilies([WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY])
+        families = [WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY]
+        if role == "wordmark":
+            families.insert(0, "Segoe UI Variable Display")
+        font.setFamilies(families)
     points, default_weight = _TYPE[role]
     font.setPointSizeF(points)
     font.setWeight(default_weight if weight is None else weight)
@@ -145,12 +168,12 @@ def configure_application_font(app: QApplication) -> None:
         app.setFont(_text_font(app.font(), "body"))
 
 
-def apply_theme(root: QWidget) -> None:
+def apply_theme(root: QWidget, *, background: str = COLORS.canvas) -> None:
     """Apply surface colors and body typography to a widget subtree."""
     root.setFont(_text_font(root.font(), "body"))
     palette = root.palette()
     for role, value in (
-        (QPalette.ColorRole.Window, COLORS.canvas),
+        (QPalette.ColorRole.Window, background),
         (QPalette.ColorRole.Base, COLORS.surface),
         (QPalette.ColorRole.AlternateBase, COLORS.canvas),
         (QPalette.ColorRole.WindowText, COLORS.ink),
@@ -169,11 +192,11 @@ def apply_theme(root: QWidget) -> None:
     root.setAutoFillBackground(True)
 
 
-def style_text(label: QLabel, role: TextRole = "body") -> None:
-    label.setFont(_text_font(label.font(), role))
-    palette = label.palette()
+def style_text(widget: QWidget, role: TextRole = "body") -> None:
+    widget.setFont(_text_font(widget.font(), role))
+    palette = widget.palette()
     palette.setColor(QPalette.ColorRole.WindowText, QColor(COLORS.muted if role == "caption" else COLORS.ink))
-    label.setPalette(palette)
+    widget.setPalette(palette)
 
 
 def style_panel(
@@ -198,22 +221,13 @@ def style_panel(
     """)
 
 
-def style_event_row(row: QFrame) -> None:
-    row.setFrameShape(QFrame.Shape.StyledPanel)
-    row.setProperty("xenixDesignEventRow", True)
-    row.setStyleSheet(f"""
-        QFrame[xenixDesignEventRow="true"] {{
-            background-color: transparent;
-            border: 0;
-            border-bottom: 1px solid {COLORS.line};
-        }}
-    """)
-
-
 def style_button(
     button: QPushButton | QToolButton, role: ButtonRole = "secondary", *, compact: bool = False,
+    align_left: bool = False, interaction_fill: bool = True,
 ) -> None:
     colors = _BUTTONS[role]
+    hover = colors.hover if interaction_fill else colors.background
+    pressed = colors.pressed if interaction_fill else colors.background
     padding = GEOMETRY.micro_gap if compact else GEOMETRY.content_gap
     weight = QFont.Weight.DemiBold if role == "primary" else QFont.Weight.Medium
     button.setFont(_text_font(button.font(), "body", weight=weight))
@@ -221,17 +235,19 @@ def style_button(
         button.setMinimumHeight(max(button.minimumHeight(), GEOMETRY.control_height))
         button.setIconSize(QSize(GEOMETRY.icon_size, GEOMETRY.icon_size))
     selector = "QToolButton" if isinstance(button, QToolButton) else "QPushButton"
+    alignment = "text-align: left;" if align_left or role == "navigation" else ""
     button.setStyleSheet(f"""
         {selector} {{
             background-color: {colors.background};
             color: {colors.text};
-            border: 1px solid transparent;
+            border: 1px solid {colors.border};
             border-radius: {GEOMETRY.control_radius}px;
             padding: 1px {padding}px;
+            {alignment}
         }}
-        {selector}:hover {{ background-color: {colors.hover}; }}
-        {selector}:pressed {{ background-color: {colors.pressed}; }}
-        {selector}:checked {{ background-color: {colors.pressed}; }}
+        {selector}:hover {{ background-color: {hover}; }}
+        {selector}:pressed {{ background-color: {pressed}; }}
+        {selector}:checked {{ background-color: {pressed}; }}
         {selector}:focus {{
             border: 2px solid {colors.focus};
             padding: 0 {padding - 1}px;
@@ -243,7 +259,7 @@ def style_button(
     """)
 
 
-def style_combo(combo: QComboBox, *, quiet: bool = False) -> None:
+def style_combo(combo: QComboBox, *, quiet: bool = False, compact_menu: bool = False) -> None:
     chevron = package_resource_path("chevron-down.svg").as_posix()
     background = COLORS.subtle if quiet else COLORS.surface
     border = "transparent" if quiet else COLORS.control_border
@@ -283,9 +299,93 @@ def style_combo(combo: QComboBox, *, quiet: bool = False) -> None:
             border: 1px solid {COLORS.line};
         }}
     """)
+    if compact_menu:
+        combo.setItemDelegate(QStyledItemDelegate(combo))
+        combo.setLabelDrawingMode(QComboBox.LabelDrawingMode.UseDelegate)
+        combo.view().setStyleSheet(f"""
+            QListView {{
+                background: {COLORS.surface};
+                color: {COLORS.ink};
+                border: 1px solid {COLORS.line};
+                padding: {GEOMETRY.micro_gap}px;
+                outline: none;
+            }}
+            QListView::item {{
+                min-height: 26px;
+                padding: 0 {GEOMETRY.micro_gap}px;
+                border-radius: {GEOMETRY.control_radius}px;
+            }}
+            QListView::item:selected, QListView::item:hover {{
+                background: {COLORS.selected};
+                color: {COLORS.ink};
+            }}
+        """)
 
 
-def style_scrollbar(bar: QScrollBar) -> None:
+class _ScrollThumb(QObject):
+    def __init__(self, bar: QScrollBar) -> None:
+        super().__init__(bar)
+        self._bar = bar
+        self._visible: bool | None = None
+        self._hovering = False
+        self._timeout = QTimer(self)
+        self._timeout.setSingleShot(True)
+        self._timeout.setInterval(800)
+        self._timeout.timeout.connect(self._conceal_when_idle)
+        bar.valueChanged.connect(self._reveal)
+        bar.sliderReleased.connect(self._conceal_when_idle)
+        bar.installEventFilter(self)
+        self._set_visible(False)
+
+    def _set_visible(self, visible: bool) -> None:
+        if self._visible == visible:
+            return
+        self._visible = visible
+        color = COLORS.control_border if visible else "transparent"
+        self._bar.setStyleSheet(f"""
+            QScrollBar:vertical {{ background: transparent; width: 10px; border: 0; margin: 0; }}
+            QScrollBar:horizontal {{ background: transparent; height: 10px; border: 0; margin: 0; }}
+            QScrollBar::handle:vertical {{
+                background: {color}; border: 2px solid transparent; border-radius: 5px; min-height: 24px;
+            }}
+            QScrollBar::handle:horizontal {{
+                background: {color}; border: 2px solid transparent; border-radius: 5px; min-width: 24px;
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
+        """)
+
+    def _reveal(self, _value: int) -> None:
+        if self._bar.isVisible():
+            self._set_visible(True)
+            self._timeout.start()
+
+    def _conceal_when_idle(self) -> None:
+        if not self._hovering and not self._timeout.isActive() and not self._bar.isSliderDown():
+            self._set_visible(False)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if isValid(self._bar) and isValid(self._timeout):
+            if event.type() == QEvent.Type.Enter:
+                self._hovering = True
+                self._set_visible(True)
+            elif event.type() == QEvent.Type.Leave:
+                self._hovering = False
+                self._conceal_when_idle()
+            elif event.type() == QEvent.Type.Hide:
+                self._hovering = False
+                self._timeout.stop()
+                self._set_visible(False)
+        return super().eventFilter(watched, event)
+
+
+def style_scrollbar(bar: QScrollBar, *, transient: bool = False) -> None:
+    if transient:
+        _ScrollThumb(bar)
+        return
+
     up = package_resource_path("chevron-up.svg").as_posix()
     down = package_resource_path("chevron-down.svg").as_posix()
     bar.setStyleSheet(f"""
@@ -316,8 +416,12 @@ def style_scrollbar(bar: QScrollBar) -> None:
     """)
 
 
-def style_list(view: QListWidget) -> None:
-    style_scrollbar(view.verticalScrollBar())
+def style_list(view: QListWidget, *, transient_scrollbar: bool = False, focus_item: bool = False) -> None:
+    style_scrollbar(view.verticalScrollBar(), transient=transient_scrollbar)
+    focus_outline = (
+        f"QListWidget::item:focus {{ border: 1px solid {COLORS.focus}; padding: 1px {GEOMETRY.micro_gap - 1}px; }}"
+        if focus_item else f"QListWidget:focus {{ border-color: {COLORS.focus}; }}"
+    )
     view.setStyleSheet(f"""
         QListWidget {{
             background: transparent;
@@ -325,17 +429,18 @@ def style_list(view: QListWidget) -> None:
             border-radius: {GEOMETRY.control_radius}px;
             outline: none;
         }}
-        QListWidget:focus {{ border-color: {COLORS.focus}; }}
         QListWidget::item {{
             border-radius: {GEOMETRY.control_radius}px;
             padding: 2px {GEOMETRY.micro_gap}px;
         }}
         QListWidget::item:hover {{ background: {COLORS.canvas}; }}
         QListWidget::item:selected {{ background: {COLORS.selected}; color: {COLORS.ink}; }}
+        {focus_outline}
     """)
 
 
-def style_menu(menu: QMenu) -> None:
+def style_menu(menu: QMenu, *, submenu_space: bool = False) -> None:
+    right_padding = GEOMETRY.content_gap + (GEOMETRY.control_gap if submenu_space else 0)
     menu.setStyleSheet(f"""
         QMenu {{
             background: {COLORS.surface};
@@ -344,7 +449,7 @@ def style_menu(menu: QMenu) -> None:
             padding: {GEOMETRY.micro_gap}px;
         }}
         QMenu::item {{
-            padding: {GEOMETRY.micro_gap}px {GEOMETRY.content_gap}px;
+            padding: {GEOMETRY.micro_gap}px {right_padding}px {GEOMETRY.micro_gap}px {GEOMETRY.content_gap}px;
             border-radius: {GEOMETRY.control_radius}px;
         }}
         QMenu::item:selected {{ background: {COLORS.selected}; }}
@@ -352,10 +457,20 @@ def style_menu(menu: QMenu) -> None:
     """)
 
 
-def style_table(table: QTableWidget) -> None:
+def inspector_page_layout(widget: QWidget, *, inset: bool = False) -> QVBoxLayout:
+    layout = QVBoxLayout(widget)
+    padding = GEOMETRY.content_gap if inset else 0
+    layout.setContentsMargins(padding, 0, padding, padding)
+    layout.setSpacing(GEOMETRY.control_gap)
+    return layout
+
+
+def style_table(table: QTableWidget, *, transient_scrollbar: bool = False) -> None:
     table.setShowGrid(False)
     table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-    style_scrollbar(table.verticalScrollBar())
+    style_scrollbar(table.verticalScrollBar(), transient=transient_scrollbar)
+    if transient_scrollbar:
+        style_scrollbar(table.horizontalScrollBar(), transient=True)
     table.setStyleSheet(f"""
         QTableWidget {{
             background: {COLORS.surface};
@@ -367,7 +482,6 @@ def style_table(table: QTableWidget) -> None:
         }}
         QTableWidget:focus {{ border-color: {COLORS.focus}; }}
         QTableWidget::item {{
-            border-bottom: 1px solid {COLORS.line};
             padding: 0 {GEOMETRY.micro_gap}px;
         }}
         QHeaderView::section {{
@@ -397,7 +511,12 @@ def style_tabs(tabs: QTabWidget) -> None:
     """)
 
 
-def style_input(editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit, *, invalid: bool = False) -> None:
+def style_input(
+    editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit,
+    *,
+    invalid: bool = False,
+    embedded: bool = False,
+) -> None:
     if isinstance(editor, QPlainTextEdit):
         selector = "QPlainTextEdit"
     else:
@@ -408,19 +527,22 @@ def style_input(editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit
             selector = "QKeySequenceEdit QLineEdit"
         else:
             selector = "QLineEdit"
-    border = COLORS.error if invalid else COLORS.control_border
+    border = COLORS.error if invalid else ("transparent" if embedded else COLORS.control_border)
     focus = COLORS.error if invalid else COLORS.focus
+    background = "transparent" if embedded else COLORS.surface
+    top_padding = 1 if embedded else GEOMETRY.micro_gap + 1
+    focus_top_padding = 0 if embedded else GEOMETRY.micro_gap
     style = f"""
         {selector} {{
-            background-color: {COLORS.surface};
+            background-color: {background};
             color: {COLORS.ink};
             border: 1px solid {border};
             border-radius: {GEOMETRY.control_radius}px;
-            padding: {GEOMETRY.micro_gap + 1}px {GEOMETRY.control_gap + 1}px;
+            padding: {top_padding}px {GEOMETRY.control_gap + 1}px {GEOMETRY.micro_gap + 1}px;
         }}
         {selector}:focus {{
             border: 2px solid {focus};
-            padding: {GEOMETRY.micro_gap}px {GEOMETRY.control_gap}px;
+            padding: {focus_top_padding}px {GEOMETRY.control_gap}px {GEOMETRY.micro_gap}px;
         }}
         {selector}:disabled {{
             background-color: {COLORS.disabled};

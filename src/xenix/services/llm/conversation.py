@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import select
+from sqlmodel import Session, select
 
 from ...exceptions import NotFoundError, ValidationError, report_exception
 from ...observability import (
@@ -35,7 +35,7 @@ from ..storage.models import (
     ConversationThreadRow,
     default_agent_thread_system_prompt,
 )
-from ..storage.repositories import ConversationRepository
+from ..storage.repositories import ConversationRepository, ProjectRepository
 from .conversation_messages import (
     build_final_message_rows,
     build_provider_messages,
@@ -143,15 +143,24 @@ class LLMConversationService(TitleGenerationMixin):
         now = _utc_now()
         row = ConversationThreadRow(
             title=title,
+            project_id=input_data.project_id,
             system_prompt=system_prompt,
             selected_fq_model_key=model_key,
             created_at=now,
             updated_at=now,
         )
         with self._session_factory() as session:
+            if input_data.project_id is not None:
+                self._require_workspace(session, input_data.project_id)
             self._repository.create_thread(session, row)
             session.commit()
         return ConversationSnapshot(thread=row, messages=[])
+
+    @staticmethod
+    def _require_workspace(session: Session, project_id: int) -> None:
+        project = ProjectRepository().get(session, project_id)
+        if project is None or not project.is_workspace:
+            raise NotFoundError(f"Project '{project_id}' was not found.")
 
     def list_threads(self) -> list[ConversationThreadRow]:
         with self._session_factory() as session:
@@ -177,6 +186,22 @@ class LLMConversationService(TitleGenerationMixin):
                     raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
                 session.commit()
             return self.get_thread_snapshot(thread_id)
+
+    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
+        with self._pending_lock, self._gate(thread_id), self._session_factory() as session:
+            thread = self._repository.get_thread(session, thread_id)
+            if thread is None:
+                raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+            if thread.project_id == project_id:
+                return
+            with self._claims_lock:
+                submitting = thread_id in self._claims
+            if submitting or self._repository.list_pending(session, thread_id):
+                raise ValidationError("Cannot move a conversation while a submission is active.")
+            if project_id is not None:
+                self._require_workspace(session, project_id)
+            thread.project_id = project_id
+            session.commit()
 
     def set_thread_model(self, thread_id: int, fq_model_key: str) -> ConversationSnapshot:
         selected = self.validate_fq_model_key(fq_model_key)

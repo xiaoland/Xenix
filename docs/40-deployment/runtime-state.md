@@ -8,7 +8,7 @@ Developers and support operators use this runbook to locate active state, invest
 
 `XENIX_APP_HOME` selects an explicit runtime home; otherwise Xenix uses its platform default. On Windows this is normally `%LOCALAPPDATA%\Xenix`. Resolve the active home before acting, especially when tests or isolated runs override it.
 
-Development and manual acceptance use the current worktree's persistent `.runtime/dev`. [Run the development app](../../CONTRIBUTING.md#run-the-development-app)
+Development defaults to the current worktree's persistent `.runtime/dev`. For manual acceptance with data from another worktree, explicitly select the intended home. Use a separate copy when the newer code must migrate data that the original branch still uses. Preserve the referenced app-owned files and verify their paths resolve inside the copy before using it. [Run the development app](../../CONTRIBUTING.md#run-the-development-app)
 
 Treat its contents by ownership:
 

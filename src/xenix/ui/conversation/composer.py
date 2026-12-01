@@ -9,21 +9,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ..design import style_button, style_combo, style_input, style_panel, style_text
-from ..icons import attach_file_icon, spinner_icon
+from ..design import GEOMETRY, style_button, style_combo, style_input, style_menu, style_panel, style_text
+from ..icons import attach_file_icon, icon, spinner_icon
 from ..semantic_identity import identify
 from .presentation import (
     ComposerAttachmentState,
@@ -32,6 +34,9 @@ from .presentation import (
 )
 from .shortcuts import ConversationShortcuts
 from .widgets import AttachmentChip, AutoGrowingTextEdit
+
+
+_COMPOSER_HORIZONTAL_PADDING = 10
 
 
 class ChatComposer(QWidget):
@@ -43,6 +48,9 @@ class ChatComposer(QWidget):
     step_budget_continue_requested = Signal()
     step_budget_stop_requested = Signal()
     model_selected = Signal(str)
+    data_requested = Signal()
+    attachment_menu_opening = Signal()
+    project_selected = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -51,6 +59,8 @@ class ChatComposer(QWidget):
         self._running = False
         self._preparing_submission = False
         self._awaiting_step_confirmation = False
+        self._workspace_mode = False
+        self._wrap_draft_controls = False
         self._model_options: list[tuple[str, str]] = []
         self.setAcceptDrops(True)
 
@@ -60,7 +70,9 @@ class ChatComposer(QWidget):
         style_panel(self._composer)
         composer_layout = QVBoxLayout(self._composer)
         composer_layout.setObjectName("chatComposerLayout")
-        composer_layout.setContentsMargins(10, 8, 10, 8)
+        composer_layout.setContentsMargins(
+            _COMPOSER_HORIZONTAL_PADDING, GEOMETRY.content_gap, _COMPOSER_HORIZONTAL_PADDING, 8,
+        )
         composer_layout.setSpacing(7)
 
         self._attachment_bar = QWidget()
@@ -74,20 +86,41 @@ class ChatComposer(QWidget):
         self._attach_button = QPushButton()
         self._configure_attach_button(self._attach_button)
         style_button(self._attach_button, "quiet", compact=True)
-        self._attach_button.clicked.connect(self._choose_files)
+        self._attach_button.clicked.connect(self._choose_attachment)
+        self._attachments_menu = QMenu(self._attach_button)
+        style_menu(self._attachments_menu)
+        self._add_files_action = self._attachments_menu.addAction("")
+        self._add_files_action.triggered.connect(self._choose_files)
+        self._choose_data_action = self._attachments_menu.addAction("")
+        self._choose_data_action.setObjectName("workbenchAttachRegisteredData")
+        self._choose_data_action.triggered.connect(self.data_requested)
 
         self._editor = AutoGrowingTextEdit(max_lines=6)
         self._editor.setObjectName("chatComposerEditor")
-        style_input(self._editor)
+        style_input(self._editor, embedded=True)
         self._editor.submit_requested.connect(self._handle_button_clicked)
         self._editor.steer_requested.connect(self._handle_steer_clicked)
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
+        self._editor.textChanged.connect(self._sync_composer_controls_enabled)
+
+        self._project_picker = QComboBox()
+        self._project_picker.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._project_picker.setMinimumWidth(132)
+        self._project_picker.setMaximumWidth(176)
+        self._project_picker.setFixedHeight(34)
+        self._project_picker.setIconSize(QSize(15, 15))
+        style_combo(self._project_picker, quiet=True, compact_menu=True)
+        self._project_picker.currentIndexChanged.connect(
+            lambda _index: self.project_selected.emit(self._project_picker.currentData())
+        )
+        self._project_picker.hide()
+        identify(self._project_picker, "workbench.composer.project-picker")
 
         self._model_picker = QComboBox()
         self._model_picker.setObjectName("modelPicker")
-        self._model_picker.setMinimumWidth(180)
+        self._model_picker.setMinimumWidth(130)
         self._model_picker.setFixedHeight(34)
-        style_combo(self._model_picker, quiet=True)
+        style_combo(self._model_picker, quiet=True, compact_menu=True)
         self._model_picker.currentIndexChanged.connect(self._handle_model_picker_changed)
 
         self._send_button = QPushButton()
@@ -134,28 +167,39 @@ class ChatComposer(QWidget):
         step_confirmation_layout.addWidget(self._step_stop_button, 0, Qt.AlignVCenter)
         self._step_confirmation_bar.hide()
 
-        self._composer_controls_row = QHBoxLayout()
+        self._composer_controls_row = QGridLayout()
         self._composer_controls_row.setObjectName("chatComposerControlsRow")
         self._composer_controls_row.setContentsMargins(0, 0, 0, 0)
         self._composer_controls_row.setSpacing(8)
-        self._composer_controls_row.addWidget(self._attach_button)
-        self._composer_controls_row.addStretch(1)
-        self._composer_controls_row.addWidget(self._model_picker)
-        self._composer_controls_row.addWidget(self._stop_button)
-        self._composer_controls_row.addWidget(self._steer_button)
-        self._composer_controls_row.addWidget(self._send_button)
+        self._draft_controls = QWidget()
+        draft_layout = QHBoxLayout(self._draft_controls)
+        draft_layout.setContentsMargins(0, 0, 0, 0)
+        draft_layout.setSpacing(8)
+        draft_layout.addWidget(self._attach_button)
+        draft_layout.addWidget(self._project_picker)
+        self._send_controls = QWidget()
+        send_layout = QHBoxLayout(self._send_controls)
+        send_layout.setContentsMargins(0, 0, 0, 0)
+        send_layout.setSpacing(8)
+        send_layout.addWidget(self._model_picker)
+        send_layout.addWidget(self._stop_button)
+        send_layout.addWidget(self._steer_button)
+        send_layout.addWidget(self._send_button)
+        self._composer_controls_row.setColumnStretch(1, 1)
+        self._composer_controls_row.addWidget(self._draft_controls, 0, 0, Qt.AlignmentFlag.AlignLeft)
+        self._composer_controls_row.addWidget(self._send_controls, 0, 2, Qt.AlignmentFlag.AlignRight)
 
         composer_layout.addWidget(self._step_confirmation_bar)
-        composer_layout.addWidget(self._attachment_bar)
         composer_layout.addWidget(self._editor)
         composer_layout.addLayout(self._composer_controls_row)
 
         self._composer_shell = QWidget()
         self._composer_shell.setObjectName("chatComposerShell")
-        composer_shell_layout = QHBoxLayout(self._composer_shell)
+        composer_shell_layout = QVBoxLayout(self._composer_shell)
         composer_shell_layout.setObjectName("chatComposerShellLayout")
         composer_shell_layout.setContentsMargins(0, 0, 0, 0)
-        composer_shell_layout.setSpacing(0)
+        composer_shell_layout.setSpacing(6)
+        composer_shell_layout.addWidget(self._attachment_bar)
         composer_shell_layout.addWidget(self._composer, 1)
 
         self._composer_drop_overlay = QFrame(self._composer_shell)
@@ -211,8 +255,10 @@ class ChatComposer(QWidget):
     def retranslate_ui(self) -> None:
         self._editor.setPlaceholderText(self.tr("Message Xenix"))
         self._editor.setAccessibleName(self.tr("Message Xenix"))
-        self._attach_button.setToolTip(self.tr("Attach files"))
-        self._attach_button.setAccessibleName(self.tr("Attach files"))
+        self._retranslate_attachment_button()
+        self._add_files_action.setText(self.tr("Add files…"))
+        self._choose_data_action.setText(self.tr("Select registered data"))
+        self._project_picker.setAccessibleName(self.tr("Project for this analysis"))
         self._model_picker.setToolTip(self.tr("Model for the next turn"))
         self._model_picker.setAccessibleName(self.tr("Model for the next turn"))
         self._step_continue_button.setText(self.tr("Continue"))
@@ -229,6 +275,54 @@ class ChatComposer(QWidget):
         if event.type() == QEvent.LanguageChange:
             self.retranslate_ui()
         super().changeEvent(event)
+
+    def set_workspace_context(self, projects: dict[int, str], *, selected: int | None, draft: bool) -> None:
+        no_project = self.tr("No project")
+        with QSignalBlocker(self._project_picker):
+            self._project_picker.clear()
+            self._project_picker.addItem(icon("ph.chat-circle"), no_project, None)
+            for project_id, name in projects.items():
+                self._project_picker.addItem(icon("ph.folder-simple"), name, project_id)
+                self._project_picker.setItemData(
+                    self._project_picker.count() - 1, name, Qt.ItemDataRole.ToolTipRole,
+                )
+            if selected is not None:
+                self._project_picker.setCurrentIndex(max(0, self._project_picker.findData(selected)))
+        metrics = self._project_picker.fontMetrics()
+        choice_width = max(metrics.horizontalAdvance(name) for name in (no_project, *projects.values()))
+        self._project_picker.view().setMinimumWidth(min(360, choice_width + 54))
+        self._project_picker.setToolTip(self._project_picker.currentText())
+        self._project_picker.setVisible(draft and bool(projects))
+        self._layout_draft_controls()
+        if not self._workspace_mode:
+            self._workspace_mode = True
+            self._retranslate_attachment_button()
+
+    def set_registered_data_available(self, available: bool) -> None:
+        self._choose_data_action.setVisible(available)
+
+    def _retranslate_attachment_button(self) -> None:
+        label = self.tr("Attachments") if self._workspace_mode else self.tr("Attach files")
+        self._attach_button.setToolTip(label)
+        self._attach_button.setAccessibleName(label)
+
+    def attach_dataset(self, key: str, title: str) -> None:
+        if not self._editor.isEnabled() or key in self._attachment_states:
+            return
+        self._attached_files.append(key)
+        self._attachment_states[key] = ComposerAttachmentState(
+            path=key, label=title, status=ComposerAttachmentStatus.READY,
+        )
+        self._refresh_attachment_chips()
+        self._sync_composer_controls_enabled()
+
+    def restore_draft(self, text: str, states: tuple[ComposerAttachmentState, ...]) -> None:
+        self._preparing_submission = False
+        self._attached_files = [state.path for state in states]
+        self._attachment_states = {state.path: state for state in states}
+        self._editor.setPlainText(text)
+        self._refresh_attachment_chips()
+        self._sync_composer_controls_enabled()
 
     def set_running(self, running: bool) -> None:
         self._running = running
@@ -300,6 +394,7 @@ class ChatComposer(QWidget):
                 self._model_picker.setCurrentIndex(index)
         self._model_picker.blockSignals(False)
         self._sync_composer_controls_enabled()
+        self._layout_draft_controls()
 
     def set_selected_fq_model_key(self, fq_model_key: str | None) -> bool:
         if not fq_model_key:
@@ -423,6 +518,7 @@ class ChatComposer(QWidget):
     def eventFilter(self, watched, event) -> bool:  # type: ignore[override]
         if watched is self._composer_shell and event.type() == QEvent.Resize:
             self._sync_composer_drop_overlay_geometry()
+            self._layout_draft_controls()
         if self._is_composer_drop_target(watched):
             if event.type() in {QEvent.DragEnter, QEvent.DragMove}:
                 if self._can_accept_file_drop(event):
@@ -443,6 +539,34 @@ class ChatComposer(QWidget):
             if event.type() == QEvent.DragLeave and watched is self._composer_shell:
                 self._set_composer_drop_hover(False)
         return super().eventFilter(watched, event)
+
+    def _layout_draft_controls(self) -> None:
+        available = self._composer_shell.width() - 2 * _COMPOSER_HORIZONTAL_PADDING
+        required = (
+            self._draft_controls.sizeHint().width() + self._send_controls.sizeHint().width()
+            + self._composer_controls_row.horizontalSpacing()
+        )
+        wrap = not self._project_picker.isHidden() and available < required
+        if wrap == self._wrap_draft_controls:
+            return
+        self._wrap_draft_controls = wrap
+        self._composer_controls_row.removeWidget(self._send_controls)
+        if wrap:
+            self._composer_controls_row.addWidget(self._send_controls, 1, 0, 1, 3, Qt.AlignmentFlag.AlignRight)
+        else:
+            self._composer_controls_row.addWidget(self._send_controls, 0, 2, Qt.AlignmentFlag.AlignRight)
+
+    def _choose_attachment(self) -> None:
+        if not self._workspace_mode:
+            self._choose_files()
+            return
+        self.attachment_menu_opening.emit()
+        if not self._choose_data_action.isVisible():
+            self._choose_files()
+            return
+        self._attachments_menu.ensurePolished()
+        origin = self._attach_button.mapToGlobal(QPoint(0, -self._attachments_menu.sizeHint().height()))
+        self._attachments_menu.popup(origin)
 
     def _choose_files(self) -> None:
         paths, _selected_filter = QFileDialog.getOpenFileNames(
@@ -502,16 +626,15 @@ class ChatComposer(QWidget):
     def _remove_attached_file(self, path: str, *, notify: bool = True) -> None:
         if self._preparing_submission:
             return
-        resolved_path = str(Path(path).resolve())
-        if resolved_path not in self._attached_files:
+        if path not in self._attachment_states:
             return
-        self._attached_files.remove(resolved_path)
-        self._attachment_states.pop(resolved_path, None)
+        self._attached_files.remove(path)
+        self._attachment_states.pop(path)
         self._refresh_attachment_chips()
         self._sync_send_button_text()
         self._sync_composer_controls_enabled()
         if notify:
-            self.attachment_removed.emit(resolved_path)
+            self.attachment_removed.emit(path)
 
     def _install_composer_drop_filters(self) -> None:
         widgets = [
@@ -583,7 +706,11 @@ class ChatComposer(QWidget):
         can_edit = not self._preparing_submission and not self._awaiting_step_confirmation
         self._editor.setEnabled(can_edit)
         self._attach_button.setEnabled(can_edit)
-        send_enabled = can_edit and not self._has_unready_attachments()
+        self._project_picker.setEnabled(can_edit)
+        send_enabled = (
+            can_edit and not self._has_unready_attachments()
+            and bool(self._editor.toPlainText().strip() or self._attached_files)
+        )
         self._send_button.setEnabled(send_enabled)
         self._steer_button.setEnabled(send_enabled)
         self._stop_button.setEnabled(self._running and not self._awaiting_step_confirmation)

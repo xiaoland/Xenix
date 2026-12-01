@@ -217,6 +217,10 @@ def test_reused_model_explanation_is_attributed_to_new_conversation(storage, rec
     items = query.list_outputs(AuditScope(thread_id=202))
     assert items[0].membership == "referenced"
     assert items[0].thread_id == 201
+    assert not query.list_outputs(AuditScope(thread_id=202), membership="generated", limit=1)
+    assert [item.reference for item in query.list_outputs(
+        AuditScope(thread_id=202), membership="referenced", limit=1,
+    )] == [recorded_model]
     AuditExplanationService(storage.session_factory).explain(
         recorded_model,
         text="For this purchasing plan, allow a buffer of 12 units; seasonality is untested.",

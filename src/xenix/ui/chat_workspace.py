@@ -27,11 +27,12 @@ from ..services.agent.harness_service import (
     SourceAttachmentInput,
     SubmitUserTurnInput,
 )
+from ..services.agent.source_attachments import DatasetAttachmentInput
 from ..services.artifact_service import ArtifactService
 from ..services.link_router import LinkRouter
 from ..services.llm import ConversationSnapshot, LLMService
 from ..services.llm.conversation_models import UserMessageReplacement
-from .chatbot import ComposerAttachmentStatus, ThreadDetailView
+from .chatbot import ComposerAttachmentState, ComposerAttachmentStatus, ThreadDetailView
 from .dialogs import confirm_action, style_progress_dialog
 from .conversation.clipboard import message_clipboard
 from .conversation.execution import SubmissionExecutor, ThreadedSubmissionExecutor
@@ -60,10 +61,11 @@ class _ServiceLinkActivationFailed:
     message: str
 
 
-@dataclass
-class _ComposerAttachmentRecord:
-    path: str
-    attachment: SourceAttachmentInput
+_DraftAttachment = SourceAttachmentInput | DatasetAttachmentInput
+
+
+def _dataset_key(dataset_id: int) -> str:
+    return f"dataset:{dataset_id}"
 
 
 @dataclass
@@ -89,6 +91,11 @@ class _ThreadInput:
     active: _Submission | None = None
     steer_requested: threading.Event = field(default_factory=threading.Event)
     paused: bool = False
+    project_id: int | None = None
+    draft_text: str = ""
+    draft_model: str = ""
+    draft_states: tuple[ComposerAttachmentState, ...] = ()
+    draft_records: dict[str, _DraftAttachment] = field(default_factory=dict)
 
 
 class ChatWorkspace(QObject):
@@ -99,6 +106,7 @@ class ChatWorkspace(QObject):
     _harness_failure_received = Signal(str, object)
     _service_link_activation_succeeded = Signal(object)
     _service_link_activation_failed = Signal(object)
+    artifact_preview_requested = Signal(str)
 
     def __init__(
         self,
@@ -123,10 +131,12 @@ class ChatWorkspace(QObject):
         self._thread_detail_view = thread_detail_view
         self._lane = _ThreadInput()
         self._by_thread: dict[int, _ThreadInput] = {}
+        self._new_drafts: dict[int | None, _ThreadInput] = {None: self._lane}
+        self._draft_origin: int | None = None
         self._by_submission: dict[str, _ThreadInput] = {}
         self._closed = False
         self._conversation_executor = conversation_executor or ThreadedSubmissionExecutor(self._submission_stream)
-        self._composer_attachments: dict[str, _ComposerAttachmentRecord] = {}
+        self._composer_attachments = self._lane.draft_records
         self._service_link_progress_dialog: QProgressDialog | None = None
         self._active_service_link_activation_ids: set[str] = set()
 
@@ -141,11 +151,12 @@ class ChatWorkspace(QObject):
         self._thread_detail_view.files_attached.connect(self._register_source_attachments)
         self._thread_detail_view.attachment_removed.connect(self._discard_composer_attachment)
         self._thread_detail_view.model_selected.connect(self._update_thread_model)
-        self._thread_detail_view.service_link_activated.connect(self._open_service_link)
-        self._thread_detail_view.source_file_activated.connect(self._open_source_file)
+        self._thread_detail_view.service_link_activated.connect(self._open_conversation_link)
+        self._thread_detail_view.source_file_activated.connect(self.open_source_file)
         self._thread_detail_view.stop_requested.connect(self._request_harness_stop)
         self._history_panel.thread_open_requested.connect(self._open_history_thread)
-        self._history_panel.new_thread_requested.connect(self._create_agent_thread)
+        self._history_panel.new_thread_requested.connect(self.start_analysis)
+        self._history_panel.thread_project_changed.connect(self._on_history_thread_project_changed)
         self._history_panel.thread_deleted.connect(self._on_history_thread_deleted)
         self._harness_failure_received.connect(self._render_harness_error)
         self.harness_stream_event.connect(self._render_harness_stream_event)
@@ -159,6 +170,10 @@ class ChatWorkspace(QObject):
         return self._lane.controller.thread_id
 
     @property
+    def conversation_project_id(self) -> int | None:
+        return self._lane.project_id
+
+    @property
     def conversation_idle(self) -> bool:
         return self._lane.active is None
 
@@ -167,17 +182,11 @@ class ChatWorkspace(QObject):
         return lane is not None and (lane.active is not None or bool(lane.waiting))
 
     @property
-    def composer_attachments(self) -> dict[str, _ComposerAttachmentRecord]:
+    def composer_attachments(self) -> dict[str, _DraftAttachment]:
         return self._composer_attachments
 
     def refresh_history(self, *, selected_thread_id: int | None = None) -> None:
         self._history_panel.refresh(selected_thread_id)
-
-    def open_initial_thread(self) -> None:
-        self.refresh_history()
-        first_thread_id = self._history_panel.first_thread_id
-        if first_thread_id is not None:
-            self._history_panel.open_thread(first_thread_id)
 
     def sync_model_options(self) -> None:
         options = [(option.fq_model_key, option.label) for option in self._llm_service.model_options()]
@@ -245,13 +254,28 @@ class ChatWorkspace(QObject):
         self._accept_message(text, file_paths, fq_model_key, steer=True)
 
     def _accept_message(self, text: str, file_paths: list[str], fq_model_key: str, *, steer: bool) -> None:
-        source_attachments = self._ready_source_attachments(file_paths)
-        if source_attachments is None:
+        attachments = [self._composer_attachments.get(key) for key in file_paths]
+        if any(attachment is None for attachment in attachments):
             return
+        if self.conversation_thread_id is None:
+            try:
+                snapshot = self._agent_harness_service.create_thread(
+                    interface_locale=self._current_locale(), project_id=self._lane.project_id,
+                )
+            except XenixError as exc:
+                self._thread_detail_view.show_operation_error(str(exc))
+                return
+            thread_id = snapshot.thread.id
+            self._new_drafts.pop(self._draft_origin, None)
+            self._lane.controller.select_thread(thread_id)
+            self._by_thread[thread_id] = self._lane
+            self._thread_detail_view.set_draft_view(False)
+            self.conversation_changed.emit(thread_id)
         entry = _Submission(SubmitUserTurnInput(
             thread_id=self.conversation_thread_id,
             text=text,
-            source_attachments=source_attachments,
+            source_attachments=[item for item in attachments if isinstance(item, SourceAttachmentInput)],
+            dataset_attachments=[item for item in attachments if isinstance(item, DatasetAttachmentInput)],
             fq_model_key=fq_model_key or None,
             interface_locale=self._current_locale(),
             client_submission_id=uuid4().hex,
@@ -290,10 +314,7 @@ class ChatWorkspace(QObject):
             )
             self._thread_detail_view.show_operation_error(str(exc))
             return
-        self._composer_attachments[normalized_path] = _ComposerAttachmentRecord(
-            path=normalized_path,
-            attachment=attachment,
-        )
+        self._composer_attachments[normalized_path] = attachment
         self._thread_detail_view.set_attachment_status(
             normalized_path,
             ComposerAttachmentStatus.READY,
@@ -373,7 +394,8 @@ class ChatWorkspace(QObject):
     def _render_queue(self) -> None:
         self._thread_detail_view.message_queue.set_messages(tuple(
             QueuedMessage(
-                entry.input.client_submission_id or "", entry.input.text, len(entry.paths),
+                entry.input.client_submission_id or "", entry.input.text,
+                len(entry.paths) + len(entry.input.dataset_attachments),
                 entry.steering, entry.edit_message_id is not None, entry.failure,
             )
             for entry in self._lane.waiting
@@ -399,6 +421,8 @@ class ChatWorkspace(QObject):
             else:
                 editor.setPlainText(entry.input.text)
         self._thread_detail_view.composer.add_local_files(entry.paths)
+        for dataset in entry.input.dataset_attachments:
+            self.attach_dataset(dataset)
         self._remove_queued_message(submission_id)
         editor.setFocus()
 
@@ -411,6 +435,8 @@ class ChatWorkspace(QObject):
     def _clear_submitted_draft(self, entry: _Submission) -> None:
         for path in entry.paths:
             self._composer_attachments.pop(path, None)
+        for dataset in entry.input.dataset_attachments:
+            self._composer_attachments.pop(_dataset_key(dataset.dataset_id), None)
         self._thread_detail_view.acknowledge_composer_submission()
 
     def _copy_message(self, message_id: int) -> None:
@@ -484,20 +510,18 @@ class ChatWorkspace(QObject):
             raise ValueError(QCoreApplication.translate("MainWindow", "The selected source path is not a file."))
         return SourceAttachmentInput(file_path=str(source_path))
 
-    def _ready_source_attachments(self, file_paths: list[str]) -> list[SourceAttachmentInput] | None:
-        attachments: list[SourceAttachmentInput] = []
-        for file_path in file_paths:
-            record = self._composer_attachments.get(str(Path(file_path).resolve()))
-            if record is None:
-                return None
-            attachments.append(record.attachment)
-        return attachments
+    def attach_dataset(self, dataset: DatasetAttachmentInput) -> None:
+        composer = self._thread_detail_view.composer
+        if composer.editor.isEnabled():
+            key = _dataset_key(dataset.dataset_id)
+            self._composer_attachments[key] = dataset
+            composer.attach_dataset(key, dataset.name)
 
     def _discard_composer_attachment(self, file_path: str) -> None:
-        self._composer_attachments.pop(str(Path(file_path).resolve()), None)
+        self._composer_attachments.pop(file_path, None)
 
     @staticmethod
-    def _open_source_file(file_path: str) -> None:
+    def open_source_file(file_path: str) -> None:
         """Open an ephemeral Chatbot source target without treating it as an Artifact."""
 
         try:
@@ -614,6 +638,12 @@ class ChatWorkspace(QObject):
 
     # Service link activation ------------------------------------------------
 
+    def _open_conversation_link(self, uri: str) -> None:
+        if QUrl(uri).scheme() == "artifact":
+            self.artifact_preview_requested.emit(uri)
+        else:
+            self._open_service_link(uri)
+
     def _open_service_link(self, uri: str) -> None:
         activation_id = uuid4().hex
         thread_id = self.conversation_thread_id
@@ -698,6 +728,8 @@ class ChatWorkspace(QObject):
             self._open_history_thread(thread_id)
         except XenixError as exc:
             self._thread_detail_view.show_operation_error(str(exc))
+        else:
+            self.refresh_history(selected_thread_id=thread_id)
 
     def open_artifact(self, uri: str) -> None:
         self._open_service_link(uri)
@@ -731,49 +763,85 @@ class ChatWorkspace(QObject):
 
     # Thread lifecycle -------------------------------------------------------
 
-    def _create_agent_thread(self) -> None:
-        snapshot = self._agent_harness_service.create_thread(
-            interface_locale=self._current_locale(),
-        )
-        self._select_conversation_thread(snapshot.thread.id)
-        self._sync_thread_model_picker(snapshot)
-        self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
-        self.refresh_history(selected_thread_id=snapshot.thread.id)
+    def start_analysis(self, project_id: int | None = None) -> None:
+        self._history_panel.clear_active_thread()
+        self._select_conversation_thread(None, project_id=project_id)
+        self._thread_detail_view.clear_messages()
+        self._thread_detail_view.set_draft_view(True)
+        self._thread_detail_view.composer.editor.setFocus()
+
+    def choose_draft_project(self, project_id: int | None) -> None:
+        if self.conversation_thread_id is None:
+            self._lane.project_id = project_id
+            self.conversation_changed.emit(None)
 
     def _open_history_thread(self, thread_id: int) -> None:
         snapshot = self._agent_harness_service.get_thread_snapshot(thread_id)
-        self._select_conversation_thread(thread_id)
+        self._select_conversation_thread(thread_id, project_id=snapshot.thread.project_id)
+        self._thread_detail_view.set_draft_view(False)
         self._sync_thread_model_picker(snapshot)
         self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
         self._drain_queue(self._lane)
 
     conversation_changed = Signal(object)
+    conversation_selected = Signal()
 
-    def _select_conversation_thread(self, thread_id: int | None) -> None:
+    def _select_conversation_thread(self, thread_id: int | None, *, project_id: int | None = None) -> None:
         previous = self._lane
-        lane = self._by_thread.get(thread_id) if thread_id is not None else None
+        lane = (
+            self._by_thread.get(thread_id) if thread_id is not None
+            else self._new_drafts.setdefault(project_id, _ThreadInput(project_id=project_id))
+        )
+        if thread_id is None:
+            self._draft_origin = project_id
+            assert lane is not None
+            lane.project_id = project_id
         if lane is None:
-            lane = _ThreadInput()
+            lane = _ThreadInput(project_id=project_id)
             if thread_id is not None:
                 lane.controller.select_thread(thread_id)
                 self._by_thread[thread_id] = lane
-        if previous is not lane and previous.active is not None:
-            previous.active.holding_draft = False
-        self._lane = lane
+        if previous is not lane:
+            self._switch_composer_draft(previous, lane)
+            self._lane = lane
         self.conversation_changed.emit(thread_id)
+        self.conversation_selected.emit()
         self._thread_detail_view.clear_operation_notification()
         if lane.active is None or not lane.active.holding_draft:
             self._thread_detail_view.abort_composer_submission()
             self._thread_detail_view.set_running(lane.active is not None and not lane.paused)
         self._render_queue()
 
+    def _switch_composer_draft(self, previous: _ThreadInput, lane: _ThreadInput) -> None:
+        composer = self._thread_detail_view.composer
+        if previous.active is not None and previous.active.holding_draft:
+            # A sent turn owns this input. Recovery goes to its original queue.
+            previous.active.holding_draft = False
+            previous.draft_text = ""
+            previous.draft_states = ()
+            previous.draft_records.clear()
+        else:
+            previous.draft_text = composer.editor.toPlainText()
+            previous.draft_states = tuple(composer.attachment_states.values())
+            previous.draft_model = composer.selected_fq_model_key()
+            previous.draft_records = self._composer_attachments
+        self._composer_attachments = lane.draft_records
+        composer.restore_draft(lane.draft_text, lane.draft_states)
+        composer.set_selected_fq_model_key(lane.draft_model or self._llm_service.default_fq_model_key())
+
+    def _on_history_thread_project_changed(self, thread_id: int, project_id: int | None) -> None:
+        lane = self._by_thread.get(thread_id)
+        if lane is not None:
+            lane.project_id = project_id
+            if lane is self._lane:
+                self.conversation_changed.emit(thread_id)
+
     def _on_history_thread_deleted(self, thread_id: int) -> None:
         self._by_thread.pop(thread_id, None)
         if self.conversation_thread_id != thread_id:
             self.refresh_history(selected_thread_id=self.conversation_thread_id)
             return
-        self._select_conversation_thread(None)
-        self._thread_detail_view.clear_messages()
+        self.start_analysis()
         self.refresh_history()
         first_thread_id = self._history_panel.first_thread_id
         if first_thread_id is not None:

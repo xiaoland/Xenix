@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
@@ -32,6 +33,9 @@ class _SyntheticHistory:
         summary = HistoryThreadSummary(thread_id, title)
         self._threads = [summary if row.id == thread_id else row for row in self._threads]
         return summary
+
+    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
+        self._threads = [replace(row, project_id=project_id) if row.id == thread_id else row for row in self._threads]
 
     def delete_thread(self, thread_id: int) -> None:
         self._threads = [row for row in self._threads if row.id != thread_id]

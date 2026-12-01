@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from xenix.ui.design import GEOMETRY
+
 from .contracts import ScenarioSpec
 from .audit_scenarios import AUDIT_SCENARIOS
 from .design_scenarios import (
@@ -58,7 +60,7 @@ _SCENARIOS = (*AUDIT_SCENARIOS,
         id="main.history-populated",
         title="Populated history panel",
         description="Production history panel with synthetic summaries; not a full app shell.",
-        viewport_width=248,
+        viewport_width=GEOMETRY.sidebar_width,
         viewport_height=680,
         build=build_history_populated,
     ),

@@ -12,7 +12,6 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 from queue import SimpleQueue
 from typing import Any, Iterator
 from uuid import uuid4
@@ -25,7 +24,6 @@ from ..dataset_service import (
     DatasetAuditPresentation,
     DatasetService,
     DatasetSourcePresentation,
-    RegisterDatasetInput,
 )
 from ..llm import (
     AppendUserMessageInput,
@@ -60,21 +58,9 @@ from .chatbot_events import (
     project_chatbot_events,
 )
 from .tool_presentations import tool_presentation_for_name
+from .source_attachments import DatasetAttachmentInput, SourceAttachmentInput, import_source_attachment
 
 LOGGER = logging.getLogger(__name__)
-
-
-class DatasetAttachmentInput(SQLModel):
-    dataset_id: int
-    name: str
-    row_count: int
-    column_count: int
-
-
-class SourceAttachmentInput(SQLModel):
-    """Transient UI input for a source file that has not yet been imported."""
-
-    file_path: str
 
 
 class SubmitUserTurnInput(SQLModel):
@@ -179,11 +165,14 @@ class AgentHarnessService:
         title: str | None = None,
         fq_model_key: str | None = None,
         interface_locale: str | None = None,
+        *,
+        project_id: int | None = None,
     ) -> ConversationSnapshot:
         selected = self._resolve_fq_model_key(fq_model_key, None)
         return self._conversation_service.create_thread(
             CreateConversationThreadInput(
                 title=title,
+                project_id=project_id,
                 interface_locale=interface_locale,
                 selected_fq_model_key=selected,
             )
@@ -194,6 +183,9 @@ class AgentHarnessService:
 
     def rename_thread(self, thread_id: int, title: str | None) -> ConversationSnapshot:
         return self._conversation_service.rename_thread(thread_id, title)
+
+    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
+        self._conversation_service.move_thread_to_project(thread_id, project_id)
 
     def delete_thread(self, thread_id: int) -> None:
         self._conversation_service.delete_thread(thread_id)
@@ -420,7 +412,8 @@ class AgentHarnessService:
             return
         title_task: _InitialTitleTask | None = None
         try:
-            current = self.get_thread_snapshot(thread_id).thread.selected_fq_model_key
+            thread = self.get_thread_snapshot(thread_id).thread
+            current = thread.selected_fq_model_key
             selected = self._resolve_fq_model_key(input_data.fq_model_key, current)
             if self._llm_service is not None and not selected:
                 raise ValidationError("No chat model is configured.")
@@ -438,7 +431,7 @@ class AgentHarnessService:
                     ),
                 )
                 try:
-                    imported.extend(self._import_source_attachment(source))
+                    imported.extend(import_source_attachment(self._dataset_service, source, project_id=thread.project_id))
                 except Exception:
                     # The event is intentionally path-free.  The UI already
                     # owns the local path and maps this index back to its tag.
@@ -882,29 +875,6 @@ class AgentHarnessService:
                 if isinstance(block, DatasetBlock) and block.dataset_id not in found:
                     found.append(block.dataset_id)
         return found
-
-    def _import_source_attachment(self, source: SourceAttachmentInput) -> list[DatasetAttachmentInput]:
-        if self._dataset_service is None:
-            raise ValidationError("Source attachment import requires the dataset service.")
-        source_path = Path(source.file_path).expanduser()
-        try:
-            source_path = source_path.resolve(strict=True)
-        except (OSError, RuntimeError) as exc:
-            raise ValidationError("The selected source file is no longer available.") from exc
-        if not source_path.is_file():
-            raise ValidationError("The selected source path is not a file.")
-        registered = self._dataset_service.register_dataset_attachment(
-            RegisterDatasetInput(source_path=str(source_path), name=source_path.stem)
-        )
-        return [
-            DatasetAttachmentInput(
-                dataset_id=item.dataset_id,
-                name=item.name,
-                row_count=item.row_count,
-                column_count=item.column_count,
-            )
-            for item in registered.datasets
-        ]
 
     def _start_initial_title_task(
         self,

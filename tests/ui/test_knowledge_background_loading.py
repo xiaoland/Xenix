@@ -116,3 +116,31 @@ def test_knowledge_window_dismissal_does_not_join_background_reads(qtbot, surfac
     finally:
         release.set()
         dialog.shutdown()
+
+
+def test_knowledge_queue_displays_failure_and_recovers_to_empty(qtbot, monkeypatch):
+    from xenix.ui.knowledge_workspace import task_queue_dialog
+
+    responses = iter([RuntimeError("status unavailable"), []])
+
+    def load():
+        result = next(responses)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(task_queue_dialog, "report_exception", lambda _error: None)
+    dialog = KnowledgeTaskQueueDialog(
+        task_query=SimpleNamespace(list_tasks=load), import_service=None, derivation_service=None, index_service=None,
+    )
+    qtbot.addWidget(dialog)
+    try:
+        dialog.show()
+        qtbot.waitUntil(dialog._refresh_button.isVisible)
+        assert "could not be loaded" in dialog._notice.text()
+        assert not dialog._table.isVisible()
+        dialog._refresh_button.click()
+        qtbot.waitUntil(lambda: "No Knowledge tasks yet." == dialog._notice.text())
+        assert not dialog._refresh_button.isVisible() and not dialog._retry_button.isVisible()
+    finally:
+        dialog.shutdown()

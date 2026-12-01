@@ -34,7 +34,6 @@ from .storage.models import (
     DatasetRow,
     DatasetSourceFormat,
     DatasetWorkbookRow,
-    ProjectRow,
 )
 from .storage.repositories import DatasetRepository, MLTaskRepository, ProjectRepository
 from .tabular import (
@@ -119,6 +118,18 @@ class RegisteredDatasetAttachmentItem(SQLModel):
 
 class RegisteredDatasetAttachment(RegisteredDatasetAttachmentItem):
     datasets: list[RegisteredDatasetAttachmentItem] = Field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredDatasetSummary:
+    id: int
+    name: str
+    workbook_id: int | None
+    sheet_name: str | None
+
+    @classmethod
+    def from_row(cls, row: DatasetRow) -> RegisteredDatasetSummary:
+        return cls(row.id, row.name, row.workbook_id, row.sheet_name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -432,6 +443,28 @@ class DatasetService:
             if row is None:
                 raise NotFoundError(f"Dataset '{dataset_id}' was not found.")
             return row
+
+    def list_workspace_datasets(self, project_id: int) -> list[RegisteredDatasetSummary]:
+        return [RegisteredDatasetSummary.from_row(row) for row in self.list_datasets(project_id)]
+
+    def registered_dataset_summary(self, dataset_id: int) -> RegisteredDatasetSummary:
+        return RegisteredDatasetSummary.from_row(self.get_dataset(dataset_id))
+
+    def preview_dataset(self, dataset_id: int) -> pl.DataFrame:
+        return self._scan_registered_dataset(self.get_dataset(dataset_id)).head(25).collect()
+
+    def registered_dataset_shape(self, dataset_id: int) -> tuple[int, int]:
+        frame = self._scan_registered_dataset(self.get_dataset(dataset_id))
+        return int(frame.select(pl.len()).collect().item()), len(frame.collect_schema())
+
+    @staticmethod
+    def _scan_registered_dataset(dataset: DatasetRow) -> pl.LazyFrame:
+        path = Path(dataset.source_path)
+        if not path.is_file():
+            raise NotFoundError(f"Dataset '{dataset.name}' is unavailable.")
+        if path.suffix.lower() == ".csv":
+            return pl.scan_csv(path)
+        return pl.scan_parquet(path)
 
     def get_dataset_audit(self, dataset_id: int) -> DatasetAuditPresentation | None:
         """Return persisted derivation evidence for one Dataset, if it has any."""
@@ -925,7 +958,7 @@ class DatasetService:
         project_id: int | None,
         *,
         source_datasets: list[DatasetRow],
-    ) -> str:
+    ) -> int:
         source_project_ids = {source.project_id for source in source_datasets}
         if len(source_project_ids) > 1:
             raise ValidationError("Dataset derivation inputs must belong to one project.")
@@ -939,12 +972,7 @@ class DatasetService:
             return normalized
         if source_project_id is not None:
             return source_project_id
-        projects = self._projects.list_all(session)
-        if projects:
-            return projects[0].id
-        row = ProjectRow(name="Agent Analysis")
-        self._projects.create(session, row)
-        return row.id
+        return self._projects.default_import_project(session).id
 
     def _is_discardable_dataset(self, row: DatasetRow) -> bool:
         return row.copied_from is None and row.ml_task_id is None

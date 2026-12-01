@@ -19,11 +19,13 @@ from xenix.services.storage.migrations import (
     migrate_v24_to_v25,
     migrate_v25_to_v26,
     migrate_v26_to_v27,
+    run_migrations,
 )
 from xenix.services.storage.identity import reserve_ids
 from xenix.services.storage.models import (
     ArtifactKind,
     ArtifactRow,
+    ConversationThreadRow,
     DatasetColumnBindingRow,
     JobDomain,
     JobRow,
@@ -34,6 +36,7 @@ from xenix.services.storage.models import (
     KnowledgeImportRow,
     KnowledgeUnitRow,
     KnowledgeVectorGenerationRow,
+    ProjectRow,
 )
 from xenix.services.storage.repositories.knowledge import KnowledgeRepository
 from xenix.services.storage.knowledge_projection import (
@@ -282,6 +285,13 @@ def _create_static_knowledge_database(db_path: Path, version: int) -> None:
     with sqlite3.connect(db_path) as connection:
         connection.executescript(
             """
+            CREATE TABLE project (
+                id VARCHAR NOT NULL PRIMARY KEY,
+                name VARCHAR NOT NULL,
+                description VARCHAR,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME NOT NULL
+            );
             CREATE TABLE conversation_thread (
                 id VARCHAR NOT NULL PRIMARY KEY,
                 title VARCHAR,
@@ -1004,3 +1014,38 @@ def test_supported_version_with_incomplete_source_shape_is_preserved(
         StorageBootstrapService().initialize(paths)
 
     assert _sqlite_user_version(db_path) == version
+
+
+def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v29.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE project (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL, "
+                "description VARCHAR, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY, title VARCHAR, "
+                "system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
+                "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO project VALUES (21, 'Agent Analysis', NULL, ?, ?)", (_NOW, _NOW),
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_thread VALUES (42, 'History', 'Prompt', NULL, ?, ?)", (_NOW, _NOW),
+            )
+            connection.exec_driver_sql("PRAGMA user_version=29")
+
+        assert run_migrations(engine) == CURRENT_SCHEMA_VERSION
+        assert run_migrations(engine) == CURRENT_SCHEMA_VERSION
+        with Session(engine) as session:
+            previous_project = session.get(ProjectRow, 21)
+            previous_thread = session.get(ConversationThreadRow, 42)
+            assert previous_project is not None
+            assert previous_project.name == "Agent Analysis" and not previous_project.is_workspace
+            assert previous_thread is not None
+            assert previous_thread.title == "History" and previous_thread.project_id is None
+        assert inspect(engine).get_foreign_keys("conversation_thread")[0]["referred_table"] == "project"
+    finally:
+        engine.dispose()

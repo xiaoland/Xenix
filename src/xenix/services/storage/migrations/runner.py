@@ -41,8 +41,9 @@ from .v16_to_v27 import (
 )
 from .v28 import migrate_v27_to_v28
 from .v29 import migrate_v28_to_v29
+from .v30 import migrate_v29_to_v30
 
-CURRENT_SCHEMA_VERSION = 29
+CURRENT_SCHEMA_VERSION = 30
 
 _MIGRATION_STEPS: dict[int, Callable[[Engine], int]] = {
     1: migrate_v1_to_v2,
@@ -73,6 +74,7 @@ _MIGRATION_STEPS: dict[int, Callable[[Engine], int]] = {
     26: migrate_v26_to_v27,
     27: migrate_v27_to_v28,
     28: migrate_v28_to_v29,
+    29: migrate_v29_to_v30,
 }
 
 

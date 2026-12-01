@@ -8,6 +8,7 @@ from .design import COLORS
 
 DEFAULT_ICON_COLOR = COLORS.muted
 DEFAULT_CHEVRON_COLOR = COLORS.muted
+EDIT_OUTLINE_ICON = "mdi6.square-edit-outline"
 
 _TOOL_ICON_NAMES: dict[str, str] = {
     "table": "ph.table",
@@ -27,8 +28,8 @@ _TOOL_ICON_NAMES: dict[str, str] = {
 }
 
 
-def icon(name: str, *, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
-    return qta.icon(name, color=_color_value(color))
+def icon(name: str, *, color: QColor | str = DEFAULT_ICON_COLOR, rotation: int = 0) -> QIcon:
+    return qta.icon(name, color=_color_value(color), draw="path", scale_factor=1.1, rotated=rotation)
 
 
 def tool_icon(icon_key: str | None, *, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
@@ -39,9 +40,7 @@ def chevron_icon(
     *, expanded: bool, color: QColor | str = DEFAULT_CHEVRON_COLOR, rotation: int = 0,
 ) -> QIcon:
     name = "ph.caret-down" if expanded else "ph.caret-right"
-    if rotation:
-        return qta.icon(name, color=_color_value(color), rotated=rotation, draw="path")
-    return icon(name, color=color)
+    return icon(name, color=color, rotation=rotation)
 
 
 def attach_file_icon(*, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:

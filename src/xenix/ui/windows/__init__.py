@@ -2,14 +2,12 @@
 
 from .auxiliary import (
     AuxiliaryWindowCoordinator,
-    AuditCenterWindowFactory,
     KnowledgeWindowFactory,
     SettingsWindowFactory,
 )
 
 __all__ = [
     "AuxiliaryWindowCoordinator",
-    "AuditCenterWindowFactory",
     "KnowledgeWindowFactory",
     "SettingsWindowFactory",
 ]

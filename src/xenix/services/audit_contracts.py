@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints
 
 ExecutionRationale = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
+AuditMembership = Literal["generated", "referenced"]
 
 
 class AuditReference(BaseModel):
@@ -56,7 +57,7 @@ class AuditSummary(BaseModel):
     status: str | None = None
     interpretation_available: bool = False
     rationale: str | None = None
-    membership: str = "generated"
+    membership: AuditMembership = "generated"
 
 
 class AuditExplanation(BaseModel):

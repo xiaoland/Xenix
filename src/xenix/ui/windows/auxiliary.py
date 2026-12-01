@@ -17,8 +17,6 @@ from ..dialogs import show_message
 from ..settings.contracts import SettingsTab
 
 if TYPE_CHECKING:
-    from ..audit_center import AuditCenterDialog
-    from ..job_center import JobCenterDialog
     from ..knowledge_workspace import KnowledgeWorkspaceDialog
     from ..settings import SettingsDialog
     from ..software_update import SoftwareUpdateController
@@ -28,8 +26,6 @@ SettingsWindowFactory: TypeAlias = Callable[[QWidget], "SettingsDialog"]
 KnowledgeWindowFactory: TypeAlias = Callable[
     [QWidget, Callable[[], None]], "KnowledgeWorkspaceDialog"
 ]
-JobCenterWindowFactory: TypeAlias = Callable[[QWidget], "JobCenterDialog"]
-AuditCenterWindowFactory: TypeAlias = Callable[[QWidget, int | None], "AuditCenterDialog"]
 
 
 class AuxiliaryWindowCoordinator(QObject):
@@ -40,8 +36,6 @@ class AuxiliaryWindowCoordinator(QObject):
     """
 
     settings_saved = Signal()
-    thread_requested = Signal(int)
-    artifact_requested = Signal(str)
 
     def __init__(
         self,
@@ -49,22 +43,15 @@ class AuxiliaryWindowCoordinator(QObject):
         *,
         settings_factory: SettingsWindowFactory,
         knowledge_factory: KnowledgeWindowFactory | None,
-        job_center_factory: JobCenterWindowFactory | None = None,
-        audit_center_factory: AuditCenterWindowFactory | None = None,
         update_controller: SoftwareUpdateController | None = None,
     ) -> None:
         super().__init__(parent)
         self._owner = parent
         self._settings_factory = settings_factory
         self._knowledge_factory = knowledge_factory
-        self._job_center_factory = job_center_factory
-        self._audit_center_factory = audit_center_factory
         self._update_controller = update_controller
         self._settings_dialog: SettingsDialog | None = None
         self._knowledge_dialog: KnowledgeWorkspaceDialog | None = None
-        self._job_center_dialog: JobCenterDialog | None = None
-        self._audit_center_dialog: AuditCenterDialog | None = None
-        self._thread_id: int | None = None
         self._shutdown = False
         self._auto_check_timer = QTimer(self)
         self._auto_check_timer.setSingleShot(True)
@@ -105,51 +92,11 @@ class AuxiliaryWindowCoordinator(QObject):
             dialog.destroyed.connect(self._forget_knowledge_dialog)
         self._show_and_activate(dialog)
 
-    def set_thread_id(self, thread_id: int | None) -> None:
-        self._thread_id = thread_id
-        for dialog in (self._job_center_dialog, self._audit_center_dialog):
-            if dialog is not None:
-                dialog.set_thread_id(thread_id)
-
-    def show_jobs(self, *, task_id: int | None = None) -> None:
-        if self._shutdown or self._job_center_factory is None:
-            return
-        dialog = self._job_center_dialog
-        if dialog is None:
-            dialog = self._job_center_factory(self._owner)
-            self._job_center_dialog = dialog
-            dialog.set_thread_id(self._thread_id)
-            dialog.output_requested.connect(lambda task_id: self.show_audit(task_id=task_id))
-            dialog.thread_requested.connect(self.thread_requested)
-            dialog.destroyed.connect(self._forget_job_center_dialog)
-        if task_id is not None:
-            dialog.focus_task(task_id)
-        self._show_and_activate(dialog)
-
-    def show_audit(self, *, task_id: int | None = None) -> None:
-        if self._shutdown or self._audit_center_factory is None:
-            return
-        dialog = self._audit_center_dialog
-        if dialog is None:
-            dialog = self._audit_center_factory(self._owner, self._thread_id)
-            self._audit_center_dialog = dialog
-            dialog.task_requested.connect(lambda task_id: self.show_jobs(task_id=task_id))
-            dialog.thread_requested.connect(self.thread_requested)
-            dialog.artifact_requested.connect(self.artifact_requested)
-            dialog.destroyed.connect(self._forget_audit_center_dialog)
-        if task_id is not None:
-            dialog.focus_task(task_id)
-        self._show_and_activate(dialog)
-
     def retranslate_ui(self) -> None:
         if self._settings_dialog is not None:
             self._settings_dialog.retranslate_ui()
         if self._knowledge_dialog is not None:
             self._knowledge_dialog.retranslate_ui()
-        if self._job_center_dialog is not None:
-            self._job_center_dialog.retranslate_ui()
-        if self._audit_center_dialog is not None:
-            self._audit_center_dialog.retranslate_ui()
         if self._update_controller is not None:
             self._update_controller.retranslate_ui()
 
@@ -164,10 +111,6 @@ class AuxiliaryWindowCoordinator(QObject):
             self._settings_dialog.shutdown()
         if self._knowledge_dialog is not None:
             self._knowledge_dialog.shutdown()
-        if self._job_center_dialog is not None:
-            self._job_center_dialog.shutdown()
-        if self._audit_center_dialog is not None:
-            self._audit_center_dialog.shutdown()
 
     def _open_knowledge_settings(self) -> None:
         self.show_settings(tab=SettingsTab.KNOWLEDGE_BASE)
@@ -204,9 +147,3 @@ class AuxiliaryWindowCoordinator(QObject):
 
     def _forget_knowledge_dialog(self, _object: object = None) -> None:
         self._knowledge_dialog = None
-
-    def _forget_job_center_dialog(self, _object: object = None) -> None:
-        self._job_center_dialog = None
-
-    def _forget_audit_center_dialog(self, _object: object = None) -> None:
-        self._audit_center_dialog = None

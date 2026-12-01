@@ -100,9 +100,7 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         super().__init__(parent)
         self._max_lines = max(1, max_lines)
         self._min_height = min_height
-        self._horizontal_padding = max(0, horizontal_padding)
         self._multiline = False
-        self._viewport_insets = (0, 0)
         self.set_conversation_shortcuts(ConversationShortcuts())
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAutoFillBackground(False)
@@ -116,7 +114,8 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         self.setWordWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setViewportMargins(self._horizontal_padding, 0, self._horizontal_padding, 0)
+        inset = max(0, horizontal_padding)
+        self.setViewportMargins(inset, 2, inset, 6)
         self.document().setDocumentMargin(0)
         self.textChanged.connect(self._sync_height)
         self._sync_height()
@@ -164,20 +163,16 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         document.adjustSize()
         visual_line_count = self._visual_line_count()
         document_height = max(document.size().height(), visual_line_count * line_height)
-        frame = self.frameWidth() * 2
-        vertical_padding = frame + 12
+        frame = self.contentsMargins()
+        insets = self.viewportMargins()
+        # Qt needs one extra pixel below an otherwise exact fit to avoid scrolling the last line.
+        vertical_padding = frame.top() + frame.bottom() + insets.top() + insets.bottom() + 1
         min_height = max(self._min_height, line_height + vertical_padding)
         max_height = line_height * self._max_lines + vertical_padding
         desired_height = int(max(min_height, min(max_height, document_height + vertical_padding)))
         self.setFixedHeight(desired_height)
         should_scroll = document_height + vertical_padding > max_height
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded if should_scroll else Qt.ScrollBarAlwaysOff)
-        self._sync_viewport_insets(
-            visual_line_count=visual_line_count,
-            line_height=line_height,
-            editor_height=desired_height,
-            should_scroll=should_scroll,
-        )
         _propagate_geometry_change(self)
 
         is_multiline = visual_line_count > 1
@@ -194,22 +189,3 @@ class AutoGrowingTextEdit(QPlainTextEdit):
             count += max(1, layout.lineCount() if layout is not None else 1)
             block = block.next()
         return max(1, count)
-
-    def _sync_viewport_insets(
-        self,
-        *,
-        visual_line_count: int,
-        line_height: int,
-        editor_height: int,
-        should_scroll: bool,
-    ) -> None:
-        if visual_line_count <= 1 and not should_scroll:
-            top = max(0, (editor_height - line_height) // 2 - 1)
-            bottom = 0
-        else:
-            top = 6
-            bottom = 6 if not should_scroll else 0
-        insets = (top, bottom)
-        if insets != self._viewport_insets:
-            self._viewport_insets = insets
-            self.setViewportMargins(self._horizontal_padding, top, self._horizontal_padding, bottom)
