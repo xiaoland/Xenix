@@ -95,6 +95,7 @@ canonical-ready generation
   Units do not become searchable merely because their rows still exist. Status and
   corpus compatibility use this bounded metadata instead of reading every Unit body.
 - Units have persistent integer identities allocated by SQLite. Corpus fingerprints combine document projection metadata with ordered Unit IDs; status reads those IDs without loading text bodies. One repository snapshot reads metadata and ordered Unit DTOs from the same SQLite view. Vector build embeds that frozen snapshot and rechecks its identity before publication and before the observable task can succeed.
+- Embedding requests run outside the vector-store lifecycle lock so searches can read a healthy published generation during a rebuild. Publication, including reuse of a concurrent build for the same corpus and profile, shares the lock with directory reclamation.
 - For retrieval-ready documents, keyword lookup is the minimum baseline. Semantic
   and hybrid lookup are compatible derived projections; absence of embeddings must
   not disable an available keyword projection or cause an explicit semantic/hybrid
@@ -153,6 +154,8 @@ content preparation and index builds separately, and exposes only the actions
 supported by each owning service. This is a presentation/query plane over separate
 lifecycle authorities, not a generic task authority; internal `KnowledgeTask*`
 identities remain domain-specific.
+
+Workspace polling checks for active import, derivation, or index records in the selected library, independently of the recent task history shown in the queue.
 
 Index-rebuild dialogs also request status asynchronously. Opening, hiding, or closing Knowledge windows never waits for a status or task-list query; results from an earlier visibility generation are ignored. Reopening coalesces with any outstanding read and requests fresh state after it completes. Only application shutdown joins UI-owned reads before closing their services.
 Right-clicking a concrete document item exposes `Delete` for that item. The
