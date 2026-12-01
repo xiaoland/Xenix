@@ -278,6 +278,8 @@ class MLService:
         return MLTaskDetails(task=task, artifacts=artifacts, logs=logs)
 
     def cancel_task(self, ml_task_id: int) -> MLTaskRow:
+        if self._scheduler.request_cancel(JobDomain.ML, ml_task_id):
+            return self._ml_task_service.get_ml_task(ml_task_id)
         return self._ml_task_service.cancel_ml_task(CancelMLTaskInput(ml_task_id=ml_task_id))
 
     def list_dataset_tasks(self, dataset_id: int) -> list[MLTaskRow]:

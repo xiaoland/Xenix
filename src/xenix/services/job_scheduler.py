@@ -171,15 +171,15 @@ class JobScheduler:
             handler = self._handler_for(domain, job.kind)
             return handler.capabilities(job) if handler is not None else JobCapabilities()
 
-    def request_cancel(self, domain: JobDomain, reference: int) -> None:
-        """Cancel a queued or running job through its domain handler."""
+    def request_cancel(self, domain: JobDomain, reference: int) -> bool:
+        """Return whether a queued or running job was routed to its handler."""
         with self._lock, self._session_factory() as session:
             job = self._find(session, domain, reference)
             if job is None or job.status in _TERMINAL_STATUSES:
-                return
+                return False
             handler = self._handler_for(domain, job.kind)
             if handler is None:
-                return
+                return False
             if job.status is JobStatus.QUEUED:
                 job.status = JobStatus.CANCELLED
                 job.updated_at = utc_now()
@@ -189,6 +189,7 @@ class JobScheduler:
             self._armed.discard((domain, reference))
             self._lock.notify_all()
         handler.request_cancel(job)
+        return True
 
     def wait_idle(self, timeout: float | None = None) -> bool:
         """Wait for admitted workers and their runnable queue to become idle.

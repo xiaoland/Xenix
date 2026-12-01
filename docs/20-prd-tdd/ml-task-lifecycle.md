@@ -37,6 +37,7 @@ pending -> cancelled
 - `succeeded` means every declared canonical output is locally present and ready.
 - `failed` means the operation did not produce all required outputs.
 - `cancelled` means cancellation control stopped accepted work before success.
+- Success, failure, and cancellation compete for the same persisted transition. Success prepares files privately before claiming the transition, then publishes the files and commits the task result, model, Dataset, and Artifact registrations together. A competing terminal outcome discards the staged files. A registration failure rolls back the publication. Follow-up evaluation runs only for a committed successful training result.
 - Services choose the local or SSH worker. Agent tool inputs do not select workers,
   and placement does not change task identity or lifecycle states.
 - Worker or remote-command failure fails the task. Automatic failover is outside the

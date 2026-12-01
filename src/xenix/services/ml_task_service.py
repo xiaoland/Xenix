@@ -7,15 +7,18 @@ import logging
 import shutil
 import threading
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import ExitStack
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Any
 
 import duckdb
 from opentelemetry import context as otel_context
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Session, SQLModel
 
 from ..config import AppPaths
 from ..exceptions import InvalidStateTransitionError, NotFoundError, ValidationError, report_exception
@@ -54,7 +57,7 @@ from .storage.layout import (
     task_request_path,
     task_result_path,
 )
-from .storage.identity import allocate_ids
+from .storage.identity import reserve_ids
 from .storage.models import (
     ArtifactKind,
     DatasetRow,
@@ -88,14 +91,33 @@ def _get_model_catalog_entry(model_key: str):
     return get_model_catalog_entry(model_key)
 
 
-ALLOWED_TRANSITIONS: dict[MLTaskStatus, set[MLTaskStatus]] = {
-    MLTaskStatus.PENDING: {MLTaskStatus.RUNNING, MLTaskStatus.CANCELLED},
-    MLTaskStatus.RUNNING: {
-        MLTaskStatus.SUCCEEDED,
-        MLTaskStatus.FAILED,
-        MLTaskStatus.CANCELLED,
-    },
+_TRANSITION_SOURCES = {
+    MLTaskStatus.RUNNING: (MLTaskStatus.PENDING,),
+    MLTaskStatus.SUCCEEDED: (MLTaskStatus.RUNNING,),
+    MLTaskStatus.FAILED: (MLTaskStatus.RUNNING,),
+    MLTaskStatus.CANCELLED: (MLTaskStatus.PENDING, MLTaskStatus.RUNNING),
 }
+
+
+@dataclass
+class _StagedOutputs:
+    """Files and registrations prepared by one candidate for successful publication."""
+
+    directory: Path
+    files: dict[Path, Path] = field(default_factory=dict)
+    trained_model: TrainedModelRow | None = None
+    dataset: DatasetRow | None = None
+
+    def stage(self, destination: Path) -> Path:
+        path = self.directory / f"{len(self.files)}{destination.suffix}"
+        self.files[destination] = path
+        return path
+
+    def publish(self, rollback: ExitStack) -> None:
+        for destination, staged in self.files.items():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            staged.replace(destination)
+            rollback.callback(destination.unlink, missing_ok=True)
 
 
 class CreateMLTaskInput(SQLModel):
@@ -240,29 +262,14 @@ class MLTaskService:
         token = otel_context.attach(extract_context(carrier)) if carrier else None
         try:
             with activity_coordinator.work(f"ml:{ml_task_id}"):
-                finished_task = self._run_task(ml_task_id)
-                if finished_task is not None:
-                    self._notify_callbacks(finished_task)
-                return finished_task
+                return self._run_task(ml_task_id)
         finally:
             if token is not None:
                 otel_context.detach(token)
 
     def start_ml_task(self, input_data: StartMLTaskInput) -> MLTaskRow:
         with self._session_factory() as session:
-            row = self._ml_tasks.get(session, input_data.ml_task_id)
-            if row is None:
-                raise NotFoundError(f"ML task '{input_data.ml_task_id}' was not found.")
-
-            self._require_transition(row.status, MLTaskStatus.RUNNING)
-            now = _utc_now()
-            updated = self._ml_tasks.update_status(
-                session,
-                row.id,
-                row.status,
-                MLTaskStatus.RUNNING,
-                now,
-            )
+            updated = self._transition(session, input_data.ml_task_id, MLTaskStatus.RUNNING)
             session.commit()
 
         ml_task_root(self._paths, input_data.ml_task_id).mkdir(parents=True, exist_ok=True)
@@ -271,11 +278,7 @@ class MLTaskService:
 
     def complete_ml_task(self, input_data: CompleteMLTaskInput) -> MLTaskRow:
         with self._session_factory() as session:
-            row = self._ml_tasks.get(session, input_data.ml_task_id)
-            if row is None:
-                raise NotFoundError(f"ML task '{input_data.ml_task_id}' was not found.")
-
-            self._require_transition(row.status, MLTaskStatus.SUCCEEDED)
+            row = self._transition(session, input_data.ml_task_id, MLTaskStatus.SUCCEEDED)
             completed = self._complete_row(session, row, input_data.result_payload, input_data.artifacts)
             session.commit()
             self._record_task(completed)
@@ -287,24 +290,14 @@ class MLTaskService:
             raise ValidationError("ML task failure summary cannot be empty.")
 
         with self._session_factory() as session:
-            row = self._ml_tasks.get(session, input_data.ml_task_id)
-            if row is None:
-                raise NotFoundError(f"ML task '{input_data.ml_task_id}' was not found.")
-
-            self._require_transition(row.status, MLTaskStatus.FAILED)
-            failed = self._ml_tasks.fail(session, row.id, error_summary, _utc_now())
+            failed = self._transition(session, input_data.ml_task_id, MLTaskStatus.FAILED, error_summary)
             session.commit()
             self._record_task(failed, error_type="MLTaskFailure")
             return failed
 
     def cancel_ml_task(self, input_data: CancelMLTaskInput) -> MLTaskRow:
         with self._session_factory() as session:
-            row = self._ml_tasks.get(session, input_data.ml_task_id)
-            if row is None:
-                raise NotFoundError(f"ML task '{input_data.ml_task_id}' was not found.")
-
-            self._require_transition(row.status, MLTaskStatus.CANCELLED)
-            cancelled = self._ml_tasks.cancel(session, row.id, _utc_now())
+            cancelled = self._transition(session, input_data.ml_task_id, MLTaskStatus.CANCELLED)
             session.commit()
             self._record_task(cancelled)
             return cancelled
@@ -342,33 +335,37 @@ class MLTaskService:
         task_started_at = perf_counter()
         try:
             with start_span("ml.task", self._task_attributes(task)):
-                running_task = self.start_ml_task(StartMLTaskInput(ml_task_id=ml_task_id))
+                try:
+                    running_task = self.start_ml_task(StartMLTaskInput(ml_task_id=ml_task_id))
+                except InvalidStateTransitionError:
+                    return self.get_ml_task(ml_task_id)
                 return_code = self._worker_runner.run(
                     self._resolve_entrypoint(running_task.task_type),
                     ml_task_root(self._paths, ml_task_id),
                     cancel_requested=lambda: self.get_ml_task(ml_task_id).status is MLTaskStatus.CANCELLED,
                 )
                 current = self.get_ml_task(ml_task_id)
-                if current.status is MLTaskStatus.CANCELLED:
+                if current.status is not MLTaskStatus.RUNNING:
                     self._record_task_duration(current, task_started_at)
                     return current
                 if return_code == 0:
-                    completed = self._finalize_success(ml_task_id)
-                    self._record_task_duration(completed, task_started_at)
-                    return completed
-                failed = self._finalize_failure(ml_task_id, return_code)
-                self._record_task_duration(failed, task_started_at)
-                return failed
+                    finished = self._finalize_success(ml_task_id)
+                else:
+                    finished = self._finalize_failure(ml_task_id, return_code)
         except Exception as exc:
-            logging.getLogger(__name__).exception("Operation failed: %s", exc)
             current = self.get_ml_task(ml_task_id)
-            if current.status is MLTaskStatus.RUNNING:
-                failed = self.fail_ml_task(
-                    FailMLTaskInput(ml_task_id=ml_task_id, error_summary=str(exc))
+            if current.status is not MLTaskStatus.RUNNING:
+                return current
+            logging.getLogger(__name__).exception("Operation failed: %s", exc)
+            try:
+                finished = self.fail_ml_task(
+                    FailMLTaskInput(ml_task_id=ml_task_id, error_summary=str(exc).strip() or type(exc).__name__)
                 )
-                self._record_task_duration(failed, task_started_at)
-                return failed
-            return current
+            except InvalidStateTransitionError:
+                return self.get_ml_task(ml_task_id)
+        self._record_task_duration(finished, task_started_at)
+        self._notify_callbacks(finished)
+        return finished
 
     def _resolve_entrypoint(self, task_type: MLTaskType) -> Callable[[str], None]:
         from .ml.operations import (
@@ -389,29 +386,41 @@ class MLTaskService:
         raise ValidationError(f"ML task type '{task_type.value}' is not executable in this workflow.")
 
     def _finalize_success(self, ml_task_id: int) -> MLTaskRow:
-        with self._session_factory() as session:
-            row = self._ml_tasks.get(session, ml_task_id)
-            if row is None:
-                raise NotFoundError(f"ML task '{ml_task_id}' was not found.")
-            if row.task_type is MLTaskType.FIT:
-                result_payload, artifacts = self._finalize_fit_task(session, row)
-            elif row.task_type is MLTaskType.HYPERPARAMETER_TUNING:
-                result_payload, artifacts = self._finalize_tuning_task(session, row)
-            elif row.task_type is MLTaskType.EVALUATE:
-                result_payload, artifacts = self._finalize_evaluate_task(row)
-            elif row.task_type is MLTaskType.APPLY:
-                result_payload, artifacts = self._finalize_apply_task(session, row)
-            else:
-                raise ValidationError(f"ML task type '{row.task_type.value}' cannot be finalized.")
+        with TemporaryDirectory(prefix=f"ml-finalize-{ml_task_id}-", dir=self._paths.temp) as directory:
+            outputs = _StagedOutputs(Path(directory))
+            with self._session_factory() as session:
+                row = self._ml_tasks.get(session, ml_task_id)
+                if row is None:
+                    raise NotFoundError(f"ML task '{ml_task_id}' was not found.")
+                if row.task_type is MLTaskType.FIT:
+                    result_payload, artifacts = self._finalize_fit_task(session, row, outputs)
+                elif row.task_type is MLTaskType.HYPERPARAMETER_TUNING:
+                    result_payload, artifacts = self._finalize_tuning_task(session, row, outputs)
+                elif row.task_type is MLTaskType.EVALUATE:
+                    result_payload, artifacts = self._finalize_evaluate_task(row, outputs)
+                elif row.task_type is MLTaskType.APPLY:
+                    result_payload, artifacts = self._finalize_apply_task(session, row, outputs)
+                else:
+                    raise ValidationError(f"ML task type '{row.task_type.value}' cannot be finalized.")
 
-            completed = self._complete_row(session, row, result_payload, artifacts)
-            session.commit()
-            return completed
+            with self._session_factory() as session, ExitStack() as rollback:
+                row = self._transition(session, ml_task_id, MLTaskStatus.SUCCEEDED)
+                outputs.publish(rollback)
+                if outputs.trained_model is not None:
+                    model = self._trained_models.create(session, outputs.trained_model)
+                    result_payload["trained_model_id"] = model.id
+                if outputs.dataset is not None:
+                    self._datasets.create(session, outputs.dataset)
+                completed = self._complete_row(session, row, result_payload, artifacts)
+                session.commit()
+                rollback.pop_all()
+                return completed
 
     def _finalize_fit_task(
         self,
         session: Any,
         row: MLTaskRow,
+        outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         request = FitTaskRequest.model_validate(row.request_payload)
         trained_model_context = self._resolve_trained_model_context(session, row, request.trained_model_context)
@@ -421,6 +430,7 @@ class MLTaskService:
         return self._finalize_training_task(
             session,
             row,
+            outputs,
             trained_model_context=trained_model_context,
             result=result,
             forecast_options_json=(
@@ -435,6 +445,7 @@ class MLTaskService:
         self,
         session: Any,
         row: MLTaskRow,
+        outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         request = HyperparameterTuningTaskRequest.model_validate(row.request_payload)
         trained_model_context = self._resolve_trained_model_context(session, row, request.trained_model_context)
@@ -446,6 +457,7 @@ class MLTaskService:
         return self._finalize_training_task(
             session,
             row,
+            outputs,
             trained_model_context=trained_model_context,
             result=result,
             forecast_options_json=(
@@ -466,6 +478,7 @@ class MLTaskService:
         self,
         session: Any,
         row: MLTaskRow,
+        outputs: _StagedOutputs,
         *,
         trained_model_context: TrainedModelContextPayload,
         result: FitTaskResult | HyperparameterTuningTaskResult,
@@ -494,7 +507,12 @@ class MLTaskService:
             row.created_at,
             row.id,
         )
-        canonical_path = self._copy_canonical_model(row, artifact_file_name, final_model_path)
+        destination_dir = (
+            dataset_model_dir(self._paths, row.dataset_id)
+            if row.dataset_id is not None else task_models_dir(self._paths, row.id)
+        )
+        canonical_path = destination_dir / artifact_file_name
+        shutil.copy2(final_model_path, outputs.stage(canonical_path))
         metadata = TrainedModelMetadata(
             model_key=result.model_key,
             evaluation_kind=trained_model_context.evaluation_kind or catalog_entry.evaluation_kind.value,
@@ -536,19 +554,15 @@ class MLTaskService:
             ),
             **extra_metadata_fields,
         )
-        trained_model = self._trained_models.create(
-            session,
-            TrainedModelRow(
-                dataset_id=row.dataset_id,
-                ml_task_id=row.id,
-                model_key=result.model_key,
-                problem_kind=catalog_entry.problem_kind,
-                artifact_path=str(canonical_path),
-                metadata_payload=metadata.model_dump(mode="json"),
-            ),
+        outputs.trained_model = TrainedModelRow(
+            dataset_id=row.dataset_id,
+            ml_task_id=row.id,
+            model_key=result.model_key,
+            problem_kind=catalog_entry.problem_kind,
+            artifact_path=str(canonical_path),
+            metadata_payload=metadata.model_dump(mode="json"),
         )
         payload = result.model_dump(mode="json")
-        payload["trained_model_id"] = trained_model.id
         payload["canonical_model_artifact_path"] = str(canonical_path)
         payload["evaluation_model_artifact_path"] = str(evaluation_model_path)
         if (
@@ -558,6 +572,7 @@ class MLTaskService:
             payload["result_dataset_id"] = self._materialize_fit_result_dataset(
                 session=session,
                 row=row,
+                outputs=outputs,
                 source_csv_path=export_path,
                 result_name_suffix=self._fit_result_name_suffix(catalog_entry.model_task_kind),
             )
@@ -588,7 +603,9 @@ class MLTaskService:
             )
         return payload, artifacts
 
-    def _finalize_evaluate_task(self, row: MLTaskRow) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
+    def _finalize_evaluate_task(
+        self, row: MLTaskRow, outputs: _StagedOutputs
+    ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         result = EvaluateTaskResult.model_validate_json(
             task_result_path(self._paths, row.id).read_text(encoding="utf-8")
         )
@@ -596,8 +613,7 @@ class MLTaskService:
             raise ValidationError(result.error_summary)
         payload = result.model_dump(mode="json")
         report_path = task_output_dir(self._paths, row.id) / "evaluation-report.json"
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(
+        outputs.stage(report_path).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),
             encoding="utf-8",
         )
@@ -613,6 +629,7 @@ class MLTaskService:
         self,
         session: Any,
         row: MLTaskRow,
+        outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         request = ApplyTaskRequest.model_validate(row.request_payload)
         result = ApplyTaskResult.model_validate_json(
@@ -623,7 +640,13 @@ class MLTaskService:
 
         output_path = Path(result.output_file_path)
         self._require_existing_path(output_path)
-        canonical_path = self._copy_canonical_apply_output(row, output_path)
+        destination_dir = (
+            dataset_apply_dir(self._paths, row.dataset_id)
+            if row.dataset_id is not None else task_output_dir(self._paths, row.id)
+        )
+        canonical_path = destination_dir / f"{row.id}-apply-results.csv"
+        staged_csv = outputs.stage(canonical_path)
+        shutil.copy2(output_path, staged_csv)
         training_dataset = self._datasets.get(session, row.dataset_id) if row.dataset_id is not None else None
         if training_dataset is None:
             raise NotFoundError(f"Dataset '{row.dataset_id}' was not found.")
@@ -654,10 +677,11 @@ class MLTaskService:
         if lineage_dataset_id is not None and lineage_dataset is None:
             raise NotFoundError(f"Dataset '{lineage_dataset_id}' was not found.")
         result_name_owner = lineage_dataset or training_dataset
-        result_dataset_id = allocate_ids(session.connection())[0]
+        result_dataset_id = reserve_ids(self._session_factory)[0]
         result_dataset_path = self._materialize_apply_result_dataset(
-            source_csv_path=canonical_path,
+            source_csv_path=staged_csv,
             dataset_id=result_dataset_id,
+            outputs=outputs,
         )
         dataset_row = DatasetRow(
             id=result_dataset_id,
@@ -674,13 +698,13 @@ class MLTaskService:
             derived_from_dataset_id=lineage_dataset_id,
             ml_task_id=row.id,
         )
-        self._datasets.create(session, dataset_row)
+        outputs.dataset = dataset_row
         payload = result.model_dump(mode="json")
         payload["canonical_output_path"] = str(canonical_path)
         payload["result_dataset_id"] = dataset_row.id
         with duckdb.connect(database=":memory:") as connection:
             schema = connection.execute(
-                "DESCRIBE SELECT * FROM read_parquet(?)", [str(result_dataset_path)]
+                "DESCRIBE SELECT * FROM read_parquet(?)", [str(outputs.files[result_dataset_path])]
             ).fetchall()
         payload["columns"] = [{"name": column[0], "type": column[1]} for column in schema]
         payload["row_count"] = result.summary.row_count
@@ -697,15 +721,16 @@ class MLTaskService:
         ]
         return payload, artifacts
 
-    def _materialize_apply_result_dataset(self, *, source_csv_path: Path, dataset_id: int) -> Path:
-        output_dir = self._paths.state / "datasets" / "derived"
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output_path = output_dir / f"{dataset_id}.parquet"
-        duckdb.connect(database=":memory:").execute(
-            "COPY (SELECT * FROM read_csv_auto("
-            f"{self._sql_string(str(source_csv_path))})) "
-            f"TO {self._sql_string(str(output_path))} (FORMAT PARQUET)"
-        )
+    def _materialize_apply_result_dataset(
+        self, *, source_csv_path: Path, dataset_id: int, outputs: _StagedOutputs
+    ) -> Path:
+        output_path = self._paths.state / "datasets" / "derived" / f"{dataset_id}.parquet"
+        with duckdb.connect(database=":memory:") as connection:
+            connection.execute(
+                "COPY (SELECT * FROM read_csv_auto("
+                f"{self._sql_string(str(source_csv_path))})) "
+                f"TO {self._sql_string(str(outputs.stage(output_path)))} (FORMAT PARQUET)"
+            )
         return output_path
 
     def _materialize_fit_result_dataset(
@@ -713,30 +738,29 @@ class MLTaskService:
         *,
         session: Any,
         row: MLTaskRow,
+        outputs: _StagedOutputs,
         source_csv_path: Path,
         result_name_suffix: str,
-    ) -> str:
+    ) -> int:
         if row.dataset_id is None:
             raise ValidationError("A derived ML result Dataset requires a source Dataset.")
         source_dataset = self._datasets.get(session, row.dataset_id)
         if source_dataset is None:
             raise NotFoundError(f"Dataset '{row.dataset_id}' was not found.")
-        result_dataset_id = allocate_ids(session.connection())[0]
+        result_dataset_id = reserve_ids(self._session_factory)[0]
         result_dataset_path = self._materialize_apply_result_dataset(
             source_csv_path=source_csv_path,
             dataset_id=result_dataset_id,
+            outputs=outputs,
         )
-        self._datasets.create(
-            session,
-            DatasetRow(
-                id=result_dataset_id,
-                project_id=row.project_id,
-                name=f"{source_dataset.name} {result_name_suffix}",
-                source_path=str(result_dataset_path),
-                source_format=DatasetSourceFormat.PARQUET,
-                derived_from_dataset_id=source_dataset.id,
-                ml_task_id=row.id,
-            ),
+        outputs.dataset = DatasetRow(
+            id=result_dataset_id,
+            project_id=row.project_id,
+            name=f"{source_dataset.name} {result_name_suffix}",
+            source_path=str(result_dataset_path),
+            source_format=DatasetSourceFormat.PARQUET,
+            derived_from_dataset_id=source_dataset.id,
+            ml_task_id=row.id,
         )
         return result_dataset_id
 
@@ -819,11 +843,10 @@ class MLTaskService:
                 )
             )
 
-        return self._ml_tasks.complete(
+        return self._ml_tasks.save_result(
             session,
-            row.id,
+            row,
             dict(result_payload),
-            _utc_now(),
             persisted_artifacts,
         )
 
@@ -870,35 +893,6 @@ class MLTaskService:
             unit="ms",
         )
 
-    def _copy_canonical_model(
-        self,
-        row: MLTaskRow,
-        artifact_file_name: str,
-        source_path: Path,
-    ) -> Path:
-        if row.dataset_id is not None:
-            destination_dir = dataset_model_dir(self._paths, row.dataset_id)
-        else:
-            destination_dir = task_models_dir(self._paths, row.id)
-        destination_dir.mkdir(parents=True, exist_ok=True)
-        destination_path = destination_dir / artifact_file_name
-        shutil.copy2(source_path, destination_path)
-        return destination_path
-
-    def _copy_canonical_apply_output(
-        self,
-        row: MLTaskRow,
-        source_path: Path,
-    ) -> Path:
-        if row.dataset_id is not None:
-            destination_dir = dataset_apply_dir(self._paths, row.dataset_id)
-        else:
-            destination_dir = task_output_dir(self._paths, row.id)
-        destination_dir.mkdir(parents=True, exist_ok=True)
-        destination_path = destination_dir / f"{row.id}-apply-results.csv"
-        shutil.copy2(source_path, destination_path)
-        return destination_path
-
     def _resolve_trained_model_context(
         self,
         session: Any,
@@ -936,9 +930,17 @@ class MLTaskService:
         if not path.exists():
             raise ValidationError(f"ML task artifact '{path}' does not exist.")
 
-    def _require_transition(self, current: MLTaskStatus, target: MLTaskStatus) -> None:
-        allowed = ALLOWED_TRANSITIONS.get(current, set())
-        if target not in allowed:
-            raise InvalidStateTransitionError(
-                f"ML task transition from '{current.value}' to '{target.value}' is not allowed."
-            )
+    def _transition(
+        self, session: Session, ml_task_id: int, target: MLTaskStatus, error_summary: str | None = None
+    ) -> MLTaskRow:
+        updated = self._ml_tasks.update_status(
+            session, ml_task_id, _TRANSITION_SOURCES[target], target, _utc_now(), error_summary
+        )
+        if updated is not None:
+            return updated
+        current = self._ml_tasks.get(session, ml_task_id)
+        if current is None:
+            raise NotFoundError(f"ML task '{ml_task_id}' was not found.")
+        raise InvalidStateTransitionError(
+            f"ML task transition from '{current.status.value}' to '{target.value}' is not allowed."
+        )
