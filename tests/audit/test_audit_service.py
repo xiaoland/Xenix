@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import event
 from sqlmodel import select
 
 from xenix.exceptions import ValidationError
@@ -8,6 +9,7 @@ from xenix.services.artifact_service import ArtifactService, RegisterArtifactInp
 from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, AuditScope, ExecutionOrigin
 from xenix.services.audit_service import AuditExplanationService, AuditQueryService
 from xenix.services.job_service import JobQueryService
+from xenix.services.knowledge_task_query import KnowledgeTaskQueryService
 from xenix.services.storage.models import (
     ArtifactKind,
     AuditExplanationRow,
@@ -86,6 +88,30 @@ def recorded_model(storage):
         )
         session.commit()
     return AuditReference(kind="model", id=105)
+
+
+def test_current_thread_jobs_read_only_their_own_ml_rows(storage, recorded_model, monkeypatch):
+    def reject_global_read(*args, **kwargs):
+        pytest.fail("A current-thread job query read the global knowledge library")
+
+    monkeypatch.setattr(KnowledgeTaskQueryService, "list_tasks", reject_global_read)
+    loaded = []
+
+    def record_task(task, context):
+        loaded.append(task.id)
+
+    event.listen(MLTaskRow, "load", record_task)
+    try:
+        service = JobQueryService(storage.session_factory)
+        assert service.list_jobs(scope=AuditScope()) == []
+        jobs = service.list_jobs(scope=AuditScope(thread_id=201))
+        assert set(loaded) == {103, 104}
+        assert {(job.raw_reference, job.thread_title, job.target) for job in jobs} == {
+            (103, "Demand", "Sales"), (104, "Demand", "Sales"),
+        }
+        assert service.list_jobs(domain="knowledge", scope=AuditScope(thread_id=201)) == []
+    finally:
+        event.remove(MLTaskRow, "load", record_task)
 
 
 def test_scopes_evidence_and_versioned_interpretation(storage, recorded_model):
