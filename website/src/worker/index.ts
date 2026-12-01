@@ -4,7 +4,18 @@ import { cors } from "hono/cors";
 type Env = {
   DB: D1Database;
   XENIX_DOWNLOAD_URL?: string;
+  XENIX_CONSUMER_DOWNLOAD_URL?: string;
+  XENIX_HEADLESS_DOWNLOAD_URL?: string;
 };
+
+const DOWNLOAD_CONFIGURATION = {
+  "self-hosted": "XENIX_DOWNLOAD_URL",
+  consumer: "XENIX_CONSUMER_DOWNLOAD_URL",
+  headless: "XENIX_HEADLESS_DOWNLOAD_URL",
+} as const;
+
+type Edition = keyof typeof DOWNLOAD_CONFIGURATION;
+const editions = Object.keys(DOWNLOAD_CONFIGURATION) as Edition[];
 
 type DownloadContact =
   | { contact: string; contactType: "email" }
@@ -29,8 +40,8 @@ function parseContact(value: string): DownloadContact | null {
   return null;
 }
 
-function configuredDownloadUrl(env: Env): string | null {
-  const value = env.XENIX_DOWNLOAD_URL?.trim();
+function configuredDownloadUrl(env: Env, edition: Edition): string | null {
+  const value = env[DOWNLOAD_CONFIGURATION[edition]]?.trim();
   return value ? value : null;
 }
 
@@ -53,17 +64,16 @@ function corsOrigin(origin: string): string {
   }
 }
 
-async function readContact(request: Request): Promise<string | null> {
+async function readDownloadRequest(request: Request): Promise<{ contact: unknown; edition: unknown }> {
   const contentType = request.headers.get("content-type") ?? "";
 
   if (contentType.includes("application/json")) {
-    const body = (await request.json().catch(() => null)) as { contact?: unknown } | null;
-    return typeof body?.contact === "string" ? body.contact : null;
+    const body = (await request.json().catch(() => null)) as { contact?: unknown; edition?: unknown } | null;
+    return { contact: body?.contact, edition: body?.edition };
   }
 
   const form = await request.formData().catch(() => null);
-  const contact = form?.get("contact");
-  return typeof contact === "string" ? contact : null;
+  return { contact: form?.get("contact"), edition: form?.get("edition") ?? undefined };
 }
 
 app.use(
@@ -76,7 +86,7 @@ app.use(
 );
 
 app.get("/health", (c) => {
-  const configured = configuredDownloadUrl(c.env) !== null;
+  const configured = configuredDownloadUrl(c.env, "self-hosted") !== null;
   return c.json({
     ok: configured,
     service: "xenix-website-api",
@@ -86,21 +96,29 @@ app.get("/health", (c) => {
   }, configured ? 200 : 500);
 });
 
+app.get("/xenix/editions", (c) => c.json({
+  editions: editions.filter((edition) => configuredDownloadUrl(c.env, edition)),
+}));
+
 app.post("/xenix/download", async (c) => {
-  const downloadUrl = configuredDownloadUrl(c.env);
+  const { contact: contactValue, edition = "self-hosted" } = await readDownloadRequest(c.req.raw);
+  const requested = editions.find((candidate) => candidate === edition);
+  if (!requested) {
+    return c.json({ ok: false, code: "invalid_edition", message: "请选择有效的版本。" }, 400);
+  }
+  const downloadUrl = configuredDownloadUrl(c.env, requested);
   if (!downloadUrl) {
     return c.json(
       {
         ok: false,
         code: "missing_download_url",
-        message: "XENIX_DOWNLOAD_URL 未配置，暂时无法准备下载链接。",
+        message: "这个版本暂未开放下载。",
       },
-      500,
+      requested === "self-hosted" ? 500 : 404,
     );
   }
 
-  const contactValue = await readContact(c.req.raw);
-  if (!contactValue || contactValue.trim().length === 0) {
+  if (typeof contactValue !== "string" || contactValue.trim().length === 0) {
     return c.json(
       { ok: false, code: "missing_contact", message: "请先填写邮箱或手机号。" },
       400,

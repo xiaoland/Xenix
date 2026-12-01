@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-export function loadLocalDevVars(cwd = process.cwd()): void {
+export const DEFAULT_WORKER_PORT = "8787";
+
+export function loadLocalDevVars(cwd = process.cwd(), keys?: readonly string[]): void {
   const filePath = path.join(cwd, ".dev.vars");
   if (!existsSync(filePath)) {
     return;
@@ -15,7 +17,7 @@ export function loadLocalDevVars(cwd = process.cwd()): void {
     }
     const [key, ...valueParts] = trimmed.split("=");
     const value = valueParts.join("=").trim().replace(/^["']|["']$/g, "");
-    if (key && process.env[key] === undefined) {
+    if (key && process.env[key] === undefined && (keys === undefined || keys.includes(key))) {
       process.env[key] = value;
     }
   }

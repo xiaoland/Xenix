@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { loadLocalDevVars, optionalEnv, requireEnv } from "./env";
+import { DEFAULT_WORKER_PORT, loadLocalDevVars, optionalEnv, requireEnv } from "./env";
+import { migrateLocalD1, runWrangler } from "./wrangler";
 
 type Command = "dev" | "dry-run" | "deploy";
 
@@ -12,8 +12,13 @@ if (!command || !["dev", "dry-run", "deploy"].includes(command)) {
 loadLocalDevVars();
 
 const downloadUrl = requireEnv("XENIX_DOWNLOAD_URL");
+const downloadBindings = ["--var", `XENIX_DOWNLOAD_URL:${downloadUrl}`];
+for (const key of ["XENIX_CONSUMER_DOWNLOAD_URL", "XENIX_HEADLESS_DOWNLOAD_URL"]) {
+  const url = optionalEnv(key);
+  if (url) downloadBindings.push("--var", `${key}:${url}`);
+}
 const workerName = optionalEnv("XENIX_WORKER_NAME") ?? "xenix-website-api";
-const workerRoute = optionalEnv("XENIX_WORKER_ROUTE");
+const workerRoute = command === "dev" ? undefined : optionalEnv("XENIX_WORKER_ROUTE");
 const workerZoneName = optionalEnv("XENIX_WORKER_ZONE_NAME");
 const d1DatabaseName = optionalEnv("XENIX_D1_DATABASE_NAME") ?? "xenix-website";
 const d1DatabaseId =
@@ -45,36 +50,29 @@ migrations_dir = "drizzle"
 const wranglerArgs =
   command === "dev"
     ? [
-        "exec",
-        "wrangler",
         "dev",
+        "--local",
+        "--ip",
+        "127.0.0.1",
         "--config",
         generatedConfigPath,
-        "--var",
-        `XENIX_DOWNLOAD_URL:${downloadUrl}`,
+        ...downloadBindings,
         "--port",
-        optionalEnv("WORKER_PORT") ?? "8787",
+        optionalEnv("WORKER_PORT") ?? DEFAULT_WORKER_PORT,
       ]
     : [
-        "exec",
-        "wrangler",
         "deploy",
         "--config",
         generatedConfigPath,
-        "--var",
-        `XENIX_DOWNLOAD_URL:${downloadUrl}`,
+        ...downloadBindings,
         ...(command === "dry-run" ? ["--dry-run", "--outdir", ".worker-build"] : []),
       ];
 
-execFileSync(packageManagerCommand(), wranglerArgs, {
-  stdio: "inherit",
-  shell: process.platform === "win32",
-});
+if (command === "dev") {
+  migrateLocalD1(generatedConfigPath);
+}
+runWrangler(wranglerArgs);
 
 function escapeToml(value: string): string {
   return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-}
-
-function packageManagerCommand(): string {
-  return process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 }

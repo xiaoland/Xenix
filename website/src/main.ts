@@ -114,11 +114,15 @@ app.innerHTML = `
     <section class="download" aria-labelledby="download-title">
       <div class="download-copy">
         <h2 id="download-title">获取软件</h2>
-        <p>目前仅支持 Windows。下载后解压并双击 xenix.exe 即可运行；初次启动较慢，请耐心等待。</p>
+        <p>桌面版支持 Windows。下载后按安装包的提示操作。</p>
         <p>填写手机号或邮箱即可开始下载。</p>
       </div>
 
       <form class="download-form" novalidate>
+        <div id="xenix-edition-picker" hidden>
+          <label for="xenix-edition">版本</label>
+          <select id="xenix-edition" name="edition"></select>
+        </div>
         <label for="xenix-contact">邮箱或手机号</label>
         <div class="form-row">
           <input
@@ -173,6 +177,22 @@ setActiveScreenshot(0);
 const form = app.querySelector<HTMLFormElement>(".download-form");
 const contactInput = app.querySelector<HTMLInputElement>("#xenix-contact");
 const status = app.querySelector<HTMLParagraphElement>(".form-status");
+const editionPicker = app.querySelector<HTMLDivElement>("#xenix-edition-picker");
+const editionSelect = app.querySelector("select");
+const editionLabels = { "self-hosted": "自部署版（Windows）", consumer: "消费版（Windows）", headless: "Headless（Linux）" };
+
+if (editionPicker && editionSelect) {
+  void fetch(apiUrl("/api/xenix/editions")).then(async (response) => {
+    if (!response.ok) return;
+    const payload = await response.json() as { editions: string[] };
+    for (const edition of Object.keys(editionLabels) as (keyof typeof editionLabels)[]) {
+      if (payload.editions.includes(edition)) {
+        editionSelect.add(new Option(editionLabels[edition], edition));
+      }
+    }
+    editionPicker.hidden = editionSelect.options.length < 2;
+  }).catch(() => {});
+}
 
 function showStatus(message: string, kind: "idle" | "success" | "error"): void {
   if (!status) {
@@ -199,7 +219,7 @@ form?.addEventListener("submit", async (event) => {
     const response = await fetch(apiUrl("/api/xenix/download"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contact }),
+      body: JSON.stringify({ contact, edition: editionSelect?.value || "self-hosted" }),
     });
     const payload = (await response.json()) as DownloadResponse;
 
