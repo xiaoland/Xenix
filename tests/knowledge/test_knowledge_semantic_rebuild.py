@@ -1,12 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from sqlmodel import select
 
 from tests.support.knowledge_test_support import seed_knowledge_text
 from xenix.services.embedding_service import EmbeddingBatch, EmbeddingProfile
+from xenix.services.knowledge_index_service import KnowledgeIndexService
 from xenix.services.knowledge_semantic_service import KnowledgeSemanticService
 from xenix.services.knowledge_service import KnowledgeSemanticUnavailable, KnowledgeService
 from xenix.services.knowledge_vector_store import LanceKnowledgeVectorStore
@@ -43,6 +45,28 @@ def corpus(app_paths, storage):
     knowledge = KnowledgeService(storage.session_factory)
     seed_knowledge_text(knowledge, title="Initial", text="Initial content")
     return embedding, semantic, knowledge
+
+
+def test_embedding_settings_check_the_proposed_space_and_current_corpus_offline(
+    storage, corpus, monkeypatch,
+):
+    embedding, semantic, knowledge = corpus
+    semantic.rebuild_generation()
+    monkeypatch.setattr(embedding, "freeze", Mock(side_effect=AssertionError("No active embedding provider")))
+    indexes = KnowledgeIndexService(
+        session_factory=storage.session_factory, semantic_service=semantic,
+        embedding_service=embedding, embedding_settings_source=Mock(), scheduler=Mock(),
+    )
+    try:
+        assert not indexes.needs_vector_rebuild(embedding.profile)
+        new_profile = EmbeddingProfile("test", "new-model", 2, "b" * 64)
+        assert indexes.needs_vector_rebuild(new_profile)
+        assert not indexes.needs_vector_rebuild(new_profile, library_id="empty")
+        seed_knowledge_text(knowledge, title="Added while disabled", text="More content")
+        assert indexes.needs_vector_rebuild(embedding.profile)
+        embedding.freeze.assert_not_called()
+    finally:
+        indexes.shutdown()
 
 
 @pytest.mark.parametrize("changed", ["corpus", "profile"])

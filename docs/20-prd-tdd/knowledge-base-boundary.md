@@ -168,10 +168,9 @@ The Workspace shell and document-list viewport accept local file drops. Drag/dro
 and the file picker feed one ordered, deduplicated submission operation; the drop
 adapter extracts local URLs only, while `KnowledgeImportService` remains the
 authoritative admission and task-creation boundary.
-Knowledge Base Settings—not AI Settings—owns Embedding, OCR readiness/setup, index
-status, and manual keyword/text-vector rebuild. An Embedding compatibility change is
-confirmed only when it changes vector space and current searchable content exists;
-credential and batching-policy edits do not falsely claim vector incompatibility.
+The Knowledge Base tab owns Embedding, OCR readiness/setup, index status, and manual keyword/text-vector rebuild. Opening the tab requests current status and leaving it stops polling.
+Enabling text vectors or changing the active vector space checks the proposed space against the current corpus locally. If searchable units exist and lack a usable generation for that space, the user can cancel, save and rebuild now, or save for a later rebuild.
+Disabling text vectors preserves published generations. Enabling a space with a compatible generation reuses it. Conversation, shortcut, credential, timeout, and batch-size edits can be saved independently of Knowledge storage.
 Multimodal visual retrieval is not implied by preserving images or OCR text.
 
 Knowledge retrieval methodology belongs to the data-analysis Skill, with small local

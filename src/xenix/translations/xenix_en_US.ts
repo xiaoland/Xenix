@@ -2582,8 +2582,8 @@ Trigger: %2</translation>
     </message>
     <message>
         <location filename="../ui/settings/dialog.py" line="403"/>
-        <source>This change uses a different embedding space. Existing text vectors cannot be reused for current Knowledge content.</source>
-        <translation>This change uses a different embedding space. Existing text vectors cannot be reused for current Knowledge content.</translation>
+        <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
+        <translation>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</translation>
     </message>
     <message>
         <location filename="../ui/settings/dialog.py" line="408"/>

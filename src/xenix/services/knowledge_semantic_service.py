@@ -92,32 +92,30 @@ class KnowledgeSemanticService:
         self,
         *,
         library_id: str = "global",
+        profile: EmbeddingProfile | None = None,
     ) -> KnowledgeSemanticIndexState:
         identity = self._current_projection_identity(library_id)
         current_fingerprint = identity.corpus_fingerprint
         unit_count = identity.unit_count
-        try:
-            operation = self._embedding_service.freeze()
-        except EmbeddingValidationError:
-            operation = None
-        if operation is None:
-            return KnowledgeSemanticIndexState(
-                configured=False,
-                profile_fingerprint=None,
+        if profile is None:
+            try:
+                operation = self._embedding_service.freeze()
+            except EmbeddingValidationError:
+                operation = None
+            if operation is not None:
+                profile = operation.profile
+        generation = None
+        if profile is not None and unit_count:
+            generation = self._usable_generation(
+                library_id=library_id,
+                profile_fingerprint=profile.profile_fingerprint,
                 corpus_fingerprint=current_fingerprint,
-                unit_count=unit_count,
-                generation_id=None,
+                expected_unit_ids=identity.unit_ids,
+                expected_unit_count=unit_count,
             )
-        generation = self._usable_generation(
-            library_id=library_id,
-            profile_fingerprint=operation.profile.profile_fingerprint,
-            corpus_fingerprint=current_fingerprint,
-            expected_unit_ids=identity.unit_ids,
-            expected_unit_count=unit_count,
-        )
         return KnowledgeSemanticIndexState(
-            configured=True,
-            profile_fingerprint=operation.profile.profile_fingerprint,
+            configured=profile is not None,
+            profile_fingerprint=profile.profile_fingerprint if profile is not None else None,
             corpus_fingerprint=current_fingerprint,
             unit_count=unit_count,
             generation_id=generation.id if generation is not None else None,

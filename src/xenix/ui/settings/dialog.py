@@ -25,6 +25,11 @@ from ...exceptions import report_exception
 from ...i18n import TranslationManager
 from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
 from ...services.ai_settings import AISettings, AISettingsService
+from ...services.embedding_service import (
+    EmbeddingProfile,
+    EmbeddingSettings as ResolvedEmbeddingSettings,
+    embedding_profile_from_settings,
+)
 from ...services.knowledge_index_service import (
     KnowledgeIndexKind,
     KnowledgeIndexService,
@@ -44,6 +49,10 @@ from .ml_workers import MLWorkers
 from .ocr import OcrSettings
 from .provider import ProviderSettingsEditor
 from .shortcuts import ShortcutSettingsEditor
+
+
+def _active_embedding_profile(settings: ResolvedEmbeddingSettings) -> EmbeddingProfile | None:
+    return embedding_profile_from_settings(settings) if settings.enabled else None
 
 
 class SettingsDialog(QDialog):
@@ -72,7 +81,7 @@ class SettingsDialog(QDialog):
         self._translation_manager = translation_manager
         self._ai_settings_service = ai_settings_service
         saved_settings = ai_settings_service.load()
-        self._saved_embedding = saved_settings.embedding_settings()
+        self._saved_settings = saved_settings
         self._software_updates_available = update_service is not None
         self._update_operation_active = False
         self._knowledge_index_service = knowledge_index_service
@@ -202,6 +211,7 @@ class SettingsDialog(QDialog):
         layout.addLayout(actions_layout)
 
     def _wire_events(self) -> None:
+        self._tabs.currentChanged.connect(self._sync_knowledge_tab)
         self._about_button.clicked.connect(self._open_about_dialog)
         self._language_selector.currentIndexChanged.connect(self._on_language_changed)
         self._save_button.clicked.connect(self._save_agent_settings)
@@ -246,8 +256,7 @@ class SettingsDialog(QDialog):
             super().showEvent(event)
             self.hide()
             return
-        self._ocr_settings.activate()
-        self._index_status.activate()
+        self._sync_knowledge_tab()
         super().showEvent(event)
 
     def hideEvent(self, event) -> None:
@@ -261,6 +270,13 @@ class SettingsDialog(QDialog):
     def _deactivate(self) -> None:
         self._ocr_settings.deactivate()
         self._index_status.deactivate()
+
+    def _sync_knowledge_tab(self) -> None:
+        if self.isVisible() and self._tabs.currentIndex() == self._tab_indexes[SettingsTab.KNOWLEDGE_BASE]:
+            self._ocr_settings.activate()
+            self._index_status.activate()
+        else:
+            self._deactivate()
 
     def shutdown(self) -> None:
         """Quiesce UI-owned OCR tasks before their application services close."""
@@ -357,13 +373,16 @@ class SettingsDialog(QDialog):
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             QMessageBox.warning(self, self.tr("Settings"), str(exc))
             return
+        previous = self._saved_settings
+        previous_embedding = previous.embedding_settings()
+        profile = _active_embedding_profile(embedding_settings)
+        profile_changed = profile != _active_embedding_profile(previous_embedding)
         try:
             confirmation_required = (
-                self._knowledge_index_service is not None
-                and self._knowledge_index_service.embedding_change_requires_confirmation(
-                    self._saved_embedding,
-                    embedding_settings,
-                )
+                profile_changed
+                and profile is not None
+                and self._knowledge_index_service is not None
+                and self._knowledge_index_service.needs_vector_rebuild(profile)
             )
         except Exception as exc:
             report_exception(exc)
@@ -380,10 +399,18 @@ class SettingsDialog(QDialog):
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             QMessageBox.warning(self, self.tr("Settings"), str(exc))
             return
-        self._saved_embedding = embedding_settings
+        refresh_conversation = (
+            shortcuts != self._saved_shortcuts
+            or settings.conversation != previous.conversation
+            or model_options(settings.providers, AIModelKind.CHAT)
+            != model_options(previous.providers, AIModelKind.CHAT)
+        )
+        self._saved_settings = settings
         self._saved_shortcuts = shortcuts
-        self.agent_settings_saved.emit()
-        self.embedding_settings_saved.emit()
+        if refresh_conversation:
+            self.agent_settings_saved.emit()
+        if embedding_settings != previous_embedding:
+            self.embedding_settings_saved.emit()
         if rebuild_choice == "rebuild" and self._knowledge_index_service is not None:
             try:
                 self._knowledge_index_service.enqueue_rebuild(
@@ -392,7 +419,8 @@ class SettingsDialog(QDialog):
                 )
             except Exception as exc:
                 report_exception(exc)
-        self._index_status.refresh()
+        if profile_changed:
+            self._index_status.refresh()
 
     def _confirm_embedding_compatibility_change(self) -> str:
         message = QMessageBox(self)
@@ -400,8 +428,8 @@ class SettingsDialog(QDialog):
         message.setWindowTitle(self.tr("Rebuild text vectors?"))
         message.setText(
             self.tr(
-                "This change uses a different embedding space. Existing text "
-                "vectors cannot be reused for current Knowledge content."
+                "Semantic search needs text vectors compatible with these settings. "
+                "Rebuild the vectors for the current Knowledge content now?"
             )
         )
         rebuild = message.addButton(

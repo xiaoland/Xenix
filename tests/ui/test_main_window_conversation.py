@@ -7,7 +7,7 @@ from typing import Callable
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QToolButton
 from pytestqt.qtbot import QtBot
 
@@ -28,7 +28,7 @@ from xenix.services.agent.chatbot_events import (
     build_thinking_chatbot_event,
 )
 from xenix.services.agent.harness_service import MessageDraft, MessageDraftAttachment
-from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings
+from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
 from xenix.ui.main_window import MainWindow
 from xenix.ui.conversation.message_editor import UserMessageEditor
 from xenix.ui.conversation.shortcuts import ConversationShortcuts
@@ -160,13 +160,23 @@ def test_composer_queues_and_prioritizes_steering_at_the_next_boundary(qtbot, ui
     assert followup.submission.text == "Ordinary follow-up"
 
 
-def test_queued_message_uses_its_model_after_the_previous_request_fails(qtbot, ui_artifacts, tmp_path) -> None:
-    settings = LLMSettings(
+@pytest.mark.parametrize(
+    ("updated_models", "expected_model"),
+    [
+        (["broken", "working", "new"], "custom/working"),
+        (["broken", "new"], "custom/new"),
+    ],
+)
+def test_queued_message_uses_available_draft_model_after_settings_refresh(
+    qtbot, ui_artifacts, tmp_path, app_paths, updated_models, expected_model,
+) -> None:
+    settings = LLMSettingsService(app_paths)
+    settings.save(LLMSettings(
         providers=[LLMProviderConfig(key="custom", models=["broken", "working"])],
         default_fq_model_key="custom/broken",
-    )
+    ))
     window, _harness, executor = _window(
-        qtbot, ui_artifacts, tmp_path, llm_service=LLMService(FrozenLLMSettingsSource(settings)),
+        qtbot, ui_artifacts, tmp_path, llm_service=LLMService(settings),
     )
     window._history_panel.open_thread(102)
     view = window._thread_detail_view
@@ -176,16 +186,27 @@ def test_queued_message_uses_its_model_after_the_previous_request_fails(qtbot, u
     assert active.submission.fq_model_key == "custom/broken"
     active.on_event(_snapshot_event(active, final=False))
 
-    view.set_selected_fq_model_key("custom/working")
-    view.composer.editor.setPlainText("Try the working model")
+    picker = view.composer.model_picker
+    picker.setCurrentIndex(picker.findData("custom/working"))
+    QApplication.sendEvent(window, QEvent(QEvent.Type.LanguageChange))
+    window._auxiliary_windows.settings_saved.emit()
+    assert picker.currentData() == "custom/working"
+
+    settings.save(LLMSettings(
+        providers=[LLMProviderConfig(key="custom", models=updated_models)],
+        default_fq_model_key="custom/new",
+    ))
+    window._auxiliary_windows.settings_saved.emit()
+    assert picker.findData("custom/new") >= 0
+    view.composer.editor.setPlainText("Try another model")
     qtbot.keyClick(view.composer.editor, Qt.Key.Key_Return)
     active.on_failure(active.submission.client_submission_id, ValidationError("Request failed"))
 
     assert len(executor.submissions) == 2
     queued = executor.submissions[1].submission
     assert queued.thread_id == 102
-    assert queued.fq_model_key == "custom/working"
-    assert queued.text == "Try the working model"
+    assert queued.fq_model_key == expected_model
+    assert queued.text == "Try another model"
 
 
 def test_chat_shortcuts_can_be_reassigned(qtbot, ui_artifacts, tmp_path) -> None:
@@ -294,6 +315,9 @@ def test_opening_old_trial_thread_sends_with_current_default_model(qtbot: QtBot,
 
     window._history_panel.open_thread(102)
     assert picker.currentData() == "custom/first"
+    window._thread_detail_view.set_selected_fq_model_key("custom/preferred")
+    window._auxiliary_windows.settings_saved.emit()
+    assert picker.currentData() == "custom/first"
     window._history_panel.open_thread(101)
     assert picker.currentData() == "custom/preferred"
     window._chat_workspace.sync_model_options()
@@ -345,7 +369,7 @@ def test_composer_model_switch_updates_thread_reverts_on_failure_and_keeps_pre_t
     assert harness.set_thread_model.call_args.args == (102, "alpha/second")
     assert picker.currentData() == "beta/other"
 
-    # With no active thread, a pre-selected composer model survives options re-sync (e.g., retranslate).
+    # With no active thread, a pre-selected composer model survives a settings refresh.
     window._chat_workspace._select_conversation_thread(None)
     picker.setCurrentIndex(second_index)
     assert picker.currentData() == "alpha/second"
