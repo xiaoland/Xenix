@@ -58,6 +58,7 @@ Check the startup manifest's `runtime_home` and confirm the main window and expe
 - `pdm run i18n-extract` and `pdm run i18n-compile` update Qt translations.
 - `pdm run package` builds the Windows bundle. Use `pdm run package --dist-dir dist/review` while another bundle is running, then `pdm run smoke-package --executable dist/review/xenix/xenix.exe` to verify that output.
 - `pdm run smoke-package` verifies the packaged executable.
+- `pdm run build-edition <self-hosted|consumer|headless>` builds a candidate from a Git revision. See [Product Editions](docs/40-deployment/product-editions.md) for platform requirements, dependency isolation and output paths.
 - `pdm run diagnostic-bundle` creates a local support archive (logs, task logs, install id, database summaries) without the raw database.
 - `pdm run release-identity` verifies tag/version/promotion identity before pushing a release tag.
 - `pdm run release-controls-audit` audits repository branch-protection and Environment rules.

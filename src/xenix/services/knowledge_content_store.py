@@ -590,8 +590,8 @@ def _read_bounded(path: Path, maximum_bytes: int) -> bytes:
     if size < 1 or size > maximum_bytes:
         raise ValueError("canonical file size")
     with path.open("rb") as stream:
-        payload = stream.read(maximum_bytes + 1)
-    if len(payload) != size or len(payload) > maximum_bytes:
+        payload = stream.read(size + 1)
+    if len(payload) != size:
         raise ValueError("canonical file size")
     return payload
 

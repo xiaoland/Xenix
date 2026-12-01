@@ -47,6 +47,9 @@ def build_windows(
         **os.environ,
         "PDM_CHECK_UPDATE": "false",
         "PDM_IGNORE_ACTIVE_VENV": "1",
+        "PYINSTALLER_CONFIG_DIR": str(temporary / "pyinstaller-cache"),
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
         "SOURCE_DATE_EPOCH": git("show", "-s", "--format=%ct", commit),
         "XENIX_BUILD_COMMIT": commit,
     }
@@ -83,20 +86,25 @@ def build_container(
     image = f"{target['image']}:{version}-{commit[:12]}"
     context = temporary / "context.tar"
     archive(commit, context, ["pyproject.toml", "pdm.lock", "src", "scripts/agent_skills.py", target["dockerfile"]])
-    with context.open("rb") as stream:
-        subprocess.run(
-            [
-                *docker, "build", "--platform", target["platform"], "--file", target["dockerfile"],
-                "--build-arg", f"XENIX_ENTRY={target['entry']}",
-                "--build-arg", f"XENIX_DEPENDENCY_GROUPS={','.join(target['dependency_groups'])}",
-                "--label", f"org.opencontainers.image.revision={commit}",
-                "--label", f"org.opencontainers.image.version={version}", "--tag", image, "-",
-            ],
-            cwd=ROOT, check=True, stdin=stream,
-        )
+    stage = temporary / "context"
+    stage.mkdir()
+    with tarfile.open(context) as source:
+        source.extractall(stage, filter="data")
+    subprocess.run(
+        [
+            *docker, "build", "--platform", target["platform"], "--file", target["dockerfile"],
+            "--build-arg", f"XENIX_ENTRY={target['entry']}",
+            "--build-arg", f"XENIX_DEPENDENCY_GROUPS={','.join(target['dependency_groups'])}",
+            "--label", f"org.opencontainers.image.revision={commit}",
+            "--label", f"org.opencontainers.image.version={version}", "--tag", image, ".",
+        ],
+        cwd=stage, check=True,
+    )
     if export_image:
-        with (output / f"{target['image']}.tar").open("wb") as stream:
-            subprocess.run([*docker, "image", "save", image], check=True, stdout=stream)
+        subprocess.run(
+            [*docker, "image", "save", "--output", f"{target['image']}.tar", image],
+            cwd=output, check=True,
+        )
     return image
 
 

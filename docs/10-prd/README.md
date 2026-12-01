@@ -2,7 +2,7 @@
 
 ## Purpose and Pressure
 
-Xenix is a local desktop workbench for non-technical business users, primarily
+The current Xenix desktop edition is a local workbench for non-technical business users, primarily
 business and marketing staff. It turns tabular data into decision-ready analysis
 through conversation, without requiring users to operate a data stack, choose
 algorithms, or translate technical outputs on their own.
@@ -10,6 +10,16 @@ algorithms, or translate technical outputs on their own.
 The product pressure is to preserve business meaning while reducing analytical
 friction. Xenix should help users understand what the data says, what action it
 supports, and what uncertainty remains.
+
+## 下一阶段的发行形态
+
+| 版本 | 使用入口与用户承诺 |
+| --- | --- |
+| Headless | 由调用方通过 HTTP API 控制 Xenix。当前运行形态是单工作区 Linux 服务。 |
+| 消费版 | 面向个人用户的 Windows 桌面应用。工作区保存在设备上，账号、托管模型、积分和订阅由消费服务管理。 |
+| 自部署版 | 延续当前桌面产品。用户自行运行、保管工作区和配置模型供应商。 |
+
+三种形态复用同一套分析运行时。桌面版共用工作台。下面的完整功能范围以自部署版为基线。构建和部署入口见 [Product Editions](../40-deployment/product-editions.md)。
 
 ## Claims and Evaluation
 
@@ -19,7 +29,7 @@ supports, and what uncertainty remains.
 | Data preparation preserves the source and produces explicit derived data. | Cleaning or reshaping must not silently destroy the original business record. | Prepared results are registered separately and remain available to later analysis. | Data-service and lineage contract coverage. |
 | Results are explained in business terms and remain reviewable. | Metrics and model names alone do not support decisions. | The conversation explains meaning, actions, risks, and limitations; material outputs open as local artifacts. | Agent acceptance and artifact-activation coverage. |
 | Reusable analyzers can be trained and applied without exposing algorithm plumbing. | Repeated business analysis should not require a notebook or ML interface. | A user can prepare roles, train or tune an analyzer, and apply the retained analyzer to compatible data. | Model-lifecycle integration coverage. |
-| Product state and canonical outputs remain locally authoritative. | Optional remote capacity must not turn Xenix into a hosted backend. | Local services retain conversation, task, dataset, model, and artifact authority when remote ML execution is used. | Storage, worker, and artifact boundary coverage. |
+| The self-deployed edition keeps product state and canonical outputs locally authoritative. | Optional remote capacity must not turn Xenix into a hosted backend. | Local services retain conversation, task, dataset, model, and artifact authority when remote ML execution is used. | Storage, worker, and artifact boundary coverage. |
 | User knowledge can guide data analysis with source-linked evidence. | Business rules and operating experience often live outside datasets. | A user can import a supported document once and the Agent can retrieve a bounded, citable passage while analyzing data. | Knowledge import, lookup-tool, citation, and Agent benchmark coverage. |
 | The interface supports English and Simplified Chinese. | Business users should work in the configured interface language. | The selected language persists and also guides the conversation language for new work. | Locale persistence and UI-switch coverage. |
 | Background work is visible and controllable in one place. | Users should be able to see and stop long-running work without leaving the app. | The Background tasks window lists ML and Knowledge work with a shared status, and a queued or running job can be cancelled. | Job-layer scheduling and background task coverage. |
@@ -46,7 +56,7 @@ The desktop opens to the new-analysis composer. The sidebar groups saved analyse
    running job. Knowledge work resumes after a restart; model training is not
    automatically resumed.
 
-## Rules and Scope
+## Rules and Scope of the Self-Deployed Edition
 
 - Choose a project when starting an analysis, or move a saved conversation to a different project from the sidebar. Removing it from a project returns it to independent analyses. Moving keeps the conversation, draft, and access to its past inputs and results. Files already registered keep their existing data ownership. Files sent after the move are registered in the conversation's destination project.
 - Xenix serves one local operator. Accounts, roles, tenancy, and concurrent-user

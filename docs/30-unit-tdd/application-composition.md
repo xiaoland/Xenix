@@ -6,9 +6,10 @@ This document owns local assembly, cleanup, desktop rendering seams, and applica
 flowchart TD
     App[app.py: startup and recovery] --> Lifetime[ApplicationLifetime]
     App --> Composition[application_composition.py: desktop wiring]
-    Composition --> Agent[build_headless_agent_services]
-    Composition --> Knowledge[Knowledge import / derivation / index]
+    Composition --> Runtime[runtime_composition.py: shared services]
     Composition --> UI[MainWindow and feature factories]
+    Runtime --> Agent[build_headless_agent_services]
+    Runtime --> Knowledge[Knowledge import / derivation / index]
     Agent --> Scheduler[JobScheduler]
     Knowledge --> Scheduler
     UI --> Ports[Feature-specific service ports]
@@ -20,11 +21,11 @@ The headless Agent factory constructs the common graph. Its typed lazy factories
 
 Desktop assembly shares one AI settings source across the provider editor, conversation, and Knowledge text vectors. The settings service resolves model choices against the provider registry and projects request settings to the chat and embedding adapters. Each adapter owns its wire protocol, and a Knowledge embedding session freezes the resolved connection and profile for the operation.
 
-Desktop assembly requests a stopped scheduler, registers every Knowledge kind, constructs the window, then starts recovery and dispatch once. Headless callers normally receive a started scheduler. No handler may be replaced or added after start; this makes the full recovery graph and routing table stable for the process lifetime. See [Job Feed Contract](../20-prd-tdd/job-feed-contract.md) for kind routing and domain concurrency.
+Shared runtime assembly registers the ML and Knowledge handlers against one stopped scheduler. The desktop starts recovery and dispatch after building the window. A caller of the shared runtime starts the scheduler after wiring its entry point. No handler may be replaced or added after start; this makes the full recovery graph and routing table stable for the process lifetime. See [Job Feed Contract](../20-prd-tdd/job-feed-contract.md) for kind routing and domain concurrency.
 
 Register each acquired resource with `ApplicationLifetime` immediately. Release order is the window and its feature work, scheduler, Knowledge services, database engine, observability flush, then logging. Startup failure uses this same owner; repeated window/application close releases resources once, and a cleanup exception is logged without preventing later cleanup. Scheduler shutdown stops admission and has a bounded worker wait; a warning reports workers still running after that deadline, rather than claiming every domain has drained.
 
-`ApplicationServices` is an observer callback payload for diagnostics and headed benchmarks. It is not a widget dependency bag. Window factories close over the exact service ports each feature needs; `MainWindow` continues to own shell navigation rather than feature-service construction.
+`ApplicationServices` projects the Agent and Knowledge handles for host diagnostics and headed benchmarks. It is not a widget dependency bag. Window factories close over the exact service ports each feature needs; `MainWindow` continues to own shell navigation rather than feature-service construction.
 
 MainWindow owns navigation, grouped project history, and the scope of the in-window inspector. ChatWorkspace keeps unsent input with its conversation or its new-analysis project during a window session. It binds the draft to a durable conversation on first submission. Registered dataset selections enter the existing turn input as dataset IDs. A submitted input belongs to its original turn and can be recovered in that conversation's queue if preparation fails after the user leaves it.
 
@@ -44,9 +45,9 @@ Splash resource collection belongs to [Packaging](../40-deployment/packaging.md)
 
 ## Error Reporting
 
-Internal exceptions must remain observable without turning a failed GUI operation into an application exit. Retain the original traceback and distinguish failed reads from successful empty results; do not manufacture zero counts, successful states, or unexplained defaults after an internal failure.
+Runtime exception logging is shared by desktop and headless callers. The desktop installs its Qt presentation adapter after creating QApplication. Internal exceptions must remain observable without turning a failed GUI operation into an application exit. Retain the original traceback and distinguish failed reads from successful empty results; do not manufacture zero counts, successful states, or unexplained defaults after an internal failure.
 
-`xenix.exceptions.report_exception` records the traceback and queues presentation on the GUI thread. Background workers carry their failure back to the UI or report it through this entry point; they never construct Qt dialogs themselves. The presenter serializes dialogs and coalesces identical reports while they are pending or visible. The application installs its Python and threading exception hooks after creating QApplication; a splash must not obscure an error dialog. Headless processes retain diagnostics in logs.
+`xenix.exceptions.report_exception` logs the traceback. The desktop adapter owns queuing, deduplication, and presentation on the GUI thread. Background workers carry their failure back to the UI or report it through this entry point; they never construct Qt dialogs themselves. The presenter serializes dialogs and coalesces identical reports while they are pending or visible. The application installs its Python and threading exception hooks after creating QApplication; a splash must not obscure an error dialog. Headless processes retain diagnostics in logs.
 
 A GUI boundary settles the failed operation and stops its failed automatic polling before reporting, so the user can dismiss the error and retry. Stale background results may be excluded from the current view, but their failures still need logging. Optional enrichment may preserve the main view after reporting an internal failure; that continuation must not erase the failure.
 
