@@ -348,17 +348,10 @@ class KnowledgeImportService:
                 if item is _STOP:
                     return
                 assert isinstance(item, int)
-                try:
-                    self._process_import(item)
-                except Exception as exc:
-                    LOGGER.exception(
-                        "Knowledge import attempt failed",
-                        extra={"event_name": "knowledge.import.failed", "import_id": item},
-                    )
-                    self._record_failure(item, exc)
+                self.run_unit(item)
+            except Exception:
+                LOGGER.exception("Knowledge import worker could not finish attempt %s", item)
             finally:
-                if isinstance(item, int):
-                    self._store.discard_staged_canonical_bundle(item)
                 self._queue.task_done()
 
     def _process_import(self, import_id: int) -> None:
@@ -743,16 +736,17 @@ class KnowledgeImportService:
                 },
             )
 
-    def _advance(self, import_id: int, *, status: str, phase: str) -> None:
+    def _advance(self, import_id: int, *, status: str, phase: str) -> bool:
         with self._session_factory() as session:
             row = self._knowledge_repo.get_import(session, import_id)
-            if row is None or row.status == "cancelled":
-                return
+            if row is None or row.status in TERMINAL_IMPORT_STATUSES:
+                return False
             row.status = status
             row.phase = phase
             row.updated_at = utc_now()
             self._knowledge_repo.save_import(session, row)
             session.commit()
+            return True
 
     def _handle_worker_event(
         self,
@@ -852,12 +846,7 @@ class KnowledgeImportService:
         }
         with self._session_factory() as session:
             row = self._knowledge_repo.get_import(session, import_id)
-            if row is None or row.status in {
-                "cancelled",
-                "canonical_ready",
-                "retrieval_ready",
-                "reused",
-            }:
+            if row is None or row.status in TERMINAL_IMPORT_STATUSES:
                 return
             row.status = "needs_attention" if needs_attention else "failed"
             row.phase = "needs_attention" if needs_attention else "failed"

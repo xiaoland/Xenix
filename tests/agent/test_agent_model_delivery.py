@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from xenix.exceptions import ValidationError
 from xenix.services.agent.tools import build_agent_tools
 from xenix.services.llm import AgentToolRegistry
 from xenix.services.llm.tool_protocol import ToolExecutionContext, ToolSuccess
@@ -24,6 +25,37 @@ def _model_registry(app_paths, tmp_path: Path, ml_service) -> AgentToolRegistry:
         if tool.name.startswith("model."):
             registry.register(tool)
     return registry
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "arguments", "error"),
+    [
+        (
+            "model.train",
+            {"models": ["ridge"], "params_by_model": {"ridge": {}, "regression.ridge": {}}},
+            "params_by_model assigns multiple entries to regression.ridge",
+        ),
+        (
+            "model.train",
+            {"models": ["ridge"], "params_by_model": {"regression.lasso": {}}},
+            "params_by_model includes unselected models: regression.lasso",
+        ),
+        (
+            "model.hyper_train",
+            {"param_grids_by_model": {"ridge": {"alpha": [1.0]}, "regression.ridge": {"alpha": [2.0]}}},
+            "param_grids_by_model assigns multiple entries to regression.ridge",
+        ),
+    ],
+)
+def test_model_parameter_keys_rejected_before_scheduling(app_paths, tmp_path, tool_name, arguments, error) -> None:
+    registry = _model_registry(app_paths, tmp_path, SimpleNamespace())
+    with pytest.raises(ValidationError) as caught:
+        registry.invoke(
+            tool_name=tool_name,
+            arguments={"binding_id": 110, "explanations_by_model": {"ridge": "Regularize the fit."}, **arguments},
+            context=ToolExecutionContext(thread_id=107, tool_call_message_id=108),
+        )
+    assert error in str(caught.value)
 
 
 @pytest.mark.parametrize("tune", [False, True])

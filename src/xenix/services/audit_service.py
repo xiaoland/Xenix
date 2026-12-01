@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 from datetime import timezone
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import TypeAdapter
+from pydantic import StringConstraints, TypeAdapter
 
 from ..exceptions import NotFoundError, ValidationError
 from .audit_contracts import (
@@ -18,10 +18,12 @@ from .audit_contracts import (
     AuditReference,
     AuditScope,
     AuditSummary,
-    ExplanationText,
 )
 from .storage.models import AuditExplanationRow
 from .storage.repositories.audit import AuditCatalog, AuditRepository
+
+
+ResultInterpretation = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
 
 
 class AuditQueryService:
@@ -317,7 +319,7 @@ class AuditExplanationService:
         thread_id: int,
         tool_call_message_id: int | None,
     ) -> int:
-        text = TypeAdapter(ExplanationText).validate_python(text)
+        text = TypeAdapter(ResultInterpretation).validate_python(text)
         if not evidence:
             raise ValidationError("An interpretation must reference its recorded evidence.")
         with self._session_factory() as session:

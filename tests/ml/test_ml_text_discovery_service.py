@@ -1,7 +1,6 @@
 from __future__ import annotations
 from tests.support.paths import FIXTURES_ROOT
 
-import csv
 import hashlib
 import json
 import math
@@ -81,11 +80,6 @@ _MODEL_CASES = (
         {**_COMMON_PARAMS, "top_k": 5, "minimum_similarity": 0.0},
     ),
 )
-
-
-def _read_rows(path: Path) -> list[dict[str, str]]:
-    with path.open(encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
 
 
 class _InlineWorkerRunner:
@@ -247,13 +241,14 @@ def _run_lifecycle(
     *,
     model_key: str,
     training_fixture: Path,
+    apply_fixture: Path = APPLY_PATH,
     role_bindings: list[dict[str, Any]],
     params: dict[str, Any],
 ) -> _CompletedLifecycle:
     training_dataset = _register(runtime.datasets, training_fixture)
     apply_dataset = _register(
         runtime.datasets,
-        APPLY_PATH,
+        apply_fixture,
         project_id=training_dataset.project_id,
     )
     registered_source_digests = {
@@ -386,6 +381,7 @@ def _retrieval_diagnostics_oracle(
     source: pd.DataFrame,
     *,
     query_position_column: str,
+    apply_input_count: int | None = None,
 ) -> dict[str, Any]:
     eligible_source = source.loc[source["text"].fillna("").astype(str).str.strip().ne("")].reset_index(
         drop=True
@@ -423,7 +419,7 @@ def _retrieval_diagnostics_oracle(
         "inspected_query_count": (
             len(eligible_source.index)
             if query_position_column == "query_document_id"
-            else len(_read_rows(APPLY_PATH))
+            else apply_input_count
         ),
         "query_with_results_count": len(grouped_ranks),
         "maximum_effective_top_k": max(map(len, grouped_ranks.values()), default=0),
@@ -764,11 +760,16 @@ def _assert_retrieval_lifecycle(
         Path(completed.apply_dataset.source_path).name
     }
     assert all("/" not in value and "\\" not in value for value in completed.apply_frame["source_file"])
-    assert set(completed.apply_frame["input_row_number"]) <= {1, 2, 3, 4, 7}
+    for match in completed.apply_frame.itertuples(index=False):
+        query = apply_source.iloc[match.input_row_number - 1]
+        assert pd.notna(query["text"]) and str(query["text"]).strip()
+        assert match.document_id == query["document_id"]
+        assert match.document_id != match.matched_document_id
     apply_diagnostics = _retrieval_diagnostics_oracle(
         completed.apply_frame,
         training_source,
         query_position_column="input_row_number",
+        apply_input_count=len(apply_source),
     )
     apply_facts = completed.apply_payload["text_retrieval_apply_facts"]
     for key, value in apply_diagnostics.items():
@@ -786,12 +787,19 @@ def test_retrieval_without_admitted_truth_publishes_only_index_diagnostics(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    indexed = pd.read_csv(DISCOVERY_PATH).iloc[:3]
+    queries = tmp_path / "queries.csv"
+    pd.DataFrame({
+        "document_id": indexed["document_id"],
+        "text": ["", indexed["text"].iloc[2], indexed["text"].iloc[1]],
+    }).to_csv(queries, index=False)
     runtime = _runtime(monkeypatch, tmp_path)
     try:
         completed = _run_lifecycle(
             runtime,
             model_key=_ACTIVE_RETRIEVAL_KEY,
             training_fixture=DISCOVERY_PATH,
+            apply_fixture=queries,
             role_bindings=[
                 {"role": "text", "columns": ["text"]},
                 {"role": "document_id", "columns": ["document_id"]},
@@ -799,6 +807,11 @@ def test_retrieval_without_admitted_truth_publishes_only_index_diagnostics(
             params={**_COMMON_PARAMS, "top_k": 5, "minimum_similarity": 0.0},
         )
         _assert_retrieval_lifecycle(completed, relevance_truth=False)
+        top_hits = completed.apply_frame.loc[completed.apply_frame["rank"] == 1]
+        assert list(zip(top_hits["input_row_number"], top_hits["matched_document_id"], strict=True)) == [
+            (2, indexed["document_id"].iloc[2]), (3, indexed["document_id"].iloc[1])
+        ]
+        assert completed.apply_payload["text_retrieval_apply_facts"]["diagnostics"]["self_match_violation_count"] == 0
     finally:
         runtime.storage.engine.dispose()
 

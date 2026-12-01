@@ -4,8 +4,8 @@ from typing import Any
 
 from pydantic import Field
 
-from ..audit_contracts import AuditReference, AuditScope, ExplanationText
-from ..audit_service import AuditExplanationService, AuditQueryService
+from ..audit_contracts import AuditReference, AuditScope
+from ..audit_service import AuditExplanationService, AuditQueryService, ResultInterpretation
 from ..llm.tool_protocol import AgentTool, ToolExecutionContext, ToolSuccess
 from ..llm.tool_registry import AgentToolRegistry
 from .tool_inputs import AgentToolInput
@@ -23,7 +23,7 @@ class AuditInspectInput(AgentToolInput):
 
 class AuditExplainInput(AgentToolInput):
     reference: AuditReference
-    explanation: ExplanationText = Field(
+    explanation: ResultInterpretation = Field(
         description="Explain observed results in business language, cite the evidence, and state limitations and useful checks. Do not claim the explanation is system-verified."
     )
     evidence: list[AuditReference] = Field(min_length=1)

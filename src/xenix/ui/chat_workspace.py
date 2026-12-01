@@ -182,7 +182,7 @@ class ChatWorkspace(QObject):
     def sync_model_options(self) -> None:
         options = [(option.fq_model_key, option.label) for option in self._llm_service.model_options()]
         selected: str | None = None
-        if self.conversation_thread_id is not None:
+        if self.conversation_thread_id is not None and self.conversation_idle:
             try:
                 selected = self._agent_harness_service.get_thread_snapshot(
                     self.conversation_thread_id
@@ -198,7 +198,6 @@ class ChatWorkspace(QObject):
 
     def retranslate_ui(self) -> None:
         self._retranslate_service_link_progress()
-        self.sync_model_options()
 
     def shutdown(self) -> None:
         self._closed = True

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import select
+from sqlmodel import col, select
 
 from .storage.models import (
     KnowledgeDerivationRow,
@@ -12,6 +12,8 @@ from .storage.models import (
     KnowledgeImportRow,
     KnowledgeIndexTaskRow,
 )
+
+_ACTIVE_STATUSES = ("pending", "queued", "running")
 
 
 @dataclass(frozen=True)
@@ -40,10 +42,7 @@ class KnowledgeTaskSummary:
     active_count: int
     attention_count: int
     recent_count: int
-
-    @property
-    def has_active_work(self) -> bool:
-        return self.active_count > 0
+    has_active_work: bool
 
 
 class KnowledgeTaskQueryService:
@@ -216,10 +215,31 @@ class KnowledgeTaskQueryService:
     def summary(self, *, library_id: str = "global") -> KnowledgeTaskSummary:
         items = self.list_tasks(library_id=library_id, limit=200)
         return KnowledgeTaskSummary(
-            active_count=sum(item.status in {"pending", "queued", "running"} for item in items),
+            active_count=sum(item.status in _ACTIVE_STATUSES for item in items),
             attention_count=sum(item.status in {"failed", "needs_attention"} for item in items),
             recent_count=len(items),
+            has_active_work=self.has_active_work(library_id=library_id),
         )
+
+    def has_active_work(self, *, library_id: str = "global") -> bool:
+        imports = select(KnowledgeImportRow.id).where(
+            KnowledgeImportRow.library_id == library_id,
+            col(KnowledgeImportRow.status).in_(_ACTIVE_STATUSES),
+        )
+        derivations = (
+            select(KnowledgeDerivationRow.id)
+            .join(KnowledgeDocumentRow, KnowledgeDocumentRow.id == KnowledgeDerivationRow.document_id)
+            .where(
+                KnowledgeDocumentRow.library_id == library_id,
+                col(KnowledgeDerivationRow.status).in_(_ACTIVE_STATUSES),
+            )
+        )
+        indexes = select(KnowledgeIndexTaskRow.id).where(
+            KnowledgeIndexTaskRow.library_id == library_id,
+            col(KnowledgeIndexTaskRow.status).in_(_ACTIVE_STATUSES),
+        )
+        with self._session_factory() as session:
+            return session.exec(select(imports.exists() | derivations.exists() | indexes.exists())).one()
 
 
 def _index_target(kinds: tuple[str, ...]) -> str:

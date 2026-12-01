@@ -209,49 +209,32 @@ def resolve_tabular_schema(column_names: Any) -> TabularSchema:
     inspected = [_inspect_column_name(value, index) for index, value in enumerate(raw_columns)]
     duplicate_names = _duplicate_normalized_names(inspected)
     pandas_duplicate_indexes = _pandas_duplicate_suffix_indexes(inspected)
-    proposed: list[dict[str, Any]] = []
-    for item in inspected:
-        generated_reason = _generated_name_reason(item, duplicate_names, pandas_duplicate_indexes)
-        if generated_reason:
-            tool_name = _generated_column_name(item["index"])
-            name_source = generated_reason
-            source_name = None if item["is_loader_placeholder"] or item["is_empty"] else item["text"]
-        else:
-            tool_name = item["text"]
-            name_source = "preserved_source_name"
-            source_name = item["text"]
-        proposed.append(
-            {
-                **item,
-                "tool_name": tool_name,
-                "source_name": source_name,
-                "name_source": name_source,
-            }
-        )
-
-    conflicted = _duplicate_tool_names(proposed)
-    if conflicted:
-        proposed = [
-            {
-                **item,
-                "tool_name": _generated_column_name(item["index"]),
-                "name_source": "generated_tool_name_conflict",
-            }
-            if _normalize_column_name(item["tool_name"]) in conflicted
-            else item
-            for item in proposed
-        ]
+    reasons = [_generated_name_reason(item, duplicate_names, pandas_duplicate_indexes) for item in inspected]
+    preserved = {
+        _normalize_column_name(item["text"]): index
+        for index, item in enumerate(inspected)
+        if reasons[index] is None
+    }
+    generated = [index for index, reason in enumerate(reasons) if reason is not None]
+    # A displaced source name claims its own positional name in turn.
+    # Each preserved column can be displaced only once.
+    while generated:
+        index = generated.pop()
+        displaced = preserved.pop(_generated_column_name(index), None)
+        if displaced is not None:
+            reasons[index] = reasons[displaced] = "generated_tool_name_conflict"
+            generated.append(displaced)
 
     return TabularSchema(
         columns=[
             TabularColumnSchema(
-                index=item["index"],
-                tool_name=item["tool_name"],
-                source_name=item["source_name"],
+                index=index,
+                tool_name=_generated_column_name(index) if reason else item["text"],
+                source_name=None if item["is_loader_placeholder"] or item["is_empty"] else item["text"],
                 loader_name=item["loader_name"],
-                name_source=item["name_source"],
+                name_source=reason or "preserved_source_name",
             )
-            for item in proposed
+            for index, (item, reason) in enumerate(zip(inspected, reasons, strict=True))
         ]
     )
 
@@ -465,14 +448,6 @@ def _pandas_duplicate_suffix_indexes(items: list[dict[str, Any]]) -> set[int]:
         if base is not None and _normalize_column_name(base) in normalized_names:
             duplicate_indexes.add(item["index"])
     return duplicate_indexes
-
-
-def _duplicate_tool_names(items: list[dict[str, Any]]) -> set[str]:
-    counts: dict[str, int] = {}
-    for item in items:
-        normalized = _normalize_column_name(item["tool_name"])
-        counts[normalized] = counts.get(normalized, 0) + 1
-    return {name for name, count in counts.items() if count > 1}
 
 
 def _normalize_column_name(value: str) -> str:

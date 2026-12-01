@@ -15,10 +15,9 @@ from sqlalchemy.orm import sessionmaker
 
 from .embedding_service import (
     EmbeddingService,
-    EmbeddingSettings,
+    EmbeddingProfile,
     EmbeddingSettingsSource,
     EmbeddingValidationError,
-    embedding_profile_from_settings,
 )
 from .knowledge_semantic_service import KnowledgeSemanticService
 from .storage.models import JobDomain, KnowledgeIndexTaskRow, utc_now
@@ -158,19 +157,14 @@ class KnowledgeIndexService:
             library_id=library_id,
         )
 
-    def embedding_change_requires_confirmation(
+    def needs_vector_rebuild(
         self,
-        previous: EmbeddingSettings,
-        proposed: EmbeddingSettings,
+        profile: EmbeddingProfile,
         *,
         library_id: str = "global",
     ) -> bool:
-        if not proposed.enabled or not self.has_searchable_content(library_id=library_id):
-            return False
-        return (
-            embedding_profile_from_settings(previous).profile_fingerprint
-            != embedding_profile_from_settings(proposed).profile_fingerprint
-        )
+        state = self._semantic.inspect_index(library_id=library_id, profile=profile)
+        return state.unit_count > 0 and not state.ready
 
     def has_searchable_content(self, *, library_id: str = "global") -> bool:
         with self._session_factory() as session:
@@ -190,10 +184,8 @@ class KnowledgeIndexService:
                 session,
                 library_id=library_id,
             )
-        active = next(
-            (task for task in tasks if task.status in {"queued", "running"}),
-            None,
-        )
+        active_tasks = [task for task in tasks if task.status in {"queued", "running"}]
+        active = active_tasks[0] if active_tasks else None
         latest_keyword_task = next(
             (
                 task
@@ -212,7 +204,7 @@ class KnowledgeIndexService:
             ),
             None,
         )
-        active_kinds = set(active.index_kinds_payload) if active is not None else set()
+        active_kinds = {kind for task in active_tasks for kind in task.index_kinds_payload}
         if KnowledgeIndexKind.KEYWORD.value in active_kinds:
             keyword_state = "building"
         elif unit_count == 0:

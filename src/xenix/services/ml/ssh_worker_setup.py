@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -192,12 +193,13 @@ class SshWorkerSetupService:
     def write_ssh_config(self, worker: MLWorkerConfig, config_path: Path | None = None) -> Path:
         path = config_path or Path.home() / ".ssh" / "config"
         path.parent.mkdir(parents=True, exist_ok=True)
-        existing = path.read_text(encoding="utf-8") if path.exists() else ""
+        existing = path.read_text(encoding="utf-8", newline="") if path.exists() else ""
+        block = self._ssh_config_block(worker)
+        updated = _replace_managed_block(existing, worker.ssh_alias, block)
         if existing:
             backup_path = path.with_suffix(path.suffix + ".xenix.bak")
-            backup_path.write_text(existing, encoding="utf-8")
-        block = self._ssh_config_block(worker)
-        path.write_text(_replace_managed_block(existing, worker.ssh_alias, block), encoding="utf-8")
+            backup_path.write_text(existing, encoding="utf-8", newline="")
+        path.write_text(updated, encoding="utf-8", newline="")
         return path
 
     def _ssh_config_block(self, worker: MLWorkerConfig) -> str:
@@ -255,29 +257,46 @@ class SshWorkerSetupService:
 
 
 def _replace_managed_block(existing: str, alias: str, block: str) -> str:
-    begin = SSH_CONFIG_BEGIN.format(alias=alias)
-    end = SSH_CONFIG_END.format(alias=alias)
-    lines = existing.splitlines()
-    output: list[str] = []
-    index = 0
-    replaced = False
-    while index < len(lines):
-        if lines[index].strip() == begin:
-            output.extend(block.splitlines())
-            replaced = True
-            index += 1
-            while index < len(lines) and lines[index].strip() != end:
-                index += 1
-            if index < len(lines):
-                index += 1
-            continue
-        output.append(lines[index])
-        index += 1
-    if not replaced:
-        if output and output[-1].strip():
-            output.append("")
-        output.extend(block.splitlines())
-    return "\n".join(output).rstrip() + "\n"
+    lines = existing.splitlines(keepends=True)
+    begin = SSH_CONFIG_BEGIN.format(alias="")
+    end = SSH_CONFIG_END.format(alias="")
+    open_alias = None
+    start = 0
+    bounds = None
+    for index, line in enumerate(lines):
+        marker = line.strip()
+        if marker.startswith(begin):
+            if open_alias is not None:
+                raise ValidationError(f"Nested Xenix SSH config marker on line {index + 1}.")
+            open_alias = marker[len(begin):]
+            start = index
+        elif marker.startswith(end):
+            if open_alias != marker[len(end):]:
+                raise ValidationError(f"Unmatched Xenix SSH config marker on line {index + 1}.")
+            if open_alias == alias:
+                if bounds is not None:
+                    raise ValidationError(f"Duplicate Xenix SSH config blocks for {alias}.")
+                bounds = (start, index)
+            open_alias = None
+    if open_alias is not None:
+        raise ValidationError(f"Missing end marker for Xenix SSH config block {open_alias}.")
+
+    if bounds is not None:
+        first, last = bounds
+        newline = _line_ending(lines[first])
+        lines[first:last + 1] = [block.replace("\n", newline) + _line_ending(lines[last])]
+        return "".join(lines)
+
+    newline = (_line_ending(lines[0]) if lines else "") or os.linesep
+    if existing and not existing.endswith(("\r", "\n")):
+        existing += newline
+    if lines and lines[-1].strip():
+        existing += newline
+    return existing + block.replace("\n", newline) + newline
+
+
+def _line_ending(line: str) -> str:
+    return line.removeprefix(line.rstrip("\r\n"))
 
 
 def _sh_quote(value: str) -> str:

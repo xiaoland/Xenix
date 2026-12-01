@@ -747,13 +747,26 @@ def _recover_partial_task(result: AgentHarnessBenchmarkResult) -> AgentHarnessBe
             )
             metrics = _metrics_from_payload(attributes["cumulative_metrics"])
         if "budget" in attributes:
-            last_budget_event = event.name
-            payload = attributes["budget"]
+            last_budget_event = event
+    if last_budget_event is not None:
+        payload = last_budget_event.attributes["budget"]
+        budget = replace(
+            budget,
+            sampling_rounds_admitted=payload["sampling_rounds_admitted"],
+            provider_attempts_dispatched=payload["provider_attempts_dispatched"],
+            reported_subject_tokens=payload["reported_subject_tokens"],
+        )
+        if payload["status"] == BenchmarkBudgetStatus.UNVERIFIABLE:
             budget = replace(
                 budget,
-                sampling_rounds_admitted=payload["sampling_rounds_admitted"],
-                provider_attempts_dispatched=payload["provider_attempts_dispatched"],
-                reported_subject_tokens=payload["reported_subject_tokens"],
+                status=BenchmarkBudgetStatus.UNVERIFIABLE,
+                exhaustion_reason=payload["exhaustion_reason"],
+            )
+        elif last_budget_event.name == "benchmark.subject.sampling_started":
+            budget = replace(
+                budget,
+                status=BenchmarkBudgetStatus.UNVERIFIABLE,
+                exhaustion_reason="interrupted_provider_usage_unavailable",
             )
     if active_turn > len(turns):
         turns.append(
@@ -773,12 +786,6 @@ def _recover_partial_task(result: AgentHarnessBenchmarkResult) -> AgentHarnessBe
             token_usage=None,
             usage_reported_primary_response_count=None,
             sampling_round_count=budget.sampling_rounds_admitted,
-        )
-    if last_budget_event == "benchmark.subject.sampling_started":
-        budget = replace(
-            budget,
-            status=BenchmarkBudgetStatus.UNVERIFIABLE,
-            exhaustion_reason="interrupted_provider_usage_unavailable",
         )
     return replace(result, turns=tuple(turns), planned_turn_count=planned, subject_metrics=metrics, budget=budget)
 

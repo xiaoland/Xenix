@@ -153,6 +153,9 @@ def test_settings_dialog_opens_before_index_status_finishes(
         assert indexes.calls == 0
 
         dialog.show()
+        qapp.processEvents()
+        assert indexes.calls == 0
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
 
         qtbot.waitUntil(indexes.entered.is_set, timeout=3_000)
         assert dialog.isVisible()
@@ -227,6 +230,7 @@ def test_settings_dialog_discards_status_from_previous_activation(
     )
     qtbot.addWidget(dialog)
     try:
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
         dialog.show()
         qtbot.waitUntil(indexes.entered[0].is_set, timeout=3_000)
 
@@ -293,6 +297,7 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
     )
     fallback.daemon = True
     try:
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
         dialog.show()
         qtbot.waitUntil(lambda: indexes.calls == 1, timeout=3_000)
 

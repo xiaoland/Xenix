@@ -158,6 +158,9 @@ class ModelTools:
             self._model_key_aliases,
             field_name="params_by_model",
         )
+        unselected = params_by_model.keys() - models
+        if unselected:
+            raise ValidationError(f"params_by_model includes unselected models: {', '.join(sorted(unselected))}.")
         binding = self._ml_service.get_column_binding(binding_id)
         dataset_id = binding.dataset_id
         explanations = self._normalize_explanations(input_data.explanations_by_model)

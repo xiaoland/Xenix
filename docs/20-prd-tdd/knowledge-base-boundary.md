@@ -95,6 +95,7 @@ canonical-ready generation
   Units do not become searchable merely because their rows still exist. Status and
   corpus compatibility use this bounded metadata instead of reading every Unit body.
 - Units have persistent integer identities allocated by SQLite. Corpus fingerprints combine document projection metadata with ordered Unit IDs; status reads those IDs without loading text bodies. One repository snapshot reads metadata and ordered Unit DTOs from the same SQLite view. Vector build embeds that frozen snapshot and rechecks its identity before publication and before the observable task can succeed.
+- Embedding requests run outside the vector-store lifecycle lock so searches can read a healthy published generation during a rebuild. Publication, including reuse of a concurrent build for the same corpus and profile, shares the lock with directory reclamation.
 - For retrieval-ready documents, keyword lookup is the minimum baseline. Semantic
   and hybrid lookup are compatible derived projections; absence of embeddings must
   not disable an available keyword projection or cause an explicit semantic/hybrid
@@ -154,6 +155,8 @@ supported by each owning service. This is a presentation/query plane over separa
 lifecycle authorities, not a generic task authority; internal `KnowledgeTask*`
 identities remain domain-specific.
 
+Workspace polling checks for active import, derivation, or index records in the selected library, independently of the recent task history shown in the queue.
+
 Index-rebuild dialogs also request status asynchronously. Opening, hiding, or closing Knowledge windows never waits for a status or task-list query; results from an earlier visibility generation are ignored. Reopening coalesces with any outstanding read and requests fresh state after it completes. Only application shutdown joins UI-owned reads before closing their services.
 Right-clicking a concrete document item exposes `Delete` for that item. The
 confirmation names the document, states that the imported copy/search/task state
@@ -165,10 +168,9 @@ The Workspace shell and document-list viewport accept local file drops. Drag/dro
 and the file picker feed one ordered, deduplicated submission operation; the drop
 adapter extracts local URLs only, while `KnowledgeImportService` remains the
 authoritative admission and task-creation boundary.
-Knowledge Base Settings—not AI Settings—owns Embedding, OCR readiness/setup, index
-status, and manual keyword/text-vector rebuild. An Embedding compatibility change is
-confirmed only when it changes vector space and current searchable content exists;
-credential and batching-policy edits do not falsely claim vector incompatibility.
+The Knowledge Base tab owns Embedding, OCR readiness/setup, index status, and manual keyword/text-vector rebuild. Opening the tab requests current status and leaving it stops polling.
+Enabling text vectors or changing the active vector space checks the proposed space against the current corpus locally. If searchable units exist and lack a usable generation for that space, the user can cancel, save and rebuild now, or save for a later rebuild.
+Disabling text vectors preserves published generations. Enabling a space with a compatible generation reuses it. Conversation, shortcut, credential, timeout, and batch-size edits can be saved independently of Knowledge storage.
 Multimodal visual retrieval is not implied by preserving images or OCR text.
 
 Knowledge retrieval methodology belongs to the data-analysis Skill, with small local

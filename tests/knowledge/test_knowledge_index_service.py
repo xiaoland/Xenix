@@ -82,7 +82,7 @@ def test_status_query_observes_running_rebuild_without_waiting_for_it(
         embedding_settings_source=_BatchSettings(),
     )
     try:
-        service.enqueue_rebuild(
+        vector_task = service.enqueue_rebuild(
             (KnowledgeIndexKind.TEXT_VECTOR,),
             trigger="manual",
         )
@@ -90,8 +90,13 @@ def test_status_query_observes_running_rebuild_without_waiting_for_it(
 
         overview = service.request_status().result(timeout=3)
 
+        assert overview.active_task_id == vector_task
         assert overview.active_task_status == "running"
         assert overview.text_vector_state == "building"
+        keyword_task = service.enqueue_rebuild((KnowledgeIndexKind.KEYWORD,), trigger="manual")
+        overview = service.request_status().result(timeout=3)
+        assert overview.active_task_id == keyword_task
+        assert overview.keyword_state == overview.text_vector_state == "building"
         assert semantic.inspect_calls == 0
     finally:
         semantic.rebuild_release.set()

@@ -115,8 +115,9 @@ intended-public unreferenced files or partially updated projections can exist.
 The unchanged-tag retry deterministically converges only when the package
 build is reproducible; packaging pins `SOURCE_DATE_EPOCH` to the tag commit
 and normalizes archive mtimes for this reason. A conflicting immutable object
-fails closed. If a non-reproducible build orphans immutable objects, delete
-them with `pdm run release-publish --cleanup-orphans <tag>` before retrying.
+fails closed.
+
+After confirming the tag failed before becoming visible and its publisher has stopped, run `pdm run release-publish --cleanup-orphans <tag>` to remove that tag's manifest and its version-specific Velopack packages before retrying. The command refuses versions at or below the live canonical version. It retains content-addressed OCR archives for installed clients, shared Setup and feed objects, and files of unknown ownership. Repeating cleanup after the manifest has been removed has no effect.
 
 The bucket stays private by default. Anonymous read exposes only `published/*`.
 Routine writes to that prefix outside the release/rollback writer are prohibited.

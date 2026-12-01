@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints
 
-ExplanationText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
+ExecutionRationale = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
 
 
 class AuditReference(BaseModel):
@@ -26,7 +26,7 @@ class ExecutionOrigin(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     thread_id: PositiveInt
     tool_call_message_id: PositiveInt | None = None
-    explanation: ExplanationText
+    explanation: ExecutionRationale
     submitted_parameters: dict[str, Any] = Field(default_factory=dict)
 
 
