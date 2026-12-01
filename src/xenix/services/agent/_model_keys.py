@@ -82,6 +82,8 @@ def normalize_model_mapping(
         if model_key is None:
             failures.append(str(raw_key))
             continue
+        if model_key in normalized:
+            raise ValidationError(f"{field_name} assigns multiple entries to {model_key}. Use one key per model.")
         if value is None:
             value = {}
         if not isinstance(value, dict):
