@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import shutil
@@ -101,10 +102,13 @@ def build_container(
         cwd=stage, check=True,
     )
     if export_image:
-        subprocess.run(
-            [*docker, "image", "save", "--output", f"{target['image']}.tar", image],
-            cwd=output, check=True,
-        )
+        command = [*docker, "image", "save", image]
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as exported:
+            assert exported.stdout is not None
+            with exported.stdout, gzip.open(output / f"{target['image']}.tar.gz", "wb", compresslevel=1) as compressed:
+                shutil.copyfileobj(exported.stdout, compressed, 1024 * 1024)
+            if exported.wait() != 0:
+                raise subprocess.CalledProcessError(exported.returncode, command)
     return image
 
 

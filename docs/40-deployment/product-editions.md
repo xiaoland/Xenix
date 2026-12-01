@@ -23,7 +23,7 @@ For source development, `pdm run dev` starts the self-hosted workbench and `pdm 
 Install the Headless dependency group with `pdm sync --prod -G headless` and use `pdm run headless` for local development. Set a random `XENIX_HEADLESS_TOKEN` of at least 24 bytes. HTTP API docs are at `/docs`. Protected calls under `/v1` take the token in the `Authorization: Bearer ...` header.
 
 ```sh
-docker load -i dist/editions/headless/<commit-prefix>/xenix-headless.tar
+docker load -i dist/editions/headless/<commit-prefix>/xenix-headless.tar.gz
 docker run --name xenix-headless --env-file .env.headless -p 127.0.0.1:8787:8787 \
   -v xenix-headless-data:/var/lib/xenix xenix-headless:<version>-<commit-prefix>
 ```
