@@ -29,7 +29,7 @@ def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
     tag = f"v{version}"
     setup_name = "dev.lanzhijiang.xenix-win-x64-stable-Setup.exe"
     full_name = f"dev.lanzhijiang.xenix-{version}-win-x64-stable-full.nupkg"
-    ocr_name = "xenix-knowledge-ocr-win-x64.zip"
+    ocr_name = f"xenix-knowledge-ocr-win-x64-test-runtime-{publish_release.digest(b'native ocr')}.zip"
     payloads = {
         setup_name: b"new setup",
         full_name: b"new full package",
@@ -122,6 +122,10 @@ class FakeReleaseStore:
 
     def read(self, key: str) -> bytes:
         return self.objects[key]
+
+    def delete(self, key: str) -> None:
+        del self.objects[key]
+        self.mutations.append(("delete", key))
 
     def put_bytes_immutable(self, key: str, data: bytes) -> None:
         if key in self.objects and self.objects[key] != data:
@@ -241,3 +245,41 @@ def test_release_version_regression_is_rejected_before_mutation(tmp_path: Path) 
         publish_release.publish_release(plan, store)
 
     assert store.mutations == []
+
+
+def test_failed_tag_cleanup_removes_only_its_own_packages_and_manifest(tmp_path: Path) -> None:
+    live, _ = _release_fixture(tmp_path / "live", version="1.1.0")
+    failed, payloads = _release_fixture(tmp_path / "failed", version="1.2.0")
+    store = FakeReleaseStore()
+    publish_release.publish_release(live, store)
+    live_full = next(item for item in live.immutable if item["name"].endswith(".nupkg"))
+    failed_full = next(item for item in failed.immutable if item["name"].endswith(".nupkg"))
+    # A manifest may list shared or previously generated files from the output directory.
+    shared = {**failed_full, "name": "shared.zip", "path": "velopack/shared.zip"}
+    store.objects["published/shared.zip"] = payloads[failed_full["name"]]
+    preserved = store.objects.copy()
+    for item in failed.immutable:
+        store.objects[f"published/{item['name']}"] = payloads[item["name"]]
+    failed.manifest["artifacts"].extend([live_full, shared])
+    manifest_key = f"published/release-manifests/{failed.tag}.json"
+    store.objects[manifest_key] = json.dumps(failed.manifest).encode()
+
+    publish_release.cleanup_orphans(failed.tag, store)
+    publish_release.cleanup_orphans(failed.tag, store)
+
+    assert store.objects == preserved
+    assert [key for operation, key in store.mutations if operation == "delete"] == [
+        f"published/{failed_full['name']}", manifest_key
+    ]
+
+
+def test_cleanup_refuses_live_tag_before_any_mutation(tmp_path: Path) -> None:
+    plan, _ = _release_fixture(tmp_path)
+    store = FakeReleaseStore()
+    publish_release.publish_release(plan, store)
+    before = store.objects.copy()
+
+    with pytest.raises(RuntimeError, match="canonical release"):
+        publish_release.cleanup_orphans(plan.tag, store)
+
+    assert store.objects == before

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -623,14 +624,11 @@ def _optional_positive_int(raw: str) -> int | None:
 
 
 def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
-    """Delete orphaned immutable objects left by a failed publish.
-
-    A transient failure after the immutable uploads leaves the versioned
-    package and OCR objects plus the manifest, while the canonical feed still
-    points at the previous release. Removing only those immutable objects lets
-    an unchanged-tag retry converge instead of failing closed on a byte
-    mismatch caused by a non-reproducible rebuild.
-    """
+    """Remove a failed tag's own Velopack packages and immutable manifest."""
+    if not tag.startswith("v"):
+        raise RuntimeError("Release cleanup requires a vX.Y.Z tag.")
+    version = tag[1:]
+    target_version = _stable_semver(version)
     manifest_key = f"published/release-manifests/{tag}.json"
     if not store.exists(manifest_key):
         print(f"cleanup_manifest_missing key={manifest_key}")
@@ -638,20 +636,29 @@ def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
     manifest = json.loads(store.read(manifest_key))
     if not isinstance(manifest, dict):
         raise RuntimeError("Release manifest is not an object.")
-    artifacts = manifest.get("artifacts")
-    if not isinstance(artifacts, list):
-        raise RuntimeError("Release manifest has no artifacts.")
-    excluded = FEED_NAMES | {
-        str(item.get("name") or "")
-        for item in artifacts
-        if isinstance(item, dict)
-        and item.get("type") == "desktop_release"
-        and str(item.get("name") or "").endswith("-Setup.exe")
-    }
+    artifacts = validated_artifacts(
+        manifest,
+        expected_tag=tag,
+        expected_commit=str(manifest.get("commit", "")),
+        expected_promotion_pr=None,
+    )
+    canonical_key = f"published/{CANONICAL_FEED_NAME}"
+    if store.exists(canonical_key):
+        current = current_release_version(store.read(canonical_key))
+        if current is not None and target_version <= _stable_semver(current):
+            raise RuntimeError(f"Cannot clean {tag}: canonical release is {current}.")
+
+    release_path = Path(__file__).resolve().parents[1] / "release.toml"
+    with release_path.open("rb") as stream:
+        app = tomllib.load(stream)["application"]
+    package_prefix = f"{app['pack_id']}-{version}-{app['channel']}"
+    package_names = {f"{package_prefix}-{kind}.nupkg" for kind in ("full", "delta")}
     keys = [
         f"published/{item['name']}"
         for item in artifacts
-        if isinstance(item, dict) and item.get("name") not in excluded
+        if item["type"] == "desktop_release"
+        and item["name"] in package_names
+        and item["path"] == f"velopack/{item['name']}"
     ] + [manifest_key]
     for key in keys:
         if store.exists(key):
@@ -667,7 +674,7 @@ def main() -> int:
         "--cleanup-orphans",
         dest="cleanup_tag",
         default="",
-        help="Delete orphaned immutable objects for a release tag instead of publishing.",
+        help="Delete a failed tag's versioned packages and manifest.",
     )
     parser.add_argument(
         "--manifest",
