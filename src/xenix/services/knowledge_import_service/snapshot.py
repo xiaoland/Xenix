@@ -26,13 +26,14 @@ def prepare_source_snapshot(
     store: KnowledgeContentStore,
     probe: FileProbe,
     take_source_path: Callable[[int], Path | None],
-    advance: Callable[..., None],
+    advance: Callable[..., bool],
     log_event: Callable[..., None],
     raise_if_cancelled: Callable[[int], None],
     next_attempt_number: Callable[..., int],
     corpus_changed_notifier: Callable[[str], object] | None,
 ) -> tuple[Path, FileProbeResult, dict[str, Any]] | None:
-    advance(import_id, status="running", phase="snapshot")
+    if not advance(import_id, status="running", phase="snapshot"):
+        return None
     log_event(
         import_id,
         phase="snapshot",
