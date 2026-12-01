@@ -75,6 +75,8 @@ class SettingsDialog(QDialog):
         paddle_ocr_deployment: PaddleOcrDeploymentService | None = None,
         knowledge_index_service: KnowledgeIndexService | None = None,
         parent: QWidget | None = None,
+        *,
+        managed_models: bool = False,
     ) -> None:
         super().__init__(parent)
         apply_theme(self)
@@ -83,6 +85,7 @@ class SettingsDialog(QDialog):
         self._db_path = db_path
         self._translation_manager = translation_manager
         self._ai_settings_service = ai_settings_service
+        self._managed_models = managed_models
         saved_settings = ai_settings_service.load()
         self._saved_settings = saved_settings
         self._software_updates_available = update_service is not None
@@ -208,6 +211,10 @@ class SettingsDialog(QDialog):
             SettingsTab.KNOWLEDGE_BASE: self._tabs.addTab(knowledge_tab, ""),
             SettingsTab.ML_WORKERS: self._tabs.addTab(ml_workers_tab, ""),
         }
+        if self._managed_models:
+            self._tabs.setTabVisible(self._tab_indexes[SettingsTab.AI], False)
+            self._tabs.setTabVisible(self._tab_indexes[SettingsTab.CONVERSATION], False)
+            self._embedding_card.hide()
         scroll_layout.addWidget(self._tabs)
         scroll_layout.addStretch(1)
         layout.addWidget(scroll, 1)
@@ -262,7 +269,10 @@ class SettingsDialog(QDialog):
         super().changeEvent(event)
 
     def show_tab(self, tab: SettingsTab) -> None:
-        self._tabs.setCurrentIndex(self._tab_indexes[SettingsTab(tab)])
+        index = self._tab_indexes[SettingsTab(tab)]
+        if not self._tabs.isTabVisible(index):
+            index = self._tab_indexes[SettingsTab.SHORTCUTS]
+        self._tabs.setCurrentIndex(index)
 
     def showEvent(self, event) -> None:
         if self._shutdown:

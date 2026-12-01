@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import ast
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from tests.support.paths import PROJECT_ROOT
@@ -46,6 +49,59 @@ def test_services_layer_never_imports_ui_or_qt() -> None:
             if module == "PySide6" or module.startswith("PySide6.") or module == "xenix.ui" or module.startswith("xenix.ui."):
                 violations.append(f"{path.relative_to(PROJECT_ROOT)} -> {module}")
     assert not violations, "Services must stay UI/Qt-free:\n" + "\n".join(violations)
+
+
+def test_shared_runtime_can_use_storage_without_qt(tmp_path: Path) -> None:
+    script = """
+import importlib.abc
+import sys
+
+sys.path.insert(0, sys.argv[1])
+
+class RejectDesktopImports(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if (fullname.split(".")[0] in {"PySide6", "qtawesome"}
+                or fullname == "xenix.ui" or fullname.startswith("xenix.ui.")):
+            raise AssertionError(f"Desktop import in headless composition: {fullname}")
+
+sys.meta_path.insert(0, RejectDesktopImports())
+
+from xenix.application_lifetime import ApplicationLifetime
+from xenix.config import ensure_app_dirs
+from xenix.observability import NullLLMUsageObservability
+from xenix.runtime_composition import build_runtime_services
+from xenix.services.storage import StorageBootstrapService
+
+paths = ensure_app_dirs()
+lifetime = ApplicationLifetime()
+try:
+    storage = StorageBootstrapService().initialize(paths)
+    lifetime.add_cleanup("storage", storage.engine.dispose)
+    runtime = build_runtime_services(
+        paths=paths,
+        context=storage,
+        lifetime=lifetime,
+        usage_observability=NullLLMUsageObservability(),
+    )
+    agent = runtime.application.agent
+    agent.scheduler.start()
+    agent.harness.create_thread(title="Headless analysis")
+    assert [row.title for row in agent.harness.list_threads()] == ["Headless analysis"]
+    assert runtime.jobs.list_jobs() == []
+finally:
+    lifetime.close()
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script, str(_SRC_ROOT.parent)],
+        cwd=PROJECT_ROOT,
+        env={**os.environ, "XENIX_APP_HOME": str(tmp_path / "headless-home")},
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=45,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_ui_layer_never_imports_storage_or_orm_directly() -> None:

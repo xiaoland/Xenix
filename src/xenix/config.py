@@ -7,6 +7,7 @@ from pathlib import Path
 
 APP_NAME = "Xenix"
 APP_ORGANIZATION = "xiaoland"
+CONSUMER_HOME_NAME = "XenixConsumer"
 
 
 @dataclass(frozen=True)
@@ -37,27 +38,23 @@ def package_root() -> Path:
     return Path(__file__).resolve().parent
 
 
-def default_app_home() -> Path:
-    return _default_app_home()
-
-
-def _default_app_home() -> Path:
+def default_app_home(name: str = APP_NAME) -> Path:
     override = os.getenv("XENIX_APP_HOME")
     if override:
         return Path(override).expanduser()
 
     local_app_data = os.getenv("LOCALAPPDATA")
     if local_app_data:
-        return Path(local_app_data) / APP_NAME
+        return Path(local_app_data) / name
 
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / APP_NAME
+        return Path.home() / "Library" / "Application Support" / name
 
-    return Path.home() / ".local" / "share" / APP_NAME
+    return Path.home() / ".local" / "share" / name
 
 
-def get_app_paths() -> AppPaths:
-    home = _default_app_home()
+def get_app_paths(*, home: Path | None = None) -> AppPaths:
+    home = home or default_app_home()
     resolved_package_root = package_root()
 
     return AppPaths(

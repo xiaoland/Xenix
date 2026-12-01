@@ -1,0 +1,45 @@
+name: Consumer Backend CI
+
+on:
+  pull_request:
+    paths:
+      - backend/**
+      - .github/workflows/consumer-backend-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: xenix
+          POSTGRES_PASSWORD: xenix-ci
+          POSTGRES_DB: xenix_consumer
+        ports:
+          - 55482:5432
+        options: --health-cmd "pg_isready -U xenix" --health-interval 2s --health-timeout 3s --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgres://xenix:xenix-ci@127.0.0.1:55482/xenix_consumer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: backend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm db:migrate
+      - run: pnpm test

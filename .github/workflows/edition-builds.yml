@@ -1,0 +1,72 @@
+name: Build Xenix editions
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition to build from this revision
+        default: all
+        type: choice
+        options: [all, self-hosted, consumer, headless]
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      builds: ${{ steps.targets.outputs.builds }}
+    steps:
+      - id: targets
+        env:
+          EDITION: ${{ inputs.edition }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          choices = {
+              'self-hosted': 'windows-2022',
+              'consumer': 'windows-2022',
+              'headless': 'ubuntu-24.04',
+          }
+          selected = os.environ['EDITION']
+          builds = [{'edition': name, 'os': runner} for name, runner in choices.items()
+                    if selected in ('all', name)]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('builds=' + json.dumps(builds), file=output)
+          PY
+
+  build:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.builds) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.2'
+      - uses: actions/setup-dotnet@v4
+        if: runner.os == 'Windows'
+        with:
+          global-json-file: global.json
+      - run: python -m pip install pdm==2.26.6 "hishel<2" "unearth<0.19"
+      - name: Build edition
+        env:
+          EDITION: ${{ matrix.edition }}
+          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL || 'http://127.0.0.1:8788' }}
+          XENIX_CONSUMER_UPDATE_FEED: ${{ vars.XENIX_CONSUMER_UPDATE_FEED }}
+        shell: bash
+        run: |
+          extra=()
+          if [[ "$EDITION" == headless ]]; then extra+=(--export-image); fi
+          python scripts/build_edition.py "$EDITION" --output dist/candidate "${extra[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xenix-${{ matrix.edition }}
+          path: dist/candidate
+          compression-level: 0
+          if-no-files-found: error

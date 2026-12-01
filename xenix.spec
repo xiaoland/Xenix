@@ -1,6 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
+import os
+import tomllib
 
 from PyInstaller.utils.hooks import copy_metadata, collect_all, collect_data_files, collect_dynamic_libs
 
@@ -8,6 +10,10 @@ from PyInstaller.utils.hooks import copy_metadata, collect_all, collect_data_fil
 project_root = Path.cwd()
 src_root = project_root / "src"
 scripts_root = project_root / "scripts"
+release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
+target = release["editions"][os.environ.get("XENIX_PACKAGE_EDITION", "self-hosted")]
+application = release["application"] | target
+bundle_name = Path(application["main_exe"]).stem
 xgboost_binaries = collect_dynamic_libs("xgboost")
 xgboost_datas = collect_data_files("xgboost", includes=["VERSION", "py.typed"])
 polars_binaries = collect_dynamic_libs("_polars_runtime_compat") + collect_dynamic_libs("_polars_runtime_32")
@@ -47,7 +53,7 @@ def collect_xenix_worker_source():
         if not path.is_file():
             continue
         relative_path = path.relative_to(source_root)
-        if relative_path.parts[:3] == ("services", "agent", "skills"):
+        if relative_path.parts[:3] == ("services", "agent", "skills") or relative_path == Path("headless.py"):
             continue
         if "__pycache__" in relative_path.parts or path.suffix == ".pyc":
             continue
@@ -55,8 +61,8 @@ def collect_xenix_worker_source():
     return entries
 
 a = Analysis(
-    [str(scripts_root / "run_packaged.py")],
-    pathex=[str(src_root)],
+    [str(project_root / target["entry"])],
+    pathex=[str(src_root), str(scripts_root)],
     binaries=xgboost_binaries + polars_binaries + knowledge_binaries,
     datas=[
         (str(src_root / "xenix" / "resources"), "xenix/resources"),
@@ -68,6 +74,7 @@ a = Analysis(
     + polars_datas
     + knowledge_datas,
     hiddenimports=[
+        "xenix._generated_build_info",
         "xenix._generated_release_config",
         "xenix.services.agent.chatbot_events",
         "xenix.services.agent.harness_service",
@@ -134,7 +141,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="xenix",
+    name=bundle_name,
     version=str(project_root / "build" / "xenix-version-info.txt"),
     icon=str(project_root / "logo.ico"),
     debug=False,
@@ -152,5 +159,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="xenix",
+    name=bundle_name,
 )

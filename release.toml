@@ -14,3 +14,27 @@ python = "3.14.2"
 pdm = "2.26.6"
 dotnet = "8.0.424"
 velopack = "1.2.0"
+
+[editions.self-hosted]
+builder = "windows"
+platform = "win-x64"
+entry = "scripts/run_packaged.py"
+dependency_groups = ["desktop", "desktop-build"]
+
+[editions.consumer]
+builder = "windows"
+platform = "win-x64"
+entry = "scripts/run_packaged_consumer.py"
+dependency_groups = ["desktop", "desktop-build"]
+pack_id = "dev.lanzhijiang.xenix.consumer"
+title = "Xenix Consumer"
+main_exe = "xenix-consumer.exe"
+channel = "win-x64-consumer-stable"
+
+[editions.headless]
+builder = "container"
+platform = "linux/amd64"
+entry = "xenix.headless"
+dependency_groups = ["headless"]
+dockerfile = "scripts/headless.Dockerfile"
+image = "xenix-headless"

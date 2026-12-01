@@ -18,6 +18,7 @@ from .runtime_profile import (
     resolve_runtime_profile,
 )
 from .single_instance import SingleInstanceGuard
+from .config import APP_NAME, CONSUMER_HOME_NAME
 
 
 EVIDENCE_DIR_ENV = "XENIX_EVIDENCE_DIR"
@@ -41,7 +42,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, consumer: bool = False) -> int:
     freeze_support()
     args = build_argument_parser().parse_args(list(argv) if argv is not None else None)
     # Resolve the typed profile, set the home, acquire the home-scoped mutex,
@@ -51,8 +52,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     profile = resolve_runtime_profile(
         isolated=args.isolated,
         smoke_test=args.smoke_test,
+        home_name=CONSUMER_HOME_NAME if consumer else APP_NAME,
     )
-    if profile.isolated_home:
+    if profile.isolated_home or consumer:
         os.environ["XENIX_APP_HOME"] = str(profile.runtime_home)
     _print_run_manifest(profile)
 
@@ -60,7 +62,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         from .app import run
 
-        exit_code = run(smoke_test=args.smoke_test)
+        exit_code = run(smoke_test=args.smoke_test, consumer=consumer)
     except BaseException:
         if profile.isolated_home:
             exc_type, exc_value, _tb = sys.exc_info()

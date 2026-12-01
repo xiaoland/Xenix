@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from .application_lifetime import ApplicationLifetime
 from .application_services import ApplicationServices
 from .config import APP_NAME, APP_ORGANIZATION, AppPaths, ensure_app_dirs, get_app_paths
-from .exceptions import StorageBootstrapError, install_exception_hooks
+from .exceptions import StorageBootstrapError
 from .i18n import TranslationManager
 from .logging import setup_logging, shutdown_logging
 from .observability import (
@@ -29,9 +29,11 @@ from .observability import (
 from .resources import package_resource_path
 from .smoke_checks import run_smoke_checks
 from .trial_lock import TrialLockCheck, check_trial_lock, trial_purchase_url
+from .ui.exception_presenter import install_desktop_exception_hooks
 from .ui.startup_splash import StartupSplash, StartupStage
 
 if TYPE_CHECKING:
+    from .consumer import ConsumerSession
     from .ui.main_window import MainWindow
     from .services.storage.bootstrap import StorageContext
 
@@ -328,6 +330,7 @@ def build_main_window(
     splash_hold_ms: int = 0,
     flush_startup_observability: bool = False,
     on_services_ready: Callable[[ApplicationServices], None] | None = None,
+    consumer_session: ConsumerSession | None = None,
 ) -> tuple[QApplication, MainWindow]:
     build_start = time.perf_counter()
     _emit_startup_timing("build_main_window.start")
@@ -395,7 +398,7 @@ def build_main_window(
         startup_scope = start_span("app.startup")
         startup_scope.__enter__()
         startup_span_active = True
-        install_exception_hooks()
+        install_desktop_exception_hooks(app)
         LOGGER.info(
             "Observability initialized",
             extra={
@@ -463,6 +466,7 @@ def build_main_window(
             log_path=log_path,
             lifetime=lifetime,
             on_services_ready=on_services_ready,
+            consumer_session=consumer_session,
         )
         _emit_startup_timing("workbench.construct", step_start)
         app.aboutToQuit.connect(shutdown_runtime)
@@ -496,13 +500,19 @@ def build_main_window(
         raise
 
 
-def run(*, smoke_test: bool = False) -> int:
+def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
     try:
+        consumer_session = None
+        if consumer:
+            from .consumer import ConsumerSession, consumer_api_url
+
+            consumer_session = ConsumerSession(consumer_api_url())
         app, window = build_main_window(
             show=not smoke_test,
             show_splash=not smoke_test,
             splash_hold_ms=0 if smoke_test else STARTUP_SPLASH_HOLD_MS,
             flush_startup_observability=smoke_test,
+            consumer_session=consumer_session,
         )
     except TrialLockStartupExit:
         return 1

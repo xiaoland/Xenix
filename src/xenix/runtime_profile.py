@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .config import default_app_home
+from .config import APP_NAME, default_app_home
 
 # The exact directory name Xenix mints for an isolated run.  Cleanup refuses to
 # remove anything that does not match this, so a stray ``home`` value can never
@@ -45,8 +45,7 @@ class RuntimeProfileContext:
         alike, so a smoke run against the real home can never bypass the
         production instance's lock.
         """
-        fingerprint = hashlib.sha256(str(self.runtime_home).encode("utf-8")).hexdigest()[:24]
-        return f"Local\\dev.lanzhijiang.xenix.{fingerprint}"
+        return workspace_mutex_name(self.runtime_home)
 
     def run_manifest(self) -> dict[str, Any]:
         return {
@@ -55,6 +54,11 @@ class RuntimeProfileContext:
             "runtime_home": str(self.runtime_home),
             "isolated_home": self.isolated_home,
         }
+
+
+def workspace_mutex_name(home: Path) -> str:
+    fingerprint = hashlib.sha256(str(home.resolve()).encode("utf-8")).hexdigest()[:24]
+    return f"Local\\dev.lanzhijiang.xenix.{fingerprint}"
 
 
 def is_isolated_home_path(path: Path) -> bool:
@@ -73,6 +77,7 @@ def resolve_runtime_profile(
     isolated: bool = False,
     smoke_test: bool = False,
     temp_root: Path | None = None,
+    home_name: str = APP_NAME,
 ) -> RuntimeProfileContext:
     """Resolve the run profile and freeze its home and mutex.
 
@@ -94,7 +99,7 @@ def resolve_runtime_profile(
     else:
         profile = RuntimeProfile.PRODUCTION
         run_id = uuid4().hex
-        runtime_home = default_app_home().resolve()
+        runtime_home = default_app_home(home_name).resolve()
     return RuntimeProfileContext(
         profile=profile,
         runtime_home=runtime_home,
