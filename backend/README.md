@@ -27,4 +27,4 @@ Send `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `
 
 ## Run the built service
 
-`pnpm build` builds the Vite server and migration entry points. Apply `pnpm db:migrate` before `pnpm start`. With the included Docker image, run `node dist/migrate.js` as a release job before starting new service replicas. Put the deployed service behind HTTPS and supply the database URL, gateway configuration and invitation code from deployment secrets.
+`pnpm build` builds the Vite server and migration entry points. Apply `pnpm db:migrate` before `pnpm start`. Build the image from this directory with `docker build -t xenix-consumer-backend:local .` or download a candidate from a manual run of Consumer Backend CI. Run `node dist/migrate.js` as a release job before starting new service replicas. Put the deployed service behind HTTPS and supply the database URL, gateway configuration and invitation code from deployment secrets.
