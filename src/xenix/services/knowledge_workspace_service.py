@@ -34,15 +34,9 @@ class KnowledgeWorkspaceDocuments:
 
 @dataclass(frozen=True)
 class KnowledgeWorkspaceStatus:
-    tasks: KnowledgeTaskSummary
+    has_active_work: bool
     ocr: PaddleOcrStatus
     indexes: KnowledgeIndexOverview | None
-
-    @property
-    def has_active_work(self) -> bool:
-        return self.tasks.has_active_work or bool(
-            self.indexes is not None and self.indexes.active_task_id
-        )
 
 
 @dataclass(frozen=True)
@@ -100,7 +94,9 @@ class KnowledgeWorkspaceService:
         *,
         library_id: str = "global",
     ) -> KnowledgeWorkspaceStatus:
-        tasks = self._tasks.summary(library_id=library_id)
+        return self._status(library_id, self._tasks.has_active_work(library_id=library_id))
+
+    def _status(self, library_id: str, has_active_work: bool) -> KnowledgeWorkspaceStatus:
         if self._ocr is None:
             ocr = PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "service_unavailable")
         else:
@@ -109,7 +105,7 @@ class KnowledgeWorkspaceService:
                 ocr = self._ocr.verify_active()
         indexes = self._indexes.status(library_id=library_id) if self._indexes else None
         return KnowledgeWorkspaceStatus(
-            tasks=tasks,
+            has_active_work=has_active_work or bool(indexes and indexes.active_task_id),
             ocr=ocr,
             indexes=indexes,
         )
@@ -122,7 +118,8 @@ class KnowledgeWorkspaceService:
         """
 
         documents = self.load_documents(library_id=library_id)
-        status = self.load_status(library_id=library_id)
+        tasks = self._tasks.summary(library_id=library_id)
+        status = self._status(library_id, tasks.has_active_work)
         return KnowledgeWorkspaceSnapshot(
             documents=tuple(
                 KnowledgeDocumentSummary(
@@ -135,7 +132,7 @@ class KnowledgeWorkspaceService:
                 )
                 for document in documents.items
             ),
-            tasks=status.tasks,
+            tasks=tasks,
             ocr=status.ocr,
             indexes=status.indexes,
             documents_available=(

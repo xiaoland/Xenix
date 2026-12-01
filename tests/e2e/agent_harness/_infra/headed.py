@@ -520,7 +520,7 @@ class HeadedBenchmarkCell:
         task_query = self.runtime_services.knowledge_tasks  # noqa: SLF001
         try:
             self.wait_until(
-                lambda: not task_query.summary().has_active_work,
+                lambda: not task_query.has_active_work(),
                 timeout=120.0,
                 error_code="headed_knowledge_tasks_not_terminal",
             )

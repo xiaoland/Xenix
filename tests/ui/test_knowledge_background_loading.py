@@ -6,7 +6,6 @@ import pytest
 from PySide6.QtCore import QTimer
 
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
-from xenix.services.knowledge_task_query import KnowledgeTaskSummary
 from xenix.services.knowledge_workspace_service import (
     KnowledgeWorkspaceDocuments,
     KnowledgeWorkspaceDocumentsState,
@@ -79,7 +78,7 @@ def test_knowledge_window_dismissal_does_not_join_background_reads(qtbot, surfac
         if surface == "queue":
             return []
         return KnowledgeWorkspaceStatus(
-            KnowledgeTaskSummary(0, 0, 0),
+            False,
             PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "not_installed"),
             _overview(111 if len(calls) == 1 else 222),
         )
