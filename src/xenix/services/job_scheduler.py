@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Protocol
 
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, col, select
 
+from .runtime_activity import UpdateAdmissionError, activity_coordinator
 from .storage.models import JobDomain, JobRow, JobStatus, utc_now
 
 
@@ -61,6 +65,7 @@ class JobHandler(Protocol):
 
 LOGGER = logging.getLogger(__name__)
 _TERMINAL_STATUSES = {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED}
+_DISPATCH_RETRY_DELAY = 0.2
 
 
 class JobScheduler:
@@ -172,13 +177,13 @@ class JobScheduler:
             return handler.capabilities(job) if handler is not None else JobCapabilities()
 
     def request_cancel(self, domain: JobDomain, reference: int) -> bool:
-        """Return whether a queued or running job was routed to its handler."""
+        """Route a supported cancellation and leave other work runnable."""
         with self._lock, self._session_factory() as session:
             job = self._find(session, domain, reference)
             if job is None or job.status in _TERMINAL_STATUSES:
                 return False
             handler = self._handler_for(domain, job.kind)
-            if handler is None:
+            if handler is None or not handler.capabilities(job).can_cancel:
                 return False
             if job.status is JobStatus.QUEUED:
                 job.status = JobStatus.CANCELLED
@@ -235,36 +240,45 @@ class JobScheduler:
     def _dispatch_loop(self) -> None:
         # Test and wait under the same condition: enqueue/finish cannot lose a
         # wakeup between finding no work and sleeping. Idle needs no DB polling.
+        retry_at: dict[JobDomain, float] = {}
         with self._lock:
             while not self._stop.is_set():
                 try:
-                    if not self._dispatch_once():
-                        self._lock.wait()
+                    self._dispatch_once(retry_at)
+                    timeout = None
+                    if retry_at:
+                        timeout = max(0.0, min(retry_at.values()) - time.monotonic())
                 except Exception:
                     LOGGER.exception("Job dispatch failed; retrying after a short delay")
-                    self._lock.wait(timeout=0.2)
+                    timeout = _DISPATCH_RETRY_DELAY
+                self._lock.wait(timeout=timeout)
 
-    def _dispatch_once(self) -> bool:
-        dispatched = False
+    def _dispatch_once(self, retry_at: dict[JobDomain, float]) -> None:
         for domain in self._active_counts:
+            if retry_at.get(domain, 0.0) > time.monotonic():
+                continue
+            retry_at.pop(domain, None)
             if not any(armed_domain == domain for armed_domain, _ in self._armed):
                 continue
-            limit = min(handler.concurrency_limit for handler in self._handlers.values() if handler.domain == domain)
+            try:
+                limit = min(handler.concurrency_limit for handler in self._handlers.values() if handler.domain == domain)
+            except Exception:
+                LOGGER.exception("Unable to read %s job concurrency limit; retrying", domain.value)
+                retry_at[domain] = time.monotonic() + _DISPATCH_RETRY_DELAY
+                continue
             while self._active_counts[domain] < limit:
-                job = self._claim_next(domain)
-                if job is None:
+                try:
+                    if not self._dispatch_next(domain):
+                        break
+                except UpdateAdmissionError:
+                    retry_at[domain] = time.monotonic() + _DISPATCH_RETRY_DELAY
                     break
-                handler = self._handler_for(domain, job.kind)
-                assert handler is not None
-                self._start_worker(handler, job)
-                dispatched = True
-        return dispatched
 
-    def _claim_next(self, domain: JobDomain) -> JobRow | None:
-        with self._session_factory() as session:
+    def _dispatch_next(self, domain: JobDomain) -> bool:
+        with self._session_factory() as session, ExitStack() as startup:
             references = [reference for armed_domain, reference in self._armed if armed_domain == domain]
             if not references:
-                return None
+                return False
             row = session.exec(
                 select(JobRow)
                 .where(
@@ -275,33 +289,50 @@ class JobScheduler:
                 .order_by(col(JobRow.created_at), col(JobRow.id))
                 .limit(1)
             ).first()
-            if row is not None:
-                row.status = JobStatus.RUNNING
-                row.started_at = utc_now()
+            if row is None:
+                self._armed.difference_update((domain, reference) for reference in references)
+                return False
+            handler = self._handler_for(domain, row.kind)
+            assert handler is not None
+            release_work = None
+            if domain is JobDomain.ML:
+                release_work = activity_coordinator.acquire_work(f"ml:{row.reference}")
+                startup.callback(release_work)
+            row.status = JobStatus.RUNNING
+            row.started_at = utc_now()
+            row.updated_at = utc_now()
+            session.add(row)
+            session.commit()
+            try:
+                self._start_worker(handler, row, release_work)
+            except RuntimeError:
+                row.status = JobStatus.QUEUED
+                row.started_at = None
                 row.updated_at = utc_now()
                 session.add(row)
                 session.commit()
-                self._armed.discard((domain, row.reference))
-                return row
-            self._armed.difference_update((domain, reference) for reference in references)
-            return None
+                raise
+            startup.pop_all()  # The worker now releases admission after recording the outcome.
+            self._armed.discard((domain, row.reference))
+            return True
 
-    def _start_worker(self, handler: JobHandler, job: JobRow) -> None:
-        self._active_counts[handler.domain] += 1
+    def _start_worker(self, handler: JobHandler, job: JobRow, release_work: Callable[[], None] | None) -> None:
         worker = threading.Thread(
             target=self._run_worker,
-            args=(handler, job.domain, job.reference),
+            args=(handler, job.domain, job.reference, release_work),
             name=f"xenix-job-{job.reference}",
             daemon=True,
         )
-        self._worker_threads.add(worker)
         worker.start()
+        self._worker_threads.add(worker)
+        self._active_counts[handler.domain] += 1
 
     def _run_worker(
         self,
         handler: JobHandler,
         domain: JobDomain,
         reference: int,
+        release_work: Callable[[], None] | None,
     ) -> None:
         try:
             with self._session_factory() as session:
@@ -315,23 +346,37 @@ class JobScheduler:
             except Exception as exc:
                 LOGGER.exception("Job handler failed: %s/%s", domain.value, reference)
                 outcome = JobOutcome(status=JobStatus.FAILED, error_summary=str(exc))
-            with self._session_factory() as session:
-                job = self._find(session, domain, reference)
-                if job is None:
-                    return
-                job.status = outcome.status
-                job.error_summary = outcome.error_summary
-                job.finished_at = utc_now()
-                job.updated_at = utc_now()
-                session.add(job)
-                session.commit()
+            self._record_outcome(domain, reference, outcome)
         except Exception:
             LOGGER.exception("Unable to persist job outcome: %s/%s", domain.value, reference)
         finally:
             with self._lock:
+                if release_work is not None:
+                    release_work()
                 self._active_counts[domain] -= 1
                 self._worker_threads.discard(threading.current_thread())
                 self._lock.notify_all()
+
+    def _record_outcome(self, domain: JobDomain, reference: int, outcome: JobOutcome) -> None:
+        while True:
+            try:
+                with self._session_factory() as session:
+                    job = self._find(session, domain, reference)
+                    if job is None:
+                        return
+                    job.status = outcome.status
+                    job.error_summary = outcome.error_summary
+                    job.finished_at = utc_now()
+                    job.updated_at = utc_now()
+                    session.add(job)
+                    session.commit()
+                return
+            except OperationalError as exc:
+                # Extended SQLite codes retain the primary result in the low byte.
+                code = getattr(exc.orig, "sqlite_errorcode", 0) & 0xFF
+                if code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) or self._stop.wait(_DISPATCH_RETRY_DELAY):
+                    raise
+                LOGGER.debug("Retrying locked job outcome: %s/%s", domain.value, reference)
 
     def _handler_for(self, domain: JobDomain, kind: str) -> JobHandler | None:
         return self._handlers.get((domain, kind)) or self._handlers.get((domain, None))

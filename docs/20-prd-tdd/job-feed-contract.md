@@ -28,6 +28,9 @@ queued -> cancelled
 - Dispatch claims queued rows first-in, first-out by `(created_at, id)` and marks them running with `started_at`.
 - A handler exception becomes `failed` with an `error_summary`; the scheduler never infers success from a handler that raised.
 - Concurrency is per domain. Knowledge work is serial (each Knowledge handler declares a limit of one); ML work uses the ML service's configured concurrent-task limit.
+- If a handler cannot read its concurrency limit, work for that domain stays queued while other domains continue to dispatch. The scheduler retries the capacity read after a delay even when no new work arrives.
+- ML dispatch takes the update coordinator's activity lease before claiming the scheduling row and releases it after recording the outcome. During an update handoff, an armed ML job stays queued and can run when the handoff is cancelled. Successful handoff and process exit follow the ML restart policy below. Knowledge dispatch follows its own replay policy.
+- A temporary SQLite write lock delays recording a completed job. The worker retries the outcome write while the scheduler is running and retains the ML activity lease throughout. An unrecoverable storage failure or shutdown during contention leaves a diagnostic in the application log.
 - Different kinds share the domain budget and FIFO ordering. If handlers declare different limits for the same domain, the smallest limit applies. Arming and cancellation use `(domain, reference)`, so references in unrelated domains cannot suppress each other's work. Unarmed historical ML jobs do not sit in front of newly admitted work.
 
 ## Restart and Recovery
@@ -40,7 +43,8 @@ Restart semantics are domain-specific, not a global rule:
 
 ## Cancellation
 
-- A queued job is cancelled directly by the scheduler (`queued -> cancelled`).
+- The scheduler checks the owning handler's `can_cancel` capability before changing the job or signalling its handler. A rejected request returns false and the job continues its existing lifecycle.
+- The scheduler marks an accepted queued cancellation as `cancelled` and calls the handler to cancel the domain work.
 - Cancellation and dispatch claim are serialized, and cancelling a terminal job has no effect.
 - A running job is delegated to its handler's `request_cancel`; the domain decides how to stop the work and the scheduler records the terminal outcome it reports.
 - Handlers advertise supported management actions via `JobCapabilities`; the feed and UI render only those actions.

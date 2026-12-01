@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Iterator
 
 
 class UpdateAdmissionError(RuntimeError):
@@ -24,19 +24,28 @@ class ApplicationActivityCoordinator:
         self._active: dict[int, str] = {}
         self._next_id = 0
 
-    @contextmanager
-    def work(self, label: str) -> Iterator[None]:
+    def acquire_work(self, label: str) -> Callable[[], None]:
+        """Admit work and return its release operation, callable from another thread."""
         with self._lock:
             if not self._accepting_work:
                 raise UpdateAdmissionError("Xenix is preparing to apply an update and is not accepting new work.")
             self._next_id += 1
             lease_id = self._next_id
             self._active[lease_id] = label
+
+        def release() -> None:
+            with self._lock:
+                self._active.pop(lease_id, None)
+
+        return release
+
+    @contextmanager
+    def work(self, label: str) -> Iterator[None]:
+        release = self.acquire_work(label)
         try:
             yield
         finally:
-            with self._lock:
-                self._active.pop(lease_id, None)
+            release()
 
     def snapshot(self) -> ActivitySnapshot:
         with self._lock:
