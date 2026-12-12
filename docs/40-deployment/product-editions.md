@@ -29,6 +29,14 @@ The [hosted consumer ADR](../20-prd-tdd/adr/0010-hosted-consumer-commerce-and-ga
 - Protect logs, tracing, and proxy capture according to the [AI gateway privacy contract](../20-prd-tdd/consumer-ai-gateway.md#隐私与独立部署). Monitor database readiness, unresolved payment and refund reconciliation and overdue wallet reservations. A downstream model or payment outage can disable that capability while local desktop work continues.
 - Include the ADR 0009 verified OCR bundle in the consumer release artifact set. The consumer desktop installs it on OCR demand. Verify the configured immutable source, integrity and offline use after activation in a packaged install. [Desktop OCR lifecycle](../20-prd-tdd/consumer-desktop-boundary.md#ocr-自动配置)
 
+### Consumer launch decisions
+
+Development offers, model rates, signup credits, expiry periods and invitation policies are test data. Decide the production values and publish the billing rules before enabling paid access.
+
+- Confirm provider ownership, supported sign-in regions, recovery and account migration support, and the cutoff for previous desktop versions. Confirm whether shared Windows accounts require separate workspaces before making privacy commitments.
+- Verify upstream data handling, model limits, embedding compatibility, final usage on interrupted streams and the cost of bulk indexing. Align the user-facing disclosures with those results.
+- Confirm renewal timing, the available plan families, and how customers request refunds. Decide how support reconciles used or expired credits, later plan periods, and refunds issued directly by the channel.
+
 ## Headless
 
 Install the Headless dependency group with `pdm sync --prod -G headless` and use `pdm run headless` for local development. Set a random `XENIX_HEADLESS_TOKEN` of at least 24 bytes. HTTP API docs are at `/docs`. Protected calls under `/v1` take the token in the `Authorization: Bearer ...` header.
