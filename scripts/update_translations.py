@@ -6,6 +6,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo
 
+from compile_translations import supported_translation_names
+
 
 def _resolve_lupdate() -> Path:
     import PySide6
@@ -39,8 +41,7 @@ def main() -> int:
             "-extensions",
             "py",
             "-ts",
-            str(translations_root / "xenix_en_US.ts"),
-            str(translations_root / "xenix_zh_CN.ts"),
+            *(str(translations_root / name) for name in sorted(supported_translation_names(project_root))),
         ],
         check=True,
         cwd=project_root,

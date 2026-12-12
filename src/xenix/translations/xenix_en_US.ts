@@ -3785,54 +3785,54 @@ Trigger: %2</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="214"/>
-        <location filename="../ui/settings/dialog.py" line="350"/>
-        <location filename="../ui/settings/dialog.py" line="357"/>
-        <location filename="../ui/settings/dialog.py" line="366"/>
-        <location filename="../ui/settings/dialog.py" line="379"/>
-        <location filename="../ui/settings/dialog.py" line="405"/>
+        <location filename="../ui/settings/dialog.py" line="215"/>
+        <location filename="../ui/settings/dialog.py" line="347"/>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <location filename="../ui/settings/dialog.py" line="363"/>
+        <location filename="../ui/settings/dialog.py" line="376"/>
+        <location filename="../ui/settings/dialog.py" line="402"/>
         <location filename="../ui/settings/provider.py" line="193"/>
         <location filename="../ui/settings/provider.py" line="217"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="215"/>
+        <location filename="../ui/settings/dialog.py" line="216"/>
         <source>Language</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="221"/>
+        <location filename="../ui/settings/dialog.py" line="222"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="222"/>
+        <location filename="../ui/settings/dialog.py" line="223"/>
         <source>Conversation</source>
         <translation type="unfinished">Conversation</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="216"/>
+        <location filename="../ui/settings/dialog.py" line="217"/>
         <source>Keyboard Shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="217"/>
+        <location filename="../ui/settings/dialog.py" line="218"/>
         <source>Knowledge Base</source>
         <translation>Knowledge Base</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="223"/>
+        <location filename="../ui/settings/dialog.py" line="224"/>
         <source>ML Workers</source>
         <translation>ML Workers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="350"/>
+        <location filename="../ui/settings/dialog.py" line="347"/>
         <source>Choose two distinct keyboard shortcuts.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="366"/>
+        <location filename="../ui/settings/dialog.py" line="363"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4017,12 +4017,12 @@ Trigger: %2</translation>
         <translation>Add SSH worker...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="229"/>
+        <location filename="../ui/settings/dialog.py" line="230"/>
         <source>About</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="230"/>
+        <location filename="../ui/settings/dialog.py" line="231"/>
         <source>Save</source>
         <translation>Save</translation>
     </message>
@@ -4093,22 +4093,20 @@ Trigger: %2</translation>
         <translation>Local PaddleOCR is not installed</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="286"/>
         <source>English</source>
-        <translation>English</translation>
+        <translation type="vanished">English</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="287"/>
         <source>Simplified Chinese</source>
-        <translation>Simplified Chinese</translation>
+        <translation type="vanished">Simplified Chinese</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="313"/>
+        <location filename="../ui/settings/dialog.py" line="310"/>
         <source>Language Switch Failed</source>
         <translation>Language Switch Failed</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="314"/>
+        <location filename="../ui/settings/dialog.py" line="311"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -4125,22 +4123,22 @@ Trigger: %2</translation>
         <translation type="vanished">Embedding settings were saved, but the vector rebuild could not be queued.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="433"/>
+        <location filename="../ui/settings/dialog.py" line="430"/>
         <source>Rebuild text vectors?</source>
         <translation>Rebuild text vectors?</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="436"/>
+        <location filename="../ui/settings/dialog.py" line="433"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="441"/>
+        <location filename="../ui/settings/dialog.py" line="438"/>
         <source>Save and rebuild now</source>
         <translation>Save and rebuild now</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="445"/>
+        <location filename="../ui/settings/dialog.py" line="442"/>
         <source>Save; rebuild later</source>
         <translation>Save; rebuild later</translation>
     </message>

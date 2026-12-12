@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Signal
+from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from ...config import AppPaths
 from ...exceptions import report_exception
-from ...i18n import TranslationManager
+from ...i18n import LANGUAGE_NAMES, TranslationManager
 from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
 from ...services.ai_settings import AISettings, AISettingsService
 from ...services.embedding_service import (
@@ -241,7 +242,7 @@ class SettingsDialog(QDialog):
             index = self._tab_indexes[SettingsTab.SHORTCUTS]
         self._tabs.setCurrentIndex(index)
 
-    def showEvent(self, event) -> None:
+    def showEvent(self, event: QShowEvent) -> None:
         if self._shutdown:
             super().showEvent(event)
             self.hide()
@@ -249,11 +250,11 @@ class SettingsDialog(QDialog):
         self._sync_knowledge_tab()
         super().showEvent(event)
 
-    def hideEvent(self, event) -> None:
+    def hideEvent(self, event: QHideEvent) -> None:
         self._deactivate()
         super().hideEvent(event)
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event: QCloseEvent) -> None:
         self._deactivate()
         super().closeEvent(event)
 
@@ -282,14 +283,10 @@ class SettingsDialog(QDialog):
 
     def _reload_language_options(self) -> None:
         current_locale = self._translation_manager.current_locale()
-        labels = {
-            "en_US": self.tr("English"),
-            "zh_CN": self.tr("Simplified Chinese"),
-        }
         self._language_selector.blockSignals(True)
         self._language_selector.clear()
         for locale_code in self._translation_manager.supported_locales():
-            self._language_selector.addItem(labels[locale_code], locale_code)
+            self._language_selector.addItem(LANGUAGE_NAMES[locale_code], locale_code)
         index = self._language_selector.findData(current_locale)
         if index >= 0:
             self._language_selector.setCurrentIndex(index)

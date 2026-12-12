@@ -386,7 +386,9 @@ def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: 
     assert window.conversation_thread_id == 101 and results.isVisible()
 
 
-@pytest.mark.parametrize(("locale", "tasks_label"), [("en_US", "Tasks"), ("zh_CN", "后台任务")])
+@pytest.mark.parametrize(("locale", "tasks_label"), [
+    ("en_US", "Tasks"), ("zh_CN", "后台任务"), ("zh_TW", "背景工作"), ("ja_JP", "タスク"),
+])
 def test_inspector_tabs_fit_at_the_smallest_panel_width(qtbot, ui_artifacts, tmp_path, locale, tasks_label) -> None:
     from PySide6.QtCore import QTranslator
     from PySide6.QtWidgets import QTabBar

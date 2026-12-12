@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from PySide6.QtWidgets import QDialog, QInputDialog, QLineEdit, QMessageBox, QWidget
 
 from xenix.i18n import TranslationManager
@@ -37,14 +38,15 @@ def test_text_prompt_preserves_selection_and_password_mode(qtbot, monkeypatch):
     )
 
 
-def test_dialog_standard_buttons_follow_the_application_language(qapp, app_paths, qtbot):
+@pytest.mark.parametrize(("locale", "text"), [("zh_CN", "取消"), ("zh_TW", "取消"), ("ja_JP", "キャンセル")])
+def test_dialog_standard_buttons_follow_the_application_language(qapp, app_paths, qtbot, locale, text):
     manager = TranslationManager(qapp, app_paths)
     cancel = QMessageBox.StandardButton.Cancel
-    manager.set_locale("zh_CN", persist=False)
+    manager.set_locale(locale, persist=False)
     try:
-        chinese = confirmation_dialog(None, "编辑消息", "继续吗？", cancel_button=True)
-        qtbot.addWidget(chinese)
-        assert "取消" in chinese.button(cancel).text()
+        localized = confirmation_dialog(None, "编辑消息", "继续吗？", cancel_button=True)
+        qtbot.addWidget(localized)
+        assert text in localized.button(cancel).text()
     finally:
         manager.set_locale("en_US", persist=False)
     english = confirmation_dialog(None, "Edit message", "Continue?", cancel_button=True)

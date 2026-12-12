@@ -5,12 +5,14 @@ import time
 from concurrent.futures import Future
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
 from xenix.config import ensure_app_dirs, get_app_paths
-from xenix.i18n import TranslationManager
+from xenix.i18n import TranslationManager, resolve_startup_locale
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
 from xenix.services.ml.worker_settings import MLWorkerSettingsService
@@ -320,3 +322,59 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
             indexes.future.set_result(_overview("ready", unit_count=67))
         dialog.close()
         dialog.shutdown()
+
+
+@pytest.mark.parametrize("managed", [True, False])
+def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed):
+    from tests.support.ui_queries import find_control
+
+    manager = TranslationManager(qapp, app_paths)
+    dialog = SettingsDialog(
+        app_paths, app_paths.logs / "xenix.log", app_paths.state / "xenix.db",
+        manager, AISettingsService(app_paths), MLWorkerSettingsService(app_paths), managed_models=managed,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    languages = find_control(dialog, "settings.general.language", QComboBox)
+    save = find_control(dialog, "settings.save", QPushButton)
+    steer = find_control(dialog, "settings.shortcuts.steer", QKeySequenceEdit)
+    custom = QKeySequence("Alt+Return")
+    steer.setKeySequence(custom)
+    try:
+        for code, name, label, attachments in (
+            ("zh_TW", "繁體中文", "儲存", "3 個附件"),
+            ("ja_JP", "日本語", "保存", "添付ファイル 3 件"),
+            ("zh_CN", "简体中文", "保存", "3 个附件"),
+            ("en_US", "English", "Save", "3 attachment(s)"),
+        ):
+            index = languages.findData(code)
+            assert index >= 0 and languages.itemText(index) == name
+            languages.setCurrentIndex(index)
+            assert save.text() == label and manager.current_locale() == code
+            assert steer.keySequence() == custom
+            assert steer.findChild(QLineEdit).text() == custom.toString(QKeySequence.SequenceFormat.NativeText)
+            assert qapp.translate("MessageQueuePanel", "%n attachment(s)", None, 3) == attachments
+            assert resolve_startup_locale(app_paths, system_locale="de_DE") == code
+    finally:
+        dialog.shutdown()
+        manager.set_locale("en_US", persist=False)
+
+
+@pytest.mark.parametrize(("system", "expected"), [
+    ("zh-Hant", "zh_TW"), ("zh-HK", "zh_TW"), ("zh_MO", "zh_TW"), ("zh-Hans", "zh_CN"),
+    ("zh-SG", "zh_CN"), ("ja", "ja_JP"), ("ja-JP", "ja_JP"), ("fr_FR", "en_US"),
+])
+def test_first_launch_follows_system_language(app_paths, system, expected):
+    assert resolve_startup_locale(app_paths, system_locale=system) == expected
+
+
+def test_locale_follows_the_active_application_translator(qapp, app_paths):
+    first, other = TranslationManager(qapp, app_paths), TranslationManager(qapp, app_paths)
+    try:
+        first.set_locale("ja_JP", persist=False)
+        other.set_locale("zh_TW", persist=False)
+        assert first.current_locale() == "zh_TW"
+        first.set_locale("ja_JP", persist=False)
+        assert qapp.translate("MainWindow", "Account") == "アカウント"
+    finally:
+        first.set_locale("en_US", persist=False)

@@ -1087,7 +1087,7 @@ This route will stay available after model selection is connected.</source>
     <message>
         <location filename="../ui/consumer_account.py" line="495"/>
         <source>{name} × {n}</source>
-        <translation>{name}　{n} 次</translation>
+        <translation>{name}&#x3000;{n} 次</translation>
     </message>
     <message>
         <location filename="../ui/consumer_account.py" line="547"/>
@@ -3922,19 +3922,19 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="214"/>
-        <location filename="../ui/settings/dialog.py" line="350"/>
-        <location filename="../ui/settings/dialog.py" line="357"/>
-        <location filename="../ui/settings/dialog.py" line="366"/>
-        <location filename="../ui/settings/dialog.py" line="379"/>
-        <location filename="../ui/settings/dialog.py" line="405"/>
+        <location filename="../ui/settings/dialog.py" line="215"/>
+        <location filename="../ui/settings/dialog.py" line="347"/>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <location filename="../ui/settings/dialog.py" line="363"/>
+        <location filename="../ui/settings/dialog.py" line="376"/>
+        <location filename="../ui/settings/dialog.py" line="402"/>
         <location filename="../ui/settings/provider.py" line="193"/>
         <location filename="../ui/settings/provider.py" line="217"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="215"/>
+        <location filename="../ui/settings/dialog.py" line="216"/>
         <source>Language</source>
         <translation>语言</translation>
     </message>
@@ -3972,37 +3972,37 @@ Trigger: %2</source>
         <translation>超时</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="221"/>
+        <location filename="../ui/settings/dialog.py" line="222"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="222"/>
+        <location filename="../ui/settings/dialog.py" line="223"/>
         <source>Conversation</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="216"/>
+        <location filename="../ui/settings/dialog.py" line="217"/>
         <source>Keyboard Shortcuts</source>
         <translation>快捷键</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="217"/>
+        <location filename="../ui/settings/dialog.py" line="218"/>
         <source>Knowledge Base</source>
         <translation>知识库</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="223"/>
+        <location filename="../ui/settings/dialog.py" line="224"/>
         <source>ML Workers</source>
         <translation>ML 工作器</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="350"/>
+        <location filename="../ui/settings/dialog.py" line="347"/>
         <source>Choose two distinct keyboard shortcuts.</source>
         <translation>请选择两个不同的快捷键。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="366"/>
+        <location filename="../ui/settings/dialog.py" line="363"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>请选择一个向量模型后再启用文本向量。</translation>
     </message>
@@ -4174,7 +4174,7 @@ Trigger: %2</source>
         <translation>添加 SSH 工作器...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="229"/>
+        <location filename="../ui/settings/dialog.py" line="230"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
@@ -4207,7 +4207,7 @@ Trigger: %2</source>
         <translation type="vanished">打开日志目录</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="230"/>
+        <location filename="../ui/settings/dialog.py" line="231"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -4278,22 +4278,20 @@ Trigger: %2</source>
         <translation>本地 PaddleOCR 尚未安装</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="286"/>
         <source>English</source>
-        <translation>English</translation>
+        <translation type="vanished">English</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="287"/>
         <source>Simplified Chinese</source>
-        <translation>简体中文</translation>
+        <translation type="vanished">简体中文</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="313"/>
+        <location filename="../ui/settings/dialog.py" line="310"/>
         <source>Language Switch Failed</source>
         <translation>语言切换失败</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="314"/>
+        <location filename="../ui/settings/dialog.py" line="311"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -4310,22 +4308,22 @@ Trigger: %2</source>
         <translation type="vanished">Embedding 设置已保存，但无法将文本向量重建加入队列。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="433"/>
+        <location filename="../ui/settings/dialog.py" line="430"/>
         <source>Rebuild text vectors?</source>
         <translation>重建文本向量？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="436"/>
+        <location filename="../ui/settings/dialog.py" line="433"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>语义检索需要与当前设置兼容的文本向量。现在为知识库中的内容重建向量吗？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="441"/>
+        <location filename="../ui/settings/dialog.py" line="438"/>
         <source>Save and rebuild now</source>
         <translation>保存并立即重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="445"/>
+        <location filename="../ui/settings/dialog.py" line="442"/>
         <source>Save; rebuild later</source>
         <translation>保存；稍后重建</translation>
     </message>

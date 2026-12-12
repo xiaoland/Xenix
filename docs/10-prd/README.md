@@ -33,7 +33,7 @@ supports, and what uncertainty remains.
 | 消费版提供单一托管模型与可查看的积分。 | 用户打开 Xenix 就能开始工作，通过同一账号了解和管理 AI 用量。 | 用户可用邮箱、手机号或微信登录，调用 Xenix AI，查看积分明细并购买积分包或定期套餐。 | 在桌面客户端完成登录、调用、支付、履约与用量核对。 |
 | 消费版的工作区留在设备上。 | 托管服务可用性与用户已完成的本地工作各自独立。 | 离线或退出后仍可打开会话、数据和成果，已安装 OCR 可继续处理本地工作。 | 离线、退出、恢复连接与隐私边界验收。 |
 | User knowledge can guide data analysis with source-linked evidence. | Business rules and operating experience often live outside datasets. | A user can import a supported document once and the Agent can retrieve a bounded, citable passage while analyzing data. | Knowledge import, lookup-tool, citation, and Agent benchmark coverage. |
-| The interface supports English and Simplified Chinese. | Business users should work in the configured interface language. | The selected language persists and also guides the conversation language for new work. | Locale persistence and UI-switch coverage. |
+| Both desktop editions support English, Simplified Chinese, Traditional Chinese (Taiwan), and Japanese. | Business users should work in the configured interface language. | The selected language persists and also guides the conversation language for new work. | Locale persistence and UI-switch coverage. |
 | Background work is visible and controllable in one place. | Users should be able to see and stop long-running work without leaving the app. | The Background tasks window lists ML and Knowledge work with a shared status, and a queued or running job can be cancelled. | Job-layer scheduling and background task coverage. |
 
 ## Capabilities and Workflows

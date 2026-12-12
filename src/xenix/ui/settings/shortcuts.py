@@ -38,6 +38,9 @@ class ShortcutSettingsEditor(QWidget):
     def retranslate_ui(self) -> None:
         self._send_label.setText(self.tr("Send or queue a message"))
         self._steer_label.setText(self.tr("Steer the conversation"))
+        # Qt caches the native key names separately from the shortcuts being edited.
+        for editor in (self.send_editor, self.steer_editor):
+            editor.setKeySequence(editor.keySequence())
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
