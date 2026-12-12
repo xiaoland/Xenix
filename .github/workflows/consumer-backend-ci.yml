@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - backend/**
+      - scripts/generate_consumer_api.py
+      - scripts/check_consumer_api.py
+      - src/xenix/consumer_api/**
       - .github/workflows/consumer-backend-ci.yml
   workflow_dispatch:
 
@@ -43,6 +46,16 @@ jobs:
       - run: pnpm build
       - run: pnpm db:migrate
       - run: pnpm test
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14.2"
+      - name: Verify desktop API generation and HTTP compatibility
+        working-directory: .
+        run: |
+          python -m pip install uv==0.13.5 pydantic==2.13.4
+          node --experimental-strip-types backend/scripts/export-openapi.mjs | uvx --from openapi-spec-validator==0.9.0 openapi-spec-validator -
+          python scripts/generate_consumer_api.py --check
+          python scripts/check_consumer_api.py
       - name: Build backend candidate image
         if: github.event_name == 'workflow_dispatch'
         run: |

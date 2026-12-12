@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "vite.config.ts", "drizzle.config.ts"]
+  "include": ["src", "contract", "tests/support.ts", "scripts/dev-isolated.ts", "vite.config.ts", "drizzle.config.ts"]
 }

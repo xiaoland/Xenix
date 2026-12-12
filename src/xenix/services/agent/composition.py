@@ -64,6 +64,7 @@ def build_headless_agent_services(
     ml_worker_settings: MLWorkerSettingsService,
     usage_observability: LLMUsageObservability,
     start_scheduler: bool = True,
+    embedding_service: EmbeddingService | None = None,
 ) -> HeadlessAgentServices:
     """Build the production Agent graph without owning its runtime lifecycle.
 
@@ -135,7 +136,7 @@ def build_headless_agent_services(
 
     ml = lazy_service(create_ml)
     artifacts = ArtifactService(session_factory)
-    embedding = OpenAICompatibleEmbeddingService(embedding_settings_service)
+    embedding = embedding_service or OpenAICompatibleEmbeddingService(embedding_settings_service)
     semantic_knowledge = KnowledgeSemanticService(
         session_factory,
         embedding_service=embedding,

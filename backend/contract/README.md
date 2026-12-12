@@ -1,0 +1,25 @@
+# 消费后端 HTTP 契约
+
+[index.ts](index.ts) 导出每个端点的路径、查询、请求头、请求体、成功响应 Zod schema 和业务错误码。`errorResponse` 是业务错误响应，`errorStatuses` 映射 HTTP 状态。`pnpm build` 同时输出可从 Node.js 导入的 `dist/contract.js`。
+
+[examples.json](examples.json) 按 `HTTP 方法 路径模板` 和场景名索引。`request` 提供路径参数、查询、请求头或请求体，`status`、`contentType` 和 `body` 是实际服务的样例。空响应体使用 `null`。SSE 样例的 `body` 是按发送顺序排列的事件数组，每项对应一个 SSE 事件。回调成功返回 HTML 字符串，Stripe webhook 请求体是未解析的字符串。
+
+集成测试通过真实 HTTP 校验全部样例和 schema，并检查请求 ID 回显、限流头和 SSE 事件。样例中的凭据和流水 ID 来自已销毁的测试运行，可作为 mock 数据。修改接口及对应测试后，可在专用测试数据库环境里设置 `XENIX_RECORD_CONTRACT_EXAMPLES=1` 并运行 `pnpm test`，重新输出样例。
+
+## 客户端调用
+
+[OpenAPI 导出](../scripts/export-openapi.mjs) 按桌面所需接口生成 OpenAPI 3.1，保留 SSE 事件、错误状态与鉴权声明。[Python 客户端生成和校验](../../CONTRIBUTING.md#consumer-desktop-api) 使用同一份定义和上述真实样例。
+
+- 创建登录或绑定挑战后，邮箱和短信提交 `code`，微信打开 `authorizationUrl` 并在发起端保留 `claimToken`。轮询返回 202 时继续等待。认领 0000 账号需要在验证码提交中附上 `legacyPassword`。
+- 删除身份、撤销其他设备或全端退出前，创建 `reauth` 挑战，并指定已绑定的 `identityId` 和操作 `scope`。验证后在目标 DELETE 请求的 `X-Reauth-Proof` 头提交一次性凭据。
+- 每次模型调用生成随机 `X-Request-ID`。收到 409 后按 `error.statusUrl` 查询。流内错误使用 `event: error`，正常成功以 `data: [DONE]` 结束。
+- 钱包流水的 `amount` 表示对应动作的积分量。余额以 `GET /v1/wallet` 为准。命令同一批次中的预占、结算、释放和到期分录描述各自的动作。迁移批次标为 `opening`，原流水标为 `legacy`。
+- `GET /v1/catalog` 返回当前可买报价。客户端用随机 UUID 作 `Idempotency-Key`，向 `POST /v1/orders` 提交 `{"quoteId":"…","channel":"wechat"}`。传输结果未知时重用原键和原参数，收到 `quote_changed` 时重新展示报价并在确认后换键。金额为分，积分与钱包同单位，套餐按天手动续购。
+- 下单、订单详情及关单响应均为订单对象。只有未过期的待付订单可能带有 `payment.codeUrl`。客户端本地渲染二维码，轮询只读详情。创建结果未知时仍有订单 ID，`payment` 为空。列表和详情按会话账号隔离。已付款尚未履约时等待 `fulfilled`，不要据此自行更新余额。
+- `GET /v1/me` 的 `planPeriods` 列出未结束且未冻结或撤回的服务期，含将来生效的续购。积分可用性以钱包投影为准。退款期间隐藏被冻结的服务期。阶段内始终返回 `entitlements.byok=false`。
+
+## 隔离测试控制
+
+- `GET /__dev/auth/outbox/{id}` 读取验证码，`POST /__dev/auth/delivery/{kind}` 设置指定邮箱或短信 double 的送达结果。
+- 微信 double 的授权地址提供 `state`。将 `state` 和结果提交到 `POST /__dev/auth/wechat/authorize`，再访问返回的 `callbackUrl`，让授权结果经过正式的回调路径。登录令牌只能从发起端的 verify 调用领取。
+- 微信支付控制、运营授权与隔离库启动见 [本地联调](../README.md#本地联调)。桌面不持有运营凭据，不请求支付控制面。

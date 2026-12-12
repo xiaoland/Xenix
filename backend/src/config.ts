@@ -2,51 +2,81 @@ import 'dotenv/config'
 import { z } from 'zod'
 
 const integer = (min: number, max: number) => z.coerce.number().int().min(min).max(max)
+const httpUrl = z.url({ protocol: /^https?$/ })
+const provider = z.enum(['disabled', 'double']).default('disabled')
+export const loopback = (host: string) => ['127.0.0.1', '::1', 'localhost', '[::1]'].includes(host)
+
 const configSchema = z.object({
   DATABASE_URL: z.url(),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   HOST: z.string().default('127.0.0.1'),
   PORT: integer(1, 65535).default(8788),
-  FREE_CREDITS: integer(0, 100_000).default(20),
   SIGNUP_INVITE_CODE: z.string().min(12).optional(),
-  MODEL_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+  AUTH_SECRET: z.string().min(32).optional(),
+  AUTH_PUBLIC_ORIGIN: httpUrl.optional(),
+  EMAIL_PROVIDER: provider,
+  SMS_PROVIDER: provider,
+  WECHAT_LOGIN_PROVIDER: provider,
+  WECHAT_PAY_PROVIDER: provider,
+  ADMIN_TOKEN: z.string().regex(/^\S{32,}$/).optional(),
+  ADMIN_ACTOR: z.string().trim().min(1).max(100).optional(),
+  MODEL_API_URL: httpUrl.optional(),
   MODEL_API_KEY: z.string().min(1).optional(),
   CHAT_MODEL: z.string().min(1).optional(),
   EMBEDDING_MODEL: z.string().min(1).optional(),
   EMBEDDING_DIMENSIONS: integer(1, 65536).optional(),
+  EMBEDDING_PROFILE: z.string().min(1).max(128).optional(),
+  AI_MAX_INPUT_TOKENS: integer(16, 4_194_304).default(65_536),
+  AI_MAX_OUTPUT_TOKENS: integer(1, 65_536).default(2048),
+  AI_OUTPUT_PARAMETER: z.enum(['max_tokens', 'max_completion_tokens']).default('max_tokens'),
+  AI_MAX_CONCURRENT: integer(1, 100).default(4),
+  AI_TIMEOUT_MS: integer(100, 600_000).default(120_000),
+  AI_DISCONNECT_GRACE_MS: integer(0, 30_000).default(1500),
+  WALLET_RECOVERY_INTERVAL_MS: integer(100, 300_000).default(5000),
   STRIPE_SECRET_KEY: z.string().min(1).optional(),
   STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
   STRIPE_TOPUP_PRICE: z.string().startsWith('price_').optional(),
   STRIPE_TOPUP_CREDITS: integer(1, 1_000_000).default(100),
   STRIPE_SUBSCRIPTION_PRICE: z.string().startsWith('price_').optional(),
   STRIPE_SUBSCRIPTION_CREDITS: integer(1, 1_000_000).default(1000),
-  BILLING_RETURN_URL: z.url({ protocol: /^https?$/ }).optional(),
+  BILLING_RETURN_URL: httpUrl.optional(),
 }).superRefine((config, ctx) => {
-  if (config.MODEL_API_URL || config.MODEL_API_KEY || config.CHAT_MODEL || config.EMBEDDING_MODEL) {
-    for (const key of ['MODEL_API_URL', 'MODEL_API_KEY', 'CHAT_MODEL'] as const) {
-      if (!config[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'Required for the model gateway' })
+  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+  if (Boolean(config.ADMIN_TOKEN) !== Boolean(config.ADMIN_ACTOR)) issue('ADMIN_ACTOR', 'Configure operator and token together')
+  if (config.WECHAT_PAY_PROVIDER === 'double' && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {
+    issue('WECHAT_PAY_PROVIDER', 'Payment doubles require development or test mode and a loopback listener')
+  }
+  if (config.CHAT_MODEL || config.EMBEDDING_MODEL) {
+    for (const key of ['MODEL_API_URL', 'MODEL_API_KEY'] as const) {
+      if (!config[key]) issue(key, 'Required for the model gateway')
     }
   }
-  if (config.EMBEDDING_MODEL && !config.EMBEDDING_DIMENSIONS) {
-    ctx.addIssue({ code: 'custom', path: ['EMBEDDING_DIMENSIONS'], message: 'Required for embeddings' })
-  }
+  if (config.EMBEDDING_MODEL && !config.EMBEDDING_DIMENSIONS) issue('EMBEDDING_DIMENSIONS', 'Required for embeddings')
+  if (config.EMBEDDING_MODEL && !config.EMBEDDING_PROFILE) issue('EMBEDDING_PROFILE', 'Required for embeddings')
   const stripeKeys = [
     'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_TOPUP_PRICE',
     'STRIPE_SUBSCRIPTION_PRICE', 'BILLING_RETURN_URL',
   ] as const
   if (stripeKeys.some((key) => config[key])) {
-    for (const key of stripeKeys) {
-      if (!config[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'Required for billing' })
-    }
+    for (const key of stripeKeys) if (!config[key]) issue(key, 'Required for billing')
   }
-  if (config.HOST !== '127.0.0.1' && config.HOST !== '::1' && !config.SIGNUP_INVITE_CODE) {
-    ctx.addIssue({ code: 'custom', path: ['SIGNUP_INVITE_CODE'], message: 'Required on a non-loopback server' })
+  if (!loopback(config.HOST) && !config.SIGNUP_INVITE_CODE) {
+    issue('SIGNUP_INVITE_CODE', 'Required on a non-loopback server')
+  }
+  const double = [config.EMAIL_PROVIDER, config.SMS_PROVIDER, config.WECHAT_LOGIN_PROVIDER].includes('double')
+  if (double && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {
+    issue('NODE_ENV', 'Login doubles require development or test mode and a loopback listener')
+  }
+  if (double && !config.AUTH_SECRET) issue('AUTH_SECRET', 'Required for auth providers')
+  if (double && config.AUTH_PUBLIC_ORIGIN && !loopback(new URL(config.AUTH_PUBLIC_ORIGIN).hostname)) {
+    issue('AUTH_PUBLIC_ORIGIN', 'Login doubles require a loopback origin')
   }
 })
 
 export type Config = z.infer<typeof configSchema>
 
-export function loadConfig(): Config {
-  const parsed = configSchema.safeParse(process.env)
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = configSchema.safeParse(env)
   if (!parsed.success) {
     throw new Error(parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('\n'))
   }

@@ -15,6 +15,7 @@ from sqlmodel import select
 from ...config import AppPaths
 from ...exceptions import ValidationError, report_exception
 from ..artifact_service import ArtifactService
+from ..job_scheduler import JobDependency, JobInterrupted
 from ..knowledge_canonical import CanonicalIdentity
 from ..knowledge_content_store import (
     CANONICAL_SCHEMA_VERSION,
@@ -36,6 +37,7 @@ from ..knowledge_import_worker import (
     KnowledgeImportWorkerTimedOut,
     LocalKnowledgeImportWorkerRunner,
 )
+from ..knowledge_ocr_preparation import KnowledgeOcrPreparation
 from ..knowledge_pipeline import MAX_SOURCE_BYTES, FileProbe, FileProbeResult
 from ..knowledge_task_logs import KnowledgeTaskLogEntry, KnowledgeTaskLogStore
 from ..storage.identity import reserve_ids
@@ -43,6 +45,7 @@ from ..storage.layout import knowledge_root
 from ..storage.models import (
     ArtifactRow,
     JobDomain,
+    JobStatus,
     KnowledgeCanonicalGenerationRow,
     KnowledgeDocumentRow,
     KnowledgeImportRow,
@@ -62,6 +65,7 @@ from .snapshot import prepare_source_snapshot
 
 if TYPE_CHECKING:
     from ..job_scheduler import JobScheduler
+    from ..paddle_ocr import PaddleOcrDeploymentService
 
 _STOP = object()
 LOGGER = logging.getLogger(__name__)
@@ -82,6 +86,7 @@ class KnowledgeImportService:
         corpus_changed_notifier: Callable[[str], object] | None = None,
         start_worker: bool = True,
         scheduler: JobScheduler | None = None,
+        automatic_ocr: PaddleOcrDeploymentService | None = None,
     ) -> None:
         self._paths = paths
         self._session_factory = session_factory
@@ -94,6 +99,14 @@ class KnowledgeImportService:
         self._canonical_ready_notifier = canonical_ready_notifier
         self._corpus_changed_notifier = corpus_changed_notifier
         self._scheduler = scheduler
+        self.ocr_preparation: KnowledgeOcrPreparation | None = None
+        if automatic_ocr is not None:
+            if scheduler is None:
+                raise ValueError("Automatic OCR requires the job scheduler.")
+            self.ocr_preparation = KnowledgeOcrPreparation(
+                scheduler, session_factory, automatic_ocr, self.retry_import,
+            )
+            scheduler.register_handler(self.ocr_preparation)
         self._queue: queue.Queue[int | object] = queue.Queue()
         self._passwords: dict[int, str] = {}
         self._password_lock = threading.Lock()
@@ -282,6 +295,11 @@ class KnowledgeImportService:
         return KnowledgeImportReceipt(row.id, row.status, False)
 
     def cancel_import(self, import_id: int) -> bool:
+        if self.ocr_preparation is not None and self._scheduler is not None:
+            return self._scheduler.request_cancel(JobDomain.KNOWLEDGE, import_id)
+        return self._cancel_import(import_id)
+
+    def _cancel_import(self, import_id: int) -> bool:
         with self._session_factory() as session:
             row = self._knowledge_repo.get_import(session, import_id)
             if row is None or row.status in TERMINAL_IMPORT_STATUSES:
@@ -354,7 +372,17 @@ class KnowledgeImportService:
             finally:
                 self._queue.task_done()
 
-    def _process_import(self, import_id: int) -> None:
+    def _process_import(self, import_id: int, dependency: JobDependency | None) -> JobDependency | None:
+        if dependency is not None and self.ocr_preparation is not None:
+            self._raise_if_cancelled(import_id)
+            outcome = self.ocr_preparation.result(dependency, import_id)
+            if isinstance(outcome, JobDependency):
+                return outcome
+            if outcome.status is not JobStatus.SUCCEEDED:
+                self._take_password(import_id)
+                code = outcome.error_summary or "knowledge_ocr_cancelled"
+                self._record_failure(import_id, ValidationError("OCR unavailable.", error_code=code, retryable=True))
+                return None
         password = self._take_password(import_id)
         prepared = self._prepare_source_snapshot(import_id)
         if prepared is None:
@@ -377,15 +405,20 @@ class KnowledgeImportService:
             expected_media_type=probe.media_type,
             identity=identity,
             password=password,
+            automatic_ocr=self.ocr_preparation is not None,
         )
+        scheduler = self._scheduler if self.ocr_preparation is not None else None
         try:
             result = self._worker_runner.run(
                 request,
                 is_cancelled=lambda: self._stop.is_set()
+                or (scheduler is not None and scheduler.stopping)
                 or self._cancel_requested(import_id),
                 on_event=lambda event: self._handle_worker_event(import_id, event),
             )
         except KnowledgeImportWorkerCancelled:
+            if scheduler is not None and scheduler.stopping:
+                raise JobInterrupted from None
             if self._stop.is_set() and not self._cancel_requested(import_id):
                 self._advance(import_id, status="queued", phase="queued")
                 self._log_event(
@@ -415,6 +448,19 @@ class KnowledgeImportService:
                 error_code="knowledge_import_worker_timed_out",
                 retryable=True,
             ) from exc
+        if self.ocr_preparation is not None and (
+            result.status == "ocr_required" or result.error_code == "knowledge_ocr_initialize_failed"
+        ):
+            self._raise_if_cancelled(import_id)
+            if dependency is not None:
+                raise ValidationError(
+                    "OCR is still unavailable after preparation.",
+                    error_code="knowledge_ocr_setup_failed", retryable=True,
+                )
+            pending = self.ocr_preparation.require(import_id)
+            self._remember_password(import_id, password)
+            self._advance(import_id, status="running", phase="waiting_for_ocr")
+            return pending
         if result.status != "succeeded":
             error_code = result.error_code or "knowledge_import_failed"
             raise ValidationError(
@@ -618,20 +664,25 @@ class KnowledgeImportService:
         elif not self._stop.is_set():
             self._queue.put(import_id)
 
-    def run_import(self, import_id: int) -> None:
+    def run_import(self, import_id: int, dependency: JobDependency | None = None) -> JobDependency | None:
         try:
-            self._process_import(import_id)
+            return self._process_import(import_id, dependency)
+        except JobInterrupted:
+            raise
+        except ImportCancelled:
+            return None
         except Exception as exc:
             LOGGER.exception(
                 "Knowledge import attempt failed",
                 extra={"event_name": "knowledge.import.failed", "import_id": import_id},
             )
             self._record_failure(import_id, exc)
+            return None
         finally:
             self._store.discard_staged_canonical_bundle(import_id)
 
-    def run_unit(self, import_id: int) -> None:
-        self.run_import(import_id)
+    def run_unit(self, import_id: int) -> JobDependency | None:
+        return self.run_import(import_id)
 
     def job_outcome(self, import_id: int) -> tuple[str, str | None]:
         with self._session_factory() as session:
@@ -641,7 +692,7 @@ class KnowledgeImportService:
             return (row.status, row.error_summary)
 
     def cancel_unit(self, import_id: int) -> None:
-        self.cancel_import(import_id)
+        self._cancel_import(import_id)
 
     def recover_pending(self) -> list[int]:
         pending: list[int] = []
@@ -824,6 +875,7 @@ class KnowledgeImportService:
                 raise ImportCancelled
 
     def _mark_cancelled(self, row: KnowledgeImportRow, session) -> None:
+        self._take_password(row.id)
         row.status = "cancelled"
         row.phase = "cancelled"
         row.error_code = "knowledge_import_cancelled"
@@ -834,8 +886,6 @@ class KnowledgeImportService:
         session.commit()
 
     def _record_failure(self, import_id: int, exc: Exception) -> None:
-        if isinstance(exc, ImportCancelled):
-            return
         code = getattr(exc, "error_code", None)
         if not isinstance(code, str) or not code:
             code = "knowledge_import_failed"

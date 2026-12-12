@@ -8,6 +8,7 @@ outputs, or delete user-owned input.
 
 ## Authority
 
+- 本契约中的 SQLite、文件系统和本地对象 ID 均指工作区运行时。消费版托管后端持有独立的账号、认证会话、钱包、订单和网关准入状态，托管对象 ID 不参与本地对象分配。授权边界见 [ADR 0010](adr/0010-hosted-consumer-commerce-and-gateway.md)。
 - SQLite owns bounded, queryable local application state: conversation and task
   state, registrations, relationships, preferences, summaries, and filesystem
   references.

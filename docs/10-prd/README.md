@@ -15,9 +15,9 @@ supports, and what uncertainty remains.
 
 | 版本 | 使用入口与用户承诺 |
 | --- | --- |
-| Headless | 由调用方通过 HTTP API 控制 Xenix。当前运行形态是单工作区 Linux 服务。 |
-| 消费版 | 面向个人用户的 Windows 桌面应用。工作区保存在设备上，账号、托管模型、积分和订阅由消费服务管理。 |
-| 自部署版 | 延续当前桌面产品。用户自行运行、保管工作区和配置模型供应商。 |
+| Headless | 由调用方通过 HTTP API 控制 Xenix。当前运行形态是单工作区 Linux 服务，本次消费版建设期间冻结。 |
+| 消费版 | 面向个人用户的 Windows 桌面应用。工作区保存在设备上，用户登录后使用唯一的托管模型 Xenix AI，并在客户端查看余额与用量、购买商品和跟踪订单。 |
+| 自部署版 | 延续当前桌面产品。用户自行运行、保管工作区和配置模型供应商，本次消费版建设期间冻结。 |
 
 三种形态复用同一套分析运行时。桌面版共用工作台。下面的完整功能范围以自部署版为基线。构建和部署入口见 [Product Editions](../40-deployment/product-editions.md)。
 
@@ -30,6 +30,8 @@ supports, and what uncertainty remains.
 | Results are explained in business terms and remain reviewable. | Metrics and model names alone do not support decisions. | The conversation explains meaning, actions, risks, and limitations; material outputs open as local artifacts. | Agent acceptance and artifact-activation coverage. |
 | Reusable analyzers can be trained and applied without exposing algorithm plumbing. | Repeated business analysis should not require a notebook or ML interface. | A user can prepare roles, train or tune an analyzer, and apply the retained analyzer to compatible data. | Model-lifecycle integration coverage. |
 | The self-deployed edition keeps product state and canonical outputs locally authoritative. | Optional remote capacity must not turn Xenix into a hosted backend. | Local services retain conversation, task, dataset, model, and artifact authority when remote ML execution is used. | Storage, worker, and artifact boundary coverage. |
+| 消费版提供单一托管模型与可查看的积分。 | 用户打开 Xenix 就能开始工作，通过同一账号了解和管理 AI 用量。 | 用户可用邮箱、手机号或微信登录，调用 Xenix AI，查看积分明细并购买积分包或定期套餐。 | 在桌面客户端完成登录、调用、支付、履约与用量核对。 |
+| 消费版的工作区留在设备上。 | 托管服务可用性与用户已完成的本地工作各自独立。 | 离线或退出后仍可打开会话、数据和成果，已安装 OCR 可继续处理本地工作。 | 离线、退出、恢复连接与隐私边界验收。 |
 | User knowledge can guide data analysis with source-linked evidence. | Business rules and operating experience often live outside datasets. | A user can import a supported document once and the Agent can retrieve a bounded, citable passage while analyzing data. | Knowledge import, lookup-tool, citation, and Agent benchmark coverage. |
 | The interface supports English and Simplified Chinese. | Business users should work in the configured interface language. | The selected language persists and also guides the conversation language for new work. | Locale persistence and UI-switch coverage. |
 | Background work is visible and controllable in one place. | Users should be able to see and stop long-running work without leaving the app. | The Background tasks window lists ML and Knowledge work with a shared status, and a queued or running job can be cancelled. | Job-layer scheduling and background task coverage. |
@@ -43,7 +45,7 @@ The desktop opens to the new-analysis composer. The sidebar groups saved analyse
    registered data.
 3. When useful, define data roles and train, tune, or apply a reusable analyzer.
 4. 从会话打开成果，在可收起的「数据与成果」栏查看支持的预览、Agent 解读和打开原件的入口。展开成果的「来源与依据」可追溯输入数据、执行参数、原始记录及历史解读。成果列表默认显示本会话生成的成果，也可以筛选本会话引用的历史成果。
-5. Configure a supported LLM provider with your own credentials before using chat. Choose the model for the next assistant response without changing sampling already in progress.
+5. In the self-deployed edition, configure a supported LLM provider with your own credentials before using chat. Choose the model for the next assistant response without changing sampling already in progress. 在消费版中，登录即可在服务与额度可用时使用 Xenix AI。
 6. Open the Knowledge Workspace, select or drop TXT, DOC/DOCX, PPT/PPTX, RTF, EPUB, ODT/ODP, PDF,
    JPEG, or PNG material, and let the Agent apply relevant saved knowledge through
    source-linked lookup.
@@ -56,11 +58,18 @@ The desktop opens to the new-analysis composer. The sidebar groups saved analyse
    running job. Knowledge work resumes after a restart; model training is not
    automatically resumed.
 
+## 消费版规则与范围
+
+- 邮箱、手机号和微信都可用于登录。同一账号可绑定多种已验证身份。钱包、订单和套餐权益随账号在不同设备的客户端间同步，工作区留在当前设备。
+- 托管 AI 功能需要登录、网络和可用积分。Xenix AI 是唯一的用户可见模型。服务统一管理模型和连接，用户无需选择提供商、填写密钥或调整模型参数。用于调用的对话内容经网关实时转发，Xenix 托管网关不留存内容。
+- 积分按免费、购买和订阅来源发放，可设到期时间。余额反映当前可用额度，扣减优先使用最先到期的积分。用户可查看积分来源、到期和实际使用记录。
+- 用户可在客户端购买积分包和定期套餐，首发使用微信支付扫码。购买页显示价格、积分和有效期。支付由后端确认后履约，订单页反映支付、发放与退款进度。定期套餐到期手动续购，首发无自动扣款。套餐权益可扩展，首发的模型入口仍为 Xenix AI。
+- 离线或退出后仍可打开本地工作区，也可运行无需托管 AI 的功能。系统在需要 OCR 时自动准备组件，通过后台任务呈现进度和失败，准备完成后可在本机离线运行 OCR。
+
 ## Rules and Scope of the Self-Deployed Edition
 
 - Choose a project when starting an analysis, or move a saved conversation to a different project from the sidebar. Removing it from a project returns it to independent analyses. Moving keeps the conversation, draft, and access to its past inputs and results. Files already registered keep their existing data ownership. Files sent after the move are registered in the conversation's destination project.
-- Xenix serves one local operator. Accounts, roles, tenancy, and concurrent-user
-  coordination are out of scope.
+- Xenix serves one local operator. Roles, tenancy, and concurrent-user coordination are out of scope.
 - Xenix does not mutate or delete user-selected source files. Cleaning,
   preparation, and transformation create derived registered data.
 - Dataset identities are inputs to later work. User-openable outputs are
@@ -99,5 +108,11 @@ The desktop opens to the new-analysis composer. The sidebar groups saved analyse
   the Agent may search; it is distinct from conversation attachments and Datasets.
 - **Knowledge Unit**: a bounded, source-located passage derived from the current
   canonical document and used as the atomic retrieval result.
+- **消费账号**：用户在客户端访问积分、订单与权益的身份主体。登录身份是用户验证并绑定到该账号的邮箱、手机号或微信。
+- **Xenix AI**：消费版的单一托管模型名称。相关 AI 能力由 Xenix 统一提供。
+- **AI 积分**：消费账号使用 Xenix AI 的计量额度。钱包显示可用额度、来源和到期情况，账本保留发放、消耗和收回记录。
+- **积分包**：付款确认后发放一批购买积分的一次性商品。
+- **定期套餐**：提供固定服务期内的订阅积分和权益的商品，可手动续购。
+- **订单**：记录一次购买确定的价格和条款，以及支付、履约与退款进度。权益表示账号在有效期内可用的能力。
 
 「数据与成果」栏的「成果」和「后台任务」跟随当前会话。侧栏「后台任务」打开应用级总览。后台任务呈现执行状态、日志与取消能力。「查看成果」打开对应的单项成果，或按任务筛选多个成果。成果详情也可回到对应任务。训练工具消息使用通用的工具结果详情。

@@ -505,8 +505,14 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
         consumer_session = None
         if consumer:
             from .consumer import ConsumerSession, consumer_api_url
+            from .consumer_credentials import WindowsCredentials
+            from .runtime_profile import is_isolated_home_path
 
-            consumer_session = ConsumerSession(consumer_api_url())
+            api_url = consumer_api_url()
+            credentials = None
+            if sys.platform == "win32" and not smoke_test and not is_isolated_home_path(get_app_paths().home):
+                credentials = WindowsCredentials(api_url)
+            consumer_session = ConsumerSession(api_url, credentials)
         app, window = build_main_window(
             show=not smoke_test,
             show_splash=not smoke_test,

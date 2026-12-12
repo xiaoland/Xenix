@@ -78,6 +78,10 @@ class ParsePlan:
     policy_version: int = 1
     ocr_ready: bool = False
 
+    @property
+    def needs_ocr(self) -> bool:
+        return any(unit.route_id.startswith("paddleocr-") for unit in self.units)
+
 
 @dataclass(frozen=True)
 class ParseResult:

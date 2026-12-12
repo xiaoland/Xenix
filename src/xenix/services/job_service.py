@@ -7,8 +7,9 @@ from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, col, select
 
 from .job_status import knowledge_job_status, ml_job_status
+from .knowledge_ocr_preparation import OCR_ERRORS, KnowledgeOcrPreparation
 from .knowledge_task_query import KnowledgeTaskQueryService
-from .storage.models import ConversationThreadRow, DatasetRow, JobDomain, JobStatus, MLTaskRow
+from .storage.models import ConversationThreadRow, DatasetRow, JobDomain, JobRow, JobStatus, MLTaskRow
 from .audit_contracts import AuditScope
 
 
@@ -29,6 +30,7 @@ class JobItem:
     thread_title: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    error_code: str | None = None
 
     @property
     def active(self) -> bool:
@@ -83,7 +85,7 @@ class JobQueryService:
         return jobs[:bounded_limit]
 
     def _knowledge_jobs(self) -> list[JobItem]:
-        return [
+        items = [
             JobItem(
                 reference=f"knowledge:{task.reference}",
                 raw_reference=(task.import_id if task.kind == "import" else task.owner_id),
@@ -94,9 +96,30 @@ class JobQueryService:
                 phase=task.phase,
                 updated_at=task.updated_at,
                 error_summary=task.error_summary or task.error_code,
+                error_code=task.error_code,
             )
             for task in self._knowledge_tasks.list_tasks(limit=None)
         ]
+        with self._session_factory() as session:
+            preparations = session.exec(select(JobRow).where(
+                JobRow.domain == JobDomain.KNOWLEDGE, JobRow.kind == KnowledgeOcrPreparation.kind,
+            ))
+            for job in preparations:
+                items.append(JobItem(
+                    reference=f"knowledge:ocr:{job.reference}",
+                    raw_reference=job.reference,
+                    domain=job.domain,
+                    kind=job.kind,
+                    target="OCR",
+                    status=job.status,
+                    phase=job.phase,
+                    updated_at=job.updated_at,
+                    error_summary=OCR_ERRORS.get(job.error_summary or ""),
+                    error_code=job.error_summary,
+                    started_at=job.started_at,
+                    finished_at=job.finished_at,
+                ))
+        return items
 
     def _ml_jobs(self, thread_id: int | None) -> list[JobItem]:
         statement = (

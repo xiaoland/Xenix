@@ -10,16 +10,16 @@ from .config import AppPaths
 from .observability import LLMUsageObservability
 from .services.agent.composition import build_headless_agent_services
 from .services.ai_settings import AIConversationSettingsSource, AIEmbeddingSettingsSource, AISettingsService
-from .services.embedding_service import EmbeddingSettingsSource
+from .services.embedding_service import EmbeddingService, EmbeddingSettingsSource
 from .services.job_service import JobQueryService
 from .services.knowledge_derivation_service import KnowledgeDerivationService
 from .services.knowledge_document_lifecycle_service import KnowledgeDocumentLifecycleService
 from .services.knowledge_import_service import KnowledgeImportService
 from .services.knowledge_index_service import KnowledgeIndexService
 from .services.knowledge_task_query import KnowledgeTaskQueryService
-from .services.llm import LLMService
-from .services.llm.service import LLMSettingsSource
+from .services.llm import LLMService, LLMSettingsSource
 from .services.ml.worker_settings import MLWorkerSettingsService
+from .services.paddle_ocr import PaddleOcrDeploymentService
 from .services.storage.bootstrap import StorageContext
 from .services.storage.repositories import KnowledgeRepository
 
@@ -40,17 +40,22 @@ def build_runtime_services(
     lifetime: ApplicationLifetime,
     usage_observability: LLMUsageObservability,
     conversation_settings: LLMSettingsSource | None = None,
+    llm_service: LLMService | None = None,
+    embedding_service: EmbeddingService | None = None,
+    worker_settings: MLWorkerSettingsService | None = None,
     embedding_settings: EmbeddingSettingsSource | None = None,
+    automatic_ocr: PaddleOcrDeploymentService | None = None,
 ) -> RuntimeServices:
     """Register every domain handler before the caller starts recovery and dispatch."""
-    ml_worker_settings_service = MLWorkerSettingsService(paths)
+    ml_worker_settings_service = worker_settings or MLWorkerSettingsService(paths)
     ai_settings_service = AISettingsService(paths)
     embedding_settings_service = embedding_settings or AIEmbeddingSettingsSource(ai_settings_service)
-    llm_service = LLMService(conversation_settings or AIConversationSettingsSource(ai_settings_service))
+    llm_service = llm_service or LLMService(conversation_settings or AIConversationSettingsSource(ai_settings_service))
     agent_services = build_headless_agent_services(
         paths=paths,
         session_factory=context.session_factory,
         llm=llm_service,
+        embedding_service=embedding_service,
         embedding_settings_service=embedding_settings_service,
         ml_worker_settings=ml_worker_settings_service,
         start_scheduler=False,
@@ -80,6 +85,7 @@ def build_runtime_services(
         canonical_ready_notifier=knowledge_derivation_service.enqueue_generation,
         corpus_changed_notifier=knowledge_index_service.notify_corpus_changed,
         scheduler=scheduler,
+        automatic_ocr=automatic_ocr,
     )
     lifetime.add_cleanup("knowledge_import_service", knowledge_import_service.shutdown)
     knowledge_document_lifecycle_service = KnowledgeDocumentLifecycleService(

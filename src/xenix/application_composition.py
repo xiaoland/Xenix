@@ -41,29 +41,48 @@ def build_workbench_window(
     consumer_session: ConsumerSession | None = None,
 ) -> MainWindow:
     """Assemble all handlers before recovery or dispatch starts."""
-    conversation_settings = None
+    llm_service = None
+    embedding_service = None
+    workers = None
+    admit_chat = None
     embedding_settings = None
     open_account = None
     if consumer_session is not None:
-        from .consumer import ConsumerConversationSettings, ConsumerEmbeddingSettings
+        from .consumer_gateway import ConsumerLLMService, ConsumerEmbeddingService, ConsumerEmbeddingSettings, LocalWorkers
         from .ui.consumer_account import ConsumerAccountDialog
 
-        conversation_settings = ConsumerConversationSettings(consumer_session)
+        lifetime.add_cleanup("consumer account", consumer_session.shutdown)
+        llm_service = ConsumerLLMService(consumer_session)
+        workers = LocalWorkers(paths)
         embedding_settings = ConsumerEmbeddingSettings(consumer_session)
+
+        embedding_service = ConsumerEmbeddingService(embedding_settings)
 
         def show_account(owner: QWidget) -> None:
             dialog = ConsumerAccountDialog(consumer_session, owner)
             dialog.exec()
             dialog.deleteLater()
 
+        def require_chat(owner: QWidget) -> bool:
+            active = consumer_session.active
+            if active is None or not active.account.chat:
+                show_account(owner)
+                return False
+            return True
+
         open_account = show_account
+        admit_chat = require_chat
+    paddle_ocr_deployment = PaddleOcrDeploymentService(paths, automatic=consumer_session is not None)
     runtime = build_runtime_services(
         paths=paths,
         context=context,
         lifetime=lifetime,
         usage_observability=LocalLLMUsageObservability(paths.logs / LLM_USAGE_JOURNAL_FILE_NAME),
-        conversation_settings=conversation_settings,
+        llm_service=llm_service,
+        embedding_service=embedding_service,
+        worker_settings=workers,
         embedding_settings=embedding_settings,
+        automatic_ocr=paddle_ocr_deployment if consumer_session is not None else None,
     )
     application = runtime.application
     agent_services = application.agent
@@ -72,7 +91,6 @@ def build_workbench_window(
     from .services.update_service import UpdateService
 
     update_service = UpdateService(paths, database_path(paths))
-    paddle_ocr_deployment = PaddleOcrDeploymentService(paths)
     knowledge_workspace_service = KnowledgeWorkspaceService(
         knowledge_service=agent_services.knowledge,
         task_query=application.knowledge_tasks,
@@ -152,8 +170,12 @@ def build_workbench_window(
         jobs_factory=create_job_center,
         auxiliary_factory=create_auxiliary,
         open_account=open_account,
+        admit_chat=admit_chat,
     )
     lifetime.add_cleanup("main window", window.close)
+    if consumer_session is not None:
+        consumer_session.signed_out.connect(window.pause_hosted_chats)
+        consumer_session.restore()
     scheduler.start()
     if on_services_ready is not None:
         on_services_ready(application)

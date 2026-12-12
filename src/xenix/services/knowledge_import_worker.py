@@ -7,6 +7,7 @@ import queue
 import shutil
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -60,6 +61,7 @@ class KnowledgeImportWorkerRequest(_WorkerBoundaryModel):
     expected_source_format: str
     expected_media_type: str | None
     identity: CanonicalIdentity
+    automatic_ocr: bool = False
     password: str | None = Field(default=None, repr=False)
 
     @model_validator(mode="after")
@@ -80,7 +82,7 @@ class KnowledgeImportWorkerEvent(_WorkerBoundaryModel):
 
 class KnowledgeImportWorkerResult(_WorkerBoundaryModel):
     schema_version: Literal[3] = 3
-    status: Literal["succeeded", "failed"]
+    status: Literal["succeeded", "failed", "ocr_required"]
     worker_pid: PositiveInt
     canonical_generation_id: TaskId | None = None
     media_type: str | None = None
@@ -96,6 +98,10 @@ class KnowledgeImportWorkerResult(_WorkerBoundaryModel):
 
     @model_validator(mode="after")
     def _status_fields_are_consistent(self) -> Self:
+        if self.status == "ocr_required":
+            if self != KnowledgeImportWorkerResult.model_construct(status="ocr_required", worker_pid=self.worker_pid):
+                raise ValueError("An OCR dependency cannot publish content or report failure.")
+            return self
         if self.status == "succeeded":
             if (
                 self.canonical_generation_id is None
@@ -344,9 +350,6 @@ def _run_worker_operation(
         _validate_request(request)
         actual_store = store or KnowledgeContentStore(request.paths)
         actual_normalizer = normalizer or FormatNormalizer()
-        actual_parser = parser or ParseExecutor(
-            PaddleOcrService(PaddleOcrDeploymentService(request.paths))
-        )
         router = ParserRouter()
         canonicalizer = Canonicalizer()
         _emit(on_event, "probing", "worker_started")
@@ -374,7 +377,29 @@ def _run_worker_operation(
             )
             failure_stage = "routing"
             _emit(on_event, "routing", "routing_started")
-            plan = router.route(normalized, ocr_ready=actual_parser.ocr_ready)
+            if request.automatic_ocr:
+                # Probe page evidence once. Only OCR routes should touch the
+                # component, and no incomplete generation may be published.
+                plan = router.route(normalized, ocr_ready=True)
+                if plan.needs_ocr:
+                    actual_parser = parser or ParseExecutor(
+                        PaddleOcrService(PaddleOcrDeploymentService(request.paths, automatic=True))
+                    )
+                    if not actual_parser.ocr_ready:
+                        write_worker_result(
+                            result_path,
+                            KnowledgeImportWorkerResult(status="ocr_required", worker_pid=os.getpid()),
+                        )
+                        _emit(on_event, "routing", "ocr_required")
+                        return
+                else:
+                    actual_parser = parser or ParseExecutor()
+                    plan = replace(plan, ocr_ready=False)
+            else:
+                actual_parser = parser or ParseExecutor(
+                    PaddleOcrService(PaddleOcrDeploymentService(request.paths))
+                )
+                plan = router.route(normalized, ocr_ready=actual_parser.ocr_ready)
             failure_stage = "parsing"
             _emit(on_event, "parsing", "parsing_started")
             parsed = actual_parser.parse(
@@ -382,6 +407,7 @@ def _run_worker_operation(
                 plan,
                 probe=probe,
                 work_dir=work_dir,
+                automatic_ocr=request.automatic_ocr,
             )
             failure_stage = "canonicalizing"
             _emit(on_event, "canonicalizing", "canonicalization_started")

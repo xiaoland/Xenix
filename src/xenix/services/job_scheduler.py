@@ -4,10 +4,10 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Iterable
-from contextlib import ExitStack
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
@@ -30,6 +30,32 @@ class JobOutcome:
     error_summary: str | None = None
 
 
+class JobInterrupted(Exception):
+    """Leave a running job to domain recovery when shutting down."""
+
+
+@dataclass(frozen=True)
+class JobDependency:
+    """Suspend this job until another job in its domain finishes."""
+
+    reference: int
+
+    @property
+    def phase(self) -> str:
+        return f"waiting_for:{self.reference}"
+
+    @classmethod
+    def for_job(cls, job: JobRow) -> "JobDependency | None":
+        if job.phase.startswith("waiting_for:"):
+            return cls(int(job.phase.partition(":")[2]))
+        return None
+
+
+@runtime_checkable
+class RetryHandler(Protocol):
+    def retry(self, job: JobRow) -> None: ...
+
+
 class JobHandler(Protocol):
     """Domain adapter executed by the JobScheduler.
 
@@ -50,8 +76,8 @@ class JobHandler(Protocol):
         """Reconcile queued/running jobs after restart; return references to dispatch."""
         ...
 
-    def run(self, job: JobRow) -> JobOutcome:
-        """Execute one job's domain work and return its terminal outcome."""
+    def run(self, job: JobRow) -> JobOutcome | JobDependency:
+        """Return a terminal outcome or yield until a prerequisite finishes."""
         ...
 
     def request_cancel(self, job: JobRow) -> None:
@@ -81,6 +107,8 @@ class JobScheduler:
         self._lock = threading.Condition()
         self._stop = threading.Event()
         self._armed: set[tuple[JobDomain, int]] = set()
+        self._waiting: dict[tuple[JobDomain, int], int] = {}
+        self._cancelling: set[tuple[JobDomain, int]] = set()
         self._active_counts: dict[JobDomain, int] = {}
         self._dispatch_thread: threading.Thread | None = None
         self._worker_threads: set[threading.Thread] = set()
@@ -176,6 +204,41 @@ class JobScheduler:
             handler = self._handler_for(domain, job.kind)
             return handler.capabilities(job) if handler is not None else JobCapabilities()
 
+    def request_retry(self, domain: JobDomain, reference: int) -> bool:
+        with self._session_factory() as session:
+            job = self._find(session, domain, reference)
+            if job is None or job.status not in {JobStatus.FAILED, JobStatus.CANCELLED}:
+                return False
+            handler = self._handler_for(domain, job.kind)
+            if not isinstance(handler, RetryHandler) or not handler.capabilities(job).can_retry:
+                return False
+        handler.retry(job)
+        return True
+
+    @property
+    def stopping(self) -> bool:
+        return self._stop.is_set()
+
+    @contextmanager
+    def external_io(self, domain: JobDomain) -> Iterator[None]:
+        """Keep the worker tracked, but release its slot during independent I/O."""
+        with self._lock:
+            self._active_counts[domain] -= 1
+            self._lock.notify_all()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._active_counts[domain] += 1
+
+    def report_phase(self, domain: JobDomain, reference: int, phase: str) -> None:
+        with self._session_factory() as session:
+            job = self._find(session, domain, reference)
+            if job is not None and job.status is JobStatus.RUNNING:
+                job.phase = phase
+                job.updated_at = utc_now()
+                session.commit()
+
     def request_cancel(self, domain: JobDomain, reference: int) -> bool:
         """Route a supported cancellation and leave other work runnable."""
         with self._lock, self._session_factory() as session:
@@ -190,10 +253,21 @@ class JobScheduler:
                 job.updated_at = utc_now()
                 job.finished_at = utc_now()
                 session.add(job)
+                self._armed.discard((domain, reference))
             session.commit()
-            self._armed.discard((domain, reference))
+            if job.status is JobStatus.RUNNING:
+                # A worker can be handing a dependency to _suspend while its
+                # domain is accepting cancellation. Don't park it in that gap.
+                self._cancelling.add((domain, reference))
             self._lock.notify_all()
         handler.request_cancel(job)
+        with self._lock:
+            if (domain, reference) in self._waiting:
+                del self._waiting[domain, reference]
+                self._armed.add((domain, reference))
+                self._lock.notify_all()
+            if job.status is JobStatus.CANCELLED:
+                self._wake_dependents(domain, reference)
         return True
 
     def wait_idle(self, timeout: float | None = None) -> bool:
@@ -206,7 +280,7 @@ class JobScheduler:
         """
         with self._lock:
             return self._lock.wait_for(
-                lambda: not self._armed and not any(self._active_counts.values()),
+                lambda: not self._armed and not self._worker_threads and not self._waiting,
                 timeout=timeout,
             )
 
@@ -283,7 +357,7 @@ class JobScheduler:
                 select(JobRow)
                 .where(
                     JobRow.domain == domain,
-                    JobRow.status == JobStatus.QUEUED,
+                    col(JobRow.status).in_([JobStatus.QUEUED, JobStatus.RUNNING]),
                     col(JobRow.reference).in_(references),
                 )
                 .order_by(col(JobRow.created_at), col(JobRow.id))
@@ -298,16 +372,18 @@ class JobScheduler:
             if domain is JobDomain.ML:
                 release_work = activity_coordinator.acquire_work(f"ml:{row.reference}")
                 startup.callback(release_work)
+            previous_status = row.status
             row.status = JobStatus.RUNNING
-            row.started_at = utc_now()
+            row.started_at = row.started_at or utc_now()
             row.updated_at = utc_now()
             session.add(row)
             session.commit()
             try:
                 self._start_worker(handler, row, release_work)
             except RuntimeError:
-                row.status = JobStatus.QUEUED
-                row.started_at = None
+                row.status = previous_status
+                if previous_status is JobStatus.QUEUED:
+                    row.started_at = None
                 row.updated_at = utc_now()
                 session.add(row)
                 session.commit()
@@ -341,21 +417,55 @@ class JobScheduler:
                     return
             try:
                 outcome = handler.run(job)
+                if isinstance(outcome, JobDependency):
+                    self._suspend(domain, reference, outcome)
+                    return
                 if outcome.status not in _TERMINAL_STATUSES:
                     raise ValueError(f"Job handler returned nonterminal outcome {outcome.status.value!r}.")
+            except JobInterrupted:
+                if self.stopping:
+                    return
+                outcome = JobOutcome(JobStatus.FAILED, "Unexpected job interruption.")
             except Exception as exc:
                 LOGGER.exception("Job handler failed: %s/%s", domain.value, reference)
                 outcome = JobOutcome(status=JobStatus.FAILED, error_summary=str(exc))
             self._record_outcome(domain, reference, outcome)
+            with self._lock:
+                self._wake_dependents(domain, reference)
         except Exception:
             LOGGER.exception("Unable to persist job outcome: %s/%s", domain.value, reference)
         finally:
             with self._lock:
                 if release_work is not None:
                     release_work()
+                self._cancelling.discard((domain, reference))
                 self._active_counts[domain] -= 1
                 self._worker_threads.discard(threading.current_thread())
                 self._lock.notify_all()
+
+    def _suspend(self, domain: JobDomain, reference: int, dependency: JobDependency) -> None:
+        # Registration and completion share the dispatcher lock. A prerequisite
+        # can already have finished while the import worker was exiting.
+        with self._lock, self._session_factory() as session:
+            prerequisite = self._find(session, domain, dependency.reference)
+            if prerequisite is None or prerequisite.reference == reference:
+                raise ValueError("Invalid job dependency.")
+            job = self._find(session, domain, reference)
+            assert job is not None
+            job.phase = dependency.phase
+            job.updated_at = utc_now()
+            session.commit()
+            if prerequisite.status in _TERMINAL_STATUSES or (domain, reference) in self._cancelling:
+                self._armed.add((domain, reference))
+            else:
+                self._waiting[domain, reference] = dependency.reference
+
+    def _wake_dependents(self, domain: JobDomain, reference: int) -> None:
+        for key, dependency in tuple(self._waiting.items()):
+            if key[0] == domain and dependency == reference:
+                del self._waiting[key]
+                self._armed.add(key)
+        self._lock.notify_all()
 
     def _record_outcome(self, domain: JobDomain, reference: int, outcome: JobOutcome) -> None:
         while True:
@@ -397,7 +507,9 @@ class JobScheduler:
 
 __all__ = [
     "JobCapabilities",
+    "JobDependency",
     "JobHandler",
+    "JobInterrupted",
     "JobOutcome",
     "JobScheduler",
 ]

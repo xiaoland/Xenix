@@ -115,13 +115,13 @@ class ThreadDetailView(QWidget):
     step_budget_stop_requested = Signal()
     model_selected = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, fixed_model: str | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("threadDetailView")
         apply_theme(self)
 
         self.timeline = ChatTimeline(self)
-        self.composer = ChatComposer(self)
+        self.composer = ChatComposer(self, fixed_model=fixed_model)
         self.message_queue = MessageQueuePanel(self)
         self.notification_bar = _OperationNotificationBar(self)
 

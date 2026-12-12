@@ -26,11 +26,13 @@ class KnowledgeIndexRebuildDialog(QDialog):
         self,
         index_service: KnowledgeIndexService,
         parent=None,
+        *, managed_models: bool = False,
     ) -> None:
         super().__init__(parent)
         apply_theme(self)
         self.setWindowModality(Qt.WindowModal)
         self._service = index_service
+        self._managed_models = managed_models
         self._active = False
         self._generation = 0
         self._status_request: KnowledgeIndexStatusRequest | None = None
@@ -104,13 +106,19 @@ class KnowledgeIndexRebuildDialog(QDialog):
             self._text_vector_checkbox.setChecked(False)
             self._sync_submit_state()
             return
-        self._summary.setText(
-            self.tr(
+        if self._managed_models:
+            summary = (
+                self.tr("%1 searchable unit(s). Rebuilding text vectors sends text to Xenix AI in about %2 requests and uses credits.")
+                if status.vector_configured
+                else self.tr("%1 searchable unit(s). Rebuild the keyword index offline. Text vectors require sign-in and an available Xenix AI service.")
+            )
+        else:
+            summary = self.tr(
                 "%1 searchable unit(s). A text vector rebuild is estimated to use "
                 "%2 provider request(s)."
             )
-            .replace("%1", str(status.unit_count))
-            .replace("%2", str(status.estimated_vector_requests))
+        self._summary.setText(
+            summary.replace("%1", str(status.unit_count)).replace("%2", str(status.estimated_vector_requests))
         )
         self._keyword_checkbox.setEnabled(status.unit_count > 0)
         self._text_vector_checkbox.setEnabled(
@@ -119,7 +127,7 @@ class KnowledgeIndexRebuildDialog(QDialog):
         if reset_selection:
             self._keyword_checkbox.setChecked(status.unit_count > 0)
             self._text_vector_checkbox.setChecked(
-                status.vector_configured and status.unit_count > 0
+                not self._managed_models and status.vector_configured and status.unit_count > 0
             )
         self._sync_submit_state()
 

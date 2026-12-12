@@ -36,23 +36,7 @@ canonical-ready generation
   backend and adapted into the common Docling IR; no external office process is
   spawned.
 - PDF routing classifies native text per page as `credible`, `suspect`, or `absent` from extracted text, suspicious Unicode, image coverage, and font evidence. PDFium projects native text with page provenance into the Docling IR without downloading layout or table models. Absent pages use OCR, and suspect pages combine native text and OCR when OCR is ready. Native extraction uses the embedded text order and offers page-level location.
-- Local OCR uses one optional, one-click-installed archive containing an
-  Xenix-owned native worker built on official Paddle Inference C++, its compiled-in
-  fixed pipeline configuration, complete dependency closure, and an explicitly
-  identified model pack. Setup verifies the catalog, archive, member manifest,
-  protocol, and self-test before atomic activation. The worker does not resolve a
-  pipeline config from the build tree, its working directory, or a companion file.
-  Deployment consumes one bundle source that binds catalog authority to either the
-  generated local development archive or the immutable release origin; transport
-  cannot bypass deployment-owned integrity gates. `ready` additionally requires a
-  compact content-addressed generation directory and a self-test executed at that
-  final Windows path before active-pointer publication, plus a
-  freshness-bounded verification
-  record produced by full member hashing and self-test; missing/stale evidence is
-  refreshed off the UI thread. Canonical provenance records the exact runtime,
-  generation, model pack, engine, protocol, and manifest identity actually used. It
-  installs no Python packages and uses no global Paddle model cache. OCR runtime
-  ownership is separate from LLM configuration and from import orchestration.
+- Local OCR uses one optional archive containing an Xenix-owned native worker built on official Paddle Inference C++, its compiled-in fixed pipeline configuration, complete dependency closure, and an explicitly identified model pack. Setup verifies the catalog, archive, member manifest, protocol, and self-test before atomic activation. The worker does not resolve a pipeline config from the build tree, its working directory, or a companion file. Deployment consumes one bundle source that binds catalog authority to either the generated local development archive or the immutable release origin. Both transports use the deployment-owned integrity gates. `ready` additionally requires a compact content-addressed generation directory and a self-test executed at that final Windows path before active-pointer publication, plus a freshness-bounded verification record produced by full member hashing and self-test. Missing or stale evidence is refreshed off the UI thread. Canonical provenance records the exact runtime, generation, model pack, engine, protocol, and manifest identity actually used. It installs no Python packages and uses no global Paddle model cache. OCR runtime ownership is separate from LLM configuration and from import orchestration.
 - The selected user file is never modified. The parent snapshots source bytes into
   app-owned CAS. A worker may write canonical bytes only to its exact private
   attempt directory and returns one strict typed result manifest; the parent
@@ -168,7 +152,9 @@ The Workspace shell and document-list viewport accept local file drops. Drag/dro
 and the file picker feed one ordered, deduplicated submission operation; the drop
 adapter extracts local URLs only, while `KnowledgeImportService` remains the
 authoritative admission and task-creation boundary.
-The Knowledge Base tab owns Embedding, OCR readiness/setup, index status, and manual keyword/text-vector rebuild. Opening the tab requests current status and leaving it stops polling.
+The self-deployed Knowledge Base tab owns Embedding, OCR readiness/setup, index status, and manual keyword/text-vector rebuild. Opening the tab requests current status and leaving it stops polling.
+
+The consumer edition uses the same OCR bundle and index contracts through automatic preparation and managed embeddings. Its settings and task progress follow the [consumer desktop boundary](consumer-desktop-boundary.md).
 Enabling text vectors or changing the active vector space checks the proposed space against the current corpus locally. If searchable units exist and lack a usable generation for that space, the user can cancel, save and rebuild now, or save for a later rebuild.
 Disabling text vectors preserves published generations. Enabling a space with a compatible generation reuses it. Conversation, shortcut, credential, timeout, and batch-size edits can be saved independently of Knowledge storage.
 Multimodal visual retrieval is not implied by preserving images or OCR text.

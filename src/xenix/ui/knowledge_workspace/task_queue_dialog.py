@@ -24,6 +24,7 @@ from ...exceptions import report_exception
 from ...services.knowledge_formats import knowledge_file_dialog_filter
 from ..design import apply_theme, style_button, style_table, style_text
 from ..dialogs import prompt_text, show_message
+from ..ocr_deployment_tasks import ocr_error_text, ocr_phase_text
 from ._tasks import TASK_POLL_INTERVAL_MS, _TaskListLoad
 from .import_log_dialog import KnowledgeImportLogDialog
 
@@ -242,13 +243,13 @@ class KnowledgeTaskQueueDialog(QDialog):
         if task is None:
             return
         details = self.tr("Phase: %1\nTrigger: %2").replace(
-            "%1", task.phase.replace("_", " ")
+            "%1", ocr_phase_text(task.phase) or task.phase.replace("_", " ")
         ).replace("%2", task.trigger.replace("_", " "))
         if task.error_code:
             details += "\n" + self.tr("Error: %1").replace("%1", task.error_code)
         if task.error_summary:
             details += "\n" + self.tr("Details: %1").replace(
-                "%1", task.error_summary
+                "%1", ocr_error_text(task.error_code) or task.error_summary
             )
         show_message("info", self, self.tr("Task Details"), details)
 

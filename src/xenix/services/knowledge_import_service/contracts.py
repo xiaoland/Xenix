@@ -4,11 +4,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..knowledge_ocr_preparation import OCR_ERRORS
+
 TERMINAL_IMPORT_STATUSES = frozenset(
     {"retrieval_ready", "canonical_ready", "needs_attention", "failed", "cancelled", "reused"}
 )
 
 SAFE_IMPORT_ERRORS = {
+    **OCR_ERRORS,
     "knowledge_password_required": "A password is required to continue this import.",
     "knowledge_password_invalid": "The document password was not accepted.",
     "knowledge_anydoc_dependency_failed": "The local document parser is unavailable.",

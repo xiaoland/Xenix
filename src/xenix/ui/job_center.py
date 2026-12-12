@@ -38,6 +38,7 @@ from .design import (
     style_text,
 )
 from .icons import icon
+from .ocr_deployment_tasks import ocr_error_text, ocr_phase_text
 from .semantic_identity import identify
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobScheduler
@@ -156,6 +157,10 @@ class JobCenterView(QWidget):
         style_text(self._summary, "caption")
         self._cancel_button = QPushButton(self)
         self._cancel_button.clicked.connect(self._cancel_selected_job)
+        self._retry_button = QPushButton(self)
+        self._retry_button.clicked.connect(self._retry_selected_job)
+        self._retry = AsyncRead(self)
+        self._retry.loaded.connect(self._retry_finished)
         self._refresh_button = QPushButton(self)
         self._refresh_button.clicked.connect(self.refresh)
         self._back = QPushButton(self)
@@ -166,6 +171,7 @@ class JobCenterView(QWidget):
         self._load_more_button.setVisible(False)
         self._table.itemSelectionChanged.connect(self._update_action_buttons)
         self._detail = QTextBrowser(self)
+        self._default_detail_height = self._detail.maximumHeight()
         style_panel(self._detail)
         style_scrollbar(self._detail.verticalScrollBar(), transient=True)
         self._detail.setMaximumHeight(175)
@@ -179,6 +185,7 @@ class JobCenterView(QWidget):
         self._outputs_button = QPushButton(self)
         self._outputs_button.clicked.connect(self._open_outputs)
         style_button(self._cancel_button, "destructive")
+        style_button(self._retry_button, "primary")
         style_button(self._outputs_button, "primary")
         for button in (self._load_more_button, self._refresh_button, self._back):
             style_button(button, "quiet")
@@ -200,7 +207,7 @@ class JobCenterView(QWidget):
         detail.addWidget(self._source)
         detail.addWidget(self._detail, 1)
         detail.addWidget(self._logs, 2)
-        for button in (self._outputs_button, self._cancel_button):
+        for button in (self._outputs_button, self._cancel_button, self._retry_button):
             detail.addWidget(button)
         self._view = QStackedWidget(self)
         self._view.addWidget(self._catalog)
@@ -295,7 +302,8 @@ class JobCenterView(QWidget):
         for row_index, job in enumerate(jobs):
             kind = self._translated_kind(job.kind)
             status = self._translated_status(job.status)
-            item = QTableWidgetItem(f"{job.target}\n{kind}  {status}")
+            progress = ocr_phase_text(job.phase) if job.active else None
+            item = QTableWidgetItem(f"{job.target}\n{kind}  {progress or status}")
             item.setData(Qt.ItemDataRole.UserRole, job)
             item.setToolTip(job.target)
             self._table.setItem(row_index, 0, item)
@@ -343,11 +351,22 @@ class JobCenterView(QWidget):
     def _update_action_buttons(self) -> None:
         job = self._selected_job()
         can_cancel = False
+        can_retry = False
         if job is not None and self._scheduler is not None:
-            can_cancel = self._scheduler.capabilities(
+            capabilities = self._scheduler.capabilities(
                 job.domain,
                 job.raw_reference,
-            ).can_cancel
+            )
+            can_cancel = capabilities.can_cancel
+            can_retry = capabilities.can_retry
+        self._retry_button.setVisible(can_retry)
+        self._retry_button.setEnabled(can_retry and not self._retry.busy)
+        self._retry_button.setText(
+            self.tr("Retry OCR preparation") if job and job.kind == "ocr_preparation" else self.tr("Retry")
+        )
+        self._cancel_button.setText(
+            self.tr("Cancel OCR preparation") if job and job.kind == "ocr_preparation" else self.tr("Cancel")
+        )
         self._cancel_button.setEnabled(can_cancel)
         source = self._source_thread(job)
         source_link = ""
@@ -387,6 +406,21 @@ class JobCenterView(QWidget):
         self._scheduler.request_cancel(job.domain, job.raw_reference)
         self.refresh()
 
+    def _retry_selected_job(self) -> None:
+        job, scheduler = self._selected_job(), self._scheduler
+        if job is None or scheduler is None or self._retry.busy:
+            return
+        self._retry_button.setEnabled(False)
+        # Retrying verifies each retained source snapshot before admission.
+        self._retry.submit(lambda: scheduler.request_retry(job.domain, job.raw_reference))
+
+    def _retry_finished(self, result: object) -> None:
+        if isinstance(result, Exception):
+            report_exception(result)
+        elif result:
+            self._show_catalog()
+        self.refresh()
+
     def _show_details(self, *_args: object) -> None:
         job = self._selected_job()
         if job is None:
@@ -399,6 +433,11 @@ class JobCenterView(QWidget):
             self._has_outputs = False
             self._outputs_read.invalidate()
         self._shown_reference = job.reference
+        ocr = job.kind == "ocr_preparation" or job.phase == "waiting_for_ocr" or bool(
+            job.error_code and job.error_code.startswith("knowledge_ocr_")
+        )
+        self._logs.setVisible(not ocr)
+        self._detail.setMaximumHeight(self._default_detail_height if ocr else 175)
         details = self.tr("Reference: %1\nDomain: %2\nType: %3\nTarget: %4\nStatus: %5\nPhase: %6\nUpdated: %7")
         values = (
             job.reference,
@@ -406,13 +445,14 @@ class JobCenterView(QWidget):
             self._translated_kind(job.kind),
             job.target,
             self._translated_status(job.status),
-            job.phase.replace("_", " "),
+            ocr_phase_text(job.phase) or job.phase.replace("_", " "),
             job.updated_at.astimezone().strftime("%Y-%m-%d %H:%M:%S"),
         )
         for index, value in enumerate(values, 1):
             details = details.replace(f"%{index}", value)
-        if job.error_summary:
-            details = self.tr("\nError: %1").replace("%1", job.error_summary).strip() + "\n" + details
+        error = ocr_error_text(job.error_code) or job.error_summary
+        if error:
+            details = self.tr("\nError: %1").replace("%1", error).strip() + "\n" + details
         if job.started_at:
             details += self.tr("\nStarted: {time}").format(time=job.started_at.astimezone().strftime("%Y-%m-%d %H:%M:%S"))
         if job.finished_at:
@@ -497,6 +537,7 @@ class JobCenterView(QWidget):
     def _translated_kind(self, kind: str) -> str:
         return {
             "import": self.tr("Import"),
+            "ocr_preparation": self.tr("Prepare OCR"),
             "content_preparation": self.tr("Content preparation"),
             "index_build": self.tr("Index build"),
             "fit": self.tr("Model training"),
@@ -573,6 +614,7 @@ class JobCenterView(QWidget):
         self._thread_pool.waitForDone()
         self._details_read.shutdown()
         self._outputs_read.shutdown()
+        self._retry.shutdown()
 
 
 __all__ = ["JOB_PAGE_SIZE", "JOB_POLL_INTERVAL_MS", "JobCenterView"]

@@ -101,7 +101,7 @@ class KnowledgeWorkspaceService:
             ocr = PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "service_unavailable")
         else:
             ocr = self._ocr.status_snapshot()
-            if ocr.state is PaddleOcrState.CHECKING:
+            if ocr.state is PaddleOcrState.CHECKING and not self._ocr.automatic:
                 ocr = self._ocr.verify_active()
         indexes = self._indexes.status(library_id=library_id) if self._indexes else None
         return KnowledgeWorkspaceStatus(

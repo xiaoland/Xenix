@@ -1,0 +1,481 @@
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Event
+from uuid import UUID, uuid4
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QWidget
+
+from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
+from tests.support.ui_queries import find_control, find_controls
+from xenix.consumer import AccountSession, ConsumerSession
+from xenix.consumer_api import models
+from xenix.consumer_credentials import Credential
+from xenix.consumer_gateway import LocalWorkers
+from xenix.i18n import TranslationManager
+from xenix.services.ai_settings import AISettingsService
+from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET, ConsumerAccountDialog
+from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
+from xenix.ui.settings import SettingsDialog, SettingsTab
+
+
+class MemoryCredentials:
+    current = None
+
+    def read(self):
+        return self.current
+
+    def write(self, credential):
+        self.current = credential
+
+    def clear(self):
+        self.current = None
+
+
+def capture(widget, name):
+    if root := os.getenv("XENIX_CONSUMER_SCREENSHOTS"):
+        directory = Path(root)
+        directory.mkdir(parents=True, exist_ok=True)
+        QApplication.processEvents()
+        assert widget.grab().save(str(directory / (name + ".png")))
+
+
+@pytest.fixture
+def desktop(qapp, qtbot, app_paths):
+    translation = TranslationManager(qapp, app_paths)
+    translation.set_locale("zh_CN", persist=False)
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    with loopback() as backend:
+        store = MemoryCredentials()
+        session = ConsumerSession(backend.url, store)
+        dialog = ConsumerAccountDialog(session, owner)
+        dialog.show()
+        try:
+            yield backend, session, dialog, store
+        finally:
+            dialog.close()
+            session.shutdown()
+            translation.set_locale("en_US", persist=False)
+
+
+def instant(seconds):
+    return (datetime.now(UTC) + timedelta(seconds=seconds)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def challenge(backend, kind="email"):
+    data = sample("POST " + CHALLENGE, kind) | {"expiresAt": instant(240), "retryAt": instant(30)}
+    if kind == "wechat":
+        data["authorizationUrl"] = backend.url + "/authorize"
+    backend.respond("POST", CHALLENGE, data, status=201)
+    return CHALLENGE + "/" + data["challengeId"] + "/verify"
+
+
+def sign_in(qtbot, backend, dialog):
+    auth = dialog.auth
+    auth.address.setText("alice@example.com")
+    path = challenge(backend)
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    assert backend.calls[0].data == {"purpose": "login", "identity": {"kind": "email", "email": "alice@example.com"}}
+    assert "authorization" not in backend.calls[0].headers
+    backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
+    backend.get("/v1/me")
+    backend.balance()
+    auth.code.setText("123456")
+    auth.submit.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    assert backend.calls[1].data == {"code": "123456"}
+    assert dialog.wallet.available == sample("GET /v1/wallet")["available"]
+
+
+def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(qtbot, desktop):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    assert not dialog.findChildren(QTabWidget) and not dialog.entries
+    assert not any(call.path == "/v1/wallet/entries" for call in backend.calls)
+    assert not find_controls(dialog, "account.sign-out") and not dialog.refresh.isVisible()
+    backend.get("/v1/usage", "page")
+    find_control(dialog, "account.usage", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == USAGE)
+    backend.get("/v1/wallet/entries", "page")
+    find_control(dialog, "account.history", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == ENTRIES)
+    entry = dialog.entries[0]
+    order_id = str(uuid4())
+    source = entry.source.model_copy(update={"type": "order", "reference": order_id})
+    dialog.entries = [
+        entry.model_copy(update={"action": "release", "amount": 116}),
+        entry.model_copy(update={"action": "settle", "amount": -6}),
+        entry.model_copy(update={"action": "reserve", "amount": -122}),
+        entry.model_copy(update={"action": "grant", "amount": 12000, "requestId": None, "source": source}),
+    ]
+    dialog._render()
+    rows = find_controls(dialog, "account.entry", QPushButton)
+    assert [row.accessibleName().split(" · ")[-1] for row in rows] == ["-6", "+12,000"]
+    labels = dialog.view.findChildren(QLabel)
+    assert all(not label.isVisible() for label in labels if order_id in label.text() or entry.requestId in label.text())
+    holds = find_control(dialog, "account.holds", QPushButton)
+    holds.click()
+    assert any(label.isVisible() and "116" in label.text() and "122" in label.text() for label in labels)
+    holds.click()
+    rows[0].click()
+    rows[1].click()
+    assert any(label.isVisible() and entry.requestId in label.text() for label in labels)
+    assert any(label.isVisible() and order_id in label.text() for label in labels)
+
+
+def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, desktop, monkeypatch):
+    backend, session, dialog, credentials = desktop
+    capture(dialog, "login")
+    sign_in(qtbot, backend, dialog)
+    assert credentials.read().account_id == session.active.account.id
+    assert "authorization" in backend.calls[-1].headers
+    capture(dialog, "wallet")
+    catalog = sample("GET /v1/catalog", "available")
+    quote = catalog["items"][0]
+    order = sample("POST /v1/orders", "pending") | {
+        "createdAt": instant(-10), "expiresAt": instant(600), "extension": "future-field",
+    }
+    backend.respond("GET", "/v1/catalog", catalog)
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    capture(dialog, "store")
+    backend.respond("POST", "/v1/orders", {}, status=503)
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    qtbot.waitUntil(dialog.refresh.isEnabled)
+    first_key = backend.calls[-1].headers["idempotency-key"]
+    assert UUID(first_key).version == 4
+    backend.respond("POST", "/v1/orders", order)
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert backend.calls[-1].headers["idempotency-key"] == first_key
+    assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "wechat"}
+    assert find_control(dialog, "account.payment-qr", QLabel).pixmap().width() > 100
+    capture(dialog, "payment")
+    backend.respond("GET", "/v1/orders", {"items": [order], "nextCursor": None})
+    find_control(dialog, "account.orders", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
+    capture(dialog, "orders")
+    fulfilled = order | {"status": "fulfilled", "payment": None}
+    backend.respond("GET", "/v1/orders/" + order["id"], fulfilled)
+    backend.get("/v1/me")
+    purchased = dialog.wallet.available + quote["credits"]
+    backend.get("/v1/wallet", available=purchased)
+    find_control(dialog, "account.view-order", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.wallet is not None and dialog.wallet.available == purchased)
+    assert dialog.order.status == "fulfilled"
+    assert not find_controls(dialog, "account.payment-qr")
+    capture(dialog, "fulfilled")
+    backend.get("/v1/me")
+    backend.get("/v1/wallet", available=purchased)
+    find_control(dialog, "account.done", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    usage = sample("GET /v1/usage", "page")
+    released = usage["items"][0]
+    charge = released | {
+        "requestId": str(uuid4()), "state": "settled", "outcome": "completed",
+        "charged": 6, "inputTokens": 6, "outputTokens": 0,
+    }
+    backend.get("/v1/usage", "page", items=[released, charge])
+    find_control(dialog, "account.usage", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == USAGE)
+    assert find_control(dialog, "account.usage-group", QPushButton).accessibleName().endswith("−6")
+    assert not any(released["requestId"] in label.text() for label in dialog.view.findChildren(QLabel))
+    capture(dialog, "usage")
+    cursor = dialog.next_cursor
+    second = charge | {"requestId": str(uuid4())}
+    backend.respond("GET", "/v1/usage?cursor=" + cursor, {"items": [second], "nextCursor": None})
+    find_control(dialog, "account.more", QPushButton).click()
+    qtbot.waitUntil(lambda: len(dialog.usage) == 3)
+    group = find_control(dialog, "account.usage-group", QPushButton)
+    assert "−12" in group.accessibleName()
+    group.click()
+    assert any(label.isVisible() and second["requestId"] in label.text() for label in dialog.view.findChildren(QLabel))
+    backend.get("/v1/me")
+    backend.get("/v1/wallet", available=purchased)
+    dialog.back.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    dialog.profile.click()
+    monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
+    backend.respond("DELETE", "/v1/auth/session", {}, status=503)
+    find_control(dialog, "account.sign-out", QPushButton).click()
+    assert credentials.read() is None and session.active is None and dialog.wallet is None and not dialog.orders
+    qtbot.waitUntil(lambda: session.notice == "signout_offline")
+    assert dialog.auth.isVisible() and dialog.auth.feedback.text()
+    assert all(call.path.startswith("/v1/") for call in backend.calls)
+
+
+def test_link_sms_verify_revoke_and_sign_out_everywhere(qtbot, desktop):
+    backend, session, dialog, store = desktop
+    sign_in(qtbot, backend, dialog)
+
+    find_control(dialog, "account.security", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == SECURITY)
+    capture(dialog, "security")
+    backend.get("/v1/me/identities")
+    find_control(dialog, "account.methods", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == METHODS)
+    assert not find_control(dialog, "account.unlink", QPushButton).isEnabled()
+    find_control(dialog, "account.bind", QPushButton).click()
+    auth = dialog.auth
+    auth.address.setText("13800000000")
+    path = challenge(backend, "sms")
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    assert backend.calls[-1].data == {"purpose": "bind", "identity": {"kind": "sms", "phone": "13800000000"}}
+    backend.respond("POST", path, sample("POST " + VERIFY, "wrong_code"), status=401)
+    auth.code.setText("000000")
+    auth.submit.click()
+    qtbot.waitUntil(auth.submit.isEnabled)
+    assert session.active is not None and auth.code.isVisible()
+    backend.respond("POST", path, sample("POST " + VERIFY, "bound"))
+    backend.get("/v1/me/identities")
+    auth.code.setText("123456")
+    auth.submit.click()
+    qtbot.waitUntil(lambda: dialog.account.isVisible() and dialog.refresh.isEnabled())
+    dialog.back.click()
+    backend.get("/v1/me/identities")
+    backend.get("/v1/auth/sessions")
+    find_control(dialog, "account.devices", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == DEVICES)
+    proof = sample("POST " + VERIFY, "proof")
+    for action in ("revoke_session", "revoke_all_sessions"):
+        target = "/v1/auth/sessions"
+        scope = {"action": action}
+        if action == "revoke_session":
+            device = next(s for s in dialog.sessions if not s.current)
+            scope["targetId"] = device.id
+            target += "/" + device.id
+            backend.get("/v1/me/identities")
+            backend.get("/v1/auth/sessions")
+            button = "account.revoke"
+        else:
+            button = "account.revoke-all"
+        find_control(dialog, button, QPushButton).click()
+        path = challenge(backend, "reauth")
+        auth.send.click()
+        qtbot.waitUntil(auth.code.isVisible)
+        assert backend.calls[-1].data == {"purpose": "reauth", "identityId": dialog.identities[0].id, "scope": scope}
+        backend.respond("POST", path, proof)
+        backend.respond("DELETE", target, status=204)
+        auth.code.setText("123456")
+        auth.submit.click()
+        qtbot.waitUntil(lambda: session.active is None or (dialog.account.isVisible() and dialog.refresh.isEnabled()))
+        deletion = next(call for call in backend.calls if call.path == target and call.method == "DELETE")
+        assert deletion.headers["x-reauth-proof"] == proof["proof"]
+    assert session.active is None and store.current is None
+
+
+def test_wechat_wait_and_denial_do_not_sign_in_or_send_a_control_request(desktop, qtbot, monkeypatch):
+    backend, session, dialog, _ = desktop
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    path = challenge(backend, "wechat")
+    auth = dialog.auth
+    auth.wechat.click()
+    auth.send.click()
+    qtbot.waitUntil(lambda: bool(opened))
+    assert opened == [backend.url + "/authorize"]
+    backend.respond("POST", path, {"status": "pending"}, status=202)
+    auth.submit.click()
+    qtbot.waitUntil(auth.submit.isEnabled)
+    assert set(backend.calls[-1].data) == {"claimToken"}
+    backend.respond("POST", path, {"status": "denied"})
+    auth.submit.click()
+    qtbot.waitUntil(lambda: auth.challenge is None)
+    assert len(backend.calls) == 3
+    assert session.active is None and auth.feedback.text()
+
+
+def test_recovery_verifies_owner_and_discards_late_responses(qtbot):
+    with loopback() as backend:
+        saved = MemoryCredentials()
+        me = sample("GET /v1/me")
+        saved.current = Credential(me["id"], "z" * 43)
+        session = ConsumerSession(backend.url, saved)
+        pending = Event()
+        backend.respond("GET", "/v1/me", me, wait=pending)
+        session.restore()
+        qtbot.waitUntil(lambda: len(backend.calls) == 1)
+        assert session.restoring and session.active is None
+        session.clear()
+        pending.set()
+        qtbot.waitUntil(lambda: not session._pending)
+        assert session.active is None and saved.current is None
+        saved.current = Credential(str(uuid4()), "x" * 43)
+        backend.get("/v1/me")
+        session.restore()
+        qtbot.waitUntil(lambda: not session.restoring)
+        assert session.active is None and saved.current is None
+        saved.current = Credential(me["id"], "y" * 43)
+        backend.get("/v1/me")
+        session.restore()
+        qtbot.waitUntil(lambda: not session.restoring)
+        assert session.active == AccountSession(models.MeResponse.model_validate(me), "y" * 43)
+        session.invalidate("x" * 43)
+        assert session.active is not None
+        backend.respond("GET", "/v1/wallet", sample("GET /v1/wallet", "unauthorized"), status=401)
+        from xenix.consumer_api import operations as api
+
+        session.send(api.get_wallet(), lambda _: pytest.fail(), lambda _: None)
+        qtbot.waitUntil(lambda: session.active is None)
+        assert saved.current is None
+
+
+def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors(qapp, qtbot, app_paths):
+    ai = AISettingsService(app_paths)
+    workers = LocalWorkers(app_paths)
+    for path in (ai.settings_path, workers.settings_path):
+        path.write_text("invalid settings")
+    assert [worker.id for worker in workers.load().workers] == ["local"]
+    dialog = SettingsDialog(
+        app_paths, app_paths.logs / "xenix.log", app_paths.state / "xenix.db",
+        TranslationManager(qapp, app_paths), ai, workers, managed_models=True,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog._tabs.count() == 2
+    for tab in (SettingsTab.CONVERSATION, SettingsTab.ML_WORKERS, SettingsTab.AI):
+        dialog.show_tab(tab)
+        assert find_control(dialog, "settings.shortcuts.send").isVisible()
+    for hidden in ("settings.llm.provider.selector", "settings.knowledge.ocr.setup", "settings.embedding.model",
+                   "settings.ml-workers.add-ssh", "settings.llm.default-model"):
+        assert not find_controls(dialog, hidden)
+    qtbot.keyClick(dialog._shortcut_settings.steer_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
+    dialog._save_button.click()
+    assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).steer == "Alt+Return"
+    assert all(path.read_text() == "invalid settings" for path in (ai.settings_path, workers.settings_path))
+    assert find_control(dialog, "settings.general.language").isVisible()
+    assert find_control(dialog, "settings.about.open").isVisible()
+    capture(dialog, "settings")
+    dialog.shutdown()
+
+
+def test_reprice_expiry_closing_and_closed_orders(qtbot, desktop, monkeypatch):
+    backend, session, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/catalog", "available")
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    backend.respond("POST", "/v1/orders", sample("POST /v1/orders", "quote_changed"), status=409)
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    qtbot.waitUntil(dialog.refresh.isEnabled)
+    assert not find_controls(dialog, "account.buy") and dialog.message.text()
+    backend.get("/v1/catalog", "available")
+    dialog.refresh.click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    pending = sample("POST /v1/orders", "pending") | {"expiresAt": instant(-1)}
+    backend.respond("POST", "/v1/orders", pending)
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert not find_controls(dialog, "account.payment-qr")
+    capture(dialog, "expired")
+    path = "/v1/orders/" + pending["id"]
+    backend.respond("POST", path + "/close", pending | {"status": "closing", "payment": None})
+    monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
+    find_control(dialog, "account.cancel-order", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.order.status == "closing")
+    assert dialog._poll.isActive() and not find_controls(dialog, "account.cancel-order")
+    backend.respond("GET", path, pending | {"status": "closed", "payment": None})
+    dialog.refresh.click()
+    qtbot.waitUntil(lambda: dialog.order.status == "closed")
+    assert not dialog._poll.isActive() and not session.checkout_keys
+
+
+def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtbot, desktop):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    order = sample("GET /v1/orders/{id}", "paid")
+    backend.respond("GET", "/v1/orders", {"items": [order], "nextCursor": None})
+    find_control(dialog, "account.orders", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
+    path = "/v1/orders/" + order["id"]
+    backend.respond("GET", path, order)
+    find_control(dialog, "account.view-order", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert dialog.order.status == "paid" and dialog._poll.isActive()
+    backend.respond("GET", path, {}, status=503)
+    dialog.refresh.click()
+    qtbot.waitUntil(dialog.refresh.isEnabled)
+    assert dialog._poll.isActive()
+    for status, available in [("fulfilled", 250), ("refund_pending", 150), ("refunded", 150)]:
+        update = sample("GET /v1/orders/{id}", status) | {"id": order["id"], "quote": order["quote"]}
+        backend.respond("GET", path, update)
+        backend.get("/v1/me")
+        backend.get("/v1/wallet", available=available)
+        dialog.refresh.click()
+        qtbot.waitUntil(lambda expected=status: dialog.order.status == expected and dialog.refresh.isEnabled())
+        assert dialog.wallet.available == available and not find_controls(dialog, "account.payment-qr")
+        assert dialog._poll.isActive() == (status == "refund_pending")
+    capture(dialog, "refunded")
+
+
+def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
+    backend, session, dialog, store = desktop
+    credential = Credential(sample("GET /v1/me")["id"], "c" * 43)
+    for retry in (False, True):
+        store.current = credential
+        backend.respond("GET", "/v1/me", {}, status=503)
+        session.restore()
+        qtbot.waitUntil(lambda: session.notice == "restore_failed")
+        assert not session.active and store.read() == credential
+        capture(dialog, "recovery")
+        if retry:
+            backend.get("/v1/me")
+            backend.balance()
+            dialog.auth.retry.click()
+            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+            assert session.active.account.id == credential.account_id
+        else:
+            dialog.auth.forget.click()
+            assert not store.read() and session.notice == "signout_offline"
+
+
+def test_managed_rebuild_only_preselects_the_local_keyword_index(desktop, qtbot):
+    from xenix.services.knowledge_index_service import KnowledgeIndexOverview
+    from xenix.ui.knowledge_index_ui import KnowledgeIndexRebuildDialog
+
+    _, _, owner, _ = desktop
+    dialog = KnowledgeIndexRebuildDialog(None, owner, managed_models=True)
+    qtbot.addWidget(dialog)
+    for online in (True, False):
+        dialog._status = KnowledgeIndexOverview("ready", "needs_rebuild", online, 100, 5, None, None, None)
+        dialog._render_status(reset_selection=True)
+        assert dialog._text_vector_checkbox.isEnabled() == online
+        assert not dialog._text_vector_checkbox.isChecked() and dialog._keyword_checkbox.isChecked()
+        assert "Xenix AI" in dialog._summary.text()
+
+
+def test_back_from_legacy_claim_clears_password_and_allows_one_time_sms_login(qtbot, desktop):
+    backend, session, dialog, store = desktop
+    auth = dialog.auth
+    auth.address.setText("alice@example.com")
+    path = challenge(backend)
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    backend.respond("POST", path, sample("POST " + VERIFY, "legacy_claim_required"), status=409)
+    auth.code.setText("123456")
+    auth.submit.click()
+    qtbot.waitUntil(auth.password.isVisible)
+    auth.password.setText("synthetic-password")
+    auth.cancel.click()
+    assert not auth.password.text() and not auth.code.text() and not auth.password.isVisible()
+    auth.address.setText("13800000000")
+    path = challenge(backend, "sms")
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
+    backend.get("/v1/me")
+    backend.balance()
+    auth.remember.setChecked(False)
+    auth.code.setText("654321")
+    auth.submit.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    assert backend.calls[3].data == {"code": "654321"}
+    assert session.active and store.read() is None

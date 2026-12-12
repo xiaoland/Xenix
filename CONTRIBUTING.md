@@ -71,6 +71,19 @@ Check the startup manifest's `runtime_home` and confirm the main window and expe
 
 Use the smallest verification set that proves the affected contract. Run `pdm run test` and `pdm run check` when the change has repository-wide or uncertain impact.
 
+### Consumer desktop API
+
+The [desktop OpenAPI exporter](backend/scripts/export-openapi.mjs) selects public operations from the backend Zod contracts. It excludes administrator commands, payment callbacks and test controls. Use Node 22.12+, the locked backend dependencies, Python 3.14.2 and `uvx`. Run these commands from the repository root.
+
+```sh
+node --experimental-strip-types backend/scripts/export-openapi.mjs
+python scripts/generate_consumer_api.py
+python scripts/generate_consumer_api.py --check
+pdm run python scripts/check_consumer_api.py
+```
+
+The first command writes OpenAPI 3.1 to stdout. Generation reads it directly and updates the [Python client](src/xenix/consumer_api/) without adding a runtime Node dependency. Keep the generated inputs, models and operations with the contract change. The handwritten transport handles credentials, cancellation and streaming. The backend CI verifies that generation is current and replays the HTTP examples checked by the backend tests through the desktop bindings.
+
 ### Choosing a feedback loop
 
 | Changed behavior | Focused route | Broader evidence when needed |

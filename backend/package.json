@@ -3,21 +3,24 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.1",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite-node --watch src/server.ts",
+    "dev:isolated": "vite-node scripts/dev-isolated.ts",
     "build": "vite build",
     "start": "node dist/server.js",
     "check": "tsc --noEmit && drizzle-kit check",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/migrate.js",
-    "test": "node --test tests/*.test.mjs"
+    "test": "vite build --mode test && node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@hono/node-server": "^1.19.0",
+    "@hono/node-server": "2.1.11",
     "dotenv": "^17.0.0",
     "drizzle-orm": "^0.45.0",
-    "hono": "^4.12.0",
+    "hono": "5.0.1",
     "pg": "^8.16.0",
     "stripe": "^22.0.0",
     "zod": "^4.2.0"

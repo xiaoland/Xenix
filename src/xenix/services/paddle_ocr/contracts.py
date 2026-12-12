@@ -42,7 +42,7 @@ class PaddleOcrStatus:
     reason_code: str | None = None
     runtime_id: str | None = None
     model_pack_id: str | None = None
-    generation_id: int | None = None
+    generation_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ class PaddleOcrBundleCatalog:
 
 @dataclass(frozen=True)
 class PaddleOcrRuntimeDescriptor:
-    generation_id: int
+    generation_id: str
     runtime_id: str
     model_pack_id: str
     engine: str
@@ -110,7 +110,7 @@ class PaddleOcrRuntimeDescriptor:
 
 @dataclass(frozen=True)
 class PaddleOcrRuntime:
-    generation_id: int
+    generation_id: str
     generation_path: Path
     executable_path: Path
     detection_model_path: Path

@@ -42,7 +42,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-desktop = ["PySide6>=6.9.0", "qtawesome>=1.4.2", "velopack==1.2.0"]
+desktop = [
+    "PySide6>=6.9.0",
+    "qtawesome>=1.4.2",
+    "velopack==1.2.0",
+    "segno~=1.6",
+    "pywin32-ctypes>=0.2.3; sys_platform == \"win32\"",
+]
 desktop-build = ["pyinstaller>=6.16.0"]
 headless = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
 
@@ -151,6 +157,10 @@ files = [
     "src/xenix/application_lifetime.py",
     "src/xenix/application_services.py",
     "src/xenix/config.py",
+    "src/xenix/consumer.py",
+    "src/xenix/consumer_api",
+    "src/xenix/consumer_credentials.py",
+    "src/xenix/consumer_gateway.py",
     "src/xenix/exceptions.py",
     "src/xenix/i18n.py",
     "src/xenix/main.py",
@@ -193,6 +203,7 @@ files = [
     "src/xenix/services/knowledge_import_worker.py",
     "src/xenix/services/knowledge_index_service.py",
     "src/xenix/services/knowledge_job_handlers.py",
+    "src/xenix/services/knowledge_ocr_preparation.py",
     "src/xenix/services/knowledge_pipeline/__init__.py",
     "src/xenix/services/knowledge_pipeline/contracts.py",
     "src/xenix/services/knowledge_pipeline/normalizer.py",
@@ -258,6 +269,8 @@ files = [
     "src/xenix/trial_lock.py",
     "src/xenix/ui/__init__.py",
     "src/xenix/ui/async_read.py",
+    "src/xenix/ui/consumer_account.py",
+    "src/xenix/ui/consumer_auth.py",
     "src/xenix/ui/conversation/__init__.py",
     "src/xenix/ui/conversation/execution.py",
     "src/xenix/ui/conversation/turn_controller.py",

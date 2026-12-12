@@ -5,6 +5,7 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY vite.config.ts tsconfig.json ./
 COPY src ./src
+COPY contract ./contract
 RUN pnpm build && pnpm prune --prod
 
 FROM node:22.22.3-bookworm-slim

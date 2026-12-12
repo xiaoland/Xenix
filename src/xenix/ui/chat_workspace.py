@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QUrl, Signal
@@ -47,6 +49,9 @@ from .conversation.turn_controller import (
 )
 from .history import HistoryPanel
 
+if TYPE_CHECKING:
+    from ..consumer_gateway import ConsumerTurn
+
 
 @dataclass(frozen=True)
 class _ServiceLinkActivationSucceeded:
@@ -74,6 +79,7 @@ class _Submission:
     steering: bool = False
     holding_draft: bool = False
     failure: str = ""
+    turn: ConsumerTurn | None = None
 
     @property
     def paths(self) -> list[str]:
@@ -119,11 +125,13 @@ class ChatWorkspace(QObject):
         history_panel: HistoryPanel,
         thread_detail_view: ThreadDetailView,
         conversation_executor: SubmissionExecutor | None = None,
+        admit_chat: Callable[[], bool] | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._agent_harness_service = agent_harness_service
         self._llm_service = llm_service
+        self._admit_chat = admit_chat
         self._artifact_service = artifact_service
         self._link_router = link_router
         self._current_locale = current_locale
@@ -208,8 +216,19 @@ class ChatWorkspace(QObject):
     def retranslate_ui(self) -> None:
         self._retranslate_service_link_progress()
 
+    def pause_hosted_chats(self) -> None:
+        for lane in self._by_thread.values():
+            if lane.active and lane.active.turn:
+                lane.active.turn.stop()
+            if lane.active or lane.waiting:
+                lane.paused = True
+                self._update_steering(lane)
+        self._render_queue()
+
     def shutdown(self) -> None:
         self._closed = True
+        if self._admit_chat:
+            self.pause_hosted_chats()
         for lane in self._by_thread.values():
             lane.controller.shutdown()
         self._lane.controller.shutdown()
@@ -254,6 +273,8 @@ class ChatWorkspace(QObject):
         self._accept_message(text, file_paths, fq_model_key, steer=True)
 
     def _accept_message(self, text: str, file_paths: list[str], fq_model_key: str, *, steer: bool) -> None:
+        if self._admit_chat and not self._admit_chat():
+            return
         attachments = [self._composer_attachments.get(key) for key in file_paths]
         if any(attachment is None for attachment in attachments):
             return
@@ -322,9 +343,11 @@ class ChatWorkspace(QObject):
 
     def _submission_stream(self, submission: SubmitUserTurnInput) -> Iterable[AgentHarnessStreamEvent]:
         lane = self._by_submission.get(submission.client_submission_id or "")
-        return self._agent_harness_service.submit_user_turn_stream(
-            submission, should_steer=lane.steer_requested.is_set if lane is not None else None,
-        )
+        turn = lane.active.turn if lane and lane.active else None
+        with turn.bind() if turn else nullcontext():
+            yield from self._agent_harness_service.submit_user_turn_stream(
+                submission, should_steer=lane.steer_requested.is_set if lane is not None else None,
+            )
 
     def _start_submission(self, lane: _ThreadInput, entry: _Submission) -> None:
         submission_id = entry.input.client_submission_id
@@ -334,6 +357,10 @@ class ChatWorkspace(QObject):
         lane.active = entry
         self._by_submission[submission_id] = lane
         entry.input.thread_id = lane.controller.thread_id
+        if self._admit_chat and entry.input.thread_id is not None:
+            from ..consumer_gateway import ConsumerTurn
+
+            entry.turn = ConsumerTurn(entry.input.thread_id)
         if lane is self._lane:
             if entry.holding_draft:
                 self._thread_detail_view.begin_composer_submission(entry.paths)
@@ -427,6 +454,8 @@ class ChatWorkspace(QObject):
         editor.setFocus()
 
     def _resume_queue(self) -> None:
+        if self._admit_chat and not self._admit_chat():
+            return
         self._lane.paused = False
         self._update_steering(self._lane)
         self._render_queue()
@@ -453,6 +482,8 @@ class ChatWorkspace(QObject):
             self._thread_detail_view.show_operation_status(self.tr("Some attachment paths are unavailable."))
 
     def _edit_message(self, message_id: int) -> None:
+        if self._admit_chat and not self._admit_chat():
+            return
         lane = self._lane
         thread_id = lane.controller.thread_id
         if thread_id is None:
@@ -599,6 +630,8 @@ class ChatWorkspace(QObject):
         if lane is None or lane.active is None:
             return
         entry = lane.active
+        if self._admit_chat:
+            lane.paused = True
         recovery = lane.controller.fail(submission_id)
         if recovery is FailureRecovery.IGNORE:
             return
@@ -753,13 +786,19 @@ class ChatWorkspace(QObject):
                 report_exception(exc)
             self._thread_detail_view.show_operation_error(str(exc))
             return
+        turn = self._lane.active.turn if self._lane.active else None
+        if turn:
+            turn.stop()
         self._lane.controller.mark_paused(thread_id)
         self._lane.paused = True
         self._update_steering(self._lane)
         self._render_queue()
         self._thread_detail_view.hide_thinking_indicator()
         self._thread_detail_view.set_running(False)
-        self._thread_detail_view.show_operation_status(QCoreApplication.translate("MainWindow", "Stopped."))
+        status = QCoreApplication.translate("MainWindow", "Stopped.")
+        if turn and turn.request_id:
+            status += " " + self.tr("Check Usage in Account for request {id}.").format(id=turn.request_id)
+        self._thread_detail_view.show_operation_status(status)
 
     # Thread lifecycle -------------------------------------------------------
 

@@ -52,7 +52,7 @@ class ChatComposer(QWidget):
     attachment_menu_opening = Signal()
     project_selected = Signal(object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, fixed_model: str | None = None) -> None:
         super().__init__(parent)
         self._attached_files: list[str] = []
         self._attachment_states: dict[str, ComposerAttachmentState] = {}
@@ -116,12 +116,17 @@ class ChatComposer(QWidget):
         self._project_picker.hide()
         identify(self._project_picker, "workbench.composer.project-picker")
 
-        self._model_picker = QComboBox()
-        self._model_picker.setObjectName("modelPicker")
-        self._model_picker.setMinimumWidth(130)
-        self._model_picker.setFixedHeight(34)
-        style_combo(self._model_picker, quiet=True, compact_menu=True)
-        self._model_picker.currentIndexChanged.connect(self._handle_model_picker_changed)
+        if fixed_model:
+            self._model_picker = QLabel(fixed_model)
+            style_text(self._model_picker, "heading")
+        else:
+            self._model_picker = QComboBox()
+            self._model_picker.setObjectName("modelPicker")
+            self._model_picker.setMinimumWidth(130)
+            self._model_picker.setFixedHeight(34)
+            style_combo(self._model_picker, quiet=True, compact_menu=True)
+            self._model_picker.currentIndexChanged.connect(self._handle_model_picker_changed)
+            identify(self._model_picker, "chat.composer.model-picker")
 
         self._send_button = QPushButton()
         self._send_button.setObjectName("sendButton")
@@ -245,7 +250,6 @@ class ChatComposer(QWidget):
     def _assign_semantic_identities(self) -> None:
         identify(self._attach_button, "chat.composer.attach-files")
         identify(self._editor, "chat.composer.editor")
-        identify(self._model_picker, "chat.composer.model-picker")
         identify(self._send_button, "chat.composer.send-or-stop")
         identify(self._steer_button, "chat.composer.steer")
         identify(self._stop_button, "chat.composer.stop")
@@ -259,8 +263,9 @@ class ChatComposer(QWidget):
         self._add_files_action.setText(self.tr("Add files…"))
         self._choose_data_action.setText(self.tr("Select registered data"))
         self._project_picker.setAccessibleName(self.tr("Project for this analysis"))
-        self._model_picker.setToolTip(self.tr("Model for the next turn"))
-        self._model_picker.setAccessibleName(self.tr("Model for the next turn"))
+        if isinstance(self._model_picker, QComboBox):
+            self._model_picker.setToolTip(self.tr("Model for the next turn"))
+            self._model_picker.setAccessibleName(self.tr("Model for the next turn"))
         self._step_continue_button.setText(self.tr("Continue"))
         self._step_stop_button.setText(self.tr("Stop"))
         self._stop_button.setText(self.tr("Stop"))
@@ -383,6 +388,8 @@ class ChatComposer(QWidget):
         selected_fq_model_key: str | None = None,
     ) -> None:
         self._model_options = list(options)
+        if isinstance(self._model_picker, QLabel):
+            return
         current_key = selected_fq_model_key or self.selected_fq_model_key()
         self._model_picker.blockSignals(True)
         self._model_picker.clear()
@@ -397,6 +404,8 @@ class ChatComposer(QWidget):
         self._layout_draft_controls()
 
     def set_selected_fq_model_key(self, fq_model_key: str | None) -> bool:
+        if isinstance(self._model_picker, QLabel):
+            return self.selected_fq_model_key() == fq_model_key
         if not fq_model_key:
             return False
         index = self._model_picker.findData(fq_model_key)
@@ -408,6 +417,8 @@ class ChatComposer(QWidget):
         return True
 
     def selected_fq_model_key(self) -> str:
+        if isinstance(self._model_picker, QLabel):
+            return self._model_options[0][0] if self._model_options else ""
         value = self._model_picker.currentData()
         return str(value or "")
 
@@ -462,7 +473,7 @@ class ChatComposer(QWidget):
         return self._attach_button
 
     @property
-    def model_picker(self) -> QComboBox:
+    def model_picker(self) -> QComboBox | QLabel:
         return self._model_picker
 
     @property

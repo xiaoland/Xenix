@@ -7,6 +7,7 @@ import struct
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,8 +38,10 @@ class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
         *,
         allowed_root: Path,
         log_path: Path,
+        checkpoint: Callable[[], None] | None = None,
     ) -> None:
         self._runtime = runtime
+        self._checkpoint = checkpoint
         self._allowed_root = allowed_root.resolve()
         self._log_path = log_path
         self._process: subprocess.Popen[bytes] | None = None
@@ -157,6 +160,7 @@ class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
             response = _read_frame_with_poll(
                 process,
                 timeout=timeout,
+                checkpoint=self._checkpoint,
             )
         if (
             not isinstance(response, dict)
@@ -305,6 +309,7 @@ def _read_frame_with_poll(
     process: subprocess.Popen[bytes],
     *,
     timeout: int,
+    checkpoint: Callable[[], None] | None = None,
 ) -> object:
     assert process.stdout is not None
     result_queue: queue.Queue[tuple[object | None, BaseException | None]] = queue.Queue(maxsize=1)
@@ -318,6 +323,8 @@ def _read_frame_with_poll(
     threading.Thread(target=read, name="xenix-ocr-response", daemon=True).start()
     deadline = time.monotonic() + max(1, timeout)
     while True:
+        if checkpoint is not None:
+            checkpoint()
         if process.poll() is not None and result_queue.empty():
             raise ValidationError(
                 "Local OCR worker exited unexpectedly.",

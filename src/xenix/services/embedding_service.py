@@ -92,6 +92,10 @@ class EmbeddingValidationError(ValidationError):
     """A bounded embedding-domain failure safe to show outside the adapter."""
 
 
+class ManagedEmbeddingError(EmbeddingValidationError):
+    """A translated, account-safe gateway message containing no provider response data."""
+
+
 class EmbeddingSettingsSource(Protocol):
     def load(self) -> EmbeddingSettings: ...
 

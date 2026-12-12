@@ -23,9 +23,11 @@ class KnowledgeIndexStatus(QWidget):
         self,
         knowledge_index_service: KnowledgeIndexService | None,
         parent: QWidget | None = None,
+        *, managed_models: bool = False,
     ) -> None:
         super().__init__(parent)
         self._service = knowledge_index_service
+        self._managed_models = managed_models
         self._shutdown = False
         self._active = False
         self._lifecycle_generation = 0
@@ -106,7 +108,7 @@ class KnowledgeIndexStatus(QWidget):
         if self._service is None:
             return
         if self._index_dialog is None:
-            self._index_dialog = KnowledgeIndexRebuildDialog(self._service, self)
+            self._index_dialog = KnowledgeIndexRebuildDialog(self._service, self, managed_models=self._managed_models)
             self._index_dialog.submitted.connect(lambda _task_id: self.refresh())
         self._index_dialog.open()
 
@@ -181,6 +183,13 @@ class KnowledgeIndexStatus(QWidget):
             .replace("%1", self._translated_index_state(status.keyword_state))
             .replace("%2", self._translated_index_state(status.text_vector_state))
         )
+        if self._managed_models:
+            hint = (
+                self.tr("Xenix AI uses credits for text vectors. See Account for usage.")
+                if status.vector_configured
+                else self.tr("Text vectors require sign-in and an available Xenix AI service. Keyword search works offline.")
+            )
+            self._status_label.setText(self._status_label.text() + "\n" + hint)
         self._rebuild_button.setEnabled(status.unit_count > 0)
 
     @staticmethod

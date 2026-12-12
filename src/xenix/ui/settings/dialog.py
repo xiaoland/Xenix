@@ -86,8 +86,6 @@ class SettingsDialog(QDialog):
         self._translation_manager = translation_manager
         self._ai_settings_service = ai_settings_service
         self._managed_models = managed_models
-        saved_settings = ai_settings_service.load()
-        self._saved_settings = saved_settings
         self._software_updates_available = update_service is not None
         self._update_operation_active = False
         self._knowledge_index_service = knowledge_index_service
@@ -104,43 +102,34 @@ class SettingsDialog(QDialog):
 
         self._tabs = QTabWidget()
         style_tabs(self._tabs)
-        self._provider_editor = ProviderSettingsEditor(saved_settings.providers, parent=self)
-
-        self._conversation_card = Card()
-        self._conversation_settings = ConversationSettingsEditor()
-        self._conversation_card.set_content(self._conversation_settings)
         self._shortcut_path = paths.config / SHORTCUT_SETTINGS_FILE
         self._saved_shortcuts = ConversationShortcuts.load(self._shortcut_path)
         self._shortcut_settings = ShortcutSettingsEditor(self._saved_shortcuts)
         self._shortcut_card = Card()
         self._shortcut_card.set_content(self._shortcut_settings)
 
-        self._embedding_card = Card()
-        self._embedding_settings = EmbeddingSettings()
-        self._embedding_card.set_content(self._embedding_settings)
-
-        self._ocr_card = Card()
-        self._ocr_settings = OcrSettings(paddle_ocr_deployment)
-        self._ocr_card.set_content(self._ocr_settings)
-
         self._index_card = Card()
-        self._index_status = KnowledgeIndexStatus(knowledge_index_service)
+        self._index_status = KnowledgeIndexStatus(knowledge_index_service, managed_models=managed_models)
         self._index_card.set_content(self._index_status)
 
-        self._ml_workers_card = Card()
-        self._ml_workers = MLWorkers(ml_worker_settings_service)
-        self._ml_workers_card.set_content(self._ml_workers)
+        if not managed_models:
+            self._saved_settings = ai_settings_service.load()
+            self._provider_editor = ProviderSettingsEditor(self._saved_settings.providers, parent=self)
+            self._conversation_settings = ConversationSettingsEditor()
+            self._embedding_settings = EmbeddingSettings()
+            self._ocr_settings = OcrSettings(paddle_ocr_deployment)
+            self._ml_workers = MLWorkers(ml_worker_settings_service)
+            self._refresh_model_choices(self._saved_settings.providers)
+            self._conversation_settings.load_settings(self._saved_settings.conversation)
+            self._embedding_settings.load_settings(self._saved_settings.knowledge)
 
         self._tab_indexes: dict[SettingsTab, int] = {}
         self._assign_semantic_identities()
 
         self._build_ui()
         self._wire_events()
-        self._refresh_model_choices(saved_settings.providers)
-        self._conversation_settings.load_settings(saved_settings.conversation)
-        self._embedding_settings.load_settings(saved_settings.knowledge)
         self.retranslate_ui()
-        self.resize(760, 760)
+        self.resize(640 if managed_models else 760, 460 if managed_models else 760)
 
     def _assign_semantic_identities(self) -> None:
         identify(self._language_selector, "settings.general.language")
@@ -169,52 +158,33 @@ class SettingsDialog(QDialog):
         scroll_layout.setSpacing(16)
         scroll.setWidget(scroll_content)
 
-        ai_tab = QWidget()
-        ai_layout = QVBoxLayout(ai_tab)
-        ai_layout.setContentsMargins(12, 12, 12, 12)
-        ai_layout.setSpacing(16)
-        ai_layout.addWidget(self._provider_editor)
-        ai_layout.addStretch(1)
+        def add_tab(key: SettingsTab, *widgets: QWidget) -> None:
+            tab = QWidget()
+            content = QVBoxLayout(tab)
+            content.setContentsMargins(12, 12, 12, 12)
+            content.setSpacing(16)
+            for widget in widgets:
+                content.addWidget(widget)
+            content.addStretch(1)
+            self._tab_indexes[key] = self._tabs.addTab(tab, "")
 
-        conversation_tab = QWidget()
-        conversation_layout = QVBoxLayout(conversation_tab)
-        conversation_layout.setContentsMargins(12, 12, 12, 12)
-        conversation_layout.addWidget(self._conversation_card)
-        conversation_layout.addStretch(1)
-
-        shortcuts_tab = QWidget()
-        shortcuts_layout = QVBoxLayout(shortcuts_tab)
-        shortcuts_layout.setContentsMargins(12, 12, 12, 12)
-        shortcuts_layout.addWidget(self._shortcut_card)
-        shortcuts_layout.addStretch(1)
-
-        knowledge_tab = QWidget()
-        knowledge_layout = QVBoxLayout(knowledge_tab)
-        knowledge_layout.setContentsMargins(12, 12, 12, 12)
-        knowledge_layout.setSpacing(16)
-        knowledge_layout.addWidget(self._embedding_card)
-        knowledge_layout.addWidget(self._ocr_card)
-        knowledge_layout.addWidget(self._index_card)
-        knowledge_layout.addStretch(1)
-
-        ml_workers_tab = QWidget()
-        ml_workers_layout = QVBoxLayout(ml_workers_tab)
-        ml_workers_layout.setContentsMargins(12, 12, 12, 12)
-        ml_workers_layout.setSpacing(16)
-        ml_workers_layout.addWidget(self._ml_workers_card)
-        ml_workers_layout.addStretch(1)
-
-        self._tab_indexes = {
-            SettingsTab.AI: self._tabs.addTab(ai_tab, ""),
-            SettingsTab.CONVERSATION: self._tabs.addTab(conversation_tab, ""),
-            SettingsTab.SHORTCUTS: self._tabs.addTab(shortcuts_tab, ""),
-            SettingsTab.KNOWLEDGE_BASE: self._tabs.addTab(knowledge_tab, ""),
-            SettingsTab.ML_WORKERS: self._tabs.addTab(ml_workers_tab, ""),
-        }
         if self._managed_models:
-            self._tabs.setTabVisible(self._tab_indexes[SettingsTab.AI], False)
-            self._tabs.setTabVisible(self._tab_indexes[SettingsTab.CONVERSATION], False)
-            self._embedding_card.hide()
+            add_tab(SettingsTab.SHORTCUTS, self._shortcut_card)
+            add_tab(SettingsTab.KNOWLEDGE_BASE, self._index_card)
+        else:
+            self._conversation_card = Card()
+            self._conversation_card.set_content(self._conversation_settings)
+            self._embedding_card = Card()
+            self._embedding_card.set_content(self._embedding_settings)
+            self._ocr_card = Card()
+            self._ocr_card.set_content(self._ocr_settings)
+            self._ml_workers_card = Card()
+            self._ml_workers_card.set_content(self._ml_workers)
+            add_tab(SettingsTab.AI, self._provider_editor)
+            add_tab(SettingsTab.CONVERSATION, self._conversation_card)
+            add_tab(SettingsTab.SHORTCUTS, self._shortcut_card)
+            add_tab(SettingsTab.KNOWLEDGE_BASE, self._embedding_card, self._ocr_card, self._index_card)
+            add_tab(SettingsTab.ML_WORKERS, self._ml_workers_card)
         scroll_layout.addWidget(self._tabs)
         scroll_layout.addStretch(1)
         layout.addWidget(scroll, 1)
@@ -230,6 +200,8 @@ class SettingsDialog(QDialog):
         self._about_button.clicked.connect(self._open_about_dialog)
         self._language_selector.currentIndexChanged.connect(self._on_language_changed)
         self._save_button.clicked.connect(self._save_agent_settings)
+        if self._managed_models:
+            return
         self._tabs.currentChanged.connect(self._sync_footer)
         self._provider_editor.providers_changed.connect(self._refresh_model_choices)
         self._ml_workers.worker_saved.connect(self.ml_worker_settings_saved.emit)
@@ -241,24 +213,19 @@ class SettingsDialog(QDialog):
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Settings"))
         self._language_label.setText(self.tr("Language"))
-        self._tabs.setTabText(self._tab_indexes[SettingsTab.AI], self.tr("AI"))
-        self._tabs.setTabText(self._tab_indexes[SettingsTab.CONVERSATION], self.tr("Conversation"))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.SHORTCUTS], self.tr("Keyboard Shortcuts"))
-        self._tabs.setTabText(
-            self._tab_indexes[SettingsTab.KNOWLEDGE_BASE],
-            self.tr("Knowledge Base"),
-        )
-        self._tabs.setTabText(
-            self._tab_indexes[SettingsTab.ML_WORKERS],
-            self.tr("ML Workers"),
-        )
-        self._provider_editor.retranslate_ui()
-        self._conversation_settings.retranslate_ui()
+        self._tabs.setTabText(self._tab_indexes[SettingsTab.KNOWLEDGE_BASE], self.tr("Knowledge Base"))
         self._shortcut_settings.retranslate_ui()
-        self._embedding_settings.retranslate_ui()
-        self._ocr_settings.retranslate_ui()
         self._index_status.retranslate_ui()
-        self._ml_workers.retranslate_ui()
+        if not self._managed_models:
+            self._tabs.setTabText(self._tab_indexes[SettingsTab.AI], self.tr("AI"))
+            self._tabs.setTabText(self._tab_indexes[SettingsTab.CONVERSATION], self.tr("Conversation"))
+            self._tabs.setTabText(self._tab_indexes[SettingsTab.ML_WORKERS], self.tr("ML Workers"))
+            self._provider_editor.retranslate_ui()
+            self._conversation_settings.retranslate_ui()
+            self._embedding_settings.retranslate_ui()
+            self._ocr_settings.retranslate_ui()
+            self._ml_workers.retranslate_ui()
         self._about_button.setText(self.tr("About"))
         self._save_button.setText(self.tr("Save"))
         self._reload_language_options()
@@ -269,7 +236,7 @@ class SettingsDialog(QDialog):
         super().changeEvent(event)
 
     def show_tab(self, tab: SettingsTab) -> None:
-        index = self._tab_indexes[SettingsTab(tab)]
+        index = self._tab_indexes.get(SettingsTab(tab), self._tab_indexes[SettingsTab.SHORTCUTS])
         if not self._tabs.isTabVisible(index):
             index = self._tab_indexes[SettingsTab.SHORTCUTS]
         self._tabs.setCurrentIndex(index)
@@ -291,12 +258,14 @@ class SettingsDialog(QDialog):
         super().closeEvent(event)
 
     def _deactivate(self) -> None:
-        self._ocr_settings.deactivate()
+        if not self._managed_models:
+            self._ocr_settings.deactivate()
         self._index_status.deactivate()
 
     def _sync_knowledge_tab(self) -> None:
         if self.isVisible() and self._tabs.currentIndex() == self._tab_indexes[SettingsTab.KNOWLEDGE_BASE]:
-            self._ocr_settings.activate()
+            if not self._managed_models:
+                self._ocr_settings.activate()
             self._index_status.activate()
         else:
             self._deactivate()
@@ -307,7 +276,8 @@ class SettingsDialog(QDialog):
             return
         self._shutdown = True
         self._deactivate()
-        self._ocr_settings.shutdown()
+        if not self._managed_models:
+            self._ocr_settings.shutdown()
         self._index_status.shutdown()
 
     def _reload_language_options(self) -> None:
@@ -378,6 +348,16 @@ class SettingsDialog(QDialog):
         except ValueError:
             self.show_tab(SettingsTab.SHORTCUTS)
             show_message("warning", self, self.tr("Settings"), self.tr("Choose two distinct keyboard shortcuts."))
+            return
+        if self._managed_models:
+            if shortcuts != self._saved_shortcuts:
+                try:
+                    shortcuts.save(self._shortcut_path)
+                except OSError as exc:
+                    show_message("warning", self, self.tr("Settings"), str(exc))
+                    return
+                self._saved_shortcuts = shortcuts
+                self.agent_settings_saved.emit()
             return
         knowledge = self._embedding_settings.current_settings()
         if knowledge.enabled and not knowledge.fq_model_key:

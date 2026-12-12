@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         conversation_executor: SubmissionExecutor | None = None,
         shortcut_settings_path: Path | None = None,
         open_account: Callable[[QWidget], None] | None = None,
+        admit_chat: Callable[[QWidget], bool] | None = None,
     ) -> None:
         super().__init__()
         self._projects = project_workspace
@@ -112,7 +113,7 @@ class MainWindow(QMainWindow):
             ),
             parent=self,
         )
-        self._thread_detail_view = ThreadDetailView(parent=self)
+        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if open_account else None)
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = WorkbenchInspector(audit, artifact_service, datasets, jobs_factory, self)
         self._inspector.hide()
@@ -139,6 +140,7 @@ class MainWindow(QMainWindow):
             history_panel=self._history_panel,
             thread_detail_view=self._thread_detail_view,
             conversation_executor=conversation_executor,
+            admit_chat=(lambda: admit_chat(self)) if admit_chat else None,
             parent=self,
         )
 
@@ -176,6 +178,9 @@ class MainWindow(QMainWindow):
         self._reload_conversation_shortcuts()
 
     # Public delegations (Widget Lab and headed harness) ---------------------
+
+    def pause_hosted_chats(self) -> None:
+        self._chat_workspace.pause_hosted_chats()
 
     @property
     def conversation_thread_id(self) -> int | None:

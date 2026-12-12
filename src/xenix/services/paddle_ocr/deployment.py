@@ -4,8 +4,10 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from uuid import uuid4
+from zipfile import BadZipFile
 
 from ...config import AppPaths
 from ...exceptions import ValidationError, report_exception
@@ -54,10 +56,12 @@ class PaddleOcrDeploymentService:
         bundle_source: PaddleOcrBundleSource | None = None,
         catalog: PaddleOcrBundleCatalog | None = None,
         release_config: ReleaseConfig | None = None,
+        automatic: bool = False,
     ) -> None:
         if bundle_source is not None and (catalog is not None or release_config is not None):
             raise ValueError("Bundle source cannot be combined with catalog or release configuration.")
         self._paths = paths
+        self.automatic = automatic
         self._root = paths.cache / "knowledge-ocr"
         self._bundles = self._root / "bundles"
         self._downloads = self._root / "downloads"
@@ -128,14 +132,20 @@ class PaddleOcrDeploymentService:
             generation_id=runtime.generation_id,
         )
 
-    def install(self, progress: Callable[[str], None] | None = None) -> PaddleOcrStatus:
+    def install(
+        self,
+        progress: Callable[[str], None] | None = None,
+        *,
+        checkpoint: Callable[[], None] | None = None,
+    ) -> PaddleOcrStatus:
         source = self._bundle_source
         if source is None:
             raise ValidationError(
                 "Local OCR is unavailable in this build.",
                 error_code="knowledge_ocr_catalog_unavailable",
             )
-        source.ensure_available()
+        if not self.automatic:
+            source.ensure_available()
         catalog = source.catalog
         report = progress or (lambda _phase: None)
         self._set_transient(PaddleOcrStatus(PaddleOcrState.INSTALLING, "starting"))
@@ -144,7 +154,7 @@ class PaddleOcrDeploymentService:
             for directory in (self._root, self._bundles, self._downloads, self._staging):
                 directory.mkdir(parents=True, exist_ok=True)
             report("downloading_bundle")
-            archive = self._materialize_verified_bundle(source)
+            archive = self._materialize_verified_bundle(source, checkpoint)
             report("extracting_bundle")
             extracted = staging_root / "extracted"
             extracted.mkdir(parents=True)
@@ -157,7 +167,16 @@ class PaddleOcrDeploymentService:
                 expected_catalog=catalog,
                 verify_all_files=True,
             )
+            if checkpoint:
+                checkpoint()
             generation_path = self._bundles / runtime.generation_id
+            if self.automatic and self._active_path.is_file():
+                # Repair can reuse the same final directory. A spawned import
+                # must not trust its previous proof during the new self-test.
+                with suppress(ValueError, FileNotFoundError):
+                    active = bounded_json_file(self._active_path)
+                    if isinstance(active, dict) and active.get("generation_id") == runtime.generation_id:
+                        self._verification_path.unlink(missing_ok=True)
             if generation_path.exists():
                 remove_private_tree(generation_path, root=self._bundles)
             os.replace(candidate, generation_path)
@@ -167,16 +186,16 @@ class PaddleOcrDeploymentService:
                 expected_catalog=catalog,
                 verify_all_files=False,
             )
-            report("self_testing")
             try:
+                report("self_testing")
                 # Paddle resolves model members from their final filesystem path.
                 # A staging-path self-test cannot prove that the activated Windows
                 # path remains usable (notably around native path-length limits).
-                self._self_test(activated)
+                self._self_test(activated, checkpoint=checkpoint)
+                report("activating_bundle")
             except Exception:
                 remove_private_tree(generation_path, root=self._bundles)
                 raise
-            report("activating_bundle")
             write_json_atomic(
                 self._active_path,
                 {
@@ -197,11 +216,17 @@ class PaddleOcrDeploymentService:
             )
             report("ready")
             return status
-        except ValidationError:
-            self._set_transient(PaddleOcrStatus(PaddleOcrState.FAILED, "setup_failed"))
+        except ValidationError as exc:
+            if exc.error_code != "knowledge_ocr_cancelled":
+                self._set_transient(PaddleOcrStatus(PaddleOcrState.FAILED, "setup_failed"))
             raise
         except Exception as exc:
             self._set_transient(PaddleOcrStatus(PaddleOcrState.FAILED, "setup_failed"))
+            if self.automatic and isinstance(exc, (ValueError, BadZipFile)):
+                raise ValidationError(
+                    "Local OCR bundle failed integrity verification.",
+                    error_code="knowledge_ocr_bundle_integrity_failed",
+                ) from exc
             raise ValidationError(
                 "Local OCR setup failed.",
                 error_code="knowledge_ocr_setup_failed",
@@ -211,11 +236,13 @@ class PaddleOcrDeploymentService:
                 remove_private_tree(staging_root, root=self._staging)
             self._clear_transient_if(PaddleOcrState.INSTALLING)
 
-    def verify_active(self) -> PaddleOcrStatus:
+    def verify_active(self, *, checkpoint: Callable[[], None] | None = None) -> PaddleOcrStatus:
         self._set_transient(PaddleOcrStatus(PaddleOcrState.CHECKING, "verifying"))
         try:
             runtime = self._resolve_active_runtime(verify_all_files=True)
-            self._self_test(runtime)
+            self._self_test(runtime, checkpoint=checkpoint)
+            if checkpoint:
+                checkpoint()
             self._write_verification_record(runtime)
             return PaddleOcrStatus(
                 PaddleOcrState.READY,
@@ -226,8 +253,14 @@ class PaddleOcrDeploymentService:
         except FileNotFoundError:
             return PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "runtime_missing")
         except Exception as exc:
-            report_exception(exc)
-            return PaddleOcrStatus(PaddleOcrState.REPAIR_REQUIRED, "verification_failed")
+            if isinstance(exc, ValidationError) and exc.error_code == "knowledge_ocr_cancelled":
+                raise
+            status = PaddleOcrStatus(PaddleOcrState.REPAIR_REQUIRED, "verification_failed")
+            if self.automatic:
+                self._set_transient(status)
+            else:
+                report_exception(exc)
+            return status
         finally:
             self._clear_transient_if(PaddleOcrState.CHECKING)
 
@@ -313,16 +346,19 @@ class PaddleOcrDeploymentService:
     def _materialize_verified_bundle(
         self,
         source: PaddleOcrBundleSource,
+        checkpoint: Callable[[], None] | None,
     ) -> Path:
         catalog = source.catalog
-        source.ensure_available()
         target = self._downloads / catalog.artifact_name
         if matches_catalog_artifact(target, catalog):
             return target
         partial = target.with_suffix(target.suffix + ".part")
         partial.unlink(missing_ok=True)
         try:
-            source.materialize(partial)
+            if checkpoint is None:
+                source.materialize(partial)
+            else:
+                source.materialize(partial, checkpoint=checkpoint)
             if not matches_catalog_artifact(partial, catalog):
                 raise ValidationError(
                     "Local OCR bundle failed integrity verification.",
@@ -350,10 +386,16 @@ class PaddleOcrDeploymentService:
         if active.get("schema_version") != 1:
             raise ValueError("Active native OCR pointer is incompatible.")
         active_generation_id = bounded_identity(active.get("generation_id"))
+        if self.automatic and (
+            self.catalog is None
+            or active_generation_id != build_generation_id(self.catalog)
+            or active["artifact_sha256"] != self.catalog.artifact_sha256
+        ):
+            raise ValueError("Active OCR generation does not match this release.")
         runtime = self._runtime_from_generation(
             self._bundles / active_generation_id,
             generation_id=active_generation_id,
-            expected_catalog=None,
+            expected_catalog=self.catalog if self.automatic else None,
             verify_all_files=verify_all_files,
         )
         if (
@@ -369,7 +411,7 @@ class PaddleOcrDeploymentService:
         self,
         generation_path: Path,
         *,
-        generation_id: int,
+        generation_id: str,
         expected_catalog: PaddleOcrBundleCatalog | None,
         verify_all_files: bool,
     ) -> PaddleOcrRuntime:
@@ -402,11 +444,13 @@ class PaddleOcrDeploymentService:
             manifest_sha256=manifest_sha256,
         )
 
-    def _self_test(self, runtime: PaddleOcrRuntime) -> None:
+    def _self_test(self, runtime: PaddleOcrRuntime, *, checkpoint: Callable[[], None] | None = None) -> None:
         log_path = self._staging / f"self-test-{uuid4().hex}.log"
         succeeded = False
         try:
-            with PaddleOcrSession(runtime, allowed_root=runtime.generation_path, log_path=log_path) as session:
+            with PaddleOcrSession(
+                runtime, allowed_root=runtime.generation_path, log_path=log_path, checkpoint=checkpoint,
+            ) as session:
                 result = session.request("self_test", {}, timeout=120)
             if not isinstance(result, dict) or result.get("success") is not True:
                 raise ValidationError(
@@ -416,4 +460,7 @@ class PaddleOcrDeploymentService:
             succeeded = True
         finally:
             if succeeded:
-                log_path.unlink(missing_ok=True)
+                # A Windows reader may still hold the diagnostic log after
+                # the worker exits. Its cleanup cannot invalidate a passed test.
+                with suppress(PermissionError) if self.automatic else nullcontext():
+                    log_path.unlink(missing_ok=True)

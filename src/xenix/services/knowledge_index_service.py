@@ -18,6 +18,7 @@ from .embedding_service import (
     EmbeddingProfile,
     EmbeddingSettingsSource,
     EmbeddingValidationError,
+    ManagedEmbeddingError,
 )
 from .knowledge_semantic_service import KnowledgeSemanticService
 from .storage.models import JobDomain, KnowledgeIndexTaskRow, utc_now
@@ -495,6 +496,8 @@ def _task_view(row: KnowledgeIndexTaskRow) -> KnowledgeIndexTaskView:
 
 
 def _safe_task_failure(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, ManagedEmbeddingError):
+        return exc.error_code or "embedding_unavailable", str(exc)
     code = getattr(exc, "error_code", None)
     if not isinstance(code, str) or not code.startswith(("knowledge_", "embedding_")):
         return (

@@ -240,6 +240,7 @@ class ParseExecutor:
         *,
         probe: FileProbeResult,
         work_dir: Path,
+        automatic_ocr: bool = False,
     ) -> ParseResult:
         ocr_ready = plan.ocr_ready
         capability = self._registry.capability_for_format(normalized.source_format)
@@ -254,20 +255,31 @@ class ParseExecutor:
             normalized.path,
             max_bytes=MAX_SOURCE_BYTES,
         )
-        needs_ocr = any(unit.route_id.startswith("paddleocr-") for unit in plan.units)
         ocr_runtime_descriptor: dict[str, object] | None = None
         with ExitStack() as stack:
             ocr_executor: Any = self._ocr
-            if needs_ocr:
+            if plan.needs_ocr:
                 assert self._ocr is not None
                 open_session = getattr(self._ocr, "open_session", None)
                 if callable(open_session):
-                    ocr_executor = stack.enter_context(
-                        open_session(
-                            allowed_root=work_dir,
-                            log_path=work_dir / "paddle-ocr.log",
+                    try:
+                        ocr_executor = stack.enter_context(
+                            open_session(
+                                allowed_root=work_dir,
+                                log_path=work_dir / "paddle-ocr.log",
+                            )
                         )
-                    )
+                    except _OCR_PROJECTION_FAILURES as exc:
+                        if not automatic_ocr:
+                            raise
+                        # A previously verified generation can lose a DLL or
+                        # model after verification. Page-level errors still
+                        # follow the existing partial-projection contract.
+                        raise ValidationError(
+                            "The local OCR runtime could not start.",
+                            error_code="knowledge_ocr_initialize_failed",
+                            retryable=True,
+                        ) from exc
                 ocr_runtime_descriptor = _ocr_runtime_payload(ocr_executor)
             content = provider.parse(
                 ParserExecutionContext(
