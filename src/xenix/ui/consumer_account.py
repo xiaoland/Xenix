@@ -23,6 +23,7 @@ from .consumer_auth import ConsumerAuth, ReauthScope, account_error
 from .design import COLORS, ButtonRole, TextRole, apply_theme, style_button, style_scrollbar, style_text
 from .dialogs import confirm_action
 from .icons import icon
+from .motion import reveal
 from .semantic_identity import identify, identify_repeated_item
 
 WALLET, STORE, ORDERS, USAGE, SECURITY, METHODS, DEVICES, ENTRIES = range(8)
@@ -102,6 +103,7 @@ def _details(layout: QVBoxLayout, button: QPushButton, text: str) -> None:
     detail.hide()
     button.setCheckable(True)
     button.toggled.connect(detail.setVisible)
+    button.toggled.connect(lambda expanded: reveal(detail) if expanded else None)
     layout.addWidget(button)
     layout.addWidget(detail)
 
@@ -169,6 +171,7 @@ class ConsumerAccountDialog(QDialog):
         self.sessions: list[models.Session] = []
         self.page = WALLET
         self.loaded: int | None = None
+        self._displayed: tuple[int, str | None] | None = None
         self.next_cursor: str | None = None
 
     def _account_changed(self) -> None:
@@ -409,6 +412,12 @@ class ConsumerAccountDialog(QDialog):
         self._clear_view()
         self.view.setWidget(view)
         self.view.setEnabled(self._reply is None)
+        # Do not replay the entrance for pagination, balance updates or order polling.
+        if self.loaded == self.page or self.order:
+            displayed = (self.page, self.order.status if self.order else None)
+            if displayed != self._displayed:
+                self._displayed = displayed
+                reveal(self.view.viewport())
 
     def _render_wallet(self, layout: QVBoxLayout, me: models.MeResponse, wallet: models.WalletResponse) -> None:
         layout.addStretch()

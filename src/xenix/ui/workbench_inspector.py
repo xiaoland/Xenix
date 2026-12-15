@@ -10,7 +10,7 @@ import polars as pl
 from PySide6.QtCore import QCoreApplication, QEvent, QRectF, QSize, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QStackedWidget, QTabBar,
+    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QTabBar,
     QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -21,6 +21,7 @@ from ..services.audit_contracts import AuditReference, AuditScope, AuditSummary
 from ..services.audit_service import AuditQueryService
 from ..services.dataset_service import DatasetService, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
+from .motion import PageStack, TabIndicator
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_scrollbar, style_table, style_text
 from .icons import icon
 from .job_center import JobCenterView
@@ -99,10 +100,11 @@ class WorkbenchInspector(QWidget):
         self._tabs.setStyleSheet(f"""
             QTabBar::tab {{ color: {COLORS.ink}; padding: 6px 4px; border: 2px solid transparent;
                 border-radius: {GEOMETRY.control_radius}px; }}
-            QTabBar::tab:selected {{ background: {COLORS.selected}; font-weight: 600; }}
+            QTabBar::tab:selected {{ font-weight: 600; }}
             QTabBar::tab:hover {{ background: {COLORS.button_neutral_hover}; }}
             QTabBar::tab:focus {{ border-color: {COLORS.focus}; }}
         """)
+        TabIndicator(self._tabs, COLORS.action)
         identify(self._tabs, "workbench.inspector.tabs")
         self._close = QToolButton(self)
         self._close.setIcon(icon("ph.x"))
@@ -138,7 +140,7 @@ class WorkbenchInspector(QWidget):
         self._jobs_view = jobs_factory(self)
         self._jobs_view.output_requested.connect(self.task_results_requested)
         self._jobs_view.thread_requested.connect(self.thread_requested)
-        self._content = QStackedWidget(self)
+        self._content = PageStack(self)
         self._content.addWidget(self._scroll)
         self._content.addWidget(self._results_view)
         self._content.addWidget(self._jobs_view)

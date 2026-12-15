@@ -6,13 +6,14 @@ import sys
 from dataclasses import dataclass
 from typing import Literal
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPropertyAnimation, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QFrame,
+    QGraphicsOpacityEffect,
     QKeySequenceEdit,
     QLabel,
     QLineEdit,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from ..resources import package_resource_path
+from .motion import ButtonFill, TabIndicator, duration, reveal, tween
 
 
 @dataclass(frozen=True)
@@ -226,8 +228,15 @@ def style_button(
     align_left: bool = False, interaction_fill: bool = True,
 ) -> None:
     colors = _BUTTONS[role]
-    hover = colors.hover if interaction_fill else colors.background
-    pressed = colors.pressed if interaction_fill else colors.background
+    fill = button.findChild(ButtonFill, options=Qt.FindChildOption.FindDirectChildrenOnly)
+    if fill is None:
+        fill = ButtonFill(button)
+    fill.configure(
+        colors.background,
+        colors.hover if interaction_fill else colors.background,
+        colors.pressed if interaction_fill else colors.background,
+        colors.focus, GEOMETRY.control_radius,
+    )
     padding = GEOMETRY.micro_gap if compact else GEOMETRY.content_gap
     weight = QFont.Weight.DemiBold if role == "primary" else QFont.Weight.Medium
     button.setFont(_text_font(button.font(), "body", weight=weight))
@@ -238,19 +247,12 @@ def style_button(
     alignment = "text-align: left;" if align_left or role == "navigation" else ""
     button.setStyleSheet(f"""
         {selector} {{
-            background-color: {colors.background};
+            background-color: transparent;
             color: {colors.text};
             border: 1px solid {colors.border};
             border-radius: {GEOMETRY.control_radius}px;
             padding: 1px {padding}px;
             {alignment}
-        }}
-        {selector}:hover {{ background-color: {hover}; }}
-        {selector}:pressed {{ background-color: {pressed}; }}
-        {selector}:checked {{ background-color: {pressed}; }}
-        {selector}:focus {{
-            border: 2px solid {colors.focus};
-            padding: 0 {padding - 1}px;
         }}
         {selector}:disabled {{
             background-color: {COLORS.canvas};
@@ -259,10 +261,9 @@ def style_button(
     """)
 
 
-def style_combo(combo: QComboBox, *, quiet: bool = False, compact_menu: bool = False) -> None:
-    chevron = package_resource_path("chevron-down.svg").as_posix()
-    background = COLORS.subtle if quiet else COLORS.surface
-    border = "transparent" if quiet else COLORS.control_border
+def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
+    background = COLORS.subtle if compact else COLORS.surface
+    border = "transparent" if compact else COLORS.control_border
     combo.setMinimumHeight(max(combo.minimumHeight(), GEOMETRY.control_height))
     combo.setStyleSheet(f"""
         QComboBox {{
@@ -270,7 +271,7 @@ def style_combo(combo: QComboBox, *, quiet: bool = False, compact_menu: bool = F
             color: {COLORS.ink};
             border: 1px solid {border};
             border-radius: {GEOMETRY.control_radius}px;
-            padding: 3px 24px 3px {GEOMETRY.control_gap}px;
+            padding: 3px 0 3px {GEOMETRY.control_gap}px;
         }}
         QComboBox::drop-down {{
             subcontrol-origin: padding;
@@ -280,53 +281,51 @@ def style_combo(combo: QComboBox, *, quiet: bool = False, compact_menu: bool = F
             background: transparent;
         }}
         QComboBox::down-arrow {{
-            image: url("{chevron}");
-            width: 12px;
-            height: 12px;
+            image: none;
+            width: 0px;
+            height: 0px;
         }}
         QComboBox:hover {{ background-color: {COLORS.button_neutral_hover}; border-color: {COLORS.control_border}; }}
         QComboBox:focus {{ border-color: {COLORS.focus}; }}
+        QComboBox:on {{ background-color: {COLORS.button_neutral_pressed}; border-color: {COLORS.focus}; }}
         QComboBox:disabled {{
             background-color: {COLORS.canvas};
             color: {COLORS.button_disabled_text};
             border-color: {COLORS.line};
         }}
-        QComboBox QAbstractItemView {{
-            background-color: {COLORS.surface};
+    """)
+    combo.setItemDelegate(QStyledItemDelegate(combo))
+    if compact:
+        combo.setLabelDrawingMode(QComboBox.LabelDrawingMode.UseDelegate)
+    combo.view().setStyleSheet(f"""
+        QListView {{
+            background: {COLORS.surface};
             color: {COLORS.ink};
-            selection-background-color: {COLORS.selected};
-            selection-color: {COLORS.ink};
             border: 1px solid {COLORS.line};
+            padding: {GEOMETRY.micro_gap}px;
+            outline: none;
+        }}
+        QListView::item {{
+            min-height: 26px;
+            padding: 0 {GEOMETRY.micro_gap}px;
+            border-radius: {GEOMETRY.control_radius}px;
+        }}
+        QListView::item:selected {{
+            background: {COLORS.selected};
+            color: {COLORS.ink};
         }}
     """)
-    if compact_menu:
-        combo.setItemDelegate(QStyledItemDelegate(combo))
-        combo.setLabelDrawingMode(QComboBox.LabelDrawingMode.UseDelegate)
-        combo.view().setStyleSheet(f"""
-            QListView {{
-                background: {COLORS.surface};
-                color: {COLORS.ink};
-                border: 1px solid {COLORS.line};
-                padding: {GEOMETRY.micro_gap}px;
-                outline: none;
-            }}
-            QListView::item {{
-                min-height: 26px;
-                padding: 0 {GEOMETRY.micro_gap}px;
-                border-radius: {GEOMETRY.control_radius}px;
-            }}
-            QListView::item:selected, QListView::item:hover {{
-                background: {COLORS.selected};
-                color: {COLORS.ink};
-            }}
-        """)
 
 
 class _ScrollThumb(QObject):
     def __init__(self, bar: QScrollBar) -> None:
         super().__init__(bar)
         self._bar = bar
-        self._visible: bool | None = None
+        self._effect = QGraphicsOpacityEffect(bar)
+        self._effect.setOpacity(0.0)
+        bar.setGraphicsEffect(self._effect)
+        self._fade = QPropertyAnimation(self._effect, b"opacity", self)
+        self._visible = False
         self._hovering = False
         self._timeout = QTimer(self)
         self._timeout.setSingleShot(True)
@@ -335,27 +334,32 @@ class _ScrollThumb(QObject):
         bar.valueChanged.connect(self._reveal)
         bar.sliderReleased.connect(self._conceal_when_idle)
         bar.installEventFilter(self)
-        self._set_visible(False)
-
-    def _set_visible(self, visible: bool) -> None:
-        if self._visible == visible:
-            return
-        self._visible = visible
-        color = COLORS.control_border if visible else "transparent"
-        self._bar.setStyleSheet(f"""
+        bar.setStyleSheet(f"""
             QScrollBar:vertical {{ background: transparent; width: 10px; border: 0; margin: 0; }}
             QScrollBar:horizontal {{ background: transparent; height: 10px; border: 0; margin: 0; }}
             QScrollBar::handle:vertical {{
-                background: {color}; border: 2px solid transparent; border-radius: 5px; min-height: 24px;
+                background: {COLORS.control_border}; border: 2px solid transparent; border-radius: 5px; min-height: 24px;
             }}
             QScrollBar::handle:horizontal {{
-                background: {color}; border: 2px solid transparent; border-radius: 5px; min-width: 24px;
+                background: {COLORS.control_border}; border: 2px solid transparent; border-radius: 5px; min-width: 24px;
             }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
             QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
             QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,
             QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
         """)
+
+    def _set_visible(self, visible: bool) -> None:
+        if self._visible == visible:
+            return
+        self._visible = visible
+        target = float(visible)
+        ms = duration(self._bar, 80 if visible else 155)
+        if ms:
+            tween(self._fade, self._effect.opacity(), target, ms)
+        else:
+            self._fade.stop()
+            self._effect.setOpacity(target)
 
     def _reveal(self, _value: int) -> None:
         if self._bar.isVisible():
@@ -377,7 +381,9 @@ class _ScrollThumb(QObject):
             elif event.type() == QEvent.Type.Hide:
                 self._hovering = False
                 self._timeout.stop()
-                self._set_visible(False)
+                self._fade.stop()
+                self._visible = False
+                self._effect.setOpacity(0.0)
         return super().eventFilter(watched, event)
 
 
@@ -496,6 +502,8 @@ def style_table(table: QTableWidget, *, transient_scrollbar: bool = False) -> No
 
 
 def style_tabs(tabs: QTabWidget) -> None:
+    TabIndicator(tabs.tabBar(), COLORS.action)
+    tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
     tabs.setStyleSheet(f"""
         QTabWidget::pane {{ border: 1px solid {COLORS.line}; background: {COLORS.surface}; }}
         QTabBar::tab {{
@@ -506,7 +514,7 @@ def style_tabs(tabs: QTabWidget) -> None:
             padding: {GEOMETRY.control_gap - 2}px {GEOMETRY.content_gap}px {GEOMETRY.control_gap}px;
         }}
         QTabBar::tab:hover {{ background: {COLORS.subtle}; }}
-        QTabBar::tab:selected {{ color: {COLORS.ink}; border-bottom-color: {COLORS.action}; }}
+        QTabBar::tab:selected {{ color: {COLORS.ink}; }}
         QTabBar::tab:focus {{ border-top-color: {COLORS.focus}; }}
     """)
 

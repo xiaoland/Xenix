@@ -7,13 +7,13 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from ..exceptions import ValidationError
 from ..services.project_workspace import ProjectWorkspaceService
+from .motion import PageStack
 from .design import GEOMETRY, style_button, style_list, style_text
 from .dialogs import prompt_text, show_message
 from .icons import EDIT_OUTLINE_ICON, icon
@@ -34,7 +34,7 @@ class ProjectWorkspacePage(QWidget):
         self._project_id: int | None = None
         self._latest_id: int | None = None
 
-        self._pages = QStackedWidget(self)
+        self._pages = PageStack(self)
         self._index = QWidget(self._pages)
         self._detail = QWidget(self._pages)
         self._pages.addWidget(self._index)

@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QSizePolicy,
-    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -20,6 +19,7 @@ from ....services.agent import ChatbotEvent
 from ...design import COLORS, style_button, style_text
 from ...icons import chevron_icon, tool_icon
 from ...markdown_renderer import render_chat_markdown
+from ...motion import duration
 from ...semantic_identity import identify_repeated_item
 from ..presentation import (
     ArtifactResolver,
@@ -59,9 +59,9 @@ class _DisclosureButton(QToolButton):
         self._expanded = expanded
         self._turn.stop()
         target = 90.0 if expanded else 0.0
-        duration = self.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, self)
-        if animate and self.isVisible() and duration > 0:
-            self._turn.setDuration(min(duration, 120))
+        ms = duration(self, 120) if animate else 0
+        if ms:
+            self._turn.setDuration(ms)
             self._turn.setStartValue(self._angle)
             self._turn.setEndValue(target)
             self._turn.start()

@@ -24,8 +24,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..design import GEOMETRY, style_button, style_combo, style_input, style_menu, style_panel, style_text
+from ..picker import Picker
+from ..design import COLORS, GEOMETRY, style_button, style_input, style_menu, style_panel, style_text
 from ..icons import attach_file_icon, icon, spinner_icon
+from ..motion import FocusOutline, reveal
 from ..semantic_identity import identify
 from .presentation import (
     ComposerAttachmentState,
@@ -103,13 +105,10 @@ class ChatComposer(QWidget):
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
         self._editor.textChanged.connect(self._sync_composer_controls_enabled)
 
-        self._project_picker = QComboBox()
-        self._project_picker.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self._project_picker.setMinimumWidth(132)
-        self._project_picker.setMaximumWidth(176)
+        self._project_picker = Picker(compact=True)
         self._project_picker.setFixedHeight(34)
         self._project_picker.setIconSize(QSize(15, 15))
-        style_combo(self._project_picker, quiet=True, compact_menu=True)
+        self._project_picker.currentTextChanged.connect(self._project_picker.setToolTip)
         self._project_picker.currentIndexChanged.connect(
             lambda _index: self.project_selected.emit(self._project_picker.currentData())
         )
@@ -120,11 +119,9 @@ class ChatComposer(QWidget):
             self._model_picker = QLabel(fixed_model)
             style_text(self._model_picker, "heading")
         else:
-            self._model_picker = QComboBox()
+            self._model_picker = Picker(compact=True)
             self._model_picker.setObjectName("modelPicker")
-            self._model_picker.setMinimumWidth(130)
             self._model_picker.setFixedHeight(34)
-            style_combo(self._model_picker, quiet=True, compact_menu=True)
             self._model_picker.currentIndexChanged.connect(self._handle_model_picker_changed)
             identify(self._model_picker, "chat.composer.model-picker")
 
@@ -197,6 +194,7 @@ class ChatComposer(QWidget):
         composer_layout.addWidget(self._step_confirmation_bar)
         composer_layout.addWidget(self._editor)
         composer_layout.addLayout(self._composer_controls_row)
+        FocusOutline(self._composer, self._editor, COLORS.focus, GEOMETRY.panel_radius)
 
         self._composer_shell = QWidget()
         self._composer_shell.setObjectName("chatComposerShell")
@@ -293,9 +291,7 @@ class ChatComposer(QWidget):
                 )
             if selected is not None:
                 self._project_picker.setCurrentIndex(max(0, self._project_picker.findData(selected)))
-        metrics = self._project_picker.fontMetrics()
-        choice_width = max(metrics.horizontalAdvance(name) for name in (no_project, *projects.values()))
-        self._project_picker.view().setMinimumWidth(min(360, choice_width + 54))
+        self._project_picker.fit_choices(132, 176)
         self._project_picker.setToolTip(self._project_picker.currentText())
         self._project_picker.setVisible(draft and bool(projects))
         self._layout_draft_controls()
@@ -391,15 +387,16 @@ class ChatComposer(QWidget):
         if isinstance(self._model_picker, QLabel):
             return
         current_key = selected_fq_model_key or self.selected_fq_model_key()
-        self._model_picker.blockSignals(True)
-        self._model_picker.clear()
-        for fq_model_key, label in self._model_options:
-            self._model_picker.addItem(label, fq_model_key)
-        if current_key:
-            index = self._model_picker.findData(current_key)
-            if index >= 0:
-                self._model_picker.setCurrentIndex(index)
-        self._model_picker.blockSignals(False)
+        with QSignalBlocker(self._model_picker):
+            self._model_picker.clear()
+            for index, (fq_model_key, label) in enumerate(self._model_options):
+                self._model_picker.addItem(label, fq_model_key)
+                self._model_picker.setItemData(index, label, Qt.ItemDataRole.ToolTipRole)
+            if current_key:
+                index = self._model_picker.findData(current_key)
+                if index >= 0:
+                    self._model_picker.setCurrentIndex(index)
+        self._model_picker.fit_choices(130, 220)
         self._sync_composer_controls_enabled()
         self._layout_draft_controls()
 
@@ -609,6 +606,7 @@ class ChatComposer(QWidget):
         self._sync_composer_controls_enabled()
         if notify and added_paths:
             self.files_attached.emit(added_paths)
+            reveal(self._attachment_bar)
 
     def restore_composer(self, text: str, file_paths: list[str]) -> None:
         self._preparing_submission = False

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import secrets
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QTextDocument, QTextOption
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QHideEvent, QPainter, QTextDocument, QTextOption
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -166,6 +166,7 @@ class ChatMessageBubble(QFrame):
         self._source_attachment_targets: dict[str, str] = {}
         self._edit_button: QToolButton | None = None
         self._copy_button: QToolButton | None = None
+        self._copied: QTimer | None = None
         self.setObjectName("chatMessageRow")
 
         if author == "You":
@@ -251,15 +252,36 @@ class ChatMessageBubble(QFrame):
         identify(button, identifier)
         return button
 
+    @property
+    def is_user_message(self) -> bool:
+        return self._author == "You"
+
+    def confirm_copy(self) -> None:
+        if self._copy_button is None:
+            return
+        if self._copied is None:
+            self._copied = QTimer(self)
+            self._copied.setSingleShot(True)
+            self._copied.timeout.connect(self._translate_actions)
+        self._copied.start(1350)
+        self._translate_actions()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        if self._copied is not None and self._copied.isActive():
+            self._copied.stop()
+            self._translate_actions()
+        super().hideEvent(event)
+
     def _translate_actions(self) -> None:
         if self._edit_button is not None:
             label = self.tr("Edit")
             self._edit_button.setAccessibleName(label)
             self._edit_button.setToolTip(label)
         if self._copy_button is not None:
-            label = self.tr("Copy")
-            self._copy_button.setAccessibleName(label)
-            self._copy_button.setToolTip(label)
+            copied = self._copied is not None and self._copied.isActive()
+            self._copy_button.setIcon(icon("ph.check", color=COLORS.success) if copied else icon("ph.copy"))
+            self._copy_button.setAccessibleName(self.tr("Copy"))
+            self._copy_button.setToolTip(self.tr("Copied") if copied else self.tr("Copy"))
 
     def _card_object_name(self, author: str, blocks: list[ChatbotBlock]) -> str:
         if author == "You":

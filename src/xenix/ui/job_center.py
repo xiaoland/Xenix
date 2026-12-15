@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSizePolicy,
-    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
@@ -24,13 +23,14 @@ from ..exceptions import report_exception
 from ..services.audit_contracts import AuditScope
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
+from .motion import CatalogRows, PageStack, reveal
+from .picker import Picker
 from .design import (
     COLORS,
     GEOMETRY,
     apply_theme,
     inspector_page_layout,
     style_button,
-    style_combo,
     style_input,
     style_panel,
     style_scrollbar,
@@ -127,14 +127,13 @@ class JobCenterView(QWidget):
         self._active = False
         self._shutdown = False
 
-        self._domain_filter = QComboBox(self)
+        self._domain_filter = Picker(self)
         self._domain_filter.currentIndexChanged.connect(self._filters_changed)
-        self._status_filter = QComboBox(self)
+        self._status_filter = Picker(self)
         self._status_filter.currentIndexChanged.connect(self._filters_changed)
         for combo in (self._domain_filter, self._status_filter):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            style_combo(combo)
         self._search = QLineEdit(self)
         style_input(self._search)
         self._search.setClearButtonEnabled(True)
@@ -155,6 +154,7 @@ class JobCenterView(QWidget):
         self._summary = QLabel(self)
         self._summary.setWordWrap(True)
         style_text(self._summary, "caption")
+        self._rows = CatalogRows(self._table, self._summary)
         self._cancel_button = QPushButton(self)
         self._cancel_button.clicked.connect(self._cancel_selected_job)
         self._retry_button = QPushButton(self)
@@ -209,7 +209,7 @@ class JobCenterView(QWidget):
         detail.addWidget(self._logs, 2)
         for button in (self._outputs_button, self._cancel_button, self._retry_button):
             detail.addWidget(button)
-        self._view = QStackedWidget(self)
+        self._view = PageStack(self)
         self._view.addWidget(self._catalog)
         self._view.addWidget(self._detail_page)
         self._view.currentChanged.connect(self._sync_view)
@@ -254,12 +254,13 @@ class JobCenterView(QWidget):
         self._generation += 1
         self.refresh()
 
-    def _filters_changed(self, *_args: object) -> None:
+    def _filters_changed(self, *_args: object, reset: bool = False) -> None:
         self._generation += 1
         self._show_catalog()
         self._detail.clear()
         self._logs.clear()
-        self._table.setRowCount(0)
+        self._load_more_button.hide()
+        self._rows.begin_filter(reset=reset)
         self._update_action_buttons()
         self._limit = JOB_PAGE_SIZE
         self.refresh()
@@ -272,6 +273,7 @@ class JobCenterView(QWidget):
                 self.refresh()
             return
         if isinstance(result, Exception):
+            self._rows.end_filter(failed=True)
             self._summary.setText(self.tr("Jobs could not be loaded."))
             self._table.setVisible(self._table.rowCount() > 0)
             if self._view.currentWidget() is self._detail_page:
@@ -292,6 +294,9 @@ class JobCenterView(QWidget):
     def _render_jobs(self, jobs: list[JobItem]) -> None:
         has_more = len(jobs) > self._limit
         jobs = jobs[: self._limit]
+        filtering = self._rows.end_filter()
+        previous_count = self._table.rowCount()
+        changed: set[int] = set()
         selected = self._focus_reference or self._selected_reference()
         scrollbar = self._table.verticalScrollBar()
         scroll_position = scrollbar.value()
@@ -300,6 +305,10 @@ class JobCenterView(QWidget):
         self._table.setVisible(bool(jobs))
         selected_row = -1
         for row_index, job in enumerate(jobs):
+            if filtering:
+                previous = self._table.item(row_index, 0)
+                if previous is None or previous.data(Qt.ItemDataRole.UserRole).reference != job.reference:
+                    changed.add(row_index)
             kind = self._translated_kind(job.kind)
             status = self._translated_status(job.status)
             progress = ocr_phase_text(job.phase) if job.active else None
@@ -313,7 +322,8 @@ class JobCenterView(QWidget):
             self._table.selectRow(selected_row)
         elif jobs:
             self._table.selectRow(0)
-        scrollbar.setValue(scroll_position)
+        if not filtering:
+            scrollbar.setValue(scroll_position)
         self._table.blockSignals(False)
         if self._focus_reference is not None and selected_row >= 0:
             self._focus_reference = None
@@ -337,8 +347,15 @@ class JobCenterView(QWidget):
             filtered = bool(self._domain_filter.currentData() or self._status_filter.currentData() or self._search.text().strip())
             self._summary.setText(self.tr("No matching tasks.") if filtered else self.tr("No background tasks yet."))
         self._load_more_button.setVisible(has_more)
+        if filtering:
+            if jobs:
+                self._rows.show_changes(changed)
+            elif previous_count:
+                reveal(self._summary)
 
     def _selected_job(self) -> JobItem | None:
+        if not self._table.isEnabled():
+            return None
         row = self._table.currentRow()
         item = self._table.item(row, 0) if row >= 0 else None
         value = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
@@ -479,7 +496,7 @@ class JobCenterView(QWidget):
         with QSignalBlocker(self._search):
             self._search.clear()
         self._refresh_context()
-        self._filters_changed()
+        self._filters_changed(reset=True)
 
     def focus_task(self, task_id: int) -> None:
         self._focus_reference = f"ml:{task_id}"
@@ -487,7 +504,7 @@ class JobCenterView(QWidget):
             self._domain_filter.setCurrentIndex(0)
             self._status_filter.setCurrentIndex(0)
             self._search.setText(f"ml:{task_id}")
-        self._filters_changed()
+        self._filters_changed(reset=True)
 
     def _details_loaded(self, result: object) -> None:
         if not self._active:

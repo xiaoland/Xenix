@@ -4,10 +4,11 @@ import pytest
 from PySide6.QtCore import QPoint, QRect, QUrl, Qt
 from PySide6.QtWidgets import QWidget
 
-from scripts.ui_lab.audit_scenarios import SyntheticAudit
+from scripts.ui_lab.audit_scenarios import SyntheticAudit, SyntheticJobs
 from tests.ui.scenario_adapter import attach_scenario
 from xenix.services.audit_contracts import AuditReference
 from xenix.ui.async_read import AsyncRead
+from xenix.ui.job_center import JobCenterView
 from xenix.ui.results_view import ResultsView
 
 
@@ -35,6 +36,58 @@ def test_read_channel_coalesces_and_discards_late_results(qtbot):
     finally:
         release.set()
         channel.shutdown()
+
+
+@pytest.mark.parametrize("source", ["results", "jobs"])
+def test_filter_keeps_old_rows_inert_until_latest_read_and_ignores_polling(qtbot, monkeypatch, source):
+    from xenix.ui import motion
+
+    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
+    if source == "results":
+        service = SyntheticAudit("multiple-results")
+        view = ResultsView(service=service, preview=lambda *_: None, thread_id=201)
+        table, read, term = view._list, "list_outputs", "合并"
+    else:
+        service = SyntheticJobs()
+        view = JobCenterView(service)
+        table, read, term = view._table, "list_jobs", "采购"
+    qtbot.addWidget(view, before_close_func=lambda _: view.shutdown())
+    view.show()
+    qtbot.waitUntil(lambda: table.rowCount() > 1)
+    original = getattr(service, read)
+    entered, release = Event(), Event()
+
+    def slow(*args, **kwargs):
+        entered.set()
+        release.wait(3)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(service, read, slow)
+    try:
+        view._search.setText("none")
+        qtbot.waitUntil(entered.is_set)
+        view._search.setText(term)
+        status = view._catalog_state if source == "results" else view._summary
+        assert status.text() != view._rows.tr("Filtering…")
+        qtbot.waitUntil(lambda: status.text() == view._rows.tr("Filtering…"))
+        assert table.isVisible() and table.rowCount() > 1 and not table.isEnabled()
+        qtbot.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(0, 0)).center())
+        assert view._view.currentWidget() is view._catalog
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: table.rowCount() == 1 and table.isEnabled())
+    assert term in table.item(0, 0).text()
+    fade = view._rows._fade
+    assert fade.state() == fade.State.Running
+    fade.setCurrentTime(fade.duration())
+    previous = table.item(0, 0)
+    view.refresh()
+    qtbot.waitUntil(lambda: table.item(0, 0) is not previous)
+    assert fade.state() == fade.State.Stopped
+    view._search.clear()
+    qtbot.waitUntil(lambda: table.rowCount() > 1 and table.isEnabled())
+    view.hide()
+    assert fade.state() == fade.State.Stopped
 
 
 def test_explanation_evidence_back_and_missing_file(qtbot):

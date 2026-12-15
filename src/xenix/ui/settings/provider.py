@@ -6,7 +6,6 @@ from pydantic import ValidationError as PydanticValidationError
 from PySide6.QtCore import QCoreApplication, QEvent, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -20,7 +19,8 @@ from PySide6.QtWidgets import (
 
 from ...services.ai_providers import AIProtocol, AIProviderConfig
 from ..dialogs import show_message
-from ..design import style_button, style_checkbox, style_combo, style_input, style_text
+from ..picker import Picker
+from ..design import style_button, style_checkbox, style_input, style_text
 from ..semantic_identity import identify
 from ._card import Card
 
@@ -48,12 +48,12 @@ class ProviderSettingsEditor(QWidget):
         self._embedding_models_label = QLabel()
         self._provider_timeout_label = QLabel()
         self._provider_streaming_label = QLabel()
-        self._provider_selector = QComboBox()
+        self._provider_selector = Picker()
         self._add_provider_button = QPushButton()
         self._remove_provider_button = QPushButton()
         self._provider_key_input = QLineEdit()
         self._provider_name_input = QLineEdit()
-        self._provider_dialect_selector = QComboBox()
+        self._provider_dialect_selector = Picker()
         self._provider_base_url_input = QLineEdit()
         self._provider_api_key_input = QLineEdit()
         self._provider_api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
@@ -66,8 +66,6 @@ class ProviderSettingsEditor(QWidget):
         self._provider_timeout_input.setSuffix(" s")
         self._provider_streaming_checkbox = QCheckBox()
         style_text(self._llm_title_label, "heading")
-        style_combo(self._provider_selector)
-        style_combo(self._provider_dialect_selector)
         style_button(self._add_provider_button)
         style_button(self._remove_provider_button, "destructive")
         style_checkbox(self._provider_streaming_checkbox)

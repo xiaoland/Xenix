@@ -8,7 +8,6 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -40,7 +39,8 @@ from ...services.paddle_ocr import PaddleOcrDeploymentService
 from ...services.update_service import UpdateService
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
-from ..design import apply_theme, style_button, style_combo, style_scrollbar, style_tabs
+from ..picker import Picker
+from ..design import apply_theme, style_button, style_scrollbar, style_tabs
 from ..dialogs import show_message, style_message_box
 from ..semantic_identity import identify
 from ._card import Card
@@ -94,10 +94,9 @@ class SettingsDialog(QDialog):
         self._shutdown = False
 
         self._language_label = QLabel()
-        self._language_selector = QComboBox()
+        self._language_selector = Picker()
         self._about_button = QPushButton()
         self._save_button = QPushButton()
-        style_combo(self._language_selector)
         style_button(self._about_button, "quiet")
         style_button(self._save_button, "primary")
 

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from PySide6.QtCore import QEvent, QSize, QTimer, Signal
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QSize, QTimer, Signal
+from PySide6.QtGui import QColor, QHideEvent, QPalette
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
@@ -31,6 +31,7 @@ from ...services.agent import (
 )
 from ..design import apply_theme, style_button, style_scrollbar
 from ..icons import scroll_to_bottom_icon
+from ..motion import PopIn, duration, reveal, tween
 from ..semantic_identity import identify
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
 from .widgets import ChatMessageBubble, ConnectionRetryItem, ToolCallItem, UsageOverviewItem
@@ -81,6 +82,10 @@ class ChatTimeline(QWidget):
         apply_theme(self._scroll.viewport())
         scrollbar = self._scroll.verticalScrollBar()
         style_scrollbar(scrollbar, transient=True)
+        self._jump = QPropertyAnimation(scrollbar, b"value", self)
+        self._jump.finished.connect(self._finish_jump)
+        scrollbar.actionTriggered.connect(self._jump.stop)
+        scrollbar.sliderPressed.connect(self._jump.stop)
         scrollbar.valueChanged.connect(self._handle_scroll_value_changed)
         scrollbar.rangeChanged.connect(self._handle_scroll_range_changed)
 
@@ -98,6 +103,7 @@ class ChatTimeline(QWidget):
         self._scroll_to_bottom_button.setGraphicsEffect(shadow)
         self._scroll_to_bottom_button.clicked.connect(self._handle_scroll_to_bottom_clicked)
         self._scroll_to_bottom_button.hide()
+        self._jump_in = PopIn(self._scroll_to_bottom_button)
         identify(self._scroll_to_bottom_button, "chat.timeline.scroll-to-bottom")
 
         root = QVBoxLayout(self)
@@ -144,7 +150,14 @@ class ChatTimeline(QWidget):
         self._auto_follow_latest = True
         self._scroll_to_latest(force=True)
 
+    def reveal_submission(self) -> None:
+        # One acknowledgement, even when the harness replaces the complete timeline.
+        bubble = next((item for item in reversed(self._message_bubbles_by_id.values()) if item.is_user_message), None)
+        if bubble is not None:
+            QTimer.singleShot(0, bubble, lambda: reveal(bubble))
+
     def clear_messages(self) -> None:
+        self._jump.stop()
         self._thinking_bubble = None
         self._event_widgets_by_id.clear()
         self._message_bubbles_by_id.clear()
@@ -443,7 +456,20 @@ class ChatTimeline(QWidget):
         self._sync_scroll_to_bottom_button_visibility()
 
     def _handle_scroll_to_bottom_clicked(self) -> None:
-        self._scroll_to_latest(force=True)
+        bar = self._scroll.verticalScrollBar()
+        ms = duration(self, 175)
+        # A long animated sweep makes distant content unreadable.
+        if ms and bar.maximum() - bar.value() <= 2 * bar.pageStep():
+            tween(self._jump, bar.value(), bar.maximum(), ms)
+        else:
+            self._finish_jump()
+
+    def _finish_jump(self) -> None:
+        self._scroll_to_latest(force=True, settle_ticks=0)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._jump.stop()
+        super().hideEvent(event)
 
     def _cancel_pending_scroll_to_latest(self) -> None:
         self._scroll_to_latest_token += 1
@@ -457,10 +483,13 @@ class ChatTimeline(QWidget):
             return
         scrollbar = self._scroll.verticalScrollBar()
         visible = scrollbar.maximum() > 0 and not self._is_scroll_at_bottom()
+        entering = visible and self._scroll_to_bottom_button.isHidden()
         self._scroll_to_bottom_button.setVisible(visible)
         if visible:
             self._sync_scroll_to_bottom_button_geometry()
             self._scroll_to_bottom_button.raise_()
+            if entering:
+                self._jump_in.play(6)
 
     def _sync_scroll_to_bottom_button_geometry(self) -> None:
         if not self._is_scroll_target_alive():
@@ -469,7 +498,7 @@ class ChatTimeline(QWidget):
         scroll_geometry = self._scroll.geometry()
         x = scroll_geometry.x() + max(0, (scroll_geometry.width() - button.width()) // 2)
         y = scroll_geometry.y() + max(0, scroll_geometry.height() - button.height() - 14)
-        button.move(x, y)
+        self._jump_in.place(QPoint(x, y))
 
     def _is_scroll_target_alive(self) -> bool:
         try:

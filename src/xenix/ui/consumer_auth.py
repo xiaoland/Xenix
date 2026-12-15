@@ -11,7 +11,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
 from ..consumer import ConsumerSession
@@ -19,7 +19,9 @@ from ..consumer_api import inputs, models
 from ..consumer_api import operations as api
 from ..consumer_credentials import Credential
 from ..resources import package_resource_path
-from .design import style_button, style_checkbox, style_combo, style_input, style_text
+from .picker import Picker
+from .design import style_button, style_checkbox, style_input, style_text
+from .motion import reveal
 from .semantic_identity import identify
 
 
@@ -97,8 +99,7 @@ class ConsumerAuth(QWidget):
             style_text(label, "caption")
             layout.addWidget(label)
 
-        self.method = identify(QComboBox(), "account.method")
-        style_combo(self.method)
+        self.method = identify(Picker(), "account.method")
         layout.addWidget(self.method)
         self.address = identify(QLineEdit(), "account.address")
         self.invite = identify(QLineEdit(), "account.invite")
@@ -205,6 +206,7 @@ class ConsumerAuth(QWidget):
             self.stop()
             self._error = ""
             self._sync()
+            reveal(self)
             (self.send if self.scope else self.address).setFocus()
         elif self.session.active:
             self.on_done()
@@ -355,12 +357,15 @@ class ConsumerAuth(QWidget):
         self._tick()
 
     def _sent(self, challenge: models.ChallengeResponse) -> None:
+        entering = self.challenge is None
         self.challenge = challenge
         self._error = self._prompt = ""
         self.password.clear()
         self.code.clear()
         self._countdown.start()
         self._sync()
+        if entering:
+            reveal(self)
         if not self.challenge:
             return
         if self._is_wechat():

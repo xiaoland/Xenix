@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QEasingCurve, QEvent, QObject, QPoint, QPropertyAnimation, QRect, QSignalBlocker, QSize, Qt, Signal,
+)
 from PySide6.QtGui import QColor, QHideEvent, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication, QFrame, QGraphicsDropShadowEffect, QLabel, QLineEdit, QListWidget,
@@ -14,6 +16,7 @@ from shiboken6 import isValid
 
 from .design import style_input, style_list, style_panel, style_text
 from .icons import icon
+from .motion import FilteredRows, duration, reveal
 from .semantic_identity import identify
 
 
@@ -30,6 +33,10 @@ class AnalysisSearch(QFrame):
 
     def __init__(self, host: QWidget, anchor: QWidget) -> None:
         super().__init__(host)
+        self._expand = QPropertyAnimation(self, b"geometry", self)
+        self._expand.finished.connect(self._settle)
+        self._closing = False
+        self._matches: list[SearchEntry] = []
         self._host = host
         self._anchor = anchor
         self._entries: list[SearchEntry] = []
@@ -43,21 +50,27 @@ class AnalysisSearch(QFrame):
         shadow.setColor(QColor(0, 0, 0, 40))
         self.setGraphicsEffect(shadow)
 
-        self._query = QLineEdit(self)
+        # Keep the field and the results laid out at their destination size.
+        # Only the frame clips them while its bottom edge moves.
+        self._body = QWidget(self)
+        self._query = QLineEdit(self._body)
+        self._query.setClearButtonEnabled(True)
         style_input(self._query)
         identify(self._query, "workbench.search.query")
-        self._listing = QListWidget(self)
+        self._listing = QListWidget(self._body)
+        self._rows = FilteredRows(self._listing)
         self._listing.setIconSize(QSize(16, 16))
         self._listing.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         self._listing.setUniformItemSizes(True)
         self._listing.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         style_list(self._listing, transient_scrollbar=True)
         identify(self._listing, "workbench.search.results")
-        self._empty = QLabel(self)
+        self._empty = QLabel(self._body)
+        self._empty.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self._empty.setContentsMargins(6, 4, 6, 4)
         style_text(self._empty, "caption")
 
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self._body)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(4)
         layout.addWidget(self._query)
@@ -71,14 +84,16 @@ class AnalysisSearch(QFrame):
         self.hide()
 
     def reveal(self, entries: list[SearchEntry]) -> None:
-        if self.isVisible():
+        if self.isVisible() and not self._closing:
             self.dismiss()
             return
         self._previous_focus = self.window().focusWidget()
         self._entries = entries
-        self._query.clear()
-        self._populate()
-        self.show()
+        self._expand.stop()
+        self._set_closing(False)
+        with QSignalBlocker(self._query):
+            self._query.clear()
+        self._populate(opening=True)
         self.raise_()
         self._query.setFocus(Qt.FocusReason.ShortcutFocusReason)
         app = QApplication.instance()
@@ -86,22 +101,40 @@ class AnalysisSearch(QFrame):
             app.installEventFilter(self)
 
     def dismiss(self, *, restore_focus: bool = True) -> None:
+        if self._closing or not self.isVisible():
+            return
         focus = self._previous_focus
-        self.hide()
+        self._detach()
+        self._set_closing(True)
+        self._query.clearFocus()
+        self._listing.clearFocus()
         if restore_focus and focus is not None and isValid(focus) and focus.isVisible() and focus.isEnabled():
             focus.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self._move_edge(QRect(self.x(), self.y(), self.width(), 0), 125)
 
-    def hideEvent(self, event: QHideEvent) -> None:
+    def _set_closing(self, closing: bool) -> None:
+        self._closing = closing
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, closing)
+        policy = Qt.FocusPolicy.NoFocus if closing else Qt.FocusPolicy.StrongFocus
+        self._query.setFocusPolicy(policy)
+        self._listing.setFocusPolicy(policy)
+
+    def _detach(self) -> None:
         app = QApplication.instance()
         if app is not None:
             app.removeEventFilter(self)
         self._previous_focus = None
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._expand.stop()
+        self._detach()
+        self.hide()
         super().hideEvent(event)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         kind = event.type()
         if kind == QEvent.Type.WindowDeactivate and watched is self.window():
-            self.dismiss(restore_focus=False)
+            self.hide()
         elif kind in {QEvent.Type.Move, QEvent.Type.Resize} and watched in (self._host, self._anchor):
             self._reposition()
         elif kind == QEvent.Type.MouseButtonPress and isinstance(event, QMouseEvent):
@@ -136,31 +169,73 @@ class AnalysisSearch(QFrame):
             self.retranslate_ui()
         super().changeEvent(event)
 
-    def _populate(self) -> None:
+    def _populate(self, *, opening: bool = False) -> None:
         term = self._query.text().strip().casefold()
-        self._listing.clear()
-        for entry in self._entries:
-            if term not in f"{entry.title} {entry.project}".casefold():
+        matches = [entry for entry in self._entries if term in f"{entry.title} {entry.project}".casefold()]
+        if not opening and matches == self._matches:
+            return
+        current = self._listing.currentRow()
+        selected = self._matches[current] if current >= 0 and not opening else None
+        changed: set[int] = set()
+        next_row = 0
+        for row, entry in enumerate(matches):
+            if entry == selected:
+                next_row = row
+            if row < len(self._matches) and self._matches[row] == entry:
                 continue
-            item = QListWidgetItem(f"{entry.title}   ({entry.project})" if entry.project else entry.title)
+            changed.add(row)
+            item = self._listing.item(row)
+            if item is None:
+                item = QListWidgetItem(self._listing)
+                item.setSizeHint(QSize(0, 32))
+            item.setText(f"{entry.title}   ({entry.project})" if entry.project else entry.title)
+            item.setToolTip(item.text())
             item.setIcon(icon("ph.folder" if entry.kind == "project" else "ph.chat-text"))
             item.setData(Qt.ItemDataRole.UserRole, (entry.kind, entry.id))
-            item.setSizeHint(QSize(0, 32))
-            self._listing.addItem(item)
-        self._listing.setCurrentRow(0)
-        self._listing.setVisible(bool(self._listing.count()))
-        self._empty.setVisible(not self._listing.count())
-        self._reposition()
+        while self._listing.count() > len(matches):
+            self._listing.takeItem(self._listing.count() - 1)
+        self._matches = matches
+        self._listing.setVisible(bool(matches))
+        self._empty.setVisible(not matches)
+        self._reposition(170 if opening else 140)
+        if matches:
+            self._listing.setCurrentRow(next_row)
+            self._listing.scrollToItem(self._listing.currentItem())
+            self._rows.show_changes(set() if opening else changed)
+        elif not opening:
+            reveal(self._empty)
 
-    def _reposition(self) -> None:
+    def _reposition(self, ms: int = 0) -> None:
         center = self._anchor.mapTo(self._host, QPoint(self._anchor.width() // 2, self._anchor.height() + 5))
         width = min(460, self._host.width() - 24)
         left = min(max(center.x() - width // 2, 12), self._host.width() - width - 12)
         rows = self._listing.count()
         results_height = min(8, rows) * 32 + 2 if rows else self._empty.sizeHint().height()
         field_height = max(self._query.minimumHeight(), self._query.sizeHint().height())
-        height = 20 + field_height + results_height
-        self.setGeometry(left, center.y(), width, min(height, self._host.height() - center.y() - 12))
+        height = min(20 + field_height + results_height, self._host.height() - center.y() - 12)
+        self._body.resize(width, height)
+        self._move_edge(QRect(left, center.y(), width, height), ms)
+
+    def _move_edge(self, target: QRect, limit: int) -> None:
+        if self.isHidden():
+            self.setGeometry(target.x(), target.y(), target.width(), 0)
+            self.show()
+        start = self.geometry()
+        self._expand.stop()
+        ms = duration(self, limit) if start != target else 0
+        if not ms:
+            self.setGeometry(target)
+            self._settle()
+            return
+        self._expand.setEasingCurve(QEasingCurve.Type.InQuad if self._closing else QEasingCurve.Type.OutCubic)
+        self._expand.setDuration(ms)
+        self._expand.setStartValue(start)
+        self._expand.setEndValue(target)
+        self._expand.start()
+
+    def _settle(self) -> None:
+        if self._closing:
+            self.hide()
 
     def _choose_current(self) -> None:
         item = self._listing.currentItem()
@@ -168,7 +243,7 @@ class AnalysisSearch(QFrame):
             self._choose(item)
 
     def _choose(self, item: QListWidgetItem) -> None:
-        if self.isVisible():
+        if self.isVisible() and not self._closing:
             kind, key = item.data(Qt.ItemDataRole.UserRole)
             self.dismiss()
             self.entry_selected.emit(kind, key)

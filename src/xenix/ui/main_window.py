@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -35,8 +34,10 @@ from .conversation.shortcuts import ConversationShortcuts
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_text
 from .history import HistoryPanel, HistoryPort
 from .icons import icon
+from .inspector_slide import InspectorSlide
 from .job_center import JobCenterView
 from .layout_debug import dump_layout_if_enabled
+from .motion import PageStack
 from .project_workspace import ProjectWorkspacePage
 from .semantic_identity import identify
 from .settings.contracts import SettingsTab
@@ -258,7 +259,7 @@ class MainWindow(QMainWindow):
         self._splitter.setChildrenCollapsible(False)
         self._splitter.setHandleWidth(3)
         self._splitter.setStyleSheet(f"QSplitter::handle {{ background: {COLORS.subtle}; }}")
-        self._workbench = QStackedWidget(self._splitter)
+        self._workbench = PageStack(self._splitter)
         self._conversation_page = QWidget(self._workbench)
         work_area = QHBoxLayout(self._conversation_page)
         work_area.setContentsMargins(20, 0, 20, GEOMETRY.panel_padding)
@@ -287,7 +288,7 @@ class MainWindow(QMainWindow):
         self._workbench.addWidget(self._conversation_page)
         self._workbench.addWidget(self._project_page)
         self._splitter.addWidget(self._workbench)
-        self._splitter.addWidget(self._inspector)
+        self._inspector_slide = InspectorSlide(self._splitter, self._inspector)
         self._splitter.setStretchFactor(0, 1)
         self._splitter.setStretchFactor(1, 0)
         content_splitter.addWidget(self._splitter)
@@ -383,8 +384,7 @@ class MainWindow(QMainWindow):
 
     def _open_inspector(self) -> None:
         if self._inspector.isHidden():
-            self._inspector.show()
-            self._splitter.setSizes([max(1, self._splitter.width() - 333), 333])
+            self._inspector_slide.set_open(True)
             self._inspector.refresh(force=True)
         self._sync_inspector_buttons()
 
@@ -408,7 +408,7 @@ class MainWindow(QMainWindow):
     def _close_inspector(self, *, restore_focus: bool = True) -> None:
         mode = self._inspector.mode
         was_open = not self._inspector.isHidden()
-        self._inspector.hide()
+        self._inspector_slide.set_open(False)
         self._sync_inspector_buttons()
         if restore_focus and was_open:
             if mode == "background":

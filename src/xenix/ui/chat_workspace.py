@@ -48,6 +48,7 @@ from .conversation.turn_controller import (
     TurnUpdate,
 )
 from .history import HistoryPanel
+from .motion import reveal
 
 if TYPE_CHECKING:
     from ..consumer_gateway import ConsumerTurn
@@ -478,6 +479,9 @@ class ChatWorkspace(QObject):
             self._thread_detail_view.show_operation_error(str(exc))
             return
         QGuiApplication.clipboard().setMimeData(message_clipboard(draft.text, draft.paths))
+        bubble = self._thread_detail_view.timeline.message_bubbles_by_id.get(message_id)
+        if bubble is not None:
+            bubble.confirm_copy()
         if any(attachment.path is None for attachment in draft.attachments):
             self._thread_detail_view.show_operation_status(self.tr("Some attachment paths are unavailable."))
 
@@ -616,6 +620,8 @@ class ChatWorkspace(QObject):
                 if event.chatbot_events is not None
                 else self._agent_harness_service.project_chatbot_events(event.snapshot)
             )
+            if update.acknowledge_composer:
+                self._thread_detail_view.timeline.reveal_submission()
             if update.action is TurnAction.FINAL_SNAPSHOT:
                 self._thread_detail_view.set_running(False)
             self.conversation_changed.emit(event.snapshot.thread.id)
@@ -808,6 +814,7 @@ class ChatWorkspace(QObject):
         self._thread_detail_view.clear_messages()
         self._thread_detail_view.set_draft_view(True)
         self._thread_detail_view.composer.editor.setFocus()
+        reveal(self._thread_detail_view.composer)
 
     def choose_draft_project(self, project_id: int | None) -> None:
         if self.conversation_thread_id is None:
@@ -815,11 +822,14 @@ class ChatWorkspace(QObject):
             self.conversation_changed.emit(None)
 
     def _open_history_thread(self, thread_id: int) -> None:
+        switching = thread_id != self.conversation_thread_id and self._thread_detail_view.isVisible()
         snapshot = self._agent_harness_service.get_thread_snapshot(thread_id)
         self._select_conversation_thread(thread_id, project_id=snapshot.thread.project_id)
         self._thread_detail_view.set_draft_view(False)
         self._sync_thread_model_picker(snapshot)
         self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
+        if switching:
+            reveal(self._thread_detail_view.timeline)
         self._drain_queue(self._lane)
 
     conversation_changed = Signal(object)

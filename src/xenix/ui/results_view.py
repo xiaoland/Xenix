@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QScrollArea,
-    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -30,13 +29,14 @@ from ..services.artifact_service import ResolvedArtifact, build_artifact_uri
 from ..services.audit_contracts import AuditDetail, AuditFile, AuditMembership, AuditReference, AuditScope, AuditSummary
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
+from .motion import CatalogRows, PageStack, reveal
+from .picker import Picker
 from .design import (
     COLORS,
     GEOMETRY,
     apply_theme,
     inspector_page_layout,
     style_button,
-    style_combo,
     style_input,
     style_scrollbar,
     style_table,
@@ -95,8 +95,8 @@ class ResultsView(QWidget):
         self._detail_read = AsyncRead(self)
         self._list_read.loaded.connect(self._on_list)
         self._detail_read.loaded.connect(self._on_detail)
-        self._category = QComboBox(self)
-        self._membership = identify(QComboBox(self), "results.membership")
+        self._category = Picker(self)
+        self._membership = identify(Picker(self), "results.membership")
         self._search = QLineEdit(self)
         style_input(self._search)
         self._search.setClearButtonEnabled(True)
@@ -110,6 +110,7 @@ class ResultsView(QWidget):
         self._search.textChanged.connect(self._filter_changed)
         self._list = identify(QTableWidget(0, 1, self), "results.list")
         style_table(self._list, transient_scrollbar=True)
+        self._rows = CatalogRows(self._list, self._catalog_state)
         self._list.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._list.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._list.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -159,7 +160,7 @@ class ResultsView(QWidget):
         self._evidence = identify(self._detail_text(), "results.evidence")
         self._record = self._detail_text()
         self._record.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._files = QComboBox(self)
+        self._files = Picker(self)
         self._open = identify(QPushButton(self), "workbench.inspector.open-original")
         self._open.setIcon(icon("ph.arrow-square-out", color=COLORS.on_action))
         self._open.clicked.connect(self._open_file)
@@ -174,7 +175,6 @@ class ResultsView(QWidget):
         for combo in (self._membership, self._category, self._files):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            style_combo(combo)
         style_button(self._open, "primary")
         for button in (self._refresh, self._more, self._back, self._clear_task):
             style_button(button, "quiet")
@@ -210,7 +210,7 @@ class ResultsView(QWidget):
         detail.addWidget(self._data)
         detail.addWidget(self._job)
         detail.addStretch()
-        self._view = QStackedWidget(self)
+        self._view = PageStack(self)
         self._view.addWidget(self._catalog)
         self._view.addWidget(self._detail_page)
         self._view.currentChanged.connect(self._sync_view)
@@ -240,7 +240,7 @@ class ResultsView(QWidget):
             self._membership.setCurrentIndex(0)
             self._category.setCurrentIndex(0)
             self._search.clear()
-        self._filter_changed()
+        self._filter_changed(reset=True)
 
     def focus_task(self, task_id: int) -> None:
         self._task_id = task_id
@@ -248,7 +248,7 @@ class ResultsView(QWidget):
             self._membership.setCurrentIndex(0)
             self._category.setCurrentIndex(0)
             self._search.clear()
-        self._filter_changed(open_single=True)
+        self._filter_changed(reset=True, open_single=True)
 
     def show_artifact(self, artifact: ResolvedArtifact | None) -> None:
         if self._task_id is not None:
@@ -316,20 +316,20 @@ class ResultsView(QWidget):
         self._task_id = None
         self._filter_changed()
 
-    def _filter_changed(self, *_args, open_single: bool = False) -> None:
+    def _filter_changed(self, *_args: object, reset: bool = False, open_single: bool = False) -> None:
         self._show_catalog(refresh=False)
         self._open_single = open_single
         self._limit = 50
-        self._items = []
         self._reference = None
         self._list_loading = False
         self._list_read.invalidate()
         self._more.hide()
-        self._list.hide()
-        self._list.setRowCount(0)
+        self._rows.begin_filter(reset=reset)
+        if reset:
+            self._items = []
+            self._list.hide()
         self._clear_detail()
         self._sync_catalog_controls()
-        self._catalog_state.clear()
         self.refresh()
 
     def refresh(self) -> None:
@@ -362,7 +362,10 @@ class ResultsView(QWidget):
 
     def _on_list(self, result: list[AuditSummary] | Exception) -> None:
         self._list_loading = False
+        filtering = self._rows.end_filter(failed=isinstance(result, Exception))
         if isinstance(result, Exception):
+            if filtering:
+                self._items = []
             self._catalog_state.setText(self.tr("Results could not be loaded. Retry with Refresh."))
             self._list.setVisible(self._list.rowCount() > 0)
             self._timer.stop()
@@ -370,11 +373,12 @@ class ResultsView(QWidget):
             return
         if self.isVisible() and not self._timer.isActive():
             self._timer.start()
+        previous = self._items
         self._items = result[: self._limit]
         self._more.setVisible(len(result) > self._limit)
         active = self._list.currentItem()
         selected_reference = self._reference if self._view.currentWidget() is self._detail_page else (
-            active.data(Qt.UserRole) if active is not None else self._reference
+            active.data(Qt.ItemDataRole.UserRole) if active is not None else self._reference
         )
         scrollbar = self._list.verticalScrollBar()
         scroll_position = scrollbar.value()
@@ -385,14 +389,15 @@ class ResultsView(QWidget):
         for index, item in enumerate(self._items):
             text = f"{item.title}\n{self._category_label(item.category)}  {item.created_at.astimezone():%m-%d %H:%M}"
             row = QTableWidgetItem(text)
-            row.setData(Qt.UserRole, item.reference)
+            row.setData(Qt.ItemDataRole.UserRole, item.reference)
             row.setToolTip(item.title)
             self._list.setItem(index, 0, row)
             if item.reference == selected_reference:
                 selected = index
         if self._items:
             self._list.selectRow(selected)
-            scrollbar.setValue(scroll_position)
+            if not filtering:
+                scrollbar.setValue(scroll_position)
         blocker.unblock()
         filtered = bool(self._category.currentData() or self._search.text().strip() or self._task_id is not None)
         if self._items:
@@ -403,6 +408,14 @@ class ResultsView(QWidget):
             self._catalog_state.setText(self.tr("No referenced results in this conversation."))
         else:
             self._catalog_state.setText(self.tr("No results yet."))
+        if filtering:
+            if self._items:
+                self._rows.show_changes({
+                    i for i, item in enumerate(self._items)
+                    if i >= len(previous) or previous[i].reference != item.reference
+                })
+            elif previous:
+                reveal(self._catalog_state)
         if self._open_single:
             self._open_single = False
             if len(result) == 1 and self._view.currentWidget() is self._catalog:
