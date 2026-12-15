@@ -19,9 +19,10 @@ from ..consumer_api import inputs, models
 from ..consumer_api import operations as api
 from ..consumer_credentials import Credential
 from ..resources import package_resource_path
-from .picker import Picker
 from .design import style_button, style_checkbox, style_input, style_text
+from .icons import icon, wechat_icon
 from .motion import reveal
+from .picker import Picker
 from .semantic_identity import identify
 
 
@@ -56,6 +57,19 @@ def account_error(code: str) -> str:
     }.get(code, QCoreApplication.translate("Account", "Account service unavailable. Try again later."))
 
 
+def identity_icon(kind: str) -> QIcon:
+    if kind == "wechat":
+        return wechat_icon()
+    return icon("ph.envelope-simple" if kind == "email" else "ph.device-mobile")
+
+
+def identity_label(identity: models.IdentityResponse) -> str:
+    # WeChat has no user-facing identifier. Localize the provider name here.
+    if identity.kind == "wechat":
+        return QCoreApplication.translate("Account", "WeChat")
+    return identity.label
+
+
 type ReauthScope = inputs.UnlinkIdentityRequest | inputs.RevokeSessionRequest | inputs.RevokeAllSessionsRequest
 
 
@@ -65,6 +79,7 @@ class ConsumerAuth(QWidget):
         self.session = session
         self.on_done = on_done
         self.scope: ReauthScope | None = None
+        self._description: Callable[[], str] | None = None
         self.challenge: models.ChallengeResponse | None = None
         self.identities: list[models.IdentityResponse] = []
         self._reply: QNetworkReply | None = None
@@ -85,7 +100,7 @@ class ConsumerAuth(QWidget):
         layout.setSpacing(12)
         heading = QHBoxLayout()
         self.brand = QLabel()
-        self.brand.setPixmap(QIcon(str(package_resource_path("app-icon.svg"))).pixmap(QSize(30, 30), self.devicePixelRatioF()))
+        self._logo = QIcon(str(package_resource_path("app-icon.svg")))
         heading.addWidget(self.brand)
         self.title = QLabel()
         style_text(self.title, "title")
@@ -136,6 +151,8 @@ class ConsumerAuth(QWidget):
         style_button(self.send, "primary")
         style_button(self.submit, "primary")
         style_button(self.wechat, "secondary")
+        self.wechat.setIcon(wechat_icon())
+        self.wechat.setIconSize(QSize(22, 22))
         style_button(self.retry, "primary")
         style_button(self.forget, "secondary")
         style_button(self.cancel, "quiet", compact=True)
@@ -170,21 +187,19 @@ class ConsumerAuth(QWidget):
 
     def start(
         self, *, scope: ReauthScope | None = None, identities: list[models.IdentityResponse] | None = None,
-        description: str = "",
+        description: Callable[[], str] | None = None,
     ) -> None:
         self.stop()
         self.scope = scope
+        self._description = description
         self.identities = identities or []
         self._error = self.session.notice
         self.address.clear()
         self.method.blockSignals(True)
         self.method.clear()
         for identity in self.identities:
-            self.method.addItem(identity.label, identity.kind)
+            self.method.addItem(identity_icon(identity.kind), identity_label(identity), identity.kind)
         self.method.blockSignals(False)
-        if scope and len(self.identities) == 1:
-            description = "\n".join((description, self.identities[0].label)).strip()
-        self.info.setText(description)
         self.retranslate_ui()
 
     def stop(self) -> None:
@@ -214,6 +229,8 @@ class ConsumerAuth(QWidget):
             self.window().close()
 
     def retranslate_ui(self) -> None:
+        for i, identity in enumerate(self.identities):
+            self.method.setItemText(i, identity_label(identity))
         self.method.setAccessibleName(self.tr("Verify with"))
         for editor, name in (
             (self.address, self.tr("Phone number or email")),
@@ -235,6 +252,25 @@ class ConsumerAuth(QWidget):
 
     def _is_wechat(self) -> bool:
         return self.method.currentData() == "wechat" if self.scope else self._wechat
+
+    def _instructions(self) -> str:
+        lines = [self._description()] if self._description else []
+        if self._prompt:
+            return "\n".join(lines)
+        if self._is_wechat():
+            if not self.challenge:
+                lines.append(self.tr("WeChat authorization will open in your browser."))
+        elif self.challenge:
+            if self.scope:
+                recipient = self.method.currentText()
+            else:
+                address = self.address.text().strip()
+                local, at, domain = address.partition("@")
+                recipient = f"{local[:1]}***@{domain}" if at else f"***{address[-4:]}"
+            lines.append(self.tr("Code sent to {recipient}").format(recipient=recipient))
+        elif self.scope and len(self.identities) == 1:
+            lines.append(self.method.currentText())
+        return "\n".join(lines)
 
     def _sync(self) -> None:
         login = self.session.active is None
@@ -260,7 +296,12 @@ class ConsumerAuth(QWidget):
         else:
             title = self.tr("Link a sign-in method")
         self.title.setText(title)
-        self.brand.setVisible(login and entry)
+        show_mark = self._wechat and not self._prompt
+        self.brand.setVisible((login and entry) or show_mark)
+        if not self.brand.isHidden():
+            mark = self.wechat.icon() if show_mark else self._logo
+            self.brand.setPixmap(mark.pixmap(QSize(30, 30), self.devicePixelRatioF()))
+        self.info.setText(self._instructions())
         self.info.setVisible(bool(self.info.text()))
         self.method.setVisible(entry and bool(self.scope) and len(self.identities) > 1)
         self.address.setVisible(entry and not self.scope)

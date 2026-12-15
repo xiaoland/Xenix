@@ -9,20 +9,20 @@ from io import BytesIO
 from uuid import uuid4
 
 import segno
-from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from ..consumer import AccountSession, ConsumerSession
 from ..consumer_api import models
 from ..consumer_api import operations as api
-from .consumer_auth import ConsumerAuth, ReauthScope, account_error
+from .consumer_auth import ConsumerAuth, ReauthScope, account_error, identity_icon, identity_label
 from .design import COLORS, ButtonRole, TextRole, apply_theme, style_button, style_scrollbar, style_text
 from .dialogs import confirm_action
-from .icons import icon
+from .icons import icon, wechat_icon
 from .motion import reveal
 from .semantic_identity import identify, identify_repeated_item
 
@@ -108,6 +108,32 @@ def _details(layout: QVBoxLayout, button: QPushButton, text: str) -> None:
     layout.addWidget(detail)
 
 
+class ConsumerAccountButton(QPushButton):
+    """Keep account identity out of the shared workbench title bar."""
+
+    def __init__(self, session: ConsumerSession, open_account: Callable[[QWidget], None]) -> None:
+        super().__init__()
+        identify(self, "workbench.account")
+        self._session = session
+        self.clicked.connect(lambda: open_account(self.window()))
+        session.changed.connect(self._refresh)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        self.setIcon(icon("ph.user-circle-fill" if self._session.active else "ph.user-circle"))
+        if self._session.restoring:
+            self.setText(self.tr("Signing in…"))
+        elif self._session.active:
+            self.setText(self.tr("My account"))
+        else:
+            self.setText(self.tr("Sign in"))
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self._refresh()
+        super().changeEvent(event)
+
+
 class ConsumerAccountDialog(QDialog):
     def __init__(self, session: ConsumerSession, parent: QWidget) -> None:
         super().__init__(parent)
@@ -135,11 +161,14 @@ class ConsumerAccountDialog(QDialog):
         self.profile.setIcon(icon("ph.user-circle"))
         self.back = identify(_button("", self._back, "quiet"), "account.back")
         self.back.setIcon(icon("ph.arrow-left"))
+        self.payment_mark = QLabel()
+        self.payment_mark.setPixmap(wechat_icon(payment=True).pixmap(QSize(23, 23), self.devicePixelRatioF()))
         self.heading = _label("", "heading")
         header = QHBoxLayout()
         header.setSpacing(4)
         header.addWidget(self.profile)
         header.addWidget(self.back)
+        header.addWidget(self.payment_mark)
         header.addWidget(self.heading)
         header.addStretch()
         body.addLayout(header)
@@ -373,6 +402,7 @@ class ConsumerAccountDialog(QDialog):
         purchase_complete = self.page == STORE and self.order is not None and self.order.status == "fulfilled"
         self.back.setVisible(not home and not purchase_complete)
         self.heading.setVisible(not home and not purchase_complete)
+        self.payment_mark.setVisible(self.order is not None and self.order.status == "pending_payment")
         name = me.email or self.tr("Xenix account") + " · " + me.id[:8]
         self.profile.setText(self.profile.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, 280) + "  ›")
         self.profile.setToolTip(name + " · " + self.tr("Account and security"))
@@ -523,7 +553,12 @@ class ConsumerAccountDialog(QDialog):
         if not self.quotes:
             layout.addWidget(_label(self.tr("No offers are available.")))
             return
-        layout.addWidget(_label(self.tr("Pay with WeChat"), "caption"))
+        payment = QHBoxLayout()
+        mark = QLabel()
+        mark.setPixmap(self.payment_mark.pixmap())
+        payment.addWidget(mark)
+        payment.addWidget(_label(self.tr("Pay with WeChat"), "caption"), 1)
+        layout.addLayout(payment)
         for quote in self.quotes:
             quantity = self.tr("{credits} credits").format(credits=f"{quote.credits:,}")
             title = f"{quote.name} · {quantity}"
@@ -614,7 +649,13 @@ class ConsumerAccountDialog(QDialog):
         self.heading.setText(self.tr("WeChat Pay") if pending else self.tr("Order details"))
         quantity = self.tr("{credits} credits").format(credits=f"{quote.credits:,}")
         layout.addStretch()
+        if complete:
+            check = QLabel()
+            check.setPixmap(icon("ph.check-circle-fill", color=COLORS.success).pixmap(QSize(36, 36), self.devicePixelRatioF()))
+            layout.addWidget(check, 0, CENTER)
         summary = f"{quote.name} · {quantity}"
+        if not pending and self.page == STORE:
+            summary += " · " + _price(quote)
         if pending and (self.page == ORDERS or quote.validDays):
             summary += " · " + self._terms(quote)
         layout.addWidget(_center(summary))
@@ -673,7 +714,7 @@ class ConsumerAccountDialog(QDialog):
         if complete:
             layout.addStretch()
 
-    def _verify(self, scope: ReauthScope, description: str) -> None:
+    def _verify(self, scope: ReauthScope, description: Callable[[], str]) -> None:
         self._cancel()
         self.account.hide()
         self.auth.start(scope=scope, identities=self.identities, description=description)
@@ -707,19 +748,30 @@ class ConsumerAccountDialog(QDialog):
             self._render_devices(layout)
 
     def _render_methods(self, layout: QVBoxLayout) -> None:
-        for identity in self.identities:
-            row = QHBoxLayout()
-            kind = {"email": self.tr("Email"), "sms": self.tr("Phone"), "wechat": self.tr("WeChat")}[identity.kind]
-            row.addWidget(_label(f"{kind}    {identity.label}"), 1)
+        methods = QGridLayout()
+        methods.setColumnStretch(2, 1)
+        for row, identity in enumerate(self.identities):
+            mark = QLabel()
+            mark.setPixmap(identity_icon(identity.kind).pixmap(QSize(21, 21), self.devicePixelRatioF()))
+            methods.addWidget(mark, row, 0)
+            if identity.kind == "wechat":
+                methods.addWidget(_label(identity_label(identity)), row, 1, 1, 2)
+            else:
+                kind = self.tr("Email") if identity.kind == "email" else self.tr("Phone")
+                methods.addWidget(_label(kind), row, 1)
+                methods.addWidget(_label(identity.label), row, 2)
+
+            def describe_unlink(target: models.IdentityResponse = identity) -> str:
+                return self.tr("Verify to unlink {identity}.").format(identity=identity_label(target))
+
             unlink = _button(self.tr("Unlink"), partial(self._verify,
-                {"action": "unlink_identity", "targetId": identity.id},
-                self.tr("Verify to unlink {identity}.").format(identity=identity.label),
+                {"action": "unlink_identity", "targetId": identity.id}, describe_unlink,
             ), "destructive")
             unlink.setEnabled(len(self.identities) > 1)
             if not unlink.isEnabled():
                 unlink.setToolTip(account_error("last_identity"))
-            row.addWidget(identify(unlink, "account.unlink"))
-            layout.addLayout(row)
+            methods.addWidget(identify(unlink, "account.unlink"), row, 3)
+        layout.addLayout(methods)
         layout.addWidget(identify(_button(self.tr("Link method"), self._bind), "account.bind"))
         if self.session.active:
             reference = _button(self.tr("Account ID"), None, "quiet")
@@ -735,15 +787,18 @@ class ConsumerAccountDialog(QDialog):
                 row.addWidget(expiry)
             else:
                 row.addWidget(_label(self.tr("Signed in {time}").format(time=_time(session.createdAt))), 1)
+
+                def describe_revoke(at: str = session.createdAt) -> str:
+                    return self.tr("Verify to revoke the session started {time}.").format(time=_time(at))
+
                 revoke = _button(self.tr("Revoke"), partial(self._verify,
-                    {"action": "revoke_session", "targetId": session.id},
-                    self.tr("Verify to revoke the session started {time}.").format(time=_time(session.createdAt)),
+                    {"action": "revoke_session", "targetId": session.id}, describe_revoke,
                 ), "destructive")
                 row.addWidget(identify(revoke, "account.revoke"))
             layout.addLayout(row)
         if not any(not device.current for device in self.sessions):
             return
         all_sessions = _button(self.tr("Sign out everywhere"), lambda: self._verify(
-            {"action": "revoke_all_sessions"}, self.tr("Verify to end all sessions, including this one."),
+            {"action": "revoke_all_sessions"}, lambda: self.tr("Verify to end all sessions, including this one."),
         ), "destructive")
         layout.addWidget(identify(all_sessions, "account.revoke-all"), 0, Qt.AlignmentFlag.AlignRight)

@@ -32,6 +32,10 @@ def icon(name: str, *, color: QColor | str = DEFAULT_ICON_COLOR, rotation: int =
     return qta.icon(name, color=_color_value(color), draw="path", scale_factor=1.1, rotated=rotation)
 
 
+def wechat_icon(*, payment: bool = False) -> QIcon:
+    return icon("ri.wechat-pay-fill" if payment else "ri.wechat-fill", color="#07C160")
+
+
 def tool_icon(icon_key: str | None, *, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
     return icon(_TOOL_ICON_NAMES.get(icon_key or "tool", _TOOL_ICON_NAMES["tool"]), color=color)
 

@@ -79,11 +79,9 @@ def build_settings_provider_and_ocr(_context: ScenarioContext) -> ScenarioHandle
         models=["fast", "reasoning"], embedding_models=["semantic-search"],
     )], root)
     ocr = OcrSettings(_SyntheticOcr())
-    ocr_card = Card()
-    ocr_card.set_content(ocr)
     layout.addWidget(editor, 2)
     status_column = QVBoxLayout()
-    status_column.addWidget(ocr_card)
+    status_column.addWidget(Card(ocr))
     status_column.addStretch(1)
     layout.addLayout(status_column, 1)
     ocr.activate()

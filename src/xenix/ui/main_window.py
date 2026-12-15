@@ -72,7 +72,7 @@ class MainWindow(QMainWindow):
         auxiliary_factory: Callable[[QWidget], AuxiliaryWindowCoordinator],
         conversation_executor: SubmissionExecutor | None = None,
         shortcut_settings_path: Path | None = None,
-        open_account: Callable[[QWidget], None] | None = None,
+        account_button: QPushButton | None = None,
         admit_chat: Callable[[QWidget], bool] | None = None,
     ) -> None:
         super().__init__()
@@ -84,12 +84,7 @@ class MainWindow(QMainWindow):
         self._auxiliary_windows.settings_saved.connect(self._reload_agent_provider)
 
         self._title_label = QLabel(parent=self)
-        self._account_button: QPushButton | None = None
-        if open_account is not None:
-            self._account_button = QPushButton(parent=self)
-            self._account_button.setIcon(icon("ph.user-circle"))
-            self._account_button.clicked.connect(lambda: open_account(self))
-            identify(self._account_button, "workbench.account")
+        self._account_button = account_button
         self._find_button = QPushButton(parent=self)
         self._find_button.setIcon(icon("ph.magnifying-glass"))
         self._find_button.clicked.connect(self._find_analysis)
@@ -114,7 +109,7 @@ class MainWindow(QMainWindow):
             ),
             parent=self,
         )
-        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if open_account else None)
+        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if account_button is not None else None)
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = WorkbenchInspector(audit, artifact_service, datasets, jobs_factory, self)
         self._inspector.hide()
@@ -533,7 +528,6 @@ class MainWindow(QMainWindow):
     def retranslate_ui(self) -> None:
         if self._account_button is not None:
             self.setWindowTitle(self.tr("Xenix"))
-            self._account_button.setText(self.tr("Account"))
         else:
             self.setWindowTitle(self.tr("Xenix Native"))
         self._title_label.setText(self.tr("Xenix"))

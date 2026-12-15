@@ -19,7 +19,7 @@ from xenix.consumer_credentials import Credential
 from xenix.consumer_gateway import LocalWorkers
 from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
-from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET, ConsumerAccountDialog
+from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET, ConsumerAccountButton, ConsumerAccountDialog
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
 from xenix.ui.settings import SettingsDialog, SettingsTab
 
@@ -156,6 +156,7 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     qtbot.waitUntil(lambda: dialog.order is not None)
     assert backend.calls[-1].headers["idempotency-key"] == first_key
     assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "wechat"}
+    assert dialog.payment_mark.isVisible() and not dialog.payment_mark.pixmap().isNull()
     assert find_control(dialog, "account.payment-qr", QLabel).pixmap().width() > 100
     capture(dialog, "payment")
     backend.respond("GET", "/v1/orders", {"items": [order], "nextCursor": None})
@@ -169,7 +170,7 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     backend.get("/v1/wallet", available=purchased)
     find_control(dialog, "account.view-order", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.wallet is not None and dialog.wallet.available == purchased)
-    assert dialog.order.status == "fulfilled"
+    assert dialog.order.status == "fulfilled" and not dialog.payment_mark.isVisible()
     assert not find_controls(dialog, "account.payment-qr")
     capture(dialog, "fulfilled")
     backend.get("/v1/me")
@@ -211,6 +212,32 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     assert all(call.path.startswith("/v1/") for call in backend.calls)
 
 
+def test_wechat_unlink_keeps_its_target_and_verification_method_across_languages(desktop, qtbot, qapp, app_paths):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    find_control(dialog, "account.security", QPushButton).click()
+    email = sample("GET /v1/me/identities")["identities"][0]
+    wechat = email | {"id": str(uuid4()), "kind": "wechat", "label": "微信"}
+    backend.get("/v1/me/identities", identities=[email, wechat])
+    find_control(dialog, "account.methods", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == METHODS)
+    assert [w.text() for w in dialog.view.widget().findChildren(QLabel) if "微信" in w.text()] == ["微信"]
+    find_controls(dialog, "account.unlink", QPushButton)[1].click()
+    auth = dialog.auth
+    auth.method.setCurrentIndex(1)
+    TranslationManager(qapp, app_paths).set_locale("ja_JP", persist=False)
+    qtbot.waitUntil(lambda: auth.method.currentText() == "WeChat")
+    assert auth.method.currentData() == "wechat" and not auth.method.itemIcon(1).isNull()
+    assert "WeChat" in auth.info.text() and "微信" not in auth.info.text()
+    auth.method.setCurrentIndex(0)
+    challenge(backend, "reauth")
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    assert backend.calls[-1].data["scope"]["targetId"] == wechat["id"]
+    assert backend.calls[-1].data["identityId"] == email["id"]
+    assert email["label"] in auth.info.text()
+
+
 def test_link_sms_verify_revoke_and_sign_out_everywhere(qtbot, desktop):
     backend, session, dialog, store = desktop
     sign_in(qtbot, backend, dialog)
@@ -228,6 +255,7 @@ def test_link_sms_verify_revoke_and_sign_out_everywhere(qtbot, desktop):
     path = challenge(backend, "sms")
     auth.send.click()
     qtbot.waitUntil(auth.code.isVisible)
+    assert "0000" in auth.info.text() and "13800000000" not in auth.info.text()
     assert backend.calls[-1].data == {"purpose": "bind", "identity": {"kind": "sms", "phone": "13800000000"}}
     backend.respond("POST", path, sample("POST " + VERIFY, "wrong_code"), status=401)
     auth.code.setText("000000")
@@ -278,7 +306,9 @@ def test_wechat_wait_and_denial_do_not_sign_in_or_send_a_control_request(desktop
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
     path = challenge(backend, "wechat")
     auth = dialog.auth
+    assert not auth.wechat.icon().isNull()
     auth.wechat.click()
+    assert auth.brand.isVisible() and "浏览器" in auth.info.text()
     auth.send.click()
     qtbot.waitUntil(lambda: bool(opened))
     assert opened == [backend.url + "/authorize"]
@@ -291,6 +321,7 @@ def test_wechat_wait_and_denial_do_not_sign_in_or_send_a_control_request(desktop
     qtbot.waitUntil(lambda: auth.challenge is None)
     assert len(backend.calls) == 3
     assert session.active is None and auth.feedback.text()
+    assert auth.address.isVisible() and not auth.info.isVisible()
 
 
 def test_recovery_verifies_owner_and_discards_late_responses(qtbot):
@@ -388,6 +419,29 @@ def test_reprice_expiry_closing_and_closed_orders(qtbot, desktop, monkeypatch):
     assert not dialog._poll.isActive() and not session.checkout_keys
 
 
+def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(qtbot, desktop):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/catalog", "available")
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    order = sample("POST /v1/orders", "pending") | {"createdAt": instant(-10), "expiresAt": instant(600)}
+    backend.respond("POST", "/v1/orders", order)
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    path = "/v1/orders/" + order["id"]
+    price = f"¥{order['quote']['amount'] / 100:.2f}"
+    for state, expected in (("paid", "已付款，积分发放中"), ("fulfilled", "积分已到账")):
+        backend.respond("GET", path, order | {"status": state, "payment": None})
+        if state == "fulfilled":
+            backend.balance()
+        dialog.refresh.click()
+        qtbot.waitUntil(lambda expected_state=state: dialog.order.status == expected_state and dialog.refresh.isEnabled())
+        assert not dialog.payment_mark.isVisible() and not find_controls(dialog, "account.payment-qr")
+        assert find_control(dialog, "account.order-status", QLabel).text() == expected
+        assert any(price in label.text() for label in dialog.view.widget().findChildren(QLabel))
+
+
 def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtbot, desktop):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
@@ -418,12 +472,17 @@ def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtb
 
 def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
     backend, session, dialog, store = desktop
+    entry = ConsumerAccountButton(session, lambda _: None)
+    qtbot.addWidget(entry)
+    assert entry.text() == "登录"
     credential = Credential(sample("GET /v1/me")["id"], "c" * 43)
     for retry in (False, True):
         store.current = credential
         backend.respond("GET", "/v1/me", {}, status=503)
         session.restore()
+        assert entry.text() == "正在登录…"
         qtbot.waitUntil(lambda: session.notice == "restore_failed")
+        assert entry.text() == "登录"
         assert not session.active and store.read() == credential
         capture(dialog, "recovery")
         if retry:
@@ -432,6 +491,9 @@ def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
             dialog.auth.retry.click()
             qtbot.waitUntil(lambda: dialog.loaded == WALLET)
             assert session.active.account.id == credential.account_id
+            assert entry.text() == "我的账号"
+            session.clear()
+            assert entry.text() == "登录"
         else:
             dialog.auth.forget.click()
             assert not store.read() and session.notice == "signout_offline"

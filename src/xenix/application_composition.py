@@ -46,10 +46,10 @@ def build_workbench_window(
     workers = None
     admit_chat = None
     embedding_settings = None
-    open_account = None
+    account_button = None
     if consumer_session is not None:
         from .consumer_gateway import ConsumerLLMService, ConsumerEmbeddingService, ConsumerEmbeddingSettings, LocalWorkers
-        from .ui.consumer_account import ConsumerAccountDialog
+        from .ui.consumer_account import ConsumerAccountButton, ConsumerAccountDialog
 
         lifetime.add_cleanup("consumer account", consumer_session.shutdown)
         llm_service = ConsumerLLMService(consumer_session)
@@ -70,7 +70,7 @@ def build_workbench_window(
                 return False
             return True
 
-        open_account = show_account
+        account_button = ConsumerAccountButton(consumer_session, show_account)
         admit_chat = require_chat
     paddle_ocr_deployment = PaddleOcrDeploymentService(paths, automatic=consumer_session is not None)
     runtime = build_runtime_services(
@@ -169,7 +169,7 @@ def build_workbench_window(
         datasets=agent_services.datasets,
         jobs_factory=create_job_center,
         auxiliary_factory=create_auxiliary,
-        open_account=open_account,
+        account_button=account_button,
         admit_chat=admit_chat,
     )
     lifetime.add_cleanup("main window", window.close)

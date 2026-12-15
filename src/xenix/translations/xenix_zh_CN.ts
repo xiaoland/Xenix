@@ -4,52 +4,57 @@
 <context>
     <name>AboutDialog</name>
     <message>
-        <location filename="../ui/about_dialog.py" line="116"/>
+        <location filename="../ui/about_dialog.py" line="128"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="117"/>
+        <location filename="../ui/about_dialog.py" line="129"/>
         <source>App home</source>
         <translation>应用目录</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="118"/>
+        <location filename="../ui/about_dialog.py" line="130"/>
         <source>State</source>
         <translation>状态目录</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="119"/>
+        <location filename="../ui/about_dialog.py" line="131"/>
         <source>Artifacts</source>
         <translation>制品目录</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="120"/>
+        <location filename="../ui/about_dialog.py" line="132"/>
         <source>Database</source>
         <translation>数据库</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="121"/>
+        <location filename="../ui/about_dialog.py" line="133"/>
         <source>Current log file</source>
         <translation>当前日志文件</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="122"/>
+        <location filename="../ui/about_dialog.py" line="134"/>
         <source>App version</source>
         <translation>应用版本</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="123"/>
+        <location filename="../ui/about_dialog.py" line="135"/>
+        <source>Diagnostic information</source>
+        <translation>诊断信息</translation>
+    </message>
+    <message>
+        <location filename="../ui/about_dialog.py" line="136"/>
         <source>Build commit</source>
         <translation>构建提交</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="124"/>
+        <location filename="../ui/about_dialog.py" line="137"/>
         <source>Open log directory</source>
         <translation>打开日志目录</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="125"/>
+        <location filename="../ui/about_dialog.py" line="138"/>
         <source>Check for updates</source>
         <translation>检查更新</translation>
     </message>
@@ -85,134 +90,139 @@
 <context>
     <name>Account</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="31"/>
+        <location filename="../ui/consumer_auth.py" line="32"/>
         <source>Check the information you entered.</source>
         <translation>请检查填写的信息。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="32"/>
+        <location filename="../ui/consumer_auth.py" line="33"/>
         <source>Verification failed. Check your code and try again.</source>
         <translation>验证失败，请检查验证码后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="33"/>
+        <location filename="../ui/consumer_auth.py" line="34"/>
         <source>Verification expired. Request a new code or authorization.</source>
         <translation>验证已过期，请重新获取验证码或授权。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="34"/>
+        <location filename="../ui/consumer_auth.py" line="35"/>
         <source>Your session has expired. Sign in again.</source>
         <translation>登录已过期，请重新登录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="35"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>A valid invitation code is required. Start again with your invitation.</source>
         <translation>注册需要有效的邀请码，请返回并输入邀请码。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="36"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>该身份已关联其他账号。如需帮助，请联系支持人员。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="37"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>Keep at least one sign-in method.</source>
         <translation>请至少保留一种登录方式。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="38"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>请重新验证身份后再操作。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>WeChat authorization was denied.</source>
         <translation>微信授权已被拒绝。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>微信授权已取消。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="41"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>请求过于频繁，请稍后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="42"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>Could not send a code. Try again later.</source>
         <translation>验证码发送失败，请稍后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="43"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>微信暂不可用，请稍后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="44"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>连接失败，请检查网络后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="45"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>The account service returned an invalid response.</source>
         <translation>账号服务返回的数据有误。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="46"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>未找到记录，请刷新后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="47"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>列表已变化，请刷新查看最新记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="48"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>价格或条款已变化，请刷新并确认新报价后再购买。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="49"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>WeChat Pay is unavailable. Try again later.</source>
         <translation>微信支付暂不可用，请稍后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="50"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>订单已变化，请刷新查看状态。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>订单冲突，请先查看已有订单再购买。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="52"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Windows credentials are unavailable. Sign in again next time.</source>
         <translation>Windows 凭据不可用，下次使用时需要重新登录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="53"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>Could not remove the saved Windows credential. Revoke this session on another device.</source>
         <translation>无法删除已保存的 Windows 凭据，请在其他设备上撤销此次登录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="54"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>无法验证已保存的登录信息，请检查网络后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="55"/>
+        <location filename="../ui/consumer_auth.py" line="56"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>本机已退出。服务器上的登录可能仍然有效，可在其他已登录设备上撤销，或等待会话到期。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="56"/>
+        <location filename="../ui/consumer_auth.py" line="57"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>账号服务暂不可用，请稍后重试。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="69"/>
+        <source>WeChat</source>
+        <translation>微信</translation>
     </message>
 </context>
 <context>
@@ -604,15 +614,33 @@ This route will stay available after model selection is connected.</source>
     </message>
 </context>
 <context>
+    <name>ConsumerAccountButton</name>
+    <message>
+        <location filename="../ui/consumer_account.py" line="125"/>
+        <source>Signing in…</source>
+        <translation>正在登录…</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="127"/>
+        <source>My account</source>
+        <translation>我的账号</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="129"/>
+        <source>Sign in</source>
+        <translation>登录</translation>
+    </message>
+</context>
+<context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="220"/>
-        <location filename="../ui/consumer_account.py" line="376"/>
+        <location filename="../ui/consumer_account.py" line="249"/>
+        <location filename="../ui/consumer_account.py" line="406"/>
         <source>Xenix account</source>
         <translation>Xenix 账号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="221"/>
+        <location filename="../ui/consumer_account.py" line="250"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
@@ -625,14 +653,14 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="380"/>
-        <location filename="../ui/consumer_account.py" line="444"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="474"/>
         <source>Orders</source>
         <translation>订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="380"/>
-        <location filename="../ui/consumer_account.py" line="443"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="473"/>
         <source>Usage</source>
         <translation>用量</translation>
     </message>
@@ -641,7 +669,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号安全</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="263"/>
+        <location filename="../ui/consumer_account.py" line="292"/>
         <source>Loading…</source>
         <translation>正在加载…</translation>
     </message>
@@ -650,12 +678,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号 ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="405"/>
+        <location filename="../ui/consumer_account.py" line="435"/>
         <source>Load more</source>
         <translation>加载更多</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="660"/>
+        <location filename="../ui/consumer_account.py" line="701"/>
         <source>{n} credits available</source>
         <translation>可用积分 {n}</translation>
     </message>
@@ -664,7 +692,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">赠送 {free}    购买 {paid}    套餐 {plan}    期初余额 {opening}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="431"/>
+        <location filename="../ui/consumer_account.py" line="461"/>
         <source>Next expiry {date}</source>
         <translation>下次到期 {date}</translation>
     </message>
@@ -681,124 +709,124 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">Xenix AI 暂不可用，请刷新查看。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="382"/>
-        <location filename="../ui/consumer_account.py" line="408"/>
+        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="438"/>
         <source>Credit history</source>
         <translation>积分明细</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="424"/>
+        <location filename="../ui/consumer_account.py" line="454"/>
         <source>Available credits</source>
         <translation>可用积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="434"/>
+        <location filename="../ui/consumer_account.py" line="464"/>
         <source>Xenix AI is unavailable.</source>
         <translation>Xenix AI 暂不可用。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="455"/>
+        <location filename="../ui/consumer_account.py" line="485"/>
         <source>Free {n}</source>
         <translation>赠送 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="456"/>
+        <location filename="../ui/consumer_account.py" line="486"/>
         <source>Purchased {n}</source>
         <translation>购买 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="457"/>
+        <location filename="../ui/consumer_account.py" line="487"/>
         <source>Plan {n}</source>
         <translation>套餐 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="458"/>
+        <location filename="../ui/consumer_account.py" line="488"/>
         <source>Opening balance {n}</source>
         <translation>期初 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="465"/>
+        <location filename="../ui/consumer_account.py" line="495"/>
         <source>Granted</source>
         <translation>发放</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="465"/>
+        <location filename="../ui/consumer_account.py" line="495"/>
         <source>Reserved</source>
         <translation>预占</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="465"/>
+        <location filename="../ui/consumer_account.py" line="495"/>
         <source>Charged</source>
         <translation>扣费</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="466"/>
+        <location filename="../ui/consumer_account.py" line="496"/>
         <source>Released</source>
         <translation>释放</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="466"/>
+        <location filename="../ui/consumer_account.py" line="496"/>
         <source>Expired</source>
         <translation>到期</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="466"/>
+        <location filename="../ui/consumer_account.py" line="496"/>
         <source>Opening balance</source>
         <translation>期初余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="467"/>
+        <location filename="../ui/consumer_account.py" line="497"/>
         <source>Previous record</source>
         <translation>历史记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="467"/>
+        <location filename="../ui/consumer_account.py" line="497"/>
         <source>Held for refund</source>
         <translation>退款冻结</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="468"/>
+        <location filename="../ui/consumer_account.py" line="498"/>
         <source>Refund hold released</source>
         <translation>退款解冻</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="468"/>
-        <location filename="../ui/consumer_account.py" line="557"/>
+        <location filename="../ui/consumer_account.py" line="498"/>
+        <location filename="../ui/consumer_account.py" line="592"/>
         <source>Refunded</source>
         <translation>已退款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="469"/>
+        <location filename="../ui/consumer_account.py" line="499"/>
         <source>Removed on merge</source>
         <translation>合并收回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="472"/>
+        <location filename="../ui/consumer_account.py" line="502"/>
         <source>No credit history yet.</source>
         <translation>暂无积分记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="484"/>
+        <location filename="../ui/consumer_account.py" line="514"/>
         <source>Temporary holds</source>
         <translation>临时占用记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="485"/>
+        <location filename="../ui/consumer_account.py" line="515"/>
         <source>Holds and releases only affect available credits. See Usage for actual AI charges.</source>
         <translation>预占、冻结和释放只调整可用额度。AI 实际扣费见「用量」。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="732"/>
+        <location filename="../ui/consumer_account.py" line="784"/>
         <source>This computer</source>
         <translation>这台电脑</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="733"/>
+        <location filename="../ui/consumer_account.py" line="785"/>
         <source>Expires {time}</source>
         <translation>有效至 {time}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="737"/>
+        <location filename="../ui/consumer_account.py" line="789"/>
         <source>Signed in {time}</source>
         <translation>登录于 {time}</translation>
     </message>
@@ -815,7 +843,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="482"/>
+        <location filename="../ui/consumer_account.py" line="512"/>
         <source>Reference</source>
         <translation>关联编号</translation>
     </message>
@@ -832,7 +860,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">已完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="508"/>
+        <location filename="../ui/consumer_account.py" line="538"/>
         <source>Interrupted</source>
         <translation>已中断</translation>
     </message>
@@ -857,12 +885,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">处理中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="502"/>
+        <location filename="../ui/consumer_account.py" line="532"/>
         <source>Chat</source>
         <translation>对话</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="502"/>
+        <location filename="../ui/consumer_account.py" line="532"/>
         <source>Embedding</source>
         <translation>文本向量</translation>
     </message>
@@ -871,7 +899,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">操作</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="510"/>
+        <location filename="../ui/consumer_account.py" line="540"/>
         <source>Tokens in / out</source>
         <translation>输入 / 输出词元</translation>
     </message>
@@ -884,43 +912,43 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">计费</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="511"/>
+        <location filename="../ui/consumer_account.py" line="541"/>
         <source>Request ID   {id}</source>
         <translation>请求 ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="517"/>
+        <location filename="../ui/consumer_account.py" line="547"/>
         <source>{days}-day plan, renew manually</source>
         <translation>{days} 天套餐，手动续购</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="519"/>
+        <location filename="../ui/consumer_account.py" line="549"/>
         <source>Credit pack, valid for {days} days</source>
         <translation>{days} 天有效</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="520"/>
+        <location filename="../ui/consumer_account.py" line="550"/>
         <source>Credit pack, no expiry</source>
         <translation>长期有效</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="526"/>
+        <location filename="../ui/consumer_account.py" line="560"/>
         <source>Pay with WeChat</source>
         <translation>选择商品后用微信扫码支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="524"/>
+        <location filename="../ui/consumer_account.py" line="554"/>
         <source>No offers are available.</source>
         <translation>暂无可购买的商品。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="528"/>
-        <location filename="../ui/consumer_account.py" line="615"/>
+        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="650"/>
         <source>{credits} credits</source>
         <translation>{credits} 积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="531"/>
+        <location filename="../ui/consumer_account.py" line="566"/>
         <source>Retry order</source>
         <translation>重试下单</translation>
     </message>
@@ -929,27 +957,27 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">购买</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="536"/>
+        <location filename="../ui/consumer_account.py" line="571"/>
         <source>Renewals start after the current period. Credits become available when the new period starts.</source>
         <translation>提前续购的套餐于本期结束后生效，新一期积分届时到账。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="554"/>
+        <location filename="../ui/consumer_account.py" line="589"/>
         <source>Awaiting payment</source>
         <translation>待付款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="554"/>
+        <location filename="../ui/consumer_account.py" line="589"/>
         <source>Closing</source>
         <translation>正在关闭</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="555"/>
+        <location filename="../ui/consumer_account.py" line="590"/>
         <source>Closed</source>
         <translation>已关闭</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="555"/>
+        <location filename="../ui/consumer_account.py" line="590"/>
         <source>Paid, applying credits</source>
         <translation>已付款，积分发放中</translation>
     </message>
@@ -958,12 +986,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">已履约</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="556"/>
+        <location filename="../ui/consumer_account.py" line="591"/>
         <source>Refund in progress</source>
         <translation>退款中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="562"/>
+        <location filename="../ui/consumer_account.py" line="597"/>
         <source>No orders yet.</source>
         <translation>暂无订单。</translation>
     </message>
@@ -988,12 +1016,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">查看订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="602"/>
+        <location filename="../ui/consumer_account.py" line="637"/>
         <source>Cancel this order?</source>
         <translation>取消此订单？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="603"/>
+        <location filename="../ui/consumer_account.py" line="638"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>如已付款，订单状态将以实际支付结果为准。</translation>
     </message>
@@ -1002,22 +1030,22 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">订单号   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="625"/>
+        <location filename="../ui/consumer_account.py" line="666"/>
         <source>Payment code expired. Checking the order status…</source>
         <translation>付款码已过期，正在查询订单状态…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="627"/>
+        <location filename="../ui/consumer_account.py" line="668"/>
         <source>Preparing payment code…</source>
         <translation>正在生成付款码…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="640"/>
+        <location filename="../ui/consumer_account.py" line="681"/>
         <source>WeChat payment code</source>
         <translation>微信支付二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="644"/>
+        <location filename="../ui/consumer_account.py" line="685"/>
         <source>Scan with WeChat before {time}</source>
         <translation>请在 {time} 前使用微信扫码</translation>
     </message>
@@ -1030,126 +1058,125 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">全部订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="650"/>
+        <location filename="../ui/consumer_account.py" line="691"/>
         <source>Cancel order</source>
         <translation>取消订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="381"/>
-        <location filename="../ui/consumer_account.py" line="696"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
+        <location filename="../ui/consumer_account.py" line="737"/>
         <source>Sign-in methods</source>
         <translation>登录方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="723"/>
+        <location filename="../ui/consumer_account.py" line="775"/>
         <source>Link method</source>
         <translation>绑定登录方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="712"/>
+        <location filename="../ui/consumer_account.py" line="760"/>
         <source>Email</source>
         <translation>电子邮箱</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="712"/>
+        <location filename="../ui/consumer_account.py" line="760"/>
         <source>Phone</source>
         <translation>手机号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="712"/>
         <source>WeChat</source>
-        <translation>微信</translation>
+        <translation type="vanished">微信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="714"/>
+        <location filename="../ui/consumer_account.py" line="767"/>
         <source>Unlink</source>
         <translation>解绑</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="716"/>
+        <location filename="../ui/consumer_account.py" line="765"/>
         <source>Verify to unlink {identity}.</source>
-        <translation>验证后将解除绑定 {identity}。</translation>
+        <translation>验证后将解除与「{identity}」的绑定。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="382"/>
-        <location filename="../ui/consumer_account.py" line="697"/>
+        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="738"/>
         <source>Signed-in sessions</source>
         <translation>登录设备</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="222"/>
+        <location filename="../ui/consumer_account.py" line="251"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="223"/>
-        <location filename="../ui/consumer_account.py" line="378"/>
-        <location filename="../ui/consumer_account.py" line="381"/>
+        <location filename="../ui/consumer_account.py" line="252"/>
+        <location filename="../ui/consumer_account.py" line="408"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
         <source>Account and security</source>
         <translation>账号与安全</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="495"/>
+        <location filename="../ui/consumer_account.py" line="525"/>
         <source>No charges on this page.</source>
         <translation>本页暂无扣费记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="501"/>
+        <location filename="../ui/consumer_account.py" line="531"/>
         <source>Partial day</source>
         <translation>当天还有更早的记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="504"/>
+        <location filename="../ui/consumer_account.py" line="534"/>
         <source>{name} × {n}</source>
         <translation>{name}&#x3000;{n} 次</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="556"/>
+        <location filename="../ui/consumer_account.py" line="591"/>
         <source>Credits added</source>
         <translation>积分已到账</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="556"/>
+        <location filename="../ui/consumer_account.py" line="591"/>
         <source>Plan purchased</source>
         <translation>套餐购买成功</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="614"/>
+        <location filename="../ui/consumer_account.py" line="649"/>
         <source>WeChat Pay</source>
         <translation>微信支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="614"/>
+        <location filename="../ui/consumer_account.py" line="649"/>
         <source>Order details</source>
         <translation>订单详情</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="653"/>
+        <location filename="../ui/consumer_account.py" line="694"/>
         <source>Pay later</source>
         <translation>稍后支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="664"/>
+        <location filename="../ui/consumer_account.py" line="705"/>
         <source>Order ID</source>
         <translation>订单编号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="670"/>
+        <location filename="../ui/consumer_account.py" line="711"/>
         <source>Done</source>
         <translation>完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="689"/>
+        <location filename="../ui/consumer_account.py" line="730"/>
         <source>Sign out?</source>
         <translation>退出当前账号？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="689"/>
+        <location filename="../ui/consumer_account.py" line="730"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>本地工作区和历史记录会保留在这台电脑上。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="725"/>
+        <location filename="../ui/consumer_account.py" line="777"/>
         <source>Account ID</source>
         <translation>账号编号</translation>
     </message>
@@ -1162,22 +1189,22 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">当前会话</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="738"/>
+        <location filename="../ui/consumer_account.py" line="794"/>
         <source>Revoke</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="740"/>
+        <location filename="../ui/consumer_account.py" line="792"/>
         <source>Verify to revoke the session started {time}.</source>
         <translation>验证后将撤销 {time} 登录的会话。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="746"/>
+        <location filename="../ui/consumer_account.py" line="801"/>
         <source>Sign out everywhere</source>
         <translation>退出所有设备</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="747"/>
+        <location filename="../ui/consumer_account.py" line="802"/>
         <source>Verify to end all sessions, including this one.</source>
         <translation>验证后将退出所有设备，包括本机。</translation>
     </message>
@@ -1198,8 +1225,8 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="380"/>
-        <location filename="../ui/consumer_account.py" line="436"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="466"/>
         <source>Buy credits</source>
         <translation>购买积分</translation>
     </message>
@@ -1216,7 +1243,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">刷新余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="702"/>
+        <location filename="../ui/consumer_account.py" line="743"/>
         <source>Sign out</source>
         <translation>退出登录</translation>
     </message>
@@ -1284,7 +1311,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">微信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="217"/>
+        <location filename="../ui/consumer_auth.py" line="234"/>
         <source>Verify with</source>
         <translation>验证方式</translation>
     </message>
@@ -1293,7 +1320,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">登录方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="220"/>
+        <location filename="../ui/consumer_auth.py" line="237"/>
         <source>Invitation code</source>
         <translation>邀请码</translation>
     </message>
@@ -1302,7 +1329,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">验证码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="222"/>
+        <location filename="../ui/consumer_auth.py" line="239"/>
         <source>Old password</source>
         <translation>原密码</translation>
     </message>
@@ -1319,27 +1346,27 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">在此 Windows 账号下保持登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="227"/>
+        <location filename="../ui/consumer_auth.py" line="244"/>
         <source>Retry saved login</source>
         <translation>重试自动登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="228"/>
+        <location filename="../ui/consumer_auth.py" line="245"/>
         <source>Remove saved login</source>
         <translation>清除已保存的登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="253"/>
+        <location filename="../ui/consumer_auth.py" line="289"/>
         <source>Verify your identity</source>
         <translation>验证身份</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="261"/>
+        <location filename="../ui/consumer_auth.py" line="297"/>
         <source>Link a sign-in method</source>
         <translation>绑定登录方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="259"/>
+        <location filename="../ui/consumer_auth.py" line="295"/>
         <source>Sign in to Xenix</source>
         <translation>登录 Xenix</translation>
     </message>
@@ -1348,7 +1375,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">登录后可使用 Xenix AI 并管理积分。本地工作区始终保留在这台设备上。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="277"/>
+        <location filename="../ui/consumer_auth.py" line="318"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
@@ -1357,98 +1384,108 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">离线使用</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="219"/>
+        <location filename="../ui/consumer_auth.py" line="236"/>
         <source>Phone number or email</source>
         <translation>手机号或邮箱</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="221"/>
+        <location filename="../ui/consumer_auth.py" line="238"/>
         <source>6-digit code</source>
         <translation>6 位验证码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="226"/>
+        <location filename="../ui/consumer_auth.py" line="243"/>
         <source>Stay signed in</source>
         <translation>保持登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="245"/>
+        <location filename="../ui/consumer_auth.py" line="262"/>
+        <source>WeChat authorization will open in your browser.</source>
+        <translation>将在浏览器中打开微信授权页。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="270"/>
+        <source>Code sent to {recipient}</source>
+        <translation>验证码已发送至 {recipient}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Sign in with WeChat</source>
         <translation>微信登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="245"/>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Link WeChat</source>
         <translation>绑定微信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="247"/>
+        <location filename="../ui/consumer_auth.py" line="283"/>
         <source>Signing in…</source>
         <translation>正在登录…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="249"/>
+        <location filename="../ui/consumer_auth.py" line="285"/>
         <source>Enter your invitation code</source>
         <translation>请输入邀请码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="251"/>
+        <location filename="../ui/consumer_auth.py" line="287"/>
         <source>Enter your old password</source>
         <translation>请输入原账号密码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="257"/>
+        <location filename="../ui/consumer_auth.py" line="293"/>
         <source>Enter verification code</source>
         <translation>输入验证码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="277"/>
-        <location filename="../ui/consumer_auth.py" line="282"/>
+        <location filename="../ui/consumer_auth.py" line="318"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Sign in</source>
         <translation>登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="280"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Check authorization</source>
         <translation>检查授权</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="282"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Verify</source>
         <translation>验证</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="284"/>
+        <location filename="../ui/consumer_auth.py" line="325"/>
         <source>Open WeChat authorization</source>
         <translation>打开微信授权</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="284"/>
+        <location filename="../ui/consumer_auth.py" line="325"/>
         <source>Send code</source>
         <translation>获取验证码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="300"/>
+        <location filename="../ui/consumer_auth.py" line="341"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>操作过于频繁，请在 {n} 秒后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="305"/>
+        <location filename="../ui/consumer_auth.py" line="346"/>
         <source>Code or password is incorrect.</source>
         <translation>验证码或密码不正确。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="313"/>
+        <location filename="../ui/consumer_auth.py" line="354"/>
         <source>Resend in {n}s</source>
         <translation>{n} 秒后重发</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="313"/>
+        <location filename="../ui/consumer_auth.py" line="354"/>
         <source>Resend</source>
         <translation>重新发送</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="307"/>
+        <location filename="../ui/consumer_auth.py" line="348"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>请在浏览器中完成微信授权。</translation>
     </message>
@@ -2455,12 +2492,27 @@ Finished: {time}</source>
 <context>
     <name>KnowledgeIndexStatus</name>
     <message>
-        <location filename="../ui/settings/index_status.py" line="188"/>
+        <location filename="../ui/settings/index_status.py" line="112"/>
+        <source>Search indexes</source>
+        <translation>搜索索引</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="113"/>
+        <source>Keyword search</source>
+        <translation>关键词搜索</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="114"/>
+        <source>Semantic search</source>
+        <translation>语义搜索</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="204"/>
         <source>Xenix AI uses credits for text vectors. See Account for usage.</source>
         <translation>使用 Xenix AI 生成文本向量会消耗积分，可在「账号」中查看用量。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="190"/>
+        <location filename="../ui/settings/index_status.py" line="206"/>
         <source>Text vectors require sign-in and an available Xenix AI service. Keyword search works offline.</source>
         <translation>使用文本向量需要登录并连接 Xenix AI。离线时仍可使用关键词搜索。</translation>
     </message>
@@ -2982,7 +3034,7 @@ Trigger: %2</source>
         <translation type="vanished">新建分析</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="541"/>
+        <location filename="../ui/main_window.py" line="535"/>
         <source>Find analyses</source>
         <translation>查找分析</translation>
     </message>
@@ -2991,38 +3043,37 @@ Trigger: %2</source>
         <translation type="vanished">搜索项目或分析标题</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="538"/>
+        <location filename="../ui/main_window.py" line="532"/>
         <source>Xenix Native</source>
         <translation>Xenix 原生版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="535"/>
-        <location filename="../ui/main_window.py" line="539"/>
+        <location filename="../ui/main_window.py" line="530"/>
+        <location filename="../ui/main_window.py" line="533"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="536"/>
         <source>Account</source>
-        <translation>账号</translation>
+        <translation type="vanished">账号</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="542"/>
+        <location filename="../ui/main_window.py" line="536"/>
         <source>Data and results</source>
         <translation>数据与成果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="543"/>
+        <location filename="../ui/main_window.py" line="537"/>
         <source>Resize sidebar</source>
         <translation>调整侧栏宽度</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="545"/>
+        <location filename="../ui/main_window.py" line="539"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="546"/>
+        <location filename="../ui/main_window.py" line="540"/>
         <source>Knowledge</source>
         <translation>知识库</translation>
     </message>
@@ -3210,8 +3261,8 @@ Trigger: %2</source>
         <location filename="../ui/history/panel.py" line="352"/>
         <location filename="../ui/history/panel.py" line="478"/>
         <location filename="../ui/history/panel.py" line="507"/>
-        <location filename="../ui/main_window.py" line="367"/>
-        <location filename="../ui/main_window.py" line="460"/>
+        <location filename="../ui/main_window.py" line="362"/>
+        <location filename="../ui/main_window.py" line="455"/>
         <source>Untitled conversation</source>
         <translation>未命名对话</translation>
     </message>
@@ -3242,7 +3293,7 @@ Trigger: %2</source>
         <translation type="vanished">最近对话</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="365"/>
+        <location filename="../ui/main_window.py" line="360"/>
         <source>Back to project %1</source>
         <translation>返回项目 %1</translation>
     </message>
@@ -3936,33 +3987,31 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="214"/>
-        <location filename="../ui/settings/dialog.py" line="346"/>
-        <location filename="../ui/settings/dialog.py" line="353"/>
-        <location filename="../ui/settings/dialog.py" line="362"/>
-        <location filename="../ui/settings/dialog.py" line="375"/>
-        <location filename="../ui/settings/dialog.py" line="401"/>
-        <location filename="../ui/settings/provider.py" line="191"/>
-        <location filename="../ui/settings/provider.py" line="215"/>
+        <location filename="../ui/settings/dialog.py" line="244"/>
+        <location filename="../ui/settings/dialog.py" line="389"/>
+        <location filename="../ui/settings/dialog.py" line="399"/>
+        <location filename="../ui/settings/dialog.py" line="412"/>
+        <location filename="../ui/settings/dialog.py" line="438"/>
+        <location filename="../ui/settings/provider.py" line="187"/>
+        <location filename="../ui/settings/provider.py" line="211"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="215"/>
         <source>Language</source>
-        <translation>语言</translation>
+        <translation type="vanished">语言</translation>
     </message>
     <message>
         <source>LLM provider</source>
         <translation type="vanished">LLM 提供商</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="150"/>
+        <location filename="../ui/settings/provider.py" line="146"/>
         <source>Base URL</source>
         <translation>基础 URL</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="151"/>
+        <location filename="../ui/settings/provider.py" line="147"/>
         <source>API key</source>
         <translation>API 密钥</translation>
     </message>
@@ -3981,42 +4030,57 @@ Trigger: %2</source>
         <translation>线程标题模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="157"/>
+        <location filename="../ui/settings/provider.py" line="153"/>
         <source>Timeout</source>
         <translation>超时</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="221"/>
+        <location filename="../ui/settings/dialog.py" line="251"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="222"/>
+        <location filename="../ui/settings/dialog.py" line="252"/>
         <source>Conversation</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="216"/>
+        <location filename="../ui/settings/shortcuts.py" line="62"/>
         <source>Keyboard Shortcuts</source>
         <translation>快捷键</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="217"/>
+        <location filename="../ui/settings/dialog.py" line="247"/>
         <source>Knowledge Base</source>
         <translation>知识库</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="223"/>
+        <location filename="../ui/settings/dialog.py" line="253"/>
         <source>ML Workers</source>
         <translation>ML 工作器</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="346"/>
+        <location filename="../ui/settings/dialog.py" line="234"/>
         <source>Choose two distinct keyboard shortcuts.</source>
         <translation>请选择两个不同的快捷键。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="362"/>
+        <location filename="../ui/settings/dialog.py" line="240"/>
+        <source>Saved</source>
+        <translation>已保存</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="245"/>
+        <source>Interface language</source>
+        <translation>界面语言</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="246"/>
+        <source>General</source>
+        <translation>常规</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="399"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>请选择一个向量模型后再启用文本向量。</translation>
     </message>
@@ -4029,42 +4093,42 @@ Trigger: %2</source>
         <translation type="vanished">LLM 提供商</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="145"/>
+        <location filename="../ui/settings/provider.py" line="141"/>
         <source>AI providers</source>
         <translation>AI 提供商</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="146"/>
+        <location filename="../ui/settings/provider.py" line="142"/>
         <source>Provider</source>
         <translation>提供商</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="147"/>
+        <location filename="../ui/settings/provider.py" line="143"/>
         <source>Provider key</source>
         <translation>提供商键</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="148"/>
+        <location filename="../ui/settings/provider.py" line="144"/>
         <source>Provider name</source>
         <translation>提供商名称</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="149"/>
+        <location filename="../ui/settings/provider.py" line="145"/>
         <source>Protocol</source>
         <translation>通信协议</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="152"/>
+        <location filename="../ui/settings/provider.py" line="148"/>
         <source>Chat models</source>
         <translation>大语言模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="153"/>
+        <location filename="../ui/settings/provider.py" line="149"/>
         <source>Embedding models</source>
         <translation>向量模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="154"/>
+        <location filename="../ui/settings/provider.py" line="150"/>
         <source>One model ID per line</source>
         <translation>每行输入一个模型 ID</translation>
     </message>
@@ -4077,7 +4141,7 @@ Trigger: %2</source>
         <translation type="vanished">模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="158"/>
+        <location filename="../ui/settings/provider.py" line="154"/>
         <source>Streaming</source>
         <translation>流式输出</translation>
     </message>
@@ -4126,38 +4190,37 @@ Trigger: %2</source>
         <translation>批次大小</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="45"/>
+        <location filename="../ui/settings/ocr.py" line="47"/>
         <source>OCR</source>
         <translation>OCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="46"/>
-        <location filename="../ui/settings/ocr.py" line="186"/>
+        <location filename="../ui/settings/ocr.py" line="48"/>
+        <location filename="../ui/settings/ocr.py" line="188"/>
         <source>Set up local PaddleOCR</source>
         <translation>部署本地 PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="98"/>
         <source>Indexes</source>
-        <translation>索引</translation>
+        <translation type="vanished">索引</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="99"/>
+        <location filename="../ui/settings/index_status.py" line="115"/>
         <source>Rebuild indexes...</source>
         <translation>重建索引...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="159"/>
+        <location filename="../ui/settings/provider.py" line="155"/>
         <source>Add</source>
         <translation>添加</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="160"/>
+        <location filename="../ui/settings/provider.py" line="156"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="162"/>
+        <location filename="../ui/settings/provider.py" line="158"/>
         <source>OpenAI-compatible</source>
         <translation>OpenAI 兼容</translation>
     </message>
@@ -4178,17 +4241,17 @@ Trigger: %2</source>
         <translation type="vanished">AIMock API 密钥</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ml_workers.py" line="62"/>
+        <location filename="../ui/settings/ml_workers.py" line="64"/>
         <source>ML workers</source>
         <translation>ML 工作器</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ml_workers.py" line="63"/>
+        <location filename="../ui/settings/ml_workers.py" line="65"/>
         <source>Add SSH worker...</source>
         <translation>添加 SSH 工作器...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="229"/>
+        <location filename="../ui/settings/dialog.py" line="259"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
@@ -4221,7 +4284,7 @@ Trigger: %2</source>
         <translation type="vanished">打开日志目录</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="230"/>
+        <location filename="../ui/settings/dialog.py" line="260"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -4242,43 +4305,43 @@ Trigger: %2</source>
         <translation type="vanished">正在准备 OCR 模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="198"/>
-        <location filename="../ui/settings/ocr.py" line="115"/>
+        <location filename="../ui/settings/index_status.py" line="212"/>
+        <location filename="../ui/settings/ocr.py" line="117"/>
         <source>Ready</source>
         <translation>就绪</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="119"/>
+        <location filename="../ui/settings/ocr.py" line="121"/>
         <source>Preparing local OCR</source>
         <translation>正在准备本地 OCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="118"/>
+        <location filename="../ui/settings/ocr.py" line="120"/>
         <source>Local OCR setup: %1</source>
         <translation>本地 OCR 部署：%1</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="135"/>
+        <location filename="../ui/settings/ocr.py" line="137"/>
         <source>Local OCR Setup Failed</source>
         <translation>本地 OCR 部署失败</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="220"/>
+        <location filename="../ui/settings/ocr.py" line="222"/>
         <source>Local OCR setup could not be completed.</source>
         <translation>无法完成本地 OCR 部署。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="152"/>
+        <location filename="../ui/settings/ocr.py" line="154"/>
         <source>Local PaddleOCR service is unavailable</source>
         <translation>本地 PaddleOCR 服务不可用</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="157"/>
+        <location filename="../ui/settings/ocr.py" line="159"/>
         <source>Checking local PaddleOCR status</source>
         <translation>正在检查本地 PaddleOCR 状态</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="162"/>
+        <location filename="../ui/settings/ocr.py" line="164"/>
         <source>Local PaddleOCR is ready</source>
         <translation>本地 PaddleOCR 已就绪</translation>
     </message>
@@ -4287,7 +4350,7 @@ Trigger: %2</source>
         <translation type="vanished">本地 PaddleOCR 运行时已安装，模型尚未就绪</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="183"/>
+        <location filename="../ui/settings/ocr.py" line="185"/>
         <source>Local PaddleOCR is not installed</source>
         <translation>本地 PaddleOCR 尚未安装</translation>
     </message>
@@ -4300,12 +4363,12 @@ Trigger: %2</source>
         <translation type="vanished">简体中文</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="309"/>
+        <location filename="../ui/settings/dialog.py" line="343"/>
         <source>Language Switch Failed</source>
         <translation>语言切换失败</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="310"/>
+        <location filename="../ui/settings/dialog.py" line="344"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -4322,118 +4385,118 @@ Trigger: %2</source>
         <translation type="vanished">Embedding 设置已保存，但无法将文本向量重建加入队列。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="429"/>
+        <location filename="../ui/settings/dialog.py" line="467"/>
         <source>Rebuild text vectors?</source>
         <translation>重建文本向量？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="432"/>
+        <location filename="../ui/settings/dialog.py" line="470"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>语义检索需要与当前设置兼容的文本向量。现在为知识库中的内容重建向量吗？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="437"/>
+        <location filename="../ui/settings/dialog.py" line="475"/>
         <source>Save and rebuild now</source>
         <translation>保存并立即重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="441"/>
+        <location filename="../ui/settings/dialog.py" line="479"/>
         <source>Save; rebuild later</source>
         <translation>保存；稍后重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="167"/>
+        <location filename="../ui/settings/index_status.py" line="188"/>
         <source>Knowledge index service is unavailable</source>
         <translation>知识库索引服务不可用</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="174"/>
+        <location filename="../ui/settings/index_status.py" line="190"/>
         <source>Knowledge index status is unavailable</source>
         <translation>无法获取知识库索引状态</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="110"/>
+        <location filename="../ui/settings/ocr.py" line="112"/>
         <source>Downloading OCR component</source>
         <translation>正在下载 OCR 组件</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="111"/>
+        <location filename="../ui/settings/ocr.py" line="113"/>
         <source>Unpacking OCR component</source>
         <translation>正在解压 OCR 组件</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="112"/>
+        <location filename="../ui/settings/ocr.py" line="114"/>
         <source>Verifying OCR component</source>
         <translation>正在校验 OCR 组件</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="113"/>
+        <location filename="../ui/settings/ocr.py" line="115"/>
         <source>Testing OCR component</source>
         <translation>正在测试 OCR 组件</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="114"/>
+        <location filename="../ui/settings/ocr.py" line="116"/>
         <source>Activating OCR component</source>
         <translation>正在激活 OCR 组件</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="193"/>
+        <location filename="../ui/settings/ocr.py" line="195"/>
         <source>Local OCR is unavailable in this build.</source>
         <translation>当前构建不提供本地 OCR。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="197"/>
+        <location filename="../ui/settings/ocr.py" line="199"/>
         <source>Local OCR download source is unavailable.</source>
         <translation>本地 OCR 下载源不可用。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="201"/>
+        <location filename="../ui/settings/ocr.py" line="203"/>
         <source>Local OCR component could not be downloaded.</source>
         <translation>无法下载本地 OCR 组件。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="205"/>
+        <location filename="../ui/settings/ocr.py" line="207"/>
         <source>Local OCR bundle source is unavailable.</source>
         <translation>本地 OCR 组件源不可用。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="213"/>
+        <location filename="../ui/settings/ocr.py" line="215"/>
         <source>Local OCR component failed integrity verification.</source>
         <translation>本地 OCR 组件未通过完整性校验。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="219"/>
+        <location filename="../ui/settings/ocr.py" line="221"/>
         <source>Local OCR component failed its self-test.</source>
         <translation>本地 OCR 组件未通过自检。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="165"/>
+        <location filename="../ui/settings/ocr.py" line="167"/>
         <source>Reinstall local PaddleOCR</source>
         <translation>重新安装本地 PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="168"/>
+        <location filename="../ui/settings/ocr.py" line="170"/>
         <source>Local PaddleOCR requires repair</source>
         <translation>本地 PaddleOCR 需要修复</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="171"/>
+        <location filename="../ui/settings/ocr.py" line="173"/>
         <source>Repair local PaddleOCR</source>
         <translation>修复本地 PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="173"/>
-        <location filename="../ui/settings/ocr.py" line="174"/>
+        <location filename="../ui/settings/ocr.py" line="175"/>
+        <location filename="../ui/settings/ocr.py" line="176"/>
         <source>Preparing local PaddleOCR</source>
         <translation>正在准备本地 PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="177"/>
+        <location filename="../ui/settings/ocr.py" line="179"/>
         <source>Local PaddleOCR setup needs attention</source>
         <translation>本地 PaddleOCR 设置需要处理</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="180"/>
+        <location filename="../ui/settings/ocr.py" line="182"/>
         <source>Try local PaddleOCR setup again</source>
         <translation>重试设置本地 PaddleOCR</translation>
     </message>
@@ -4451,44 +4514,43 @@ Trigger: %2</source>
     </message>
     <message>
         <location filename="../ui/knowledge_index_ui.py" line="101"/>
-        <location filename="../ui/settings/index_status.py" line="176"/>
+        <location filename="../ui/settings/index_status.py" line="192"/>
         <source>Checking Knowledge index status</source>
         <translation>正在检查知识索引状态</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="182"/>
         <source>Keyword: %1
 Text vectors: %2</source>
-        <translation>关键词：%1
+        <translation type="vanished">关键词：%1
 文本向量：%2</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="199"/>
+        <location filename="../ui/settings/index_status.py" line="213"/>
         <source>Building</source>
         <translation>正在构建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="200"/>
+        <location filename="../ui/settings/index_status.py" line="214"/>
         <source>Needs rebuild</source>
         <translation>需要重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="201"/>
+        <location filename="../ui/settings/index_status.py" line="215"/>
         <source>Unavailable</source>
         <translation>不可用</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="202"/>
+        <location filename="../ui/settings/index_status.py" line="216"/>
         <source>Needs attention</source>
         <translation>需要处理</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="204"/>
+        <location filename="../ui/settings/index_status.py" line="218"/>
         <source>Unknown status</source>
         <translation>未知状态</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ml_workers.py" line="51"/>
+        <location filename="../ui/settings/ml_workers.py" line="53"/>
         <source>{local_count} local, {ssh_count} SSH, {slots} execution slot(s).</source>
         <translation>{local_count} 个本地，{ssh_count} 个 SSH，{slots} 个执行槽。</translation>
     </message>
@@ -4506,12 +4568,17 @@ Text vectors: %2</source>
 <context>
     <name>ShortcutSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="39"/>
+        <location filename="../ui/settings/shortcuts.py" line="63"/>
+        <source>Restore defaults</source>
+        <translation>恢复默认</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="64"/>
         <source>Send or queue a message</source>
         <translation>发送或排队消息</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="40"/>
+        <location filename="../ui/settings/shortcuts.py" line="65"/>
         <source>Steer the conversation</source>
         <translation>插话</translation>
     </message>
@@ -5282,13 +5349,13 @@ Text vectors: %2</source>
         <translation type="vanished">审计</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="547"/>
+        <location filename="../ui/main_window.py" line="541"/>
         <location filename="../ui/workbench_inspector.py" line="163"/>
         <source>Tasks</source>
         <translation>后台任务</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="548"/>
+        <location filename="../ui/main_window.py" line="542"/>
         <location filename="../ui/workbench_inspector.py" line="164"/>
         <location filename="../ui/workbench_inspector.py" line="172"/>
         <source>Background tasks</source>

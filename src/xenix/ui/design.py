@@ -505,7 +505,7 @@ def style_tabs(tabs: QTabWidget) -> None:
     TabIndicator(tabs.tabBar(), COLORS.action)
     tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
     tabs.setStyleSheet(f"""
-        QTabWidget::pane {{ border: 1px solid {COLORS.line}; background: {COLORS.surface}; }}
+        QTabWidget::pane {{ border: 0; background: {COLORS.canvas}; }}
         QTabBar::tab {{
             color: {COLORS.muted};
             background: {COLORS.canvas};
@@ -515,7 +515,7 @@ def style_tabs(tabs: QTabWidget) -> None:
         }}
         QTabBar::tab:hover {{ background: {COLORS.subtle}; }}
         QTabBar::tab:selected {{ color: {COLORS.ink}; }}
-        QTabBar::tab:focus {{ border-top-color: {COLORS.focus}; }}
+        QTabBar::tab:focus {{ background: {COLORS.button_neutral}; }}
     """)
 
 

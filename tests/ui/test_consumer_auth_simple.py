@@ -62,6 +62,7 @@ def test_invite_is_only_requested_when_required_and_retries_the_same_channel(log
         assert data["identity"]["kind"] == kind
         if kind == "email":
             assert data["identity"]["email"] == "123@example.com"
+            assert "1***@example.com" in auth.info.text() and "123@example.com" not in auth.info.text()
             assert auth.remember.isVisible()
             auth.remember.setChecked(False)
             auth.code.setText("123456")

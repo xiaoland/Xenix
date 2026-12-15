@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
@@ -39,9 +39,10 @@ from ...services.paddle_ocr import PaddleOcrDeploymentService
 from ...services.update_service import UpdateService
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
-from ..picker import Picker
-from ..design import apply_theme, style_button, style_scrollbar, style_tabs
+from ..design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs, style_text
 from ..dialogs import show_message, style_message_box
+from ..icons import icon
+from ..picker import Picker
 from ..semantic_identity import identify
 from ._card import Card
 from .contracts import SettingsTab
@@ -105,12 +106,9 @@ class SettingsDialog(QDialog):
         self._shortcut_path = paths.config / SHORTCUT_SETTINGS_FILE
         self._saved_shortcuts = ConversationShortcuts.load(self._shortcut_path)
         self._shortcut_settings = ShortcutSettingsEditor(self._saved_shortcuts)
-        self._shortcut_card = Card()
-        self._shortcut_card.set_content(self._shortcut_settings)
-
-        self._index_card = Card()
         self._index_status = KnowledgeIndexStatus(knowledge_index_service, managed_models=managed_models)
-        self._index_card.set_content(self._index_status)
+        self._feedback_timer = QTimer(self, singleShot=True, interval=1800)
+        self._feedback_timer.timeout.connect(self._clear_feedback)
 
         if not managed_models:
             self._saved_settings = ai_settings_service.load()
@@ -129,7 +127,7 @@ class SettingsDialog(QDialog):
         self._build_ui()
         self._wire_events()
         self.retranslate_ui()
-        self.resize(640 if managed_models else 760, 460 if managed_models else 760)
+        self.resize(534 if managed_models else 760, 364 if managed_models else 716)
 
     def _assign_semantic_identities(self) -> None:
         identify(self._language_selector, "settings.general.language")
@@ -138,60 +136,66 @@ class SettingsDialog(QDialog):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(16)
+        layout.setContentsMargins(20, 12, 20, 16)
+        layout.setSpacing(12)
+        layout.addWidget(self._tabs, 1)
+        self._about_button.setIcon(icon("ph.info"))
+        self._save_button.setMinimumWidth(82)
+        self._feedback = QLabel()
+        style_text(self._feedback, "caption")
+        self._feedback.setWordWrap(True)
+        self._feedback.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-        header_layout = QHBoxLayout()
-        header_layout.setSpacing(8)
-        header_layout.addWidget(self._language_label)
-        header_layout.addWidget(self._language_selector)
-        header_layout.addStretch(1)
-        layout.addLayout(header_layout)
+        general = QWidget()
+        preferences = QVBoxLayout(general)
+        preferences.setContentsMargins(0, 0, 0, 0)
+        preferences.setSpacing(14)
+        language = QHBoxLayout()
+        self._language_label.setBuddy(self._language_selector)
+        self._language_selector.setFixedWidth(self._shortcut_settings.CONTROL_WIDTH)
+        language.addWidget(self._language_label)
+        language.addStretch()
+        language.addWidget(self._language_selector)
+        preferences.addLayout(language)
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet(f"background: {COLORS.line}")
+        preferences.addWidget(divider)
+        preferences.addWidget(self._shortcut_settings)
 
-        scroll = QScrollArea()
-        style_scrollbar(scroll.verticalScrollBar(), transient=True)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll_content = QWidget()
-        scroll_layout = QVBoxLayout(scroll_content)
-        scroll_layout.setContentsMargins(0, 0, 0, 0)
-        scroll_layout.setSpacing(16)
-        scroll.setWidget(scroll_content)
-
-        def add_tab(key: SettingsTab, *widgets: QWidget) -> None:
-            tab = QWidget()
-            content = QVBoxLayout(tab)
-            content.setContentsMargins(12, 12, 12, 12)
-            content.setSpacing(16)
+        def add_tab(key: SettingsTab, glyph: str, *widgets: QWidget) -> None:
+            # Only the page scrolls. Navigation and actions stay accessible.
+            page = QScrollArea()
+            style_scrollbar(page.verticalScrollBar(), transient=True)
+            page.setFrameShape(QFrame.Shape.NoFrame)
+            page.setWidgetResizable(True)
+            body = QWidget()
+            apply_theme(body)
+            content = QVBoxLayout(body)
+            content.setContentsMargins(0, 12, 0, 0)
+            content.setSpacing(12)
             for widget in widgets:
                 content.addWidget(widget)
-            content.addStretch(1)
-            self._tab_indexes[key] = self._tabs.addTab(tab, "")
+            content.addStretch()
+            page.setWidget(body)
+            self._tab_indexes[key] = self._tabs.addTab(page, icon(glyph), "")
 
+        if not self._managed_models:
+            add_tab(SettingsTab.AI, "ph.cpu", self._provider_editor)
+            add_tab(SettingsTab.CONVERSATION, "ph.chats", Card(self._conversation_settings))
+        add_tab(SettingsTab.SHORTCUTS, "ph.sliders-horizontal", Card(general))
         if self._managed_models:
-            add_tab(SettingsTab.SHORTCUTS, self._shortcut_card)
-            add_tab(SettingsTab.KNOWLEDGE_BASE, self._index_card)
+            add_tab(SettingsTab.KNOWLEDGE_BASE, "ph.books", Card(self._index_status))
         else:
-            self._conversation_card = Card()
-            self._conversation_card.set_content(self._conversation_settings)
-            self._embedding_card = Card()
-            self._embedding_card.set_content(self._embedding_settings)
-            self._ocr_card = Card()
-            self._ocr_card.set_content(self._ocr_settings)
-            self._ml_workers_card = Card()
-            self._ml_workers_card.set_content(self._ml_workers)
-            add_tab(SettingsTab.AI, self._provider_editor)
-            add_tab(SettingsTab.CONVERSATION, self._conversation_card)
-            add_tab(SettingsTab.SHORTCUTS, self._shortcut_card)
-            add_tab(SettingsTab.KNOWLEDGE_BASE, self._embedding_card, self._ocr_card, self._index_card)
-            add_tab(SettingsTab.ML_WORKERS, self._ml_workers_card)
-        scroll_layout.addWidget(self._tabs)
-        scroll_layout.addStretch(1)
-        layout.addWidget(scroll, 1)
+            add_tab(
+                SettingsTab.KNOWLEDGE_BASE, "ph.books",
+                Card(self._embedding_settings), Card(self._ocr_settings), Card(self._index_status),
+            )
+            add_tab(SettingsTab.ML_WORKERS, "ph.hard-drives", Card(self._ml_workers))
 
         actions_layout = QHBoxLayout()
         actions_layout.addWidget(self._about_button)
-        actions_layout.addStretch(1)
+        actions_layout.addWidget(self._feedback, 1)
         actions_layout.addWidget(self._save_button)
         layout.addLayout(actions_layout)
 
@@ -200,20 +204,46 @@ class SettingsDialog(QDialog):
         self._about_button.clicked.connect(self._open_about_dialog)
         self._language_selector.currentIndexChanged.connect(self._on_language_changed)
         self._save_button.clicked.connect(self._save_agent_settings)
-        if self._managed_models:
-            return
         self._tabs.currentChanged.connect(self._sync_footer)
-        self._provider_editor.providers_changed.connect(self._refresh_model_choices)
-        self._ml_workers.worker_saved.connect(self.ml_worker_settings_saved.emit)
-        self._sync_footer()
+        self._shortcut_settings.send_editor.keySequenceChanged.connect(self._sync_footer)
+        self._shortcut_settings.steer_editor.keySequenceChanged.connect(self._sync_footer)
+        if not self._managed_models:
+            self._provider_editor.providers_changed.connect(self._refresh_model_choices)
+            self._ml_workers.worker_saved.connect(self.ml_worker_settings_saved.emit)
+
+    def _clear_feedback(self) -> None:
+        self._feedback_timer.stop()
+        self._feedback.clear()
 
     def _sync_footer(self) -> None:
-        self._save_button.setVisible(self._tabs.currentIndex() != self._tab_indexes[SettingsTab.ML_WORKERS])
+        self._clear_feedback()
+        current = self._tabs.currentIndex()
+        general = current == self._tab_indexes[SettingsTab.SHORTCUTS]
+        try:
+            shortcuts = self._shortcut_settings.current_settings()
+        except ValueError:
+            shortcuts = None
+        self._shortcut_settings.defaults.setVisible(shortcuts != ConversationShortcuts())
+        if self._managed_models:
+            self._save_button.setVisible(general)
+            self._save_button.setEnabled(shortcuts is not None and shortcuts != self._saved_shortcuts)
+        else:
+            self._save_button.setVisible(current != self._tab_indexes[SettingsTab.ML_WORKERS])
+            self._save_button.setEnabled(not general or shortcuts is not None)
+        if general and shortcuts is None:
+            self._feedback.setText(self.tr("Choose two distinct keyboard shortcuts."))
+            self._feedback.setStyleSheet(f"color: {COLORS.error}")
+
+    def _show_saved(self) -> None:
+        self._sync_footer()
+        self._feedback.setStyleSheet(f"color: {COLORS.success}")
+        self._feedback.setText(self.tr("Saved"))
+        self._feedback_timer.start()
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Settings"))
-        self._language_label.setText(self.tr("Language"))
-        self._tabs.setTabText(self._tab_indexes[SettingsTab.SHORTCUTS], self.tr("Keyboard Shortcuts"))
+        self._language_label.setText(self.tr("Interface language"))
+        self._tabs.setTabText(self._tab_indexes[SettingsTab.SHORTCUTS], self.tr("General"))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.KNOWLEDGE_BASE], self.tr("Knowledge Base"))
         self._shortcut_settings.retranslate_ui()
         self._index_status.retranslate_ui()
@@ -229,6 +259,7 @@ class SettingsDialog(QDialog):
         self._about_button.setText(self.tr("About"))
         self._save_button.setText(self.tr("Save"))
         self._reload_language_options()
+        self._sync_footer()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -246,10 +277,12 @@ class SettingsDialog(QDialog):
             super().showEvent(event)
             self.hide()
             return
+        self._sync_footer()
         self._sync_knowledge_tab()
         super().showEvent(event)
 
     def hideEvent(self, event: QHideEvent) -> None:
+        self._clear_feedback()
         self._deactivate()
         super().hideEvent(event)
 
@@ -275,6 +308,7 @@ class SettingsDialog(QDialog):
         if self._shutdown:
             return
         self._shutdown = True
+        self._clear_feedback()
         self._deactivate()
         if not self._managed_models:
             self._ocr_settings.shutdown()
@@ -339,11 +373,13 @@ class SettingsDialog(QDialog):
         self._embedding_settings.set_model_options(model_options(providers, AIModelKind.EMBEDDING))
 
     def _save_agent_settings(self) -> None:
+        self._clear_feedback()
         try:
             shortcuts = self._shortcut_settings.current_settings()
         except ValueError:
             self.show_tab(SettingsTab.SHORTCUTS)
-            show_message("warning", self, self.tr("Settings"), self.tr("Choose two distinct keyboard shortcuts."))
+            self._sync_footer()
+            self._shortcut_settings.steer_editor.setFocus()
             return
         if self._managed_models:
             if shortcuts != self._saved_shortcuts:
@@ -354,6 +390,7 @@ class SettingsDialog(QDialog):
                     return
                 self._saved_shortcuts = shortcuts
                 self.agent_settings_saved.emit()
+                self._show_saved()
             return
         knowledge = self._embedding_settings.current_settings()
         if knowledge.enabled and not knowledge.fq_model_key:
@@ -422,6 +459,7 @@ class SettingsDialog(QDialog):
                 report_exception(exc)
         if profile_changed:
             self._index_status.refresh()
+        self._show_saved()
 
     def _confirm_embedding_compatibility_change(self) -> str:
         message = QMessageBox(self)

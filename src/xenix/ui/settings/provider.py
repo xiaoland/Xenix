@@ -36,7 +36,6 @@ class ProviderSettingsEditor(QWidget):
         self._loading_provider = False
         self._active_provider_index = 0
 
-        self._llm_card = Card()
         self._llm_title_label = QLabel()
         self._provider_selector_label = QLabel()
         self._provider_key_label = QLabel()
@@ -127,10 +126,7 @@ class ProviderSettingsEditor(QWidget):
         provider_layout.addRow(self._embedding_models_label, self._embedding_models_input)
         provider_layout.addRow(self._provider_timeout_label, self._provider_timeout_input)
         provider_layout.addRow(self._provider_streaming_label, self._provider_streaming_checkbox)
-        self._llm_card.set_content(provider_content)
-
-        layout.addWidget(self._llm_card)
-        layout.addStretch(1)
+        layout.addWidget(Card(provider_content))
 
     def _wire_events(self) -> None:
         self._provider_selector.currentIndexChanged.connect(self._on_provider_changed)

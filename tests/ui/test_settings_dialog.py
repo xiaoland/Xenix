@@ -11,11 +11,13 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
+from xenix import __version__
 from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.i18n import TranslationManager, resolve_startup_locale
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
 from xenix.services.ml.worker_settings import MLWorkerSettingsService
+from xenix.ui.about_dialog import AboutDialog
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
 from xenix.ui.settings import SettingsDialog, SettingsTab
 
@@ -116,6 +118,38 @@ def test_shortcut_tab_records_and_persists_a_key_combination(
     dialog.shutdown()
 
 
+def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, app_paths, qtbot):
+    dialog = SettingsDialog(
+        app_paths, app_paths.logs / "xenix.log", app_paths.state / "xenix.db",
+        TranslationManager(qapp, app_paths), AISettingsService(app_paths),
+        MLWorkerSettingsService(app_paths), managed_models=True,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    editor = dialog._shortcut_settings
+    path = app_paths.config / SHORTCUT_SETTINGS_FILE
+    try:
+        assert not dialog._save_button.isEnabled() and not editor.defaults.isVisible()
+        editor.steer_editor.setKeySequence(editor.send_editor.keySequence())
+        assert dialog._feedback.text() and not dialog._save_button.isEnabled()
+        editor.steer_editor.setKeySequence(QKeySequence("Alt+Return"))
+        assert not dialog._feedback.text() and dialog._save_button.isEnabled()
+        dialog._save_button.click()
+        assert dialog._feedback.isVisible() and dialog._feedback.text() == dialog.tr("Saved")
+        assert not dialog._save_button.isEnabled()
+        editor.defaults.click()
+        assert editor.current_settings() == ConversationShortcuts()
+        assert not dialog._feedback.text()
+        assert ConversationShortcuts.load(path).steer == "Alt+Return"
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
+        assert not dialog._save_button.isVisible()
+        dialog.show_tab(SettingsTab.SHORTCUTS)
+        dialog._save_button.click()
+        assert ConversationShortcuts.load(path) == ConversationShortcuts()
+    finally:
+        dialog.shutdown()
+
+
 def test_settings_dialog_opens_before_index_status_finishes(
     monkeypatch,
     tmp_path: Path,
@@ -169,7 +203,7 @@ def test_settings_dialog_opens_before_index_status_finishes(
         assert dialog.isVisible()
         assert indexes.calls == 1
         assert indexes.thread_id != main_thread_id
-        assert dialog._index_status._status_label.text() == dialog.tr(
+        assert dialog._index_status._hint.isVisible() and dialog._index_status._hint.text() == dialog.tr(
             "Checking Knowledge index status"
         )
         assert not dialog._index_status._rebuild_button.isEnabled()
@@ -324,6 +358,24 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
         dialog.shutdown()
 
 
+def test_about_keeps_local_paths_behind_diagnostics_and_preserves_update_action(qtbot, app_paths):
+    log = app_paths.logs / "xenix.log"
+    dialog = AboutDialog(paths=app_paths, log_path=log, db_path=app_paths.state / "xenix.db", software_updates_available=True)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog._version.isVisible() and __version__ in dialog._version.text()
+    assert not dialog._details.isVisible()
+    with qtbot.waitSignal(dialog.software_update_requested):
+        dialog._check_updates_button.click()
+    dialog.set_update_operation_active(True)
+    dialog._details_button.click()
+    assert not dialog._check_updates_button.isEnabled()
+    assert dialog._open_logs_button.isVisible()
+    assert any(w.text() == str(log) and w.isReadOnly() and w.isVisible() for w in dialog.findChildren(QLineEdit))
+    dialog._details_button.click()
+    assert not dialog._open_logs_button.isVisible()
+
+
 @pytest.mark.parametrize("managed", [True, False])
 def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed):
     from tests.support.ui_queries import find_control
@@ -375,6 +427,6 @@ def test_locale_follows_the_active_application_translator(qapp, app_paths):
         other.set_locale("zh_TW", persist=False)
         assert first.current_locale() == "zh_TW"
         first.set_locale("ja_JP", persist=False)
-        assert qapp.translate("MainWindow", "Account") == "アカウント"
+        assert qapp.translate("ConsumerAccountButton", "My account") == "マイアカウント"
     finally:
         first.set_locale("en_US", persist=False)
