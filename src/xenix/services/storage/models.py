@@ -702,3 +702,9 @@ class TrainedModelRow(SQLModel, table=True):
     )
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+
+    @property
+    def evaluation_task_id(self) -> int | None:
+        """Follow-up evaluation linked during local publication, absent until scheduled."""
+        key = self.metadata_payload.get("evaluation_ml_task_id")
+        return key if type(key) is int else None

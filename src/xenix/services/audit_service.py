@@ -254,7 +254,7 @@ class AuditQueryService:
             metadata = model.metadata_payload
             detail.selected_parameters = metadata.get("best_params") or None
             detail.evidence["model"] = self._public_record(metadata)
-            evaluation_id = metadata.get("evaluation_ml_task_id")
+            evaluation_id = model.evaluation_task_id
             evaluation = catalog.tasks.get(evaluation_id) if evaluation_id is not None else None
             if evaluation:
                 add_input("task", evaluation_id, "evaluation")

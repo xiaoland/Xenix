@@ -19,6 +19,10 @@ class MLTaskRepository:
     def get(self, session: Session, ml_task_id: int) -> MLTaskRow | None:
         return session.get(MLTaskRow, ml_task_id)
 
+    def by_id(self, session: Session, task_ids: list[int]) -> dict[int, MLTaskRow]:
+        statement = select(MLTaskRow).where(col(MLTaskRow.id).in_(task_ids))
+        return {row.id: row for row in session.exec(statement)}
+
     def list_by_dataset(self, session: Session, dataset_id: int) -> list[MLTaskRow]:
         statement = (
             select(MLTaskRow)

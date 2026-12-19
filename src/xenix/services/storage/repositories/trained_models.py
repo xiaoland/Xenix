@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..models import TrainedModelRow
 
@@ -20,6 +20,10 @@ class TrainedModelRepository:
     def get_by_ml_task(self, session: Session, ml_task_id: int) -> TrainedModelRow | None:
         statement = select(TrainedModelRow).where(TrainedModelRow.ml_task_id == ml_task_id)
         return session.exec(statement).first()
+
+    def by_task(self, session: Session, task_ids: list[int]) -> dict[int, TrainedModelRow]:
+        statement = select(TrainedModelRow).where(col(TrainedModelRow.ml_task_id).in_(task_ids))
+        return {row.ml_task_id: row for row in session.exec(statement)}
 
     def list_by_dataset(self, session: Session, dataset_id: int) -> list[TrainedModelRow]:
         statement = (

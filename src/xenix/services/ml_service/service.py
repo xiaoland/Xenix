@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
 
 from ...config import AppPaths
-from ...exceptions import DatasetSourceMissingError, ValidationError, report_exception
+from ...exceptions import DatasetSourceMissingError, NotFoundError, ValidationError, report_exception
 from ..audit_contracts import ExecutionOrigin
 from ..dataset_inspection import InspectDatasetInput
 from ..dataset_service import DatasetService
@@ -30,6 +30,7 @@ from ..ml.contracts import (
     ManualTrainingPayload,
     MLRequest,
     TaskContinuationPlan,
+    TaskLogEntry,
 )
 from ..ml.evaluation import get_default_policy
 from ..ml.registry import get_model_catalog_entry, get_model_service, list_model_catalog
@@ -44,12 +45,13 @@ from ..storage.identity import reserve_ids
 from ..storage.models import (
     DatasetColumnBindingRow,
     JobDomain,
+    MLTaskArtifactRow,
     MLTaskRow,
     MLTaskStatus,
     MLTaskType,
     TrainedModelRow,
 )
-from ..storage.repositories import DatasetColumnBindingRepository, TrainedModelRepository
+from ..storage.repositories import DatasetColumnBindingRepository, MLTaskRepository, TrainedModelRepository
 from .column_binding import (
     apply_columns_from_metadata,
     column_binding_error_message,
@@ -65,7 +67,8 @@ from .contracts import (
     CreateColumnBindingInput,
     FitWithEvaluateInput,
     MLTaskDetails,
-    TrainingCompletion,
+    MLTaskGroup,
+    requires_evaluation,
     TuneWithEvaluateInput,
     _ApplyContext,
     _ResolvedColumnBinding,
@@ -100,6 +103,7 @@ class MLService:
         self._dataset_service = dataset_service
         self._ml_task_service = ml_task_service
         self._scheduler = scheduler or self._build_default_scheduler()
+        self._tasks = MLTaskRepository()
         self._trained_models = TrainedModelRepository()
         self._column_bindings = DatasetColumnBindingRepository()
         self._ml_task_service.register_completion_listener(self._handle_task_completion)
@@ -276,10 +280,36 @@ class MLService:
             )
         return tasks
 
+    def task_group(self, task_ids: list[int]) -> MLTaskGroup:
+        """一次读取请求的任务、已发布模型及关联评估，供轮询和事后查询共用。"""
+        with self._session_factory() as session:
+            by_id = self._tasks.by_id(session, task_ids)
+            models = self._trained_models.by_task(session, task_ids)
+            extra: list[int] = []
+            seen = set(task_ids)
+            for key in task_ids:
+                model = models.get(key)
+                evaluation_id = model.evaluation_task_id if model else None
+                if evaluation_id is not None and evaluation_id not in seen:
+                    extra.append(evaluation_id)
+                    seen.add(evaluation_id)
+            if extra:
+                by_id.update(self._tasks.by_id(session, extra))
+            for key in [*task_ids, *extra]:
+                if key not in by_id:
+                    raise NotFoundError(f"ML task '{key}' was not found.")
+            return MLTaskGroup([by_id[key] for key in task_ids], [by_id[key] for key in extra], models)
+
+    def task_artifacts(self, task_id: int) -> list[MLTaskArtifactRow]:
+        return self._ml_task_service.list_ml_task_artifacts(task_id)
+
+    def task_logs(self, task_id: int) -> list[TaskLogEntry]:
+        return self._ml_task_service.read_task_logs(task_id)
+
     def get_task_details(self, ml_task_id: int) -> MLTaskDetails:
         task = self._ml_task_service.get_ml_task(ml_task_id)
-        artifacts = self._ml_task_service.list_ml_task_artifacts(ml_task_id)
-        logs = self._ml_task_service.read_task_logs(ml_task_id)
+        artifacts = self.task_artifacts(ml_task_id)
+        logs = self.task_logs(ml_task_id)
         return MLTaskDetails(task=task, artifacts=artifacts, logs=logs)
 
     def cancel_task(self, ml_task_id: int) -> MLTaskRow:
@@ -328,7 +358,7 @@ class MLService:
                 except Exception as exc:
                     report_exception(exc)
                 raise ValidationError("Agent run was cancelled.")
-            task = self.get_task_details(task_id).task
+            task = self._ml_task_service.get_ml_task(task_id)
             if task.status in {MLTaskStatus.SUCCEEDED, MLTaskStatus.FAILED, MLTaskStatus.CANCELLED}:
                 if task.status is not MLTaskStatus.SUCCEEDED:
                     raise _unsuccessful_task_error(task)
@@ -342,95 +372,25 @@ class MLService:
         *,
         cancel_requested: Callable[[], bool],
         timeout_seconds: float,
-    ) -> TrainingCompletion | None:
+    ) -> MLTaskGroup | None:
         """Poll a training run and its required follow-up evaluation to completion."""
         deadline = time.time() + timeout_seconds
         while time.time() < deadline:
-            root_tasks = [self.get_task_details(task_id).task for task_id in root_task_ids]
-            trained_models = self.trained_models_for_root_tasks(root_task_ids)
-            related_tasks = self.related_training_tasks(root_tasks, trained_models)
+            group = self.task_group(root_task_ids)
             if cancel_requested():
-                for task_id in ([task.id for task in related_tasks] or root_task_ids):
+                for task in group.tasks:
                     try:
-                        self.cancel_task(task_id)
+                        self.cancel_task(task.id)
                     except Exception as exc:
                         report_exception(exc)
-                        continue
                 raise ValidationError("Agent run was cancelled.")
-
-            failed = [
-                task
-                for task in related_tasks
-                if task.status in {MLTaskStatus.FAILED, MLTaskStatus.CANCELLED}
-            ]
-            if failed:
-                raise _unsuccessful_task_error(failed[0])
-
-            root_tasks_succeeded = all(task.status is MLTaskStatus.SUCCEEDED for task in root_tasks)
-            if root_tasks_succeeded and len(trained_models) == len(root_task_ids):
-                if not self._training_follow_up_pending(root_tasks, trained_models):
-                    return TrainingCompletion(related_tasks, trained_models)
-
+            for task in group.tasks:
+                if task.status in {MLTaskStatus.FAILED, MLTaskStatus.CANCELLED}:
+                    raise _unsuccessful_task_error(task)
+            if group.training_complete:
+                return group
             time.sleep(0.1)
         return None
-
-    def _training_follow_up_pending(
-        self,
-        root_tasks: list[MLTaskRow],
-        trained_models: list[TrainedModelRow],
-    ) -> bool:
-        models_by_root_task = {model.ml_task_id: model for model in trained_models}
-        for root_task in root_tasks:
-            model = models_by_root_task.get(root_task.id)
-            if model is None:
-                return True
-            if self.training_task_requires_follow_up_evaluation(root_task):
-                evaluation_task_id = self.evaluation_task_id_for_model(model)
-                if not evaluation_task_id:
-                    return True
-                evaluation_task = self.get_task_details(evaluation_task_id).task
-                if evaluation_task.status is not MLTaskStatus.SUCCEEDED:
-                    return True
-        return False
-
-    def trained_models_for_root_tasks(self, root_task_ids: list[int]) -> list[TrainedModelRow]:
-        models_by_task_id: dict[int, TrainedModelRow] = {}
-        for task_id in root_task_ids:
-            model = self.get_trained_model_by_ml_task(task_id)
-            if model is not None:
-                models_by_task_id[task_id] = model
-        return [models_by_task_id[task_id] for task_id in root_task_ids if task_id in models_by_task_id]
-
-    def related_training_tasks(
-        self,
-        root_tasks: list[MLTaskRow],
-        trained_models: list[TrainedModelRow],
-    ) -> list[MLTaskRow]:
-        tasks: list[MLTaskRow] = []
-        seen_task_ids: set[int] = set()
-        for task in root_tasks:
-            tasks.append(task)
-            seen_task_ids.add(task.id)
-        for model in trained_models:
-            evaluation_task_id = self.evaluation_task_id_for_model(model)
-            if not evaluation_task_id or evaluation_task_id in seen_task_ids:
-                continue
-            task = self.get_task_details(evaluation_task_id).task
-            tasks.append(task)
-            seen_task_ids.add(task.id)
-        return tasks
-
-    @staticmethod
-    def evaluation_task_id_for_model(model: TrainedModelRow) -> int | None:
-        task_id = model.metadata_payload.get("evaluation_ml_task_id")
-        if isinstance(task_id, int):
-            return task_id
-        return None
-
-    @staticmethod
-    def training_task_requires_follow_up_evaluation(task: MLTaskRow) -> bool:
-        continuation = task.request_payload.get("continuation_plan")
-        return isinstance(continuation, dict) and continuation.get("next_operation") == MLTaskType.EVALUATE.value
 
     def apply(self, input_data: ApplyWithFilesInput) -> MLTaskRow:
         apply_context = self._build_apply_context(input_data)
@@ -485,7 +445,7 @@ class MLService:
             self._update_evaluated_trained_model(task)
 
     def _submit_follow_up_evaluation(self, task: MLTaskRow) -> None:
-        if not self.training_task_requires_follow_up_evaluation(task):
+        if not requires_evaluation(task):
             return
         request_payload = task.request_payload
         model = self._evaluation_model(task)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, NamedTuple
+from typing import Any
 
 from pydantic import Field, model_validator
 from sqlmodel import SQLModel
@@ -10,7 +10,7 @@ from ..audit_contracts import ExecutionOrigin
 from ..dataset_inspection import DatasetInspection
 from ..ml.contracts import ColumnSelection, DatasetSnapshotFact, EvaluationPolicySnapshot, TaskLogEntry
 from ..ml.types import ApplyMode, ColumnRoleBinding, ModelCatalogEntry
-from ..storage.models import DatasetRow, MLTaskArtifactRow, MLTaskRow, TrainedModelRow
+from ..storage.models import DatasetRow, MLTaskArtifactRow, MLTaskRow, MLTaskStatus, MLTaskType, TrainedModelRow
 
 
 class CreateColumnBindingInput(SQLModel):
@@ -83,11 +83,40 @@ class MLTaskDetails:
     logs: list[TaskLogEntry]
 
 
-class TrainingCompletion(NamedTuple):
-    """包含每个根训练任务、必要的评估任务和已发布模型。超时由等待接口返回 None。"""
+def requires_evaluation(task: MLTaskRow) -> bool:
+    """Same continuation policy for scheduling and for deciding when training has settled."""
+    continuation = task.request_payload.get("continuation_plan")
+    return isinstance(continuation, dict) and continuation.get("next_operation") == MLTaskType.EVALUATE.value
 
-    tasks: list[MLTaskRow]
-    models: list[TrainedModelRow]
+
+@dataclass(frozen=True)
+class MLTaskGroup:
+    """请求任务按输入顺序排列，自动评估追加一次。模型按训练任务索引，不依赖完成顺序。
+
+    只含持久状态，不读取日志或文件。训练、调参的完成判定还要求每个模型及计划的评估均已发布。
+    """
+
+    requested: list[MLTaskRow]
+    evaluations: list[MLTaskRow]
+    models_by_task: dict[int, TrainedModelRow]
+
+    @property
+    def tasks(self) -> list[MLTaskRow]:
+        return self.requested + self.evaluations
+
+    @property
+    def models(self) -> list[TrainedModelRow]:
+        return [self.models_by_task[task.id] for task in self.requested if task.id in self.models_by_task]
+
+    @property
+    def training_complete(self) -> bool:
+        if any(task.status is not MLTaskStatus.SUCCEEDED for task in self.tasks):
+            return False
+        for task in self.requested:
+            model = self.models_by_task.get(task.id)
+            if model is None or (requires_evaluation(task) and model.evaluation_task_id is None):
+                return False
+        return True
 
 
 @dataclass(frozen=True)

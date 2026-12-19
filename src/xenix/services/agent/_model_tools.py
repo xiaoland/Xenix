@@ -16,6 +16,7 @@ from ..ml_service import (
     ApplySourceInput,
     ApplyWithFilesInput,
     FitWithEvaluateInput,
+    MLTaskGroup,
     InlineApplyRowsInput as ServiceInlineApplyRowsInput,
     TuneWithEvaluateInput,
 )
@@ -23,7 +24,6 @@ from ..storage.models import (
     MLTaskArtifactKind,
     MLTaskRow,
     MLTaskType,
-    TrainedModelRow,
 )
 from ._model_feedback import training_feedback, training_result_summary
 from ._model_keys import (
@@ -246,12 +246,10 @@ class ModelTools:
                     "model.task.query."
                 ),
             )
-        tasks, trained_models = training_result
-        return self._training_completion(dataset_id, tasks, trained_models)
+        return self._training_completion(dataset_id, training_result)
 
-    def _training_completion(
-        self, dataset_id: int, tasks: list[MLTaskRow], trained_models: list[TrainedModelRow],
-    ) -> ToolSuccess[TrainingResult]:
+    def _training_completion(self, dataset_id: int, group: MLTaskGroup) -> ToolSuccess[TrainingResult]:
+        tasks, trained_models = group.tasks, group.models
         # Public links remain attached to task IDs, which identify each
         # candidate's training and evaluation in the model summaries.
         artifacts: list[TrainingArtifact] = [
@@ -262,7 +260,7 @@ class ModelTools:
                 "uri": f"artifact://{artifact.artifact_id}",
             }
             for task in tasks
-            for artifact in self._ml_service.get_task_details(task.id).artifacts
+            for artifact in self._ml_service.task_artifacts(task.id)
             if artifact.artifact_id
         ]
         return ToolSuccess(value={
@@ -309,13 +307,14 @@ class ModelTools:
                     "model.task.query."
                 ),
             )
-        return self._apply_completion(completed_task.id)
+        return self._apply_completion(completed_task)
 
-    def _apply_completion(self, task_id: int) -> ToolSuccess[ApplyResult]:
-        details = self._ml_service.get_task_details(task_id)
+    def _apply_completion(self, task: MLTaskRow) -> ToolSuccess[ApplyResult]:
+        task_id = task.id
+        artifacts = self._ml_service.task_artifacts(task_id)
         output_artifact = next(
             artifact
-            for artifact in details.artifacts
+            for artifact in artifacts
             if artifact.artifact_kind is MLTaskArtifactKind.APPLY_RESULT
         )
         if not output_artifact.artifact_id:
@@ -325,7 +324,7 @@ class ModelTools:
         # Finalization adds Dataset handles and facts beyond the worker result schema.
         # Preserve that completed result rather than parsing it back into a worker DTO.
         result = {
-            key: value for key, value in (details.task.result_payload or {}).items()
+            key: value for key, value in (task.result_payload or {}).items()
             if key not in {"output_file_path", "canonical_output_path"}
         }
         return ToolSuccess(
@@ -344,26 +343,22 @@ class ModelTools:
         context: ToolExecutionContext,
     ) -> ToolSuccess[TaskQueryResult]:
         raise_if_cancelled(context)
-        requested = [self._ml_service.get_task_details(task_id).task for task_id in input_data.task_ids]
-        models = self._ml_service.trained_models_for_root_tasks(input_data.task_ids)
-        models_by_task = {model.ml_task_id: model for model in models}
-        related = self._ml_service.related_training_tasks(requested, models)
+        group = self._ml_service.task_group(input_data.task_ids)
         tasks: list[TaskSnapshot] = []
-        for related_task in related:
-            details = self._ml_service.get_task_details(related_task.id)
-            task = details.task
+        for task in group.tasks:
+            artifacts = self._ml_service.task_artifacts(task.id)
             result = task.result_payload or {}
             if task.task_type is MLTaskType.APPLY:
                 result = {key: value for key, value in result.items()
                           if key not in {"output_file_path", "canonical_output_path"} and value is not None}
             else:
                 result = training_result_summary(result)
-            model = models_by_task.get(task.id)
+            model = group.models_by_task.get(task.id)
             if model is not None:
                 result = {
                     **result,
                     "trained_model_id": model.id,
-                    "evaluation_task_id": self._ml_service.evaluation_task_id_for_model(model),
+                    "evaluation_task_id": model.evaluation_task_id,
                 }
             item: TaskSnapshot = {
                 "task_id": task.id,
@@ -374,16 +369,16 @@ class ModelTools:
                 "artifacts": [
                     {"artifact_id": artifact.artifact_id, "kind": artifact.artifact_kind.value,
                      "uri": f"artifact://{artifact.artifact_id}"}
-                    for artifact in details.artifacts if artifact.artifact_id
+                    for artifact in artifacts if artifact.artifact_id
                 ],
             }
             if input_data.include_details:
                 item["details"] = {
                     "task": task.model_dump(mode="json"),
-                    "artifacts": [artifact.model_dump(mode="json") for artifact in details.artifacts],
+                    "artifacts": [artifact.model_dump(mode="json") for artifact in artifacts],
                 }
             if input_data.include_logs:
-                item["logs"] = [log.model_dump(mode="json") for log in details.logs]
+                item["logs"] = [log.model_dump(mode="json") for log in self._ml_service.task_logs(task.id)]
             tasks.append(item)
         return ToolSuccess(value={"task_ids": input_data.task_ids, "tasks": tasks})
 
@@ -401,15 +396,14 @@ class ModelTools:
 
     def _in_progress_result(self, task_ids: list[int], *, message: str) -> ToolSuccess[PendingTasks]:
         tasks: list[RunningTask] = []
-        for task_id in task_ids:
-            details = self._ml_service.get_task_details(task_id)
+        for task in self._ml_service.task_group(task_ids).requested:
             tasks.append(
                 {
-                    "task_id": task_id,
-                    "status": details.task.status.value,
+                    "task_id": task.id,
+                    "status": task.status.value,
                     "logs": [
                         log.model_dump(mode="json")
-                        for log in details.logs[-MODEL_TIMEOUT_LOG_ENTRIES:]
+                        for log in self._ml_service.task_logs(task.id)[-MODEL_TIMEOUT_LOG_ENTRIES:]
                     ],
                 }
             )

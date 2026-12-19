@@ -175,15 +175,15 @@ def test_unsuccessful_fit_leaves_no_published_results_or_followup(
         task = ml.fit_with_evaluate(request)
     else:
         prepared, resume = Event(), Event()
-        finalize = tasks._finalize_training_task
+        prepare = tasks._results.prepare
 
         def pause_after_staging(*args, **kwargs):
-            result = finalize(*args, **kwargs)
+            result = prepare(*args, **kwargs)
             prepared.set()
             assert resume.wait(20)
             return result
 
-        monkeypatch.setattr(tasks, "_finalize_training_task", pause_after_staging)
+        monkeypatch.setattr(tasks._results, "prepare", pause_after_staging)
         task = ml.fit_with_evaluate(request)
         try:
             assert prepared.wait(20)

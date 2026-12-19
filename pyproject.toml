@@ -265,6 +265,7 @@ files = [
     "src/xenix/services/ml_service/contracts.py",
     "src/xenix/services/ml_service/preparation.py",
     "src/xenix/services/ml_service/service.py",
+    "src/xenix/services/ml_result_preparation.py",
     "src/xenix/services/ml_task_service.py",
     "src/xenix/services/paddle_ocr/__init__.py",
     "src/xenix/services/paddle_ocr/bundle.py",

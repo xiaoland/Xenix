@@ -115,6 +115,35 @@ def test_attachable_tables_are_independent_of_the_results_page(storage, app_path
         assert 102 in {row.id for row in rows}
 
 
+def test_training_wait_and_later_query_share_the_same_evaluation_without_reading_logs(
+    storage, recorded_model, app_paths, monkeypatch,
+):
+    from xenix.services.dataset_service import DatasetService
+    from xenix.services.job_scheduler import JobScheduler
+    from xenix.services.ml_service import MLService
+    from xenix.services.ml_task_service import MLTaskService
+
+    sessions = storage.session_factory
+    tasks = MLTaskService(sessions, app_paths)
+    scheduler = JobScheduler(sessions, [])
+    models = MLService(app_paths, sessions, DatasetService(sessions, app_paths), tasks, scheduler)
+
+    def unexpected_diagnostic(*_args):
+        raise AssertionError("Status polling must not load diagnostics")
+
+    monkeypatch.setattr(tasks, "read_task_logs", unexpected_diagnostic)
+    monkeypatch.setattr(tasks, "list_ml_task_artifacts", unexpected_diagnostic)
+    try:
+        settled = models.wait_for_training_models([103], cancel_requested=lambda: False, timeout_seconds=2)
+        queried = models.task_group([103, 104])
+        assert settled.training_complete
+        assert [task.id for task in settled.tasks] == [task.id for task in queried.tasks] == [103, 104]
+        assert settled.models[0].id == queried.models_by_task[103].id == recorded_model.id
+        assert queried.models_by_task[103].evaluation_task_id == 104
+    finally:
+        scheduler.shutdown()
+
+
 def test_current_thread_jobs_read_only_their_own_ml_rows(storage, recorded_model, monkeypatch):
     def reject_global_read(*args, **kwargs):
         pytest.fail("A current-thread job query read the global knowledge library")

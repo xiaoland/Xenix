@@ -16,7 +16,7 @@ def training_feedback(
     models: list[TrainingCandidate] = []
     for model in trained_models:
         training = tasks_by_id[model.ml_task_id]
-        evaluation_id = model.metadata_payload.get("evaluation_ml_task_id")
+        evaluation_id = model.evaluation_task_id
         # Evaluation replaces the corresponding FIT facts, rather than repeating
         # both records or implying that they are independent validation samples.
         facts = dict(training.result_payload or {})
