@@ -5,7 +5,7 @@ import json
 import statistics
 import subprocess
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +13,7 @@ from typing import Any
 @dataclass(frozen=True)
 class RunTiming:
     run_id: int
+    attempt: int
     url: str
     controlled_minutes: float
     calendar_minutes: float
@@ -22,29 +23,57 @@ class RunTiming:
 def _timestamp(value: object) -> datetime:
     if not isinstance(value, str):
         raise RuntimeError("GitHub workflow timestamp is missing.")
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise RuntimeError(f"Invalid GitHub workflow timestamp: {value!r}") from exc
+    if parsed.tzinfo is None:
+        raise RuntimeError("GitHub workflow timestamp is missing its timezone.")
+    return parsed
 
 
-def run_timing(record: dict[str, Any]) -> RunTiming:
+def run_timing(record: dict[str, Any], jobs: list[dict[str, Any]]) -> RunTiming:
     created = _timestamp(record.get("createdAt"))
     started = _timestamp(record.get("startedAt"))
-    updated = _timestamp(record.get("updatedAt"))
-    run_id = record.get("databaseId")
+    run_id = record["databaseId"]
+    attempt = record["attempt"]
     url = record.get("url")
-    if (
-        type(run_id) is not int
-        or run_id < 1
-        or not isinstance(url, str)
-        or updated < started
-        or started < created
-    ):
+    if not isinstance(url, str) or started < created:
         raise RuntimeError("GitHub workflow timing record is invalid.")
+
+    # GitHub reuses completed jobs on a partial rerun, even on the attempt-specific
+    # endpoint. Their run_attempt can be the new attempt but their times are old.
+    intervals = []
+    for job in jobs:
+        if job["conclusion"] == "skipped":
+            continue
+        begin = _timestamp(job.get("started_at"))
+        end = _timestamp(job.get("completed_at"))
+        if end < begin:
+            raise RuntimeError(f"Run {run_id} has a job ending before it started.")
+        if attempt > 1 and end <= started:
+            continue
+        if begin < started:
+            raise RuntimeError(f"Run {run_id} has a job straddling the attempt boundary.")
+        intervals.append((begin, end))
+    if not intervals:
+        raise RuntimeError(f"Run {run_id} has no job times for attempt {attempt}.")
+
+    # Parallel jobs count once. Initial and between-job waits remain visible as queue time.
+    controlled = timedelta()
+    last_end = started
+    for begin, end in sorted(intervals):
+        if end > last_end:
+            controlled += end - max(begin, last_end)
+            last_end = end
+    calendar = last_end - (created if attempt == 1 else started)
     return RunTiming(
         run_id=run_id,
+        attempt=attempt,
         url=url,
-        controlled_minutes=round((updated - started).total_seconds() / 60, 2),
-        calendar_minutes=round((updated - created).total_seconds() / 60, 2),
-        queue_minutes=round((started - created).total_seconds() / 60, 2),
+        controlled_minutes=controlled.total_seconds() / 60,
+        calendar_minutes=calendar.total_seconds() / 60,
+        queue_minutes=(calendar - controlled).total_seconds() / 60,
     )
 
 
@@ -57,8 +86,8 @@ def summarize(
 ) -> dict[str, Any]:
     controlled = [item.controlled_minutes for item in timings]
     sample_count = len(controlled)
-    median = round(statistics.median(controlled), 2) if controlled else None
-    maximum = round(max(controlled), 2) if controlled else None
+    median = statistics.median(controlled) if controlled else None
+    maximum = max(controlled) if controlled else None
     enough_samples = sample_count >= required_samples
     within_budget = (
         enough_samples
@@ -69,13 +98,19 @@ def summarize(
     return {
         "sample_count": sample_count,
         "required_samples": required_samples,
-        "median_controlled_minutes": median,
-        "maximum_controlled_minutes": maximum,
+        "median_controlled_minutes": round(median, 2) if median is not None else None,
+        "maximum_controlled_minutes": round(maximum, 2) if maximum is not None else None,
         "median_budget_minutes": median_budget,
         "maximum_budget_minutes": maximum_budget,
         "enough_samples": enough_samples,
         "within_budget": within_budget,
-        "runs": [asdict(item) for item in timings],
+        "runs": [
+            {
+                key: round(value, 2) if isinstance(value, float) else value
+                for key, value in asdict(item).items()
+            }
+            for item in timings
+        ],
     }
 
 
@@ -85,7 +120,7 @@ def _gh_json(root: Path, arguments: list[str]) -> Any:
         cwd=root,
         check=False,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
     if completed.returncode != 0:
         detail = completed.stderr.strip() or f"exit code {completed.returncode}"
@@ -116,38 +151,43 @@ def _successful_runs(
             "--limit",
             str(limit),
             "--json",
-            "databaseId,createdAt,startedAt,updatedAt,url",
+            "databaseId,attempt,createdAt,startedAt,url",
         ],
     )
     if not isinstance(records, list):
         raise RuntimeError("GitHub workflow run response is invalid.")
-    timings = [run_timing(item) for item in records if isinstance(item, dict)]
-    if not required_jobs:
-        return timings
     qualified = []
-    for timing in timings:
+    for record in records:
+        if not isinstance(record, dict):
+            raise RuntimeError("GitHub workflow run record is invalid.")
+        run_id = record.get("databaseId")
+        attempt = record.get("attempt")
+        if type(run_id) is not int or run_id < 1 or type(attempt) is not int or attempt < 1:
+            raise RuntimeError("GitHub workflow run or attempt number is invalid.")
+        # Pin the listed attempt and fetch all of our workflow's jobs in a single request.
         detail = _gh_json(
             root,
             [
-                "run",
-                "view",
-                str(timing.run_id),
-                "--repo",
-                repository,
-                "--json",
-                "jobs",
+                "api",
+                f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
             ],
         )
         jobs = detail.get("jobs") if isinstance(detail, dict) else None
-        successful_names = set()
-        if isinstance(jobs, list):
-            successful_names = {
-                job.get("name")
+        if (
+            not isinstance(jobs, list)
+            or not jobs
+            or len(jobs) != detail.get("total_count")
+            or any(
+                not isinstance(job, dict)
+                or not isinstance(job.get("name"), str)
+                or not isinstance(job.get("conclusion"), str)
                 for job in jobs
-                if isinstance(job, dict) and job.get("conclusion") == "success"
-            }
-        if required_jobs <= successful_names:
-            qualified.append(timing)
+            )
+        ):
+            raise RuntimeError(f"Run {run_id} attempt {attempt} has incomplete job data.")
+        successful_names = {job["name"] for job in jobs if job["conclusion"] == "success"}
+        if not required_jobs or required_jobs <= successful_names:
+            qualified.append(run_timing(record, jobs))
     return qualified
 
 
@@ -180,13 +220,13 @@ def build_report(
         release_runs = []
         unavailable["native_release"] = str(exc)
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": datetime.now(UTC).isoformat(),
         "repository": repository,
         "definitions": {
-            "controlled": "run.startedAt to run.updatedAt",
-            "calendar": "run.createdAt to run.updatedAt",
-            "queue": "run.createdAt to run.startedAt",
+            "controlled": "Union of job execution intervals in the successful attempt, excluding skipped and reused jobs.",
+            "calendar": "From run creation (retry: attempt start) through the last job completion in that attempt.",
+            "queue": "Calendar minus controlled time, including initial and between-job waits.",
         },
         "promotion_ci": summarize(
             promotion_runs,
