@@ -11,7 +11,7 @@ import {
   type PaymentProvider, type RefundInput,
 } from './payments'
 import { doubleRefunds, doubleTrades } from './schema'
-import type { Clock } from './wallet'
+import type { Clock } from './clock'
 
 const appid = 'wx_xenix_double'
 const mchid = 'test-merchant'

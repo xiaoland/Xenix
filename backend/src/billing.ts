@@ -1,10 +1,11 @@
 import { eq, sql } from 'drizzle-orm'
 import Stripe from 'stripe'
 import { z } from 'zod'
-import { grantCredits, lockAccount, sessionIsActive, type Clock } from './wallet'
+import type { Clock } from './clock'
+import { grantCredits } from './wallet'
 import { InvalidWebhook, type ExternalRefund, type Fact, type PaymentFact, type PaymentProvider, type RefundFact } from './payments'
 import { BusinessError } from './http'
-import type { Account } from './accounts'
+import { lockAccount, lockActiveSession, type Account } from './accounts'
 import type { Config } from './config'
 import type { Database } from './db'
 import { accounts, subscriptions } from './schema'
@@ -33,11 +34,9 @@ export function createBilling(db: Database, config: Config, client?: Stripe) {
   async function checkout(account: Account & { email?: string }, kind: CheckoutKind, clock: Clock) {
     // A legacy checkout can still deliver a paid event after its browser has been closed.
     await db.transaction(async (tx) => {
-      const owner = await lockAccount(tx, account.id)
-      if (owner?.status !== 'active' || !await sessionIsActive(tx, account.id, account.sessionId, clock())) {
-        throw new BusinessError('session_invalid')
-      }
-      await tx.update(accounts).set({ legacyCheckoutAt: clock() }).where(eq(accounts.id, account.id))
+      const now = await lockActiveSession(tx, account, clock)
+      if (!now) throw new BusinessError('session_invalid')
+      await tx.update(accounts).set({ legacyCheckoutAt: now }).where(eq(accounts.id, account.id))
     })
     const customer = await findCustomer(account.id)
     const metadata = { xenixAccountId: account.id }

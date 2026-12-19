@@ -9,7 +9,8 @@ import type { Database } from './db'
 import { requestSummary } from './gateway'
 import { fail, type Env } from './http'
 import { aiRequests, creditLots, ledger, subscriptions } from './schema'
-import { currentRate, walletBalance, type Clock } from './wallet'
+import type { Clock } from './clock'
+import { currentRate, walletBalance } from './wallet'
 
 const cursorId = z.uuid()
 const cursorDate = z.iso.datetime({ precision: 3 })

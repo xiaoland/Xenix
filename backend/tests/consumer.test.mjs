@@ -582,6 +582,32 @@ await t.test('身份绑定与解绑、二次验证用途及三类会话撤销', 
     await call('/v1/me', { token: allAgain.token, status: 401, code: 'session_invalid' })
   })
 
+  await t.test('请求已鉴权但仍在等待账号锁时撤销会话，不产生预占', async () => {
+    const { accountId, token } = await login('waiting@example.com')
+    const id = randomUUID()
+    await sql('begin')
+    let response
+    try {
+      await sql('select id from accounts where id = $1 for update', [accountId])
+      response = fetchApi('/v1/chat/completions', { method: 'POST', body: chat, id, token })
+      // Only revoke once the HTTP request has passed bearer authentication and reached the lock.
+      const deadline = Date.now() + 5000
+      while (!(await sql('select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))')).rowCount) {
+        assert.ok(Date.now() < deadline, 'request did not wait for the account lock')
+        await delay(10)
+      }
+      await sql('update sessions set "revokedAt" = $1 where "accountId" = $2', [clock(), accountId])
+      await sql('commit')
+    } catch (error) {
+      await sql('rollback')
+      throw error
+    }
+    const result = await response
+    assert.equal(result.status, 401)
+    assert.equal((await result.json()).error.code, 'session_invalid')
+    assert.equal((await sql('select 1 from ai_requests where "requestId" = $1', [id])).rowCount, 0)
+  })
+
   await t.test('模型 JSON、工具流、请求去重、用量、积分流水及内容隔离', async () => {
     const { token } = signedIn
     await call('/v1/wallet', { token, ...sample('wallet', 'ok') })

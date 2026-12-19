@@ -3,10 +3,22 @@ import type { Context } from 'hono'
 import type { getConnInfo } from '@hono/node-server/conninfo'
 import type { z } from 'zod'
 import { errorStatuses, requestId, type ErrorCode, type errorResponse } from '../contract'
-import type { Account } from './accounts'
+import { sessionAccount, type Account } from './accounts'
+import type { Clock } from './clock'
+import type { Database } from './db'
 
 export type Env = { Variables: { account: Account } }
 export type ConnectionInfo = typeof getConnInfo
+
+/** Resolve a bearer token for private routes. Mutations recheck it under lockActiveSession. */
+export function requireAccount(db: Database, clock: Clock) {
+  return async (c: Context<Env>, next: () => Promise<void>) => {
+    const account = await sessionAccount(db, clock(), c.req.header('Authorization'))
+    if (!account) return fail(c, 'session_invalid')
+    c.set('account', account)
+    await next()
+  }
+}
 
 export class BusinessError extends Error {
   constructor(readonly code: ErrorCode) { super(code) }

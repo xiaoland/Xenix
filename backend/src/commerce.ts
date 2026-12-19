@@ -1,11 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
-import type { Account } from './accounts'
+import { lockAccount, lockActiveSession, type Account } from './accounts'
 import type { Database, Transaction } from './db'
 import { BusinessError } from './http'
 import type { Channel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote } from './payments'
 import { creditLots, discrepancies, orders, paymentEvents, planPeriods, products, quotes, refunds } from './schema'
-import { grantCredits, lockAccount, moveCredits, sessionIsActive, type Clock } from './wallet'
+import type { Clock } from './clock'
+import { grantCredits, moveCredits } from './wallet'
 
 type Order = typeof orders.$inferSelect
 type Refund = typeof refunds.$inferSelect
@@ -46,12 +47,13 @@ export async function planSummary(db: Database, accountId: string, now: Date) {
   return rows.map(({ name, startsAt, endsAt }) => ({ name, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }))
 }
 
-async function lockedOrder(tx: Transaction, id: string, account?: Account, clock?: Clock) {
+async function lockedOrder(tx: Transaction, id: string, caller?: { account: Account; clock: Clock }) {
   const [owner] = await tx.select({ id: orders.accountId }).from(orders).where(byId(id))
-  if (!owner || (account && account.id !== owner.id)) throw new BusinessError('not_found')
-  const record = await lockAccount(tx, owner.id)
-  if (account && (record?.status !== 'active' || !await sessionIsActive(tx, owner.id, account.sessionId, clock!()))) {
-    throw new BusinessError('session_invalid')
+  if (!owner || (caller && caller.account.id !== owner.id)) throw new BusinessError('not_found')
+  if (caller) {
+    if (!await lockActiveSession(tx, caller.account, caller.clock)) throw new BusinessError('session_invalid')
+  } else {
+    await lockAccount(tx, owner.id)
   }
   const [order] = await tx.select().from(orders).where(byId(id))
   return order!
@@ -192,8 +194,7 @@ export class Commerce {
   async create(account: Account, key: string, quoteId: string, channel: 'wechat') {
     const provider = this.providers[channel]
     const order = await this.db.transaction(async (tx) => {
-      const owner = await lockAccount(tx, account.id)
-      if (owner?.status !== 'active' || !await sessionIsActive(tx, account.id, account.sessionId, this.clock())) {
+      if (!await lockActiveSession(tx, account, this.clock)) {
         throw new BusinessError('session_invalid')
       }
       const [existing] = await tx.select().from(orders).where(and(eq(orders.accountId, account.id), eq(orders.checkoutKey, key)))
@@ -227,7 +228,7 @@ export class Commerce {
 
   async close(account: Account, id: string) {
     await this.db.transaction(async (tx) => {
-      const order = await lockedOrder(tx, id, account, this.clock)
+      const order = await lockedOrder(tx, id, { account, clock: this.clock })
       if (order.status === 'pending_payment') {
         await tx.update(orders).set({ status: 'closing', action: null, nextCheck: this.clock() }).where(byId(id))
       } else if (!['closing', 'closed'].includes(order.status)) throw new BusinessError('order_state_conflict')

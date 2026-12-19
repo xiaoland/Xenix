@@ -9,7 +9,8 @@ import type { Config } from './config'
 import type { Database } from './db'
 import { body, errorBody, fail, type Env } from './http'
 import { aiRequests } from './schema'
-import { finish, recordUsage, reserve, validUsage, type AIRequest, type Clock, type Operation, type Usage } from './wallet'
+import type { Clock } from './clock'
+import { finish, recordUsage, reserve, validUsage, type AIRequest, type Operation, type Usage } from './wallet'
 
 const responseLimit = 16 * 1024 * 1024
 const eventLimit = 1024 * 1024

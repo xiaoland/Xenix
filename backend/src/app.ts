@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import type Stripe from 'stripe'
 import { checkoutRequest } from '../contract'
 import { accountQueries } from './account-queries'
-import { sessionAccount, verifiedEmail } from './accounts'
+import { verifiedEmail } from './accounts'
 import { createAuthProviders } from './auth-providers'
 import { createAuthRoutes } from './auth'
 import { BillingUnavailable, createBilling } from './billing'
@@ -15,9 +15,9 @@ import { wechatDouble } from './wechat'
 import { loopback, type Config } from './config'
 import type { Database } from './db'
 import { createGateway } from './gateway'
-import { body, BusinessError, fail, type ConnectionInfo, type Env } from './http'
+import { body, BusinessError, fail, requireAccount, type ConnectionInfo, type Env } from './http'
 import { accounts, orders } from './schema'
-import type { Clock } from './wallet'
+import type { Clock } from './clock'
 
 type Options = { clock?: Clock; connectionInfo?: ConnectionInfo; stripe?: Stripe }
 
@@ -71,12 +71,7 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
 
   // /v1 下的私有路由共享同一个会话检查，支付通知在上方独立验签。
   const authenticated = new Hono<Env>()
-  authenticated.use('*', async (c, next) => {
-    const account = await sessionAccount(db, clock(), c.req.header('Authorization'))
-    if (!account) return fail(c, 'session_invalid')
-    c.set('account', account)
-    await next()
-  })
+  authenticated.use('*', requireAccount(db, clock))
   authenticated.route('/', auth.privateRoutes)
   authenticated.route('/', createGateway(db, config, clock))
   authenticated.route('/', accountQueries(db, config, clock, Boolean(billing)))

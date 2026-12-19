@@ -6,7 +6,7 @@ import {
   accountMergeRequest, accountMergeResponse, productResponse, reconciliationItem, reconciliationScan,
   refundResponse, versionResponse,
 } from '../contract'
-import { activeIdentities, digest, matchesSecret } from './accounts'
+import { activeIdentities, digest, matchesSecret, sessionIsActive } from './accounts'
 import { signer } from './auth'
 import { Commerce, freezeRefund, reconcile, refundView, retryIssue, type Issue } from './commerce'
 import type { Config } from './config'
@@ -17,7 +17,8 @@ import {
   accounts, aiRequests, authChallenges, creditGrantPolicies, creditLots, discrepancies, identities, modelRates,
   operationsAudit, orders, products, quotes, refunds, sessions, subscriptions,
 } from './schema'
-import { moveCredits, sessionIsActive, type Clock } from './wallet'
+import type { Clock } from './clock'
+import { moveCredits } from './wallet'
 
 type Merge = z.infer<typeof accountMergeRequest>
 

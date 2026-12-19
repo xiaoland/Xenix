@@ -8,15 +8,16 @@ import {
   type identitiesResponse, type pendingResponse, type sessionsResponse, type verifyResponse,
 } from '../contract'
 import {
-  activeIdentities, identitySummary, issueSession, matchesSecret, opaqueToken, sessionAccount,
-  verifyLegacyPassword, type Account,
+  activeIdentities, identitySummary, issueSession, lockAccount, lockActiveSession, matchesSecret,
+  opaqueToken, sessionAccount, sessionIsActive, verifyLegacyPassword, type Account,
 } from './accounts'
 import type { AuthProviders } from './auth-providers'
 import type { Config } from './config'
 import type { Database, Transaction } from './db'
 import { body, fail, type ConnectionInfo, type Env } from './http'
 import { accounts, authChallenges, identities, sessions } from './schema'
-import { createWallet, grantSignupCredits, lockAccount, sessionIsActive, type Clock } from './wallet'
+import type { Clock } from './clock'
+import { createWallet, grantSignupCredits } from './wallet'
 
 const retrySeconds = 30
 const windowMs = 15 * 60_000
@@ -38,11 +39,6 @@ async function advisoryLock(tx: Transaction, key: string) {
 
 export function signer(config: Config): Sign {
   return (kind, value) => createHmac('sha256', config.AUTH_SECRET!).update(JSON.stringify([kind, value])).digest('hex')
-}
-
-async function authenticated(tx: Transaction, account: Account, clock: Clock) {
-  const record = await lockAccount(tx, account.id)
-  return record?.status === 'active' && await sessionIsActive(tx, account.id, account.sessionId, clock())
 }
 
 function findIdentity(tx: Transaction, target: Target) {
@@ -201,7 +197,7 @@ export function createAuthRoutes(db: Database, config: Config, providers: AuthPr
         return { status: challenge.wechatResult }
       }
       await advisoryLock(tx, `auth-identity:${JSON.stringify([kind, challenge.namespace, challenge.subject])}`)
-      if (challenge.accountId && (!account || !await authenticated(tx, account, clock))) return rejected('session_invalid')
+      if (challenge.accountId && (!account || !await lockActiveSession(tx, account, clock))) return rejected('session_invalid')
       if (challenge.expiresAt <= clock()) return rejected('challenge_expired')
       const [existing] = await findIdentity(tx, challenge)
 
@@ -329,8 +325,8 @@ export function createAuthRoutes(db: Database, config: Config, providers: AuthPr
     return db.transaction(async (tx) => {
       const [challenge] = promise && proof && /^[A-Za-z0-9_-]{43}$/.test(proof)
         ? await tx.select().from(authChallenges).where(eq(authChallenges.proofDigest, sign('proof', proof))).for('update') : []
-      if (!await authenticated(tx, account, clock)) return 'session_invalid'
-      const now = clock()
+      const now = await lockActiveSession(tx, account, clock)
+      if (!now) return 'session_invalid'
       if (promise && (!challenge || challenge.accountId !== account.id || challenge.sessionId !== account.sessionId
           || challenge.reauthAction !== promise.reauthAction || challenge.targetId !== promise.targetId
           || !challenge.proofExpiresAt || challenge.proofExpiresAt <= clock() || challenge.proofUsedAt)) {
