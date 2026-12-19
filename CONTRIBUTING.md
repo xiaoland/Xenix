@@ -11,12 +11,25 @@
 - `develop` is the mutable integration line. An ordinary push to `develop` does not run Native CI.
 - Promote accepted work through one same-repository GitHub PR whose head is `develop` and base is `main`. Native CI is scoped to PRs targeting `main`; its single stable `Native CI` check is required before merge.
 - Do not locally merge `develop` into `main` and push the result. Do not open feature-branch PRs directly to `main`.
-- A merged promotion makes its resulting `main` state release-eligible but does not release it. Release starts only when an immutable `v<project-version>` tag is pushed on an eligible promotion result.
+- A merged promotion makes its resulting `main` state release-eligible. When the user requests a release, the Coding Agent follows the [Windows release procedure](docs/40-deployment/windows-distribution.md#one-tag-release-procedure).
 - A release tag may select the current or an older eligible promotion result. After creating the local tag and before pushing it, run `pdm run release-identity --require-tag --require-promotion --repository xiaoland/Xenix`. The remote release workflow repeats this check.
 - A historical target must already contain the supported release workflow and protocol. Because GitHub resolves a push workflow from the tagged ref, the local preflight is the rejection boundary for older pre-protocol commits.
 - Never move or delete a pushed release tag. Product corrections use a new version; transient infrastructure failures rerun the unchanged tag.
 
 When monitoring asynchronous workflows such as GitHub Actions, prefer a completion or failure notification when the environment supports one. Otherwise, wait at least 60 seconds between status checks, including checks through different commands or tools; use a longer interval for slow builds and uploads. Batch checks for independent active runs. Notify the user only when a phase changes, an actionable failure or approval requirement appears, or the workflow completes; an unchanged queued/running state is not a progress update. Workflow monitoring is separate from a build or transfer process's own diagnostic heartbeat.
+
+## Regression Postmortems
+
+Use these cases during the [release review](docs/40-deployment/windows-distribution.md#one-tag-release-procedure). Each entry should tell the Coding Agent when to revisit a failure and where to verify the affected behavior.
+
+| Historical failure | When to revisit | Verification |
+| --- | --- | --- |
+| A merge dropped Knowledge and Job Center wiring (`185e56d`, `5e858a9`). | Desktop composition, scheduler registration, or main-window navigation changes. | The [desktop acceptance](tests/runtime/test_application_composition.py) imports and retrieves a document through production wiring and opens the Job Center from the main window. |
+| Stopping or failing sampling left an idle conversation unable to accept a new message (`503fff6`, `2b599e6`). | Submission admission, cancellation, or model switching changes. | The [Harness acceptance](tests/agent/test_agent_harness_first_slice.py) covers a new submission after Stop and continuation after a terminal failure with a switched model. |
+| Offline PDF text import was broken while packaged smoke only exercised PDF rendering (`f3c6249`). | PDF routing, bundled document dependencies, or worker packaging changes. | The [packaged smoke](src/xenix/services/knowledge_packaged_smoke.py) requires an embedded-text PDF to reach lookup with its page locator through the spawned import worker. |
+| A successful evaluation was observed before its completion listener had published the model summary ([#136](https://github.com/xiaoland/Xenix/pull/136)). | Changes to ML task completion or evaluation metadata. | The [forecast lifecycle test](tests/ml/test_ml_forecasting_service.py) waits for the summary and checks its task ID and primary metric against the persisted evaluation result. |
+
+Group related commits by failure. For a newly relevant failure, preserve its source references, user impact, triggering change, missed check, and verification result when known. Update the existing entry when the same failure recurs. Keep entries here while they guide future reviews, and maintain current guarantees in their owning specs, tests, or smoke checks.
 
 ## Run the Development App
 
@@ -35,6 +48,7 @@ Check the startup manifest's `runtime_home` and confirm the main window has open
 - Python `3.14.2` is the project and packaged runtime.
 - PDM `2.26.6` is the project workflow frontend; `pdm sync --clean -G :all` makes the project-local virtual environment match `pdm.lock`. Follow it with `pdm run prepare` to generate the ignored Skill catalog and compiled translations before a first static check.
 - `pdm run test` prepares runtime resources and runs the complete offline acceptance portfolio in one process. Pass normal pytest selectors directly, for example `pdm run test tests/ml/test_data_cleaning_service.py -q`; `--direct` remains accepted for existing scripts but does not select a different runner.
+- `pdm run test-fast` runs the fast behavioral verification tier (`-m "not slow and not ui_capture"`), covering unit, boundary, contract, service, and pure Qt UI behavioral checks while deferring heavy ML training, subprocess acceptance, and Windows pixel-capture tests to `pdm run test`.
 - `pdm run pytest --direct <pytest selectors/options>` runs a focused selection with the same isolated temporary-path setup.
 - `pdm run test-affected` runs only the offline tests affected by source changes via `pytest-testmon`'s coverage-based selection: the first run builds the `.testmondata` baseline (running everything), and later runs re-run only affected tests. `pdm run list-affected` lists the affected set without running. It is a developer aid and never narrows CI.
 - `pdm run lint` runs Ruff over source, tests, and scripts.

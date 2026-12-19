@@ -6,9 +6,7 @@ immutable package identity, channel, runtime, and pinned release tools.
 `%LOCALAPPDATA%\Xenix` remains user-state authority and is not the Velopack
 installation root.
 
-The native Knowledge OCR component is a separate immutable release artifact. It
-is downloaded only after the user chooses local OCR setup and is not embedded in
-Setup.
+Windows Setup must stay below 300,000,000 bytes. Knowledge OCR and the semantic search engine are separate immutable artifacts. OCR is installed when the user chooses local OCR setup. The vector engine is installed for the first eligible index operation, a search requiring a matching existing index, or replay of an older Arrow-backed evaluation sample.
 
 ## Promotion and Release Authority
 
@@ -16,10 +14,7 @@ Setup.
 `develop -> main` pull request. Native CI is scoped to PRs targeting `main`; its
 single stable `Native CI` check is required. Do not locally merge and push `main`, and do not open feature-branch PRs directly to `main`.
 
-Merging the promotion PR creates a release-eligible `main` result but publishes
-nothing. The only release authorization is a pushed immutable
-`v<project-version>` tag on the current or any historical eligible promotion
-result. The selected commit must:
+The human requests a release and the Coding Agent carries it out. Merging the promotion PR makes its `main` result eligible. The Coding Agent starts `Native Release` by pushing an immutable `v<project-version>` tag on the selected eligible promotion result. The selected commit must meet these conditions.
 
 - occur in `origin/main` first-parent history;
 - contain the supported release protocol;
@@ -43,15 +38,28 @@ remote rejection.
 
 ## One-Tag Release Procedure
 
-Start from a clean checkout with current refs and the GitHub CLI authenticated:
+### Select and review the release
+
+Start from a clean checkout with current refs and the GitHub CLI authenticated. Read the currently visible version from the canonical Windows feed, resolve its `v<version>` tag to a commit with `git rev-parse '<published-tag>^{commit}'`, and record that baseline in the release task. Select the exact eligible promotion commit for the requested version.
 
 ```powershell
 git fetch origin main:refs/remotes/origin/main --tags
 git switch --detach <eligible-promotion-sha>
+```
+
+Use `git diff --name-status <published-tag> <candidate-sha>` to find which [historical failures](../../CONTRIBUTING.md#regression-postmortems) apply. For each relevant case, reuse evidence from the promotion PR if it covers the selected candidate and behavior, or run a focused check. Record any remaining coverage gaps and resolve confirmed regressions through `develop` before pushing the release tag. Recheck the affected behavior if the candidate changes.
+
+### Publish and close out
+
+After the regression review, tag the selected commit locally, verify its identity, and push the tag.
+
+```powershell
 git tag v<version>
 pdm run release-identity --require-tag --require-promotion --repository xiaoland/Xenix
 git push origin refs/tags/v<version>
 ```
+
+In the same release task, wait for `Native Release` to succeed and confirm the canonical Windows feed shows the intended version. Review fixes since the recorded baseline with `git log --oneline <published-tag>..<release-tag>` and the relevant PRs. Also review failures encountered during this release. Add or update a [postmortem](../../CONTRIBUTING.md#regression-postmortems) on the development line when it changes what future releases should check. Report the published tag and commit, release evidence, checks performed, and any follow-up from the review.
 
 If the local preflight fails, correct the source/version through `develop`; an
 unpushed local tag may be removed and recreated. Never move or delete a pushed
@@ -89,7 +97,7 @@ SHA-256.
 The publisher is a single globally serialized writer. It:
 
 - verifies all local artifacts before the first remote mutation;
-- creates versioned package, OCR, and manifest objects with overwrite forbidden;
+- creates versioned package, OCR, vector engine, and manifest objects with overwrite forbidden;
 - accepts an existing immutable object only if the public bytes match;
 - uses multipart/resumable upload with progress for large files;
 - rejects a normal release older than the live canonical feed;
@@ -105,14 +113,19 @@ intended-public unreferenced files or partially updated projections can exist.
 The unchanged-tag retry deterministically converges only when the package
 build is reproducible; packaging pins `SOURCE_DATE_EPOCH` to the tag commit
 and normalizes archive mtimes for this reason. A conflicting immutable object
-fails closed. If a non-reproducible build orphans immutable objects, delete
-them with `pdm run release-publish --cleanup-orphans <tag>` before retrying.
+fails closed. Only after the failed writer has stopped and the tag is confirmed to be newer than the canonical version, use `pdm run release-publish --cleanup-orphans <tag>` to remove the unpublished manifest and its version-specific packages. Cleanup accepts legacy schema 3 and current schema 4 and retains content-addressed components because other versions can still reference them.
 
 The bucket stays private by default. Anonymous read exposes only `published/*`.
 Routine writes to that prefix outside the release/rollback writer are prohibited.
 Directly uploaded version files can be guessed before the feed changes; this is
 accepted because they are intended public artifacts and contain no user document
 data.
+
+## Vector component release gate
+
+The schema 4 manifest requires exactly one `knowledge_vector_runtime`. The embedded catalog must match `dist/knowledge-vector/vector_catalog.json`. The ZIP filename contains its full SHA-256. Publish and verify the immutable archive at the release origin before updating Setup or feeds. Retain older archives through upgrades and rollback.
+
+Packaged smoke uses the local candidate ZIP with the same verification and activation as a download. Before activation it exercises the base bundle, including Parquet terms, Excel, charts and document retrieval. After activation it writes a vector generation and checks the first search result.
 
 ## Native OCR Release Gate
 
@@ -186,7 +199,7 @@ queue time.
 | Progress | transfer heartbeat at least every `60 s`; other active steps no more than `2 min` silent |
 | Operator hands-on time | `<= 5 min` |
 
-The workflow preserves its non-secret manifest, OCR catalog, and publication timing
+The workflow preserves its non-secret manifest, OCR and vector catalogs, and publication timing
 evidence for 30 days; Actions logs record named phase/progress output. The
 publication timing file records total publisher time and the interval from
 verified immutable objects through final visibility verification. Retain the run

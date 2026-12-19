@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
+
 from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.services.artifact_service import ArtifactService, build_artifact_uri
 from xenix.services.dataset_inspection import InspectDatasetInput
@@ -24,7 +25,9 @@ from xenix.services.ml_service import (
 from xenix.services.ml_task_service import MLTaskService
 from xenix.services.storage import StorageBootstrapService
 from xenix.services.storage.models import MLTaskArtifactKind, MLTaskStatus
-from xenix.services.ml.trained_model_metadata import parse_trained_model_metadata
+from xenix.services.ml.trained_model_metadata import TrainedModelMetadata, parse_trained_model_metadata
+
+pytestmark = pytest.mark.slow
 
 FIXTURE = FIXTURES_ROOT / "ml_cf_service" / "weekly_panel_v1.csv"
 
@@ -55,15 +58,19 @@ def _wait_for_terminal(tasks: MLTaskService, task_id: str, *, timeout: float = 3
     raise AssertionError(f"ML task {task_id} did not finish within {timeout} seconds")
 
 
-def _wait_for_evaluation_id(ml: MLService, trained_model_id: str, *, timeout: float = 30.0) -> str:
+def _wait_for_evaluation_metadata(
+    ml: MLService, trained_model_id: int, *, require_metrics: bool = False, timeout: float = 30.0,
+) -> TrainedModelMetadata:
     deadline = monotonic() + timeout
     while monotonic() < deadline:
         model = ml.get_trained_model(trained_model_id)
         metadata = parse_trained_model_metadata(model.metadata_payload if model is not None else None)
-        if metadata is not None and metadata.evaluation_ml_task_id:
-            return metadata.evaluation_ml_task_id
+        if metadata is not None and metadata.evaluation_ml_task_id is not None:
+            if not require_metrics or metadata.evaluation_primary_metric_name is not None:
+                return metadata
         sleep(0.02)
-    raise AssertionError("Forecast model did not receive an authoritative Evaluate task reference")
+    expected = "evaluation metrics" if require_metrics else "the Evaluate task reference"
+    raise AssertionError(f"Forecast model {trained_model_id} did not receive {expected}")
 
 
 def test_holt_winters_public_lifecycle_preserves_temporal_evidence_and_lineage(
@@ -130,7 +137,8 @@ def test_holt_winters_public_lifecycle_preserves_temporal_evidence_and_lineage(
 
     trained_model = ml.get_trained_model_by_ml_task(fit_task.id)
     assert trained_model is not None
-    evaluation_task_id = _wait_for_evaluation_id(ml, trained_model.id)
+    evaluation_task_id = _wait_for_evaluation_metadata(ml, trained_model.id).evaluation_ml_task_id
+    assert evaluation_task_id is not None
     completed_evaluation = _wait_for_terminal(tasks, evaluation_task_id)
     assert completed_evaluation.status is MLTaskStatus.SUCCEEDED, completed_evaluation.error_summary
     evaluation = EvaluateTaskResult.model_validate(completed_evaluation.result_payload)
@@ -161,10 +169,8 @@ def test_holt_winters_public_lifecycle_preserves_temporal_evidence_and_lineage(
     assert resolved_evaluation_artifact.ready_to_open is True
     assert resolved_evaluation_artifact.metadata_payload["ml_task_id"] == evaluation_task_id
 
-    refreshed_model = ml.get_trained_model(trained_model.id)
-    assert refreshed_model is not None
-    metadata = parse_trained_model_metadata(refreshed_model.metadata_payload)
-    assert metadata is not None
+    # The completion listener publishes the model summary after the task commits.
+    metadata = _wait_for_evaluation_metadata(ml, trained_model.id, require_metrics=True)
     assert metadata.model_family == "forecasting"
     assert metadata.model_task_kind == "forecaster"
     assert metadata.evaluation_kind == "forecasting"

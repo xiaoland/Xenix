@@ -21,6 +21,8 @@ dist/
 *.spec.tmp
 *.qm
 src/xenix/_generated_build_info.py
+src/xenix/_generated_release_config.py
+src/xenix/resources/knowledge_ocr/runtime_catalog.json
 src/xenix/services/agent/skills/catalog.json
 
 # Logs and local runtime data

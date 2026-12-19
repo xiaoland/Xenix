@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...exceptions import ValidationError
 from ..data_tokenization_contracts import StagedTextResourceInput, TextPreparationInput, TextProcessingOptions
+from ..dataset_inspection import detect_source_format, load_dataframe
 
 _MULTILINGUAL_PROFILE: Literal["multilingual_business_v1"] = "multilingual_business_v1"
 _NORMALIZATION_POLICY: Literal["unicode_nfkc_casefold_mask_entities.v1"] = (
@@ -512,7 +513,7 @@ def _read_term_values(path: Path) -> list[Any]:
         if suffix == ".csv":
             frame = pd.read_csv(path)
         elif suffix == ".parquet":
-            frame = pd.read_parquet(path)
+            frame = load_dataframe(path, detect_source_format(path))
         elif suffix in {".xlsx", ".xls"}:
             frame = pd.read_excel(path)
         else:
