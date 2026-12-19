@@ -2448,6 +2448,11 @@ Finished: {time}</translation>
 <context>
     <name>KnowledgeTaskQueueDialog</name>
     <message>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="157"/>
+        <source>Downloading semantic search</source>
+        <translation>Downloading semantic search</translation>
+    </message>
+    <message>
         <source>Knowledge Task Failed</source>
         <translation type="vanished">Knowledge Task Failed</translation>
     </message>

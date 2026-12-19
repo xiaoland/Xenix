@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -35,6 +37,7 @@ from .storage.knowledge_projection import (
 from .storage.identity import reserve_ids
 from .storage.models import KnowledgeVectorGenerationRow
 from .storage.repositories.knowledge import KnowledgeRepository
+from .vector_runtime import VectorRuntimeUnavailable, ensure_vector_runtime
 
 LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +49,7 @@ class KnowledgeSemanticIndexState:
     corpus_fingerprint: str
     unit_count: int
     generation_id: int | None
+    runtime_unavailable: bool = False
 
     @property
     def ready(self) -> bool:
@@ -105,20 +109,25 @@ class KnowledgeSemanticService:
             if operation is not None:
                 profile = operation.profile
         generation = None
+        runtime_unavailable = False
         if profile is not None and unit_count:
-            generation = self._usable_generation(
-                library_id=library_id,
-                profile_fingerprint=profile.profile_fingerprint,
-                corpus_fingerprint=current_fingerprint,
-                expected_unit_ids=identity.unit_ids,
-                expected_unit_count=unit_count,
-            )
+            try:
+                generation = self._usable_generation(
+                    library_id=library_id,
+                    profile_fingerprint=profile.profile_fingerprint,
+                    corpus_fingerprint=current_fingerprint,
+                    expected_unit_ids=identity.unit_ids,
+                    expected_unit_count=unit_count,
+                )
+            except VectorRuntimeUnavailable:
+                runtime_unavailable = True
         return KnowledgeSemanticIndexState(
             configured=profile is not None,
             profile_fingerprint=profile.profile_fingerprint if profile is not None else None,
             corpus_fingerprint=current_fingerprint,
             unit_count=unit_count,
             generation_id=generation.id if generation is not None else None,
+            runtime_unavailable=runtime_unavailable,
         )
 
     def rebuild_generation(
@@ -126,10 +135,13 @@ class KnowledgeSemanticService:
         *,
         library_id: str = "global",
         force: bool = True,
+        prepare_runtime: Callable[[], None] | None = None,
     ) -> KnowledgeVectorGenerationRow:
         try:
-            return self._rebuild_generation(library_id=library_id, force=force)
-        except (KnowledgeSemanticUnavailable, KnowledgeSemanticIntegrityError):
+            return self._rebuild_generation(
+                library_id=library_id, force=force, prepare_runtime=prepare_runtime,
+            )
+        except (KnowledgeSemanticUnavailable, KnowledgeSemanticIntegrityError, VectorRuntimeUnavailable):
             raise
         except EmbeddingValidationError:
             # Index orchestration is allowed to project the embedding adapter's
@@ -152,7 +164,7 @@ class KnowledgeSemanticService:
             return self._search(query, library_id=library_id, limit=limit)
         except (KnowledgeSemanticUnavailable, KnowledgeSemanticIntegrityError):
             raise
-        except (EmbeddingValidationError, KnowledgeVectorStoreError) as exc:
+        except (EmbeddingValidationError, KnowledgeVectorStoreError, VectorRuntimeUnavailable) as exc:
             raise KnowledgeSemanticUnavailable() from exc
         except Exception as exc:
             raise KnowledgeSemanticIntegrityError() from exc
@@ -193,7 +205,6 @@ class KnowledgeSemanticService:
         operation = self._embedding_service.freeze()
         if operation is None:
             raise KnowledgeSemanticUnavailable()
-        self._run_pending_maintenance()
         identity = self._current_projection_identity(library_id)
         if not identity.unit_ids:
             raise KnowledgeSemanticUnavailable()
@@ -204,10 +215,20 @@ class KnowledgeSemanticService:
             corpus_fingerprint=identity.corpus_fingerprint,
             expected_unit_ids=identity.unit_ids,
             expected_unit_count=identity.unit_count,
+            for_search=True,
         )
         if generation is None:
             raise KnowledgeSemanticUnavailable()
 
+        # Recheck the profile and corpus after a first download. Keep the
+        # original session so the gateway can reject a switched account.
+        current = self._embedding_service.freeze()
+        if (
+            current is None
+            or current.profile.profile_fingerprint != operation.profile.profile_fingerprint
+            or self._current_projection_identity(library_id) != identity
+        ):
+            raise KnowledgeSemanticUnavailable()
         query_batch = operation.embed_texts([query])
         self._require_profile(query_batch.profile, operation.profile)
         if len(query_batch.vectors) != 1:
@@ -240,6 +261,8 @@ class KnowledgeSemanticService:
                     return
                 self._storage_maintenance.cleanup()
                 self._maintenance_pending = False
+        except VectorRuntimeUnavailable:
+            raise
         except Exception as exc:
             report_exception(exc)
             LOGGER.warning("Knowledge vector maintenance was deferred.")
@@ -249,10 +272,27 @@ class KnowledgeSemanticService:
         *,
         library_id: str,
         force: bool,
+        prepare_runtime: Callable[[], None] | None,
     ) -> KnowledgeVectorGenerationRow:
         operation = self._embedding_service.freeze()
-        if operation is None:
+        if operation is None or not self._current_projection_identity(library_id).unit_count:
             raise KnowledgeSemanticUnavailable()
+        try:
+            ensure_vector_runtime(download=False)
+        except VectorRuntimeUnavailable:
+            if threading.current_thread() is threading.main_thread():
+                raise
+            if prepare_runtime is None:
+                ensure_vector_runtime()
+            else:
+                prepare_runtime()
+            # Repairing a missing component may reveal an intact, current index.
+            # Reuse it instead of charging for a manual retry of the download.
+            force = False
+            current = self._embedding_service.freeze()
+            if current is None or current.profile.profile_fingerprint != operation.profile.profile_fingerprint:
+                raise KnowledgeSemanticUnavailable() from None
+            # The original operation remains bound to the initiating account.
         self._run_pending_maintenance()
         snapshot = self._current_projection_snapshot(library_id)
         if not snapshot.units:
@@ -359,6 +399,7 @@ class KnowledgeSemanticService:
         corpus_fingerprint: str,
         expected_unit_ids: Sequence[int],
         expected_unit_count: int,
+        for_search: bool = False,
     ) -> KnowledgeVectorGenerationRow | None:
         with self._session_factory() as session:
             generations = self._repository.list_vector_generations(
@@ -375,6 +416,13 @@ class KnowledgeSemanticService:
             )
             if not metadata_matches:
                 continue
+            # An empty or stale catalog cannot serve this query. Only a matching
+            # generation justifies downloading the reader, never a status read.
+            ensure_vector_runtime(
+                download=for_search and threading.current_thread() is not threading.main_thread(),
+            )
+            if for_search:
+                self._run_pending_maintenance()
             if self._vector_store.generation_is_usable(
                 generation.relative_path,
                 expected_generation_id=generation.id,

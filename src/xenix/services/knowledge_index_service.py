@@ -23,6 +23,7 @@ from .embedding_service import (
 from .knowledge_semantic_service import KnowledgeSemanticService
 from .storage.models import JobDomain, KnowledgeIndexTaskRow, utc_now
 from .storage.repositories.knowledge import KnowledgeRepository
+from .vector_runtime import VectorRuntimeCancelled, VectorRuntimeUnavailable, ensure_vector_runtime
 
 if TYPE_CHECKING:
     from .job_scheduler import JobScheduler
@@ -86,6 +87,7 @@ class KnowledgeIndexService:
             thread_name_prefix="xenix-knowledge-status",
         )
         self._enqueue_lock = threading.Lock()
+        self._downloads: dict[int, threading.Event] = {}
         self._status_requests_lock = threading.Lock()
         self._status_requests: set[Future[KnowledgeIndexOverview]] = set()
         self._stop = threading.Event()
@@ -165,7 +167,7 @@ class KnowledgeIndexService:
         library_id: str = "global",
     ) -> bool:
         state = self._semantic.inspect_index(library_id=library_id, profile=profile)
-        return state.unit_count > 0 and not state.ready
+        return state.unit_count > 0 and not state.ready and not state.runtime_unavailable
 
     def has_searchable_content(self, *, library_id: str = "global") -> bool:
         with self._session_factory() as session:
@@ -217,6 +219,7 @@ class KnowledgeIndexService:
         else:
             keyword_state = "needs_rebuild"
 
+        runtime_unavailable = False
         if KnowledgeIndexKind.TEXT_VECTOR.value in active_kinds:
             vector_configured = self._semantic.is_configured()
             vector_state = "building"
@@ -227,6 +230,9 @@ class KnowledgeIndexService:
                 vector_state = "unavailable"
             elif semantic.ready:
                 vector_state = "ready"
+            elif semantic.runtime_unavailable:
+                runtime_unavailable = True
+                vector_state = "needs_attention"
             elif (
                 latest_vector_task is not None
                 and latest_vector_task.status == "failed"
@@ -249,6 +255,9 @@ class KnowledgeIndexService:
             None,
         )
 
+        error_code = relevant_failure.error_code if relevant_failure is not None else None
+        if error_code is None and runtime_unavailable:
+            error_code = "knowledge_vector_runtime_unavailable"
         batch_size = max(1, self._embedding_settings.load().batch_size)
         return KnowledgeIndexOverview(
             keyword_state=keyword_state,
@@ -262,9 +271,7 @@ class KnowledgeIndexService:
             ),
             active_task_id=active.id if active is not None else None,
             active_task_status=active.status if active is not None else None,
-            error_code=(
-                relevant_failure.error_code if relevant_failure is not None else None
-            ),
+            error_code=error_code,
         )
 
     def request_status(
@@ -348,6 +355,7 @@ class KnowledgeIndexService:
                 generation = self._semantic.rebuild_generation(
                     library_id=library_id,
                     force=trigger == "manual",
+                    prepare_runtime=lambda: self._prepare_runtime(task_id),
                 )
                 generation_id = generation.id
                 profile_fingerprint = generation.profile_fingerprint
@@ -373,19 +381,61 @@ class KnowledgeIndexService:
                 session.commit()
                 return _task_view(row)
         except Exception as exc:
-            code, summary = _safe_task_failure(exc)
+            cancelled = isinstance(exc, VectorRuntimeCancelled)
+            code, summary = (None, None) if cancelled else _safe_task_failure(exc)
             with self._session_factory() as session:
                 row = self._repository.get_index_task(session, task_id)
                 if row is None:
                     raise
-                row.status = "failed"
-                row.phase = "failed"
+                row.status = "cancelled" if cancelled else "failed"
+                row.phase = row.status
                 row.error_code = code
                 row.error_summary = summary
                 row.updated_at = utc_now()
                 self._repository.save_index_task(session, row)
                 session.commit()
                 return _task_view(row)
+
+    def can_cancel_download(self, task_id: int) -> bool:
+        with self._enqueue_lock:
+            return task_id in self._downloads
+
+    def cancel_download(self, task_id: int) -> None:
+        with self._enqueue_lock:
+            event = self._downloads.get(task_id)
+            if event is not None:
+                event.set()
+
+    def _prepare_runtime(self, task_id: int) -> None:
+        cancel = threading.Event()
+        last_percent = -1
+
+        def progress(received: int, total: int) -> None:
+            nonlocal last_percent
+            percent = received * 100 // total
+            if percent == last_percent:
+                return
+            last_percent = percent
+            self._set_phase(task_id, f"downloading_semantic_search {percent}% · {total / 1_000_000:.1f} MB")
+
+        with self._enqueue_lock:
+            self._downloads[task_id] = cancel
+        try:
+            ensure_vector_runtime(
+                progress=progress, cancelled=lambda: cancel.is_set() or self._stop.is_set(),
+            )
+        except VectorRuntimeUnavailable as exc:
+            if cancel.is_set() or self._stop.is_set():
+                raise VectorRuntimeCancelled() from exc
+            raise
+        finally:
+            # Close cancellation before admitting any provider call. A click
+            # accepted up to this point must win even if activation just ended.
+            with self._enqueue_lock:
+                del self._downloads[task_id]
+        if cancel.is_set() or self._stop.is_set():
+            raise VectorRuntimeCancelled()
+        self._set_phase(task_id, "rebuilding_text_vector")
 
     def shutdown(self, *, timeout: float = 15.0) -> None:
         deadline = time.monotonic() + max(0.0, timeout)
@@ -498,6 +548,11 @@ def _task_view(row: KnowledgeIndexTaskRow) -> KnowledgeIndexTaskView:
 def _safe_task_failure(exc: Exception) -> tuple[str, str]:
     if isinstance(exc, ManagedEmbeddingError):
         return exc.error_code or "embedding_unavailable", str(exc)
+    if isinstance(exc, VectorRuntimeUnavailable):
+        return (
+            "knowledge_vector_runtime_unavailable",
+            "The semantic search component is unavailable. Check your connection and retry.",
+        )
     code = getattr(exc, "error_code", None)
     if not isinstance(code, str) or not code.startswith(("knowledge_", "embedding_")):
         return (

@@ -1563,6 +1563,11 @@ Finished: {time}</source>
 <context>
     <name>KnowledgeTaskQueueDialog</name>
     <message>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="157"/>
+        <source>Downloading semantic search</source>
+        <translation>セマンティック検索機能をダウンロード中</translation>
+    </message>
+    <message>
         <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="209"/>
         <source>Document password</source>
         <translation>ドキュメントのパスワード</translation>

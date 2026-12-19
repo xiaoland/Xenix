@@ -26,7 +26,7 @@ class _BlockingSemantic:
     def is_configured(self) -> bool:
         return True
 
-    def rebuild_generation(self, *, library_id: str, force: bool):
+    def rebuild_generation(self, *, library_id: str, force: bool, prepare_runtime):
         assert library_id == "global"
         assert force
         self.rebuild_entered.set()
