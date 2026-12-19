@@ -70,6 +70,7 @@ from xenix.application_lifetime import ApplicationLifetime
 from xenix.config import ensure_app_dirs
 from xenix.observability import NullLLMUsageObservability
 from xenix.runtime_composition import build_runtime_services
+from xenix.services.dataset_contracts import RegisterDatasetInput
 from xenix.services.storage import StorageBootstrapService
 
 paths = ensure_app_dirs()
@@ -83,11 +84,20 @@ try:
         lifetime=lifetime,
         usage_observability=NullLLMUsageObservability(),
     )
-    agent = runtime.application.agent
-    agent.scheduler.start()
-    agent.harness.create_thread(title="Headless analysis")
-    assert [row.title for row in agent.harness.list_threads()] == ["Headless analysis"]
-    assert runtime.jobs.list_jobs() == []
+    workspace = runtime.workspace
+    runtime.start()
+    workspace.conversations.create_thread(title="Headless analysis")
+    assert [row.title for row in workspace.conversations.list_threads()] == ["Headless analysis"]
+    assert workspace.jobs.list_jobs() == []
+
+    upload = paths.temp / "sales.csv"
+    upload.write_text("day,total\\n1,12\\n2,18\\n", encoding="utf-8")
+    registered = workspace.datasets.register_dataset_attachment(RegisterDatasetInput(source_path=str(upload)))
+    upload.unlink()
+    attachment = workspace.datasets.dataset_attachment(registered.dataset_id)
+    assert attachment.name == registered.name
+    assert (attachment.row_count, attachment.column_count) == (2, 2)
+    assert workspace.datasets.preview_dataset(attachment.dataset_id)["total"].to_list() == [12, 18]
 finally:
     lifetime.close()
 """

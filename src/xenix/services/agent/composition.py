@@ -9,23 +9,24 @@ benchmark process.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import sessionmaker
+    from sqlmodel import Session
 
     from ...config import AppPaths
     from ...observability import LLMUsageObservability
     from ..artifact_service import ArtifactService
-    from ..dataset_service import DatasetService
     from ..data_cleaning import DataCleaningService
     from ..data_transform import DataQueryTransformService
+    from ..dataset_service import DatasetService
     from ..embedding_service import EmbeddingService, EmbeddingSettingsSource
     from ..job_scheduler import JobScheduler
     from ..knowledge_semantic_service import KnowledgeSemanticService
-    from ..llm import LLMService
-    from ..llm.tool_registry import AgentToolRegistry
     from ..knowledge_service import KnowledgeService
+    from ..llm import ConversationSnapshot, LLMService, ProviderMessage
+    from ..llm.tool_registry import AgentToolRegistry
     from ..ml.worker_settings import MLWorkerSettingsService
     from ..ml_service import MLService
     from ..ml_task_service import MLTaskService
@@ -58,7 +59,7 @@ class HeadlessAgentServices:
 def build_headless_agent_services(
     *,
     paths: AppPaths,
-    session_factory: sessionmaker[Any],
+    session_factory: sessionmaker[Session],
     llm: LLMService,
     embedding_settings_service: EmbeddingSettingsSource,
     ml_worker_settings: MLWorkerSettingsService,
@@ -89,10 +90,10 @@ def build_headless_agent_services(
     from ..llm import AgentToolRegistry as LLMToolRegistry
     from ..llm import LLMConversationService
     from .harness_service import AgentHarnessService
-    from .tools import build_agent_tools
     from .knowledge_tool import register_knowledge_lookup_tool
     from .skill_catalog import AgentSkillCatalog
     from .tool_catalog import AgentToolCatalog
+    from .tools import build_agent_tools
 
     def create_datasets() -> DatasetService:
         from ..dataset_service import DatasetService
@@ -166,6 +167,9 @@ def build_headless_agent_services(
     llm_tools.collect_garbage(max_age_seconds=7 * 24 * 60 * 60)
 
     skill_catalog = AgentSkillCatalog.from_default_catalog()
+    register_agent_skill_tools(llm_tools, skill_catalog)
+    tool_catalog = AgentToolCatalog(llm_tools.list_specs())
+    llm_tools.register(tool_catalog.activation_tool())
     conversation = LLMConversationService(
         session_factory=session_factory,
         llm_service=llm,
@@ -173,9 +177,6 @@ def build_headless_agent_services(
         context_messages_provider=lambda snapshot: agent_context_messages(skill_catalog, tool_catalog, snapshot),
         usage_observability=usage_observability,
     )
-    register_agent_skill_tools(llm_tools, skill_catalog)
-    tool_catalog = AgentToolCatalog(llm_tools.list_specs())
-    llm_tools.register(tool_catalog.activation_tool())
     conversation.discard_stale_pending_messages()
 
     harness = AgentHarnessService(
@@ -210,41 +211,20 @@ def register_agent_skill_tools(registry: AgentToolRegistry, catalog: AgentSkillC
         registry.register(tool)
 
 
-def agent_skill_activated_skill_names(snapshot: Any) -> set[str]:
-    """Project successfully activated Skills from canonical conversation data."""
+def agent_skill_activated_skill_names(snapshot: ConversationSnapshot) -> set[str]:
+    from .skill_catalog import AGENT_SKILL_ACTIVATE_TOOL_NAME
 
-    activation_calls = {
-        message.id: message for message in snapshot.messages if getattr(message, "tool_id", None) == "agent.skill.activate"
+    return {
+        name.strip()
+        for call in snapshot.successful_tool_arguments(AGENT_SKILL_ACTIVATE_TOOL_NAME)
+        if isinstance(name := call.get("name"), str)
     }
-    activated: set[str] = set()
-    for message in snapshot.messages:
-        call = activation_calls.get(getattr(message, "tool_call_message_id", None))
-        if call is None:
-            continue
-        status = getattr(message, "result_status", None)
-        if getattr(status, "value", status) != "succeeded":
-            continue
-        # Successful invocation validates the requested name. Its result may be
-        # paged, so activation identity belongs to the paired canonical call.
-        arguments = getattr(call, "arguments_payload", None) or {}
-        name = arguments.get("name")
-        if isinstance(name, str):
-            activated.add(name.strip())
-    return activated
-
-
-def agent_skill_context_messages(catalog: AgentSkillCatalog, snapshot: Any) -> list[Any]:
-    """Build the bounded provider context projection for the active Skills."""
-
-    message = catalog.catalog_provider_message(activated_skill_names=agent_skill_activated_skill_names(snapshot))
-    return [message] if message is not None else []
 
 
 def agent_context_messages(
-    skills: AgentSkillCatalog, tools: AgentToolCatalog, snapshot: Any,
-) -> list[Any]:
-    messages = agent_skill_context_messages(skills, snapshot)
+    skills: AgentSkillCatalog, tools: AgentToolCatalog, snapshot: ConversationSnapshot,
+) -> list[ProviderMessage]:
+    """分别从已提交的调用恢复已读指南和可见工具，顺序与首次请求一致。"""
+    guidance = skills.catalog_provider_message(activated_skill_names=agent_skill_activated_skill_names(snapshot))
     directory = tools.provider_message(snapshot)
-    if directory is not None:
-        messages.append(directory)
-    return messages
+    return [message for message in (guidance, directory) if message is not None]

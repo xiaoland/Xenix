@@ -3,11 +3,50 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .knowledge_index_service import KnowledgeIndexOverview, KnowledgeIndexService
 from .knowledge_service import KnowledgeDocumentSummary, KnowledgeService
-from .knowledge_task_query import KnowledgeTaskQueryService, KnowledgeTaskSummary
+from .knowledge_task_query import KnowledgeTaskItem, KnowledgeTaskQueryService, KnowledgeTaskSummary
 from .paddle_ocr import PaddleOcrDeploymentService, PaddleOcrState, PaddleOcrStatus
+
+if TYPE_CHECKING:
+    from .knowledge_derivation_service import KnowledgeDerivationService
+    from .knowledge_import_service import KnowledgeImportReceipt, KnowledgeImportService
+    from .knowledge_task_logs import KnowledgeTaskLogEntry
+
+
+class KnowledgeTaskActions:
+    """知识库队列的操作入口。界面收集用户输入，任务归属决定重试哪一个处理阶段。"""
+
+    def __init__(
+        self, imports: KnowledgeImportService, derivation: KnowledgeDerivationService, indexes: KnowledgeIndexService,
+    ) -> None:
+        self._imports = imports
+        self._derivation = derivation
+        self._indexes = indexes
+
+    def enqueue_file(self, source_path: Path) -> KnowledgeImportReceipt:
+        return self._imports.enqueue_file(source_path)
+
+    def retry(
+        self, task: KnowledgeTaskItem, *, password: str | None = None, source_path: Path | None = None,
+    ) -> None:
+        """合并显示在导入行下的内容准备失败仅重做派生，不重新读取原文件。"""
+        if task.owner == "index":
+            self._indexes.enqueue_rebuild(task.index_kinds, trigger="manual")
+        elif task.import_id is not None:
+            if task.owner == "derivation":
+                self._derivation.retry_for_import(task.import_id)
+            else:
+                self._imports.retry_import(task.import_id, password=password, source_path=source_path)
+
+    def cancel_import(self, import_id: int) -> bool:
+        return self._imports.cancel_import(import_id)
+
+    def read_import_logs(self, import_id: int) -> tuple[KnowledgeTaskLogEntry, ...]:
+        return self._imports.read_import_logs(import_id)
 
 
 class KnowledgeWorkspaceDocumentsState(StrEnum):
@@ -153,6 +192,7 @@ def _workspace_document(summary: KnowledgeDocumentSummary) -> KnowledgeWorkspace
 
 
 __all__ = [
+    "KnowledgeTaskActions",
     "KnowledgeWorkspaceDocument",
     "KnowledgeWorkspaceDocuments",
     "KnowledgeWorkspaceDocumentsState",

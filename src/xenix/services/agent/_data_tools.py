@@ -5,37 +5,36 @@ from __future__ import annotations
 import hashlib
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 from pydantic import ValidationError as PydanticValidationError
 
 from ...exceptions import ValidationError
 from ..data_cleaning import (
-    CleanOperation,
     CleanDatasetInput,
+    CleanOperation,
     cleaning_operation_metadata,
 )
-from ..data_tokenization import TokenizeDatasetInput
-from ..data_tokenization_contracts import StagedTextResourceInput
+from ..data_tokenization_contracts import StagedTextResourceInput, TokenizeDatasetInput
 from ..data_transform import (
     DataQueryInput,
-    DataTransformInput,
     DatasetSqlBinding,
+    DataTransformInput,
 )
-from ..dataset_inspection import InspectDatasetInput, detect_source_format, load_dataframe
-from ..dataset_service import (
+from ..dataset_contracts import (
     DatasetDerivationInput,
     DatasetDerivationSourceInput,
 )
-from ..ml_service import (
-    CreateColumnBindingInput,
-)
+from ..dataset_inspection import InspectDatasetInput, detect_source_format, load_dataframe
 from ..llm.tool_protocol import (
     ToolExecutionContext,
     ToolSuccess,
 )
 from ..llm.xenix_table_text import render_xenix_table_tool_result
+from ..ml_service import CreateColumnBindingInput
+from ._model_keys import slug
+from ._tool_common import raise_if_cancelled
 from .tool_inputs import (
     DataCleanInput,
     DataCleanMetadataInput,
@@ -45,25 +44,28 @@ from .tool_inputs import (
     DataTokenizeInput,
     DataTransformInput as DataTransformToolInput,
 )
-from ._model_keys import (
-    slug,
-)
 
-
-from ._tool_common import _raise_if_cancelled
+if TYPE_CHECKING:
+    from ...config import AppPaths
+    from ..data_cleaning import DataCleaningService
+    from ..data_tokenization import DataTokenizationService
+    from ..data_transform import DataQueryTransformService
+    from ..dataset_service import DatasetService
+    from ..ml_service import MLService
+    from ..preprocessing_worker import PreprocessingWorkerRunner
 
 
 class DataTools:
     def __init__(
         self,
         *,
-        paths,
-        dataset_service,
-        data_cleaning_service,
-        data_tokenization_service,
-        data_transform_service,
-        ml_service,
-        preprocessing_worker_runner,
+        paths: AppPaths,
+        dataset_service: DatasetService,
+        data_cleaning_service: DataCleaningService,
+        data_tokenization_service: DataTokenizationService,
+        data_transform_service: DataQueryTransformService,
+        ml_service: MLService,
+        preprocessing_worker_runner: PreprocessingWorkerRunner,
     ) -> None:
         self._paths = paths
         self._dataset_service = dataset_service
@@ -73,13 +75,12 @@ class DataTools:
         self._ml_service = ml_service
         self._preprocessing_worker_runner = preprocessing_worker_runner
 
-
-    def _data_integrate(
+    def integrate(
         self,
         input_data: DataIntegrateInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         datasets = [
             self._dataset_service.get_dataset(dataset_id)
             for dataset_id in input_data.dataset_ids
@@ -114,12 +115,12 @@ class DataTools:
         payload["input_dataset_ids"] = input_dataset_ids
         return self._tabular_tool_success("data.integrate", payload)
 
-    def _data_clean(
+    def clean(
         self,
         input_data: DataCleanInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         name = input_data.name or f"{dataset.name} cleaned"
         operations = [
@@ -194,12 +195,12 @@ class DataTools:
         payload["cleaning_report"] = clean_result.report
         return self._tabular_tool_success("data.clean", payload)
 
-    def _data_clean_metadata(
+    def clean_metadata(
         self,
         input_data: DataCleanMetadataInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         groups: list[str] = (
             list(input_data.groups)
             if input_data.groups is not None
@@ -208,12 +209,12 @@ class DataTools:
         payload = cleaning_operation_metadata(groups)
         return ToolSuccess(value=payload)
 
-    def _data_tokenize(
+    def tokenize(
         self,
         input_data: DataTokenizeInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         custom_dictionary_resources = self._staged_text_resources(
             input_data.custom_dictionary_dataset_ids,
@@ -289,12 +290,12 @@ class DataTools:
         payload["tokenization_report"] = tokenize_result.report
         return self._tabular_tool_success("data.tokenize", payload)
 
-    def _data_query(
+    def query(
         self,
         input_data: DataQueryToolInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         bindings = self._resolve_sql_bindings(
             input_data,
         )
@@ -315,12 +316,12 @@ class DataTools:
         }
         return self._tabular_tool_success("data.query", payload)
 
-    def _data_transform(
+    def transform(
         self,
         input_data: DataTransformToolInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         bindings = self._resolve_sql_bindings(input_data)
         input_dataset_ids = [binding.dataset_id for binding in bindings]
         default_name = "Transformed dataset"
@@ -367,12 +368,12 @@ class DataTools:
         payload["input_dataset_ids"] = input_dataset_ids
         return self._tabular_tool_success("data.transform", payload)
 
-    def _data_feature_select(
+    def feature_select(
         self,
         input_data: DataFeatureSelectInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         binding = self._ml_service.create_column_binding(
             CreateColumnBindingInput(
                 dataset_id=input_data.dataset_id,
@@ -468,7 +469,6 @@ class DataTools:
             "_schema": {column_name: index for index, column_name in enumerate(column_names)},
             "data": data,
         }
-
 
 
 

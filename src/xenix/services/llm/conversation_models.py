@@ -8,16 +8,17 @@ narrow canonical writer.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 from ...exceptions import ValidationError
 from ...observability import LLMUsageAggregate
-from ..storage.models import ConversationMessageRow, ConversationThreadRow
+from ..storage.models import ConversationMessageRow, ConversationThreadRow, ConversationToolResultStatus
 from .messages import (
     CanonicalMessageBlock,
     ProviderOutputItem,
@@ -65,6 +66,16 @@ class ConversationSnapshot(SQLModel):
     thread: ConversationThreadRow
     messages: list[ConversationMessageRow] = Field(default_factory=list)
 
+    def successful_tool_arguments(self, tool_id: str) -> Iterator[dict[str, Any]]:
+        """按调用身份匹配成功结果。即使结果分页，原调用仍保留已通过校验的参数。"""
+        succeeded = {
+            row.tool_call_message_id for row in self.messages
+            if row.result_status is ConversationToolResultStatus.SUCCEEDED
+        }
+        for row in self.messages:
+            if row.tool_id == tool_id and row.id in succeeded and row.arguments_payload is not None:
+                yield row.arguments_payload
+
 
 @dataclass(frozen=True)
 class ConversationUsageOverview:
@@ -78,6 +89,8 @@ class ConversationUsageOverview:
 
 @dataclass(frozen=True)
 class SubmissionClaim:
+    """认领期间同一会话只接纳一次追加。existing_message_id 表示原提交已经落库。"""
+
     thread_id: int | None
     expected_frontier_id: int | None
     client_submission_id: str
@@ -87,6 +100,8 @@ class SubmissionClaim:
 
 @dataclass(frozen=True)
 class PendingSampling:
+    """只有同批工具结果齐备后才能提交快照。pending_message_id 在提交或取消后失效。"""
+
     pending_message_id: int
     thread_id: int
     staged_calls: tuple[StagedToolCall, ...] = ()
@@ -95,7 +110,7 @@ class PendingSampling:
 
 @dataclass(frozen=True)
 class ConversationLiveEvent:
-    kind: str
+    kind: Literal["sampling_started", "retry", "tool_progress"]
     pending_message_id: int
     retry: LLMRetryEvent | None = None
     staged_call_id: int | None = None

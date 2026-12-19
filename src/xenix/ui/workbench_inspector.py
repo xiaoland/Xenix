@@ -15,11 +15,10 @@ from PySide6.QtWidgets import (
 )
 
 from ..exceptions import XenixError, report_exception
-from ..services.agent.source_attachments import DatasetAttachmentInput
-from ..services.artifact_service import ArtifactService, ResolvedArtifact, build_artifact_uri
+from ..services.artifact_service import ArtifactReader, ResolvedArtifact, build_artifact_uri
 from ..services.audit_contracts import AuditReference, AuditScope, AuditSummary
 from ..services.audit_service import AuditQueryService
-from ..services.dataset_service import DatasetService, RegisteredDatasetSummary
+from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
 from .motion import PageStack, TabIndicator
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_scrollbar, style_table, style_text
@@ -69,7 +68,7 @@ class WorkbenchInspector(QWidget):
     thread_requested = Signal(int)
 
     def __init__(
-        self, audit: AuditQueryService, artifacts: ArtifactService, datasets: DatasetService,
+        self, audit: AuditQueryService, artifacts: ArtifactReader, datasets: DatasetBrowser,
         jobs_factory: Callable[[QWidget], JobCenterView],
         parent: QWidget | None = None,
     ) -> None:
@@ -432,15 +431,13 @@ class WorkbenchInspector(QWidget):
 
     def _use_dataset(self, dataset: RegisteredDatasetSummary) -> None:
         try:
-            rows, columns = self._datasets.registered_dataset_shape(dataset.id)
+            attachment = self._datasets.dataset_attachment(dataset.id)
         except (OSError, XenixError, pl.exceptions.PolarsError) as exc:
             if not isinstance(exc, XenixError):
                 report_exception(exc)
             self.refresh(force=True)
             return
-        self.dataset_selected.emit(DatasetAttachmentInput(
-            dataset_id=dataset.id, name=dataset.name, row_count=rows, column_count=columns,
-        ))
+        self.dataset_selected.emit(attachment)
 
     @staticmethod
     def _preview_table(frame: pl.DataFrame, available_width: int) -> QTableWidget:

@@ -129,11 +129,8 @@ def _register_generated_dataset(payload: dict[str, Any], paths: AppPaths) -> dic
     from .artifact_service import ArtifactService
     from .dataset_export_service import DatasetExportService
     from .dataset_inspection import InspectDatasetInput
-    from .dataset_service import (
-        DatasetDerivationInput,
-        DatasetService,
-        RegisterDatasetInput,
-    )
+    from .dataset_contracts import DatasetDerivationInput, RegisterDatasetInput
+    from .dataset_service import DatasetService
     from .storage import StorageBootstrapService
 
     output_path = Path(str(payload.get("output_path") or "")).expanduser()

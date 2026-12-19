@@ -88,7 +88,7 @@ class JobQueryService:
         items = [
             JobItem(
                 reference=f"knowledge:{task.reference}",
-                raw_reference=(task.import_id if task.kind == "import" else task.owner_id),
+                raw_reference=task.job_reference,
                 domain=JobDomain.KNOWLEDGE,
                 kind=task.kind,
                 target=task.target,

@@ -18,13 +18,11 @@ from PySide6.QtWidgets import (
 )
 
 from ..resources import package_resource_path
-from ..services.agent import AgentHarnessService
-from ..services.agent.source_attachments import DatasetAttachmentInput
-from ..services.artifact_service import ArtifactService
+from ..services.agent.contracts import ChatModels, ChatSession
+from ..services.dataset_contracts import DatasetAttachmentInput, DatasetBrowser
+from ..services.artifact_service import ArtifactReader
 from ..services.audit_service import AuditQueryService
-from ..services.dataset_service import DatasetService
 from ..services.link_router import LinkRouter
-from ..services.llm import LLMService
 from ..services.project_workspace import ProjectWorkspaceService
 from .analysis_search import AnalysisSearch, SearchEntry
 from .chat_workspace import ChatWorkspace
@@ -59,15 +57,15 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         *,
-        agent_harness_service: AgentHarnessService,
-        llm_service: LLMService,
-        artifact_service: ArtifactService,
+        agent_harness_service: ChatSession,
+        llm_service: ChatModels,
+        artifact_service: ArtifactReader,
         link_router: LinkRouter,
         current_locale: Callable[[], str],
         history_port: HistoryPort,
         project_workspace: ProjectWorkspaceService,
         audit: AuditQueryService,
-        datasets: DatasetService,
+        datasets: DatasetBrowser,
         jobs_factory: Callable[[QWidget], JobCenterView],
         auxiliary_factory: Callable[[QWidget], AuxiliaryWindowCoordinator],
         conversation_executor: SubmissionExecutor | None = None,

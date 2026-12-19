@@ -2,25 +2,17 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..data_tokenization_contracts import TextPreparationInput
-from .trained_model_metadata import TrainedModelContextPayload
+from ..storage.models import MLTaskType
 from .clustering_evidence import ClusteringEvaluationFacts
 from .recommendation_evidence import (
     RecommendationEvaluationFacts,
     RecommendationPreparationFacts,
     RecommendationSplitFacts,
-)
-from .text_preparation import (
-    TextClassificationApplyFacts,
-    TextClassificationEvaluationFacts,
-    TextLeakageFacts,
-    TextPreparationQualityFacts,
-    TextPreparationSpecification,
-    TextVectorizationFacts,
 )
 from .text_discovery import (
     TextClusteringApplyFacts,
@@ -30,6 +22,15 @@ from .text_discovery import (
     TextTopicApplyFacts,
     TextTopicEvaluationFacts,
 )
+from .text_preparation import (
+    TextClassificationApplyFacts,
+    TextClassificationEvaluationFacts,
+    TextLeakageFacts,
+    TextPreparationQualityFacts,
+    TextPreparationSpecification,
+    TextVectorizationFacts,
+)
+from .trained_model_metadata import TrainedModelContextPayload
 from .types import EvaluationKind
 
 
@@ -145,19 +146,25 @@ class EvaluateModelPayload(BaseModel):
     holdout_artifact_path: str
 
 
-class FitTaskRequest(TaskRequestBase):
+class TrainingTaskRequest(TaskRequestBase):
+    """训练与调参共享数据快照和评估策略，后续评估在模型发布后才调度。"""
+
     continuation_plan: TaskContinuationPlan | None = None
+    trained_model_context: TrainedModelContextPayload | None = None
+
+
+class FitTaskRequest(TrainingTaskRequest):
+    task_type: ClassVar[MLTaskType] = MLTaskType.FIT
     manual_training: ManualTrainingPayload
-    trained_model_context: TrainedModelContextPayload | None = None
 
 
-class HyperparameterTuningTaskRequest(TaskRequestBase):
-    continuation_plan: TaskContinuationPlan | None = None
+class HyperparameterTuningTaskRequest(TrainingTaskRequest):
+    task_type: ClassVar[MLTaskType] = MLTaskType.HYPERPARAMETER_TUNING
     hyperparameter_tuning: HyperparameterTuningPayload
-    trained_model_context: TrainedModelContextPayload | None = None
 
 
 class EvaluateTaskRequest(TaskRequestBase):
+    task_type: ClassVar[MLTaskType] = MLTaskType.EVALUATE
     evaluate_model: EvaluateModelPayload
 
 
@@ -183,6 +190,7 @@ class ApplyTaskRequest(BaseModel):
     and never neither; the validator raises ValueError otherwise.
     """
 
+    task_type: ClassVar[MLTaskType] = MLTaskType.APPLY
     task_id: int
     project_id: int
     dataset_id: int
@@ -201,6 +209,9 @@ class ApplyTaskRequest(BaseModel):
                 "Apply requires exactly one input mode: input files or forecast_horizon."
             )
         return self
+
+
+type MLRequest = FitTaskRequest | HyperparameterTuningTaskRequest | EvaluateTaskRequest | ApplyTaskRequest
 
 
 class CandidateMetrics(BaseModel):
@@ -362,9 +373,10 @@ class TaskResultBase(BaseModel):
     error_summary: str | None = None
 
 
-class FitTaskResult(TaskResultBase):
+class TrainingTaskResult(TaskResultBase):
+    """评估读取分割训练的模型，应用优先使用在全部可用行上重新训练的模型。"""
+
     model_key: str
-    params: dict[str, Any]
     model_artifact_path: str
     final_model_artifact_path: str | None = None
     holdout_artifact_path: str | None = None
@@ -375,39 +387,24 @@ class FitTaskResult(TaskResultBase):
     training_scopes: TrainingScopeFacts | None = None
     forecast_split_facts: ForecastSplitFacts | None = None
     forecast_preparation_facts: ForecastPreparationFacts | None = None
+    text_preparation_facts: TextPreparationQualityFacts | None = None
+    text_preparation_specification: TextPreparationSpecification | None = None
+    text_leakage_facts: TextLeakageFacts | None = None
+    text_vectorization_facts: TextVectorizationFacts | None = None
+    text_clustering_evaluation: TextClusteringEvaluationFacts | None = None
+    text_topic_evaluation: TextTopicEvaluationFacts | None = None
+    text_retrieval_evaluation: TextRetrievalEvaluationFacts | None = None
+    result_summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class FitTaskResult(TrainingTaskResult):
+    params: dict[str, Any]
     recommendation_split_facts: RecommendationSplitFacts | None = None
     recommendation_preparation_facts: RecommendationPreparationFacts | None = None
-    text_preparation_facts: TextPreparationQualityFacts | None = None
-    text_preparation_specification: TextPreparationSpecification | None = None
-    text_leakage_facts: TextLeakageFacts | None = None
-    text_vectorization_facts: TextVectorizationFacts | None = None
-    text_clustering_evaluation: TextClusteringEvaluationFacts | None = None
-    text_topic_evaluation: TextTopicEvaluationFacts | None = None
-    text_retrieval_evaluation: TextRetrievalEvaluationFacts | None = None
-    result_summary: dict[str, Any] = Field(default_factory=dict)
 
 
-class HyperparameterTuningTaskResult(TaskResultBase):
-    model_key: str
+class HyperparameterTuningTaskResult(TrainingTaskResult):
     best_params: dict[str, Any]
-    model_artifact_path: str
-    final_model_artifact_path: str | None = None
-    holdout_artifact_path: str | None = None
-    export_artifact_path: str | None = None
-    report_artifact_path: str | None = None
-    split_facts: SplitFacts | None = None
-    preparation_facts: PreparationFacts | None = None
-    training_scopes: TrainingScopeFacts | None = None
-    forecast_split_facts: ForecastSplitFacts | None = None
-    forecast_preparation_facts: ForecastPreparationFacts | None = None
-    text_preparation_facts: TextPreparationQualityFacts | None = None
-    text_preparation_specification: TextPreparationSpecification | None = None
-    text_leakage_facts: TextLeakageFacts | None = None
-    text_vectorization_facts: TextVectorizationFacts | None = None
-    text_clustering_evaluation: TextClusteringEvaluationFacts | None = None
-    text_topic_evaluation: TextTopicEvaluationFacts | None = None
-    text_retrieval_evaluation: TextRetrievalEvaluationFacts | None = None
-    result_summary: dict[str, Any] = Field(default_factory=dict)
     tuning_summary: TuningSummary
 
 

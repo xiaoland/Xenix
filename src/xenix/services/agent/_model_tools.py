@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from ..audit_contracts import ExecutionOrigin
-
 from pathlib import Path
-
+from typing import TYPE_CHECKING
 
 from ...exceptions import NotFoundError, ValidationError
+from ..llm.tool_protocol import (
+    ToolExecutionContext,
+    ToolSuccess,
+)
 from ..ml.registry import get_model_catalog_entry, list_model_catalog
 from ..ml.types import ModelFamily
 from ..ml_service import (
@@ -23,10 +25,13 @@ from ..storage.models import (
     MLTaskType,
     TrainedModelRow,
 )
-from ..llm.tool_protocol import (
-    ToolExecutionContext,
-    ToolSuccess,
+from ._model_feedback import training_feedback, training_result_summary
+from ._model_keys import (
+    model_catalog_payload,
+    normalize_model_keys,
+    normalize_model_mapping,
 )
+from ._tool_common import execution_origin, raise_if_cancelled
 from .tool_inputs import (
     ModelApplyInput,
     ModelHyperTrainInput,
@@ -35,14 +40,6 @@ from .tool_inputs import (
     ModelTaskStopInput,
     ModelTrainInput,
 )
-from ._model_keys import (
-    model_catalog_payload,
-    normalize_model_keys,
-    normalize_model_mapping,
-)
-from ._model_feedback import training_feedback, training_result_summary
-from ._tool_common import _raise_if_cancelled
-
 
 # Synchronous wait window for ML fit/tune/apply. The tool blocks up to this
 # window so fast tasks return results inline. When the window elapses the tool
@@ -55,22 +52,25 @@ MODEL_HYPER_TRAIN_GRACE_SECONDS = 60.0
 MODEL_TIMEOUT_LOG_ENTRIES = 20
 
 
+if TYPE_CHECKING:
+    from ..artifact_service import ArtifactService
+    from ..dataset_service import DatasetService
+    from ..ml_service import MLService
+
+
 class ModelTools:
     def __init__(
         self,
         *,
-        paths,
-        dataset_service,
-        artifact_service,
-        ml_service,
-        model_key_aliases,
+        dataset_service: DatasetService,
+        artifact_service: ArtifactService,
+        ml_service: MLService,
+        model_key_aliases: dict[str, str],
     ) -> None:
-        self._paths = paths
         self._dataset_service = dataset_service
         self._artifact_service = artifact_service
         self._ml_service = ml_service
         self._model_key_aliases = model_key_aliases
-
 
     def _normalize_explanations(self, values: dict[str, str]) -> dict[str, str]:
         explanations = {}
@@ -81,12 +81,12 @@ class ModelTools:
             explanations[key] = explanation
         return explanations
 
-    def _model_metadata(
+    def metadata(
         self,
         input_data: ModelMetadataInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         detail_model_key: str | None = None
         if input_data.model_key is not None:
             detail_model_key = normalize_model_keys(
@@ -141,12 +141,12 @@ class ModelTools:
         }
         return ToolSuccess(value=payload)
 
-    def _model_train(
+    def train(
         self,
         input_data: ModelTrainInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         binding_id = input_data.binding_id
         models = normalize_model_keys(
             input_data.models,
@@ -168,10 +168,10 @@ class ModelTools:
             raise ValidationError("explanations_by_model must explain every selected model exactly once.")
         created_task_ids: list[int] = []
         for model_key in models:
-            _raise_if_cancelled(self._ml_service, context)
+            raise_if_cancelled(context)
             created = self._ml_service.fit_with_evaluate(
                 FitWithEvaluateInput(
-                    origin=ExecutionOrigin(thread_id=context.thread_id, tool_call_message_id=context.tool_call_message_id, explanation=explanations[model_key], submitted_parameters=input_data.model_dump(mode="json", exclude_unset=True, exclude={"explanation", "explanations_by_model"})),
+                    origin=execution_origin(context, input_data, explanations[model_key]),
                     binding_id=binding_id,
                     run_name=input_data.run_name,
                     model_key=model_key,
@@ -179,30 +179,14 @@ class ModelTools:
                 )
             )
             created_task_ids.append(created.id)
-        training_result = self._ml_service.wait_for_training_models(
-            created_task_ids,
-            cancel_requested=context.cancel_requested,
-            timeout_seconds=MODEL_TRAIN_GRACE_SECONDS,
-        )
-        if training_result is None:
-            return self._in_progress_result(
-                created_task_ids,
-                message=(
-                    "ML training is still running after "
-                    f"{int(MODEL_TRAIN_GRACE_SECONDS)}s. The task keeps running in the "
-                    "background; stop it with model.task.stop, or query it later with "
-                    "model.task.query."
-                ),
-            )
-        tasks, trained_models = training_result
-        return self._training_completion(dataset_id, tasks, trained_models)
+        return self._wait_for_training(dataset_id, created_task_ids, context, "training", MODEL_TRAIN_GRACE_SECONDS)
 
-    def _model_hyper_train(
+    def hyper_train(
         self,
         input_data: ModelHyperTrainInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         binding_id = input_data.binding_id
         normalized_grids = normalize_model_mapping(
             input_data.param_grids_by_model,
@@ -217,10 +201,10 @@ class ModelTools:
             raise ValidationError("explanations_by_model must explain every selected model exactly once.")
         created_task_ids: list[int] = []
         for model_key, grid in normalized_grids.items():
-            _raise_if_cancelled(self._ml_service, context)
+            raise_if_cancelled(context)
             created = self._ml_service.tune_with_evaluate(
                 TuneWithEvaluateInput(
-                    origin=ExecutionOrigin(thread_id=context.thread_id, tool_call_message_id=context.tool_call_message_id, explanation=explanations[model_key], submitted_parameters=input_data.model_dump(mode="json", exclude_unset=True, exclude={"explanation", "explanations_by_model"})),
+                    origin=execution_origin(context, input_data, explanations[model_key]),
                     binding_id=binding_id,
                     run_name=input_data.run_name,
                     model_key=model_key,
@@ -228,17 +212,25 @@ class ModelTools:
                 )
             )
             created_task_ids.append(created.id)
+        return self._wait_for_training(
+            dataset_id, created_task_ids, context, "hyperparameter tuning", MODEL_HYPER_TRAIN_GRACE_SECONDS,
+        )
+
+    def _wait_for_training(
+        self, dataset_id: int, created_task_ids: list[int], context: ToolExecutionContext,
+        operation: str, timeout: float,
+    ) -> ToolSuccess:
         training_result = self._ml_service.wait_for_training_models(
             created_task_ids,
             cancel_requested=context.cancel_requested,
-            timeout_seconds=MODEL_HYPER_TRAIN_GRACE_SECONDS,
+            timeout_seconds=timeout,
         )
         if training_result is None:
             return self._in_progress_result(
                 created_task_ids,
                 message=(
-                    "ML hyperparameter tuning is still running after "
-                    f"{int(MODEL_HYPER_TRAIN_GRACE_SECONDS)}s. The task keeps running in the "
+                    f"ML {operation} is still running after "
+                    f"{int(timeout)}s. The task keeps running in the "
                     "background; stop it with model.task.stop, or query it later with "
                     "model.task.query."
                 ),
@@ -270,15 +262,15 @@ class ModelTools:
             "artifacts": artifacts,
         })
 
-    def _model_apply(
+    def apply(
         self,
         input_data: ModelApplyInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         resolved_input_sources = self._resolve_apply_input_sources(input_data.input_sources)
         apply_input = ApplyWithFilesInput(
-            origin=ExecutionOrigin(thread_id=context.thread_id, tool_call_message_id=context.tool_call_message_id, explanation=input_data.explanation, submitted_parameters=input_data.model_dump(mode="json", exclude_unset=True, exclude={"explanation", "explanations_by_model"})),
+            origin=execution_origin(context, input_data, input_data.explanation),
             trained_model_id=input_data.trained_model_id,
             input_sources=resolved_input_sources,
             input_rows=(
@@ -335,12 +327,12 @@ class ModelTools:
             },
         )
 
-    def _model_task_query(
+    def task_query(
         self,
         input_data: ModelTaskQueryInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         requested = [self._ml_service.get_task_details(task_id).task for task_id in input_data.task_ids]
         models = self._ml_service.trained_models_for_root_tasks(input_data.task_ids)
         models_by_task = {model.ml_task_id: model for model in models}
@@ -384,12 +376,12 @@ class ModelTools:
             tasks.append(item)
         return ToolSuccess(value={"task_ids": input_data.task_ids, "tasks": tasks})
 
-    def _model_task_stop(
+    def task_stop(
         self,
         input_data: ModelTaskStopInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         stopped = []
         for task_id in input_data.task_ids:
             task = self._ml_service.cancel_task(task_id)

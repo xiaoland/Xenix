@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from .audit_contracts import ExecutionOrigin
-
 import json
 import logging
 import shutil
@@ -24,6 +22,7 @@ from ..config import AppPaths
 from ..exceptions import InvalidStateTransitionError, NotFoundError, ValidationError, report_exception
 from ..observability import extract_context, inject_context, record_counter, record_histogram, start_span
 from .artifact_service import ArtifactService, RegisterArtifactInput
+from .audit_contracts import ExecutionOrigin
 from .ml.contracts import (
     ApplyTaskRequest,
     ApplyTaskResult,
@@ -33,19 +32,21 @@ from .ml.contracts import (
     HyperparameterTuningTaskRequest,
     HyperparameterTuningTaskResult,
     TaskLogEntry,
-    TrainedModelContextPayload,
+    TrainingTaskResult,
 )
 from .ml.execution import MLWorkerRunner
 from .ml.trained_model_metadata import (
+    TrainedModelContextPayload,
     TrainedModelMetadata,
     artifact_file_name_from_path,
     build_artifact_file_name,
     build_save_note,
     build_saved_name,
 )
-from .ml.types import ModelTaskKind
+from .ml.types import ModelCatalogEntry, ModelTaskKind
 from .ml.worker_pool import MLWorkerPool
 from .ml.worker_settings import MLWorkerSettingsService
+from .storage.identity import reserve_ids
 from .storage.layout import (
     dataset_apply_dir,
     dataset_model_dir,
@@ -57,7 +58,6 @@ from .storage.layout import (
     task_request_path,
     task_result_path,
 )
-from .storage.identity import reserve_ids
 from .storage.models import (
     ArtifactKind,
     DatasetRow,
@@ -81,11 +81,11 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _ordered_unique(values: Iterable[str]) -> list[str]:
+def _ordered_unique(values: Iterable[int]) -> list[int]:
     return list(dict.fromkeys(values))
 
 
-def _get_model_catalog_entry(model_key: str):
+def _get_model_catalog_entry(model_key: str) -> ModelCatalogEntry:
     from .ml.registry import get_model_catalog_entry
 
     return get_model_catalog_entry(model_key)
@@ -155,9 +155,11 @@ class CancelMLTaskInput(SQLModel):
 
 
 class MLTaskService:
+    """负责一次任务从登记到本地发布。工作进程退出后，文件与记录都提交成功才通知监听者。"""
+
     def __init__(
         self,
-        session_factory: sessionmaker,
+        session_factory: sessionmaker[Session],
         paths: AppPaths,
         worker_runner: MLWorkerRunner | None = None,
         worker_settings_service: MLWorkerSettingsService | None = None,
@@ -174,18 +176,14 @@ class MLTaskService:
         )
         self._callbacks: list[Callable[[MLTaskRow], None]] = []
         self._lock = threading.Lock()
-        self._trace_carriers: dict[str, dict[str, str]] = {}
+        self._trace_carriers: dict[int, dict[str, str]] = {}
 
     def register_completion_listener(self, callback: Callable[[MLTaskRow], None]) -> None:
         self._callbacks.append(callback)
 
     def create_ml_task(self, input_data: CreateMLTaskInput) -> MLTaskRow:
-        if not isinstance(input_data.request_payload, Mapping):
-            raise ValidationError("ML task request payload must be a dictionary.")
-
         now = _utc_now()
         row = MLTaskRow(
-            id=input_data.id,
             project_id=input_data.project_id,
             dataset_id=input_data.dataset_id,
             task_type=input_data.task_type,
@@ -199,6 +197,8 @@ class MLTaskService:
             updated_at=now,
         )
 
+        if input_data.id is not None:
+            row.id = input_data.id
         with self._session_factory() as session:
             project = self._projects.get(session, input_data.project_id)
             if project is None:
@@ -386,6 +386,7 @@ class MLTaskService:
         raise ValidationError(f"ML task type '{task_type.value}' is not executable in this workflow.")
 
     def _finalize_success(self, ml_task_id: int) -> MLTaskRow:
+        """临时目录中准备产物，发布阶段再次检查任务状态，事务失败时撤销已发布的文件。"""
         with TemporaryDirectory(prefix=f"ml-finalize-{ml_task_id}-", dir=self._paths.temp) as directory:
             outputs = _StagedOutputs(Path(directory))
             with self._session_factory() as session:
@@ -418,7 +419,7 @@ class MLTaskService:
 
     def _finalize_fit_task(
         self,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
@@ -443,7 +444,7 @@ class MLTaskService:
 
     def _finalize_tuning_task(
         self,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
@@ -476,12 +477,12 @@ class MLTaskService:
 
     def _finalize_training_task(
         self,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         outputs: _StagedOutputs,
         *,
         trained_model_context: TrainedModelContextPayload,
-        result: FitTaskResult | HyperparameterTuningTaskResult,
+        result: TrainingTaskResult,
         forecast_options_json: dict[str, Any] | None,
         extra_metadata_fields: Mapping[str, Any],
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
@@ -627,7 +628,7 @@ class MLTaskService:
 
     def _finalize_apply_task(
         self,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
@@ -736,7 +737,7 @@ class MLTaskService:
     def _materialize_fit_result_dataset(
         self,
         *,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         outputs: _StagedOutputs,
         source_csv_path: Path,
@@ -790,7 +791,7 @@ class MLTaskService:
 
     def _complete_row(
         self,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         result_payload: Mapping[str, Any],
         artifacts: list[MLTaskArtifactInput],
@@ -895,7 +896,7 @@ class MLTaskService:
 
     def _resolve_trained_model_context(
         self,
-        session: Any,
+        session: Session,
         row: MLTaskRow,
         request_context: TrainedModelContextPayload | None,
     ) -> TrainedModelContextPayload:
@@ -904,7 +905,7 @@ class MLTaskService:
         dataset = self._datasets.get(session, row.dataset_id) if row.dataset_id is not None else None
         dataset_name = dataset.name if dataset is not None else ""
         dataset_file_name = Path(dataset.source_path).name if dataset is not None else ""
-        context_name = dataset_name or row.id
+        context_name = dataset_name or str(row.id)
         return TrainedModelContextPayload(
             run_name=context_name,
             dataset_name=dataset_name,

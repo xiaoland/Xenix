@@ -5,13 +5,17 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import duckdb
 
 from ..exceptions import ValidationError
 from .storage.models import DatasetSourceFormat
+
+
+if TYPE_CHECKING:
+    import polars as pl
 
 
 class TabularRuntimeError(RuntimeError):
@@ -58,7 +62,7 @@ def tabular_runtime_versions() -> dict[str, str]:
     return versions
 
 
-def load_tabular_frame(path: Path, source_format: DatasetSourceFormat):
+def load_tabular_frame(path: Path, source_format: DatasetSourceFormat) -> pl.DataFrame:
     try:
         import polars as pl
     except Exception as exc:  # pragma: no cover - depends on local runtime state

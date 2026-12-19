@@ -9,7 +9,8 @@ from sqlmodel import SQLModel
 
 from ..config import AppPaths
 from .artifact_service import ArtifactService, RegisterArtifactInput
-from .dataset_service import DatasetService, ExportDatasetCopyInput
+from .dataset_contracts import ExportDatasetCopyInput
+from .dataset_service import DatasetService
 from .storage.models import ArtifactKind
 
 

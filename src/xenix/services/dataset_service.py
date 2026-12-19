@@ -8,16 +8,29 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Any
 from uuid import uuid4
 
 import polars as pl
-from pydantic import StringConstraints
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import Field, SQLModel
+from sqlmodel import Session
 
 from ..config import AppPaths
 from ..exceptions import NotFoundError, ValidationError, report_exception
+from .dataset_contracts import (
+    DatasetAttachmentInput as DatasetAttachmentInput,
+    DatasetAuditInputPresentation as DatasetAuditInputPresentation,
+    DatasetAuditPresentation as DatasetAuditPresentation,
+    DatasetDerivationInput as DatasetDerivationInput,
+    DatasetDerivationSourceInput as DatasetDerivationSourceInput,
+    DatasetSourcePresentation as DatasetSourcePresentation,
+    ExportDatasetCopyInput as ExportDatasetCopyInput,
+    MaterializeManualApplyCsvInput as MaterializeManualApplyCsvInput,
+    RegisterDatasetInput as RegisterDatasetInput,
+    RegisteredDatasetAttachment as RegisteredDatasetAttachment,
+    RegisteredDatasetAttachmentItem as RegisteredDatasetAttachmentItem,
+    RegisteredDatasetSummary as RegisteredDatasetSummary,
+    RenameDatasetInput as RenameDatasetInput,
+)
 from .dataset_inspection import (
     DatasetAttachmentMetadata,
     DatasetInspection,
@@ -62,115 +75,26 @@ class _MaterializedDataset:
     preview_columns: list[str]
 
 
-RequiredDerivationText = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1),
-]
-
-
-class DatasetDerivationSourceInput(SQLModel):
-    dataset_id: int = Field(ge=1)
-    alias: str | None = None
-
-
-class DatasetDerivationInput(SQLModel):
-    operation_name: RequiredDerivationText
-    inputs: list[DatasetDerivationSourceInput] = Field(min_length=1)
-    parameters_payload: dict[str, Any] = Field(default_factory=dict)
-    agent_explanation: str | None = None
-    tool_call_message_id: int | None = None
-    origin_thread_id: int | None = None
-
-
-class RegisterDatasetInput(SQLModel):
-    source_path: str
-    project_id: int | None = None
-    name: str | None = None
-    derived_from_dataset_id: int | None = None
-    derivation: DatasetDerivationInput | None = None
-
-
-class RenameDatasetInput(SQLModel):
-    dataset_id: int
-    new_name: str
-
-
-class MaterializeManualApplyCsvInput(SQLModel):
-    feature_columns: list[str]
-    rows: list[dict[str, str | None]]
-
-
-class ExportDatasetCopyInput(SQLModel):
-    dataset_id: int
-    destination_path: str
-    csv_encoding: str = "utf-8"
-
-
-class RegisteredDatasetAttachmentItem(SQLModel):
-    dataset_id: int
-    name: str
-    file_name: str
-    source_format: str
-    row_count: int
-    column_count: int
-    preview_columns: list[str]
-
-
-class RegisteredDatasetAttachment(RegisteredDatasetAttachmentItem):
-    datasets: list[RegisteredDatasetAttachmentItem] = Field(default_factory=list)
-
-
-@dataclass(frozen=True, slots=True)
-class RegisteredDatasetSummary:
-    id: int
-    name: str
-    workbook_id: int | None
+@dataclass(frozen=True)
+class _SourceTable:
+    frame: pl.DataFrame
     sheet_name: str | None
-
-    @classmethod
-    def from_row(cls, row: DatasetRow) -> RegisteredDatasetSummary:
-        return cls(row.id, row.name, row.workbook_id, row.sheet_name)
+    sheet_index: int | None
 
 
-@dataclass(frozen=True, slots=True)
-class DatasetSourcePresentation:
-    """Read-only presentation of the original file behind an imported dataset.
-
-    ``DatasetRow.source_path`` points at app-owned materialized Parquet and is
-    intentionally not exposed here.  The source presentation is resolved from
-    the ``DatasetImportRow`` provenance instead, so a stale original path can
-    only make the local open action unavailable.
-    """
-
-    dataset_id: int
-    source_group_id: int
-    file_name: str
-    open_path: str | None
-    is_openable: bool
-    original_path: str | None = None
-
-
-class DatasetAuditInputPresentation(SQLModel):
-    dataset_id: int
-    name: str
-    position: int
-    alias: str | None = None
-
-
-class DatasetAuditPresentation(SQLModel):
-    dataset_id: int
-    name: str
-    generation: int
-    operation_name: str
-    parameters_payload: dict[str, Any] = Field(default_factory=dict)
-    agent_explanation: str | None = None
-    tool_call_message_id: int | None = None
-    created_at: datetime
-    inputs: list[DatasetAuditInputPresentation] = Field(default_factory=list)
+@dataclass(frozen=True)
+class _DatasetOrigin:
+    project_id: int
+    derived: bool
+    parent_id: int | None = None
+    import_id: int | None = None
+    workbook_id: int | None = None
 
 
 class DatasetService:
-    def __init__(self, session_factory: sessionmaker, paths: AppPaths) -> None:
+    """登记时按工作表生成托管副本并一次提交，预览和对话附件从同一副本读取。"""
+
+    def __init__(self, session_factory: sessionmaker[Session], paths: AppPaths) -> None:
         self._session_factory = session_factory
         self._paths = paths
         self._projects = ProjectRepository()
@@ -200,105 +124,45 @@ class DatasetService:
         if not name:
             raise ValidationError("Dataset name cannot be empty.")
 
-        frame_specs = self._load_import_frames(source_path, source_format)
-        if not frame_specs:
+        tables = self._load_import_frames(source_path, source_format)
+        if not tables:
             raise ValidationError("Dataset file must contain at least one non-empty table.")
 
-        dataset_numbers = iter(reserve_ids(self._session_factory, len(frame_specs)))
+        dataset_numbers = reserve_ids(self._session_factory, len(tables))
         with self._session_factory() as session:
-            derivation = input_data.derivation
-            derivation_sources = self._resolve_derivation_sources(session, derivation)
-            derived_from: DatasetRow | None = None
-            if input_data.derived_from_dataset_id:
-                derived_from = self._datasets.get(session, input_data.derived_from_dataset_id)
-                if derived_from is None:
-                    raise NotFoundError(
-                        f"Dataset '{input_data.derived_from_dataset_id}' was not found."
-                    )
-                if derivation is not None and derived_from.id not in {
-                    source.id for source in derivation_sources
-                }:
-                    raise ValidationError(
-                        "The compatibility parent must be one of the derivation inputs."
-                    )
-            elif derivation_sources:
-                unique_source_ids = {source.id for source in derivation_sources}
-                if len(unique_source_ids) == 1:
-                    derived_from = derivation_sources[0]
-            source_datasets = derivation_sources or ([derived_from] if derived_from else [])
-            project_id = self._resolve_project_id(
-                session,
-                input_data.project_id,
-                source_datasets=source_datasets,
-            )
-            is_derived = bool(source_datasets)
             now = _utc_now()
-            import_row: DatasetImportRow | None = None
-            workbook_row: DatasetWorkbookRow | None = None
-            if not is_derived:
-                import_row = self._datasets.create_import(
-                    session,
-                    DatasetImportRow(
-                        project_id=project_id,
-                        original_path=str(source_path.resolve()),
-                        original_file_name=source_path.name,
-                        source_format=source_format,
-                        status="succeeded",
-                        created_at=now,
-                    ),
-                )
-                if source_format in {DatasetSourceFormat.XLSX, DatasetSourceFormat.XLS}:
-                    workbook_row = self._datasets.create_workbook(
-                        session,
-                        DatasetWorkbookRow(
-                            import_id=import_row.id,
-                            sheet_count=len(frame_specs),
-                            engine="polars-calamine",
-                            metadata_payload={
-                                "sheet_names": [str(spec["sheet_name"]) for spec in frame_specs],
-                            },
-                            created_at=now,
-                        ),
-                    )
+            origin = self._register_origin(session, input_data, source_path, source_format, tables, now)
             materialized: list[_MaterializedDataset] = []
             written_paths: list[Path] = []
             try:
-                for spec in frame_specs:
-                    dataset_id = next(dataset_numbers)
-                    sheet_name = str(spec["sheet_name"]) if spec.get("sheet_name") is not None else None
-                    dataset_name = name
-                    if len(frame_specs) > 1 and sheet_name:
-                        dataset_name = f"{name} - {sheet_name}"
-                    output_path = self._dataset_storage_path(
-                        dataset_id,
-                        derived=is_derived,
-                    )
-                    frame = spec["frame"]
+                for dataset_id, table in zip(dataset_numbers, tables, strict=True):
+                    multi_sheet = len(tables) > 1 and table.sheet_name
+                    dataset_name = f"{name} - {table.sheet_name}" if multi_sheet else name
+                    output_path = self._dataset_storage_path(dataset_id, derived=origin.derived)
+                    frame = table.frame
                     frame.write_parquet(output_path)
                     written_paths.append(output_path)
                     row = DatasetRow(
                         id=dataset_id,
-                        project_id=project_id,
+                        project_id=origin.project_id,
                         name=dataset_name,
                         source_path=str(output_path),
                         source_format=DatasetSourceFormat.PARQUET,
-                        import_id=import_row.id if import_row is not None else None,
-                        workbook_id=workbook_row.id if workbook_row is not None else None,
-                        sheet_name=sheet_name,
-                        sheet_index=int(spec["sheet_index"]) if spec.get("sheet_index") is not None else None,
-                        copied_from=None,
-                        copied_at=None,
-                        derived_from_dataset_id=derived_from.id if derived_from else None,
+                        import_id=origin.import_id,
+                        workbook_id=origin.workbook_id,
+                        sheet_name=table.sheet_name,
+                        sheet_index=table.sheet_index,
+                        derived_from_dataset_id=origin.parent_id,
                         ml_task_id=None,
                         created_at=now,
                         updated_at=now,
                     )
                     self._datasets.create(session, row)
-                    if derivation is not None:
+                    if input_data.derivation is not None:
                         self._create_dataset_derivation(
                             session,
                             dataset_id=row.id,
-                            derivation=derivation,
+                            derivation=input_data.derivation,
                             now=now,
                         )
                     materialized.append(
@@ -318,6 +182,75 @@ class DatasetService:
                     path.unlink(missing_ok=True)
                 raise
             return materialized
+
+    def _register_origin(
+        self,
+        session: Session,
+        input_data: RegisterDatasetInput,
+        source_path: Path,
+        source_format: DatasetSourceFormat,
+        tables: list[_SourceTable],
+        now: datetime,
+    ) -> _DatasetOrigin:
+        derivation = input_data.derivation
+        derivation_sources = self._resolve_derivation_sources(session, derivation)
+        derived_from: DatasetRow | None = None
+        if input_data.derived_from_dataset_id:
+            derived_from = self._datasets.get(session, input_data.derived_from_dataset_id)
+            if derived_from is None:
+                raise NotFoundError(
+                    f"Dataset '{input_data.derived_from_dataset_id}' was not found."
+                )
+            if derivation is not None and derived_from.id not in {
+                source.id for source in derivation_sources
+            }:
+                raise ValidationError(
+                    "The compatibility parent must be one of the derivation inputs."
+                )
+        elif derivation_sources:
+            unique_source_ids = {source.id for source in derivation_sources}
+            if len(unique_source_ids) == 1:
+                derived_from = derivation_sources[0]
+        source_datasets = derivation_sources or ([derived_from] if derived_from else [])
+        project_id = self._resolve_project_id(
+            session,
+            input_data.project_id,
+            source_datasets=source_datasets,
+        )
+        if source_datasets:
+            return _DatasetOrigin(project_id, derived=True, parent_id=derived_from.id if derived_from else None)
+
+        workbook_row: DatasetWorkbookRow | None = None
+        import_row = self._datasets.create_import(
+            session,
+            DatasetImportRow(
+                project_id=project_id,
+                original_path=str(source_path.resolve()),
+                original_file_name=source_path.name,
+                source_format=source_format,
+                status="succeeded",
+                created_at=now,
+            ),
+        )
+        if source_format in {DatasetSourceFormat.XLSX, DatasetSourceFormat.XLS}:
+            workbook_row = self._datasets.create_workbook(
+                session,
+                DatasetWorkbookRow(
+                    import_id=import_row.id,
+                    sheet_count=len(tables),
+                    engine="polars-calamine",
+                    metadata_payload={
+                        "sheet_names": [str(table.sheet_name) for table in tables],
+                    },
+                    created_at=now,
+                ),
+            )
+        return _DatasetOrigin(
+            project_id=project_id,
+            derived=False,
+            import_id=import_row.id,
+            workbook_id=workbook_row.id if workbook_row else None,
+        )
 
     def inspect_source_file(self, input_data: InspectDatasetInput) -> DatasetInspection:
         source_path = Path(input_data.source_path).expanduser()
@@ -369,17 +302,7 @@ class DatasetService:
             )
             for item in materialized
         ]
-        first = items[0]
-        return RegisteredDatasetAttachment(
-            dataset_id=first.dataset_id,
-            name=first.name,
-            file_name=first.file_name,
-            source_format=first.source_format,
-            row_count=first.row_count,
-            column_count=first.column_count,
-            preview_columns=first.preview_columns,
-            datasets=items,
-        )
+        return RegisteredDatasetAttachment(**items[0].model_dump(), datasets=items)
 
     def discard_unreferenced_dataset(self, dataset_id: int) -> bool:
         normalized = dataset_id
@@ -453,9 +376,16 @@ class DatasetService:
     def preview_dataset(self, dataset_id: int) -> pl.DataFrame:
         return self._scan_registered_dataset(self.get_dataset(dataset_id)).head(25).collect()
 
-    def registered_dataset_shape(self, dataset_id: int) -> tuple[int, int]:
-        frame = self._scan_registered_dataset(self.get_dataset(dataset_id))
-        return int(frame.select(pl.len()).collect().item()), len(frame.collect_schema())
+    def dataset_attachment(self, dataset_id: int) -> DatasetAttachmentInput:
+        """复用已登记的数据，只读取名称和尺寸，无需再次导入原文件。"""
+        dataset = self.get_dataset(dataset_id)
+        frame = self._scan_registered_dataset(dataset)
+        return DatasetAttachmentInput(
+            dataset_id=dataset.id,
+            name=dataset.name,
+            row_count=int(frame.select(pl.len()).collect().item()),
+            column_count=len(frame.collect_schema()),
+        )
 
     @staticmethod
     def _scan_registered_dataset(dataset: DatasetRow) -> pl.LazyFrame:
@@ -725,7 +655,7 @@ class DatasetService:
     ) -> ValidationError:
         source_format = detect_source_format(source_path)
         LOGGER.exception("Dataset read failed during %s for %s.", operation, source_path)
-        error_details = {
+        error_details: dict[str, object] = {
             "operation": operation,
             "source_path": str(source_path),
             "source_format": source_format.value,
@@ -764,15 +694,15 @@ class DatasetService:
         self,
         source_path: Path,
         source_format: DatasetSourceFormat,
-    ) -> list[dict[str, object]]:
+    ) -> list[_SourceTable]:
         if source_format is DatasetSourceFormat.CSV:
             frame = pl.read_csv(source_path, try_parse_dates=False, infer_schema_length=None)
             schema = resolve_tabular_schema_for_loaded_frame(source_path, source_format, frame)
-            return [self._frame_spec(frame, schema=schema, sheet_name=None, sheet_index=None)]
+            return [self._source_table(frame, schema=schema, sheet_name=None, sheet_index=None)]
         if source_format is DatasetSourceFormat.PARQUET:
             frame = pl.read_parquet(source_path)
             schema = resolve_tabular_schema_for_loaded_frame(source_path, source_format, frame)
-            return [self._frame_spec(frame, schema=schema, sheet_name=None, sheet_index=None)]
+            return [self._source_table(frame, schema=schema, sheet_name=None, sheet_index=None)]
         if source_format in {DatasetSourceFormat.XLSX, DatasetSourceFormat.XLS}:
             workbook = pl.read_excel(
                 source_path,
@@ -787,8 +717,8 @@ class DatasetService:
                     workbook,
                     sheet_name=0,
                 )
-                return [self._frame_spec(workbook, schema=schema, sheet_name=None, sheet_index=0)]
-            specs: list[dict[str, object]] = []
+                return [self._source_table(workbook, schema=schema, sheet_name=None, sheet_index=0)]
+            specs: list[_SourceTable] = []
             for index, (sheet_name, frame) in enumerate(workbook.items()):
                 if frame.width == 0:
                     continue
@@ -799,7 +729,7 @@ class DatasetService:
                     sheet_name=str(sheet_name),
                 )
                 specs.append(
-                    self._frame_spec(
+                    self._source_table(
                         frame,
                         schema=schema,
                         sheet_name=str(sheet_name),
@@ -809,22 +739,17 @@ class DatasetService:
             return specs
         raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
 
-    def _frame_spec(
+    def _source_table(
         self,
         frame: pl.DataFrame,
         *,
         schema: TabularSchema,
         sheet_name: str | None,
         sheet_index: int | None,
-    ) -> dict[str, object]:
+    ) -> _SourceTable:
         if frame.width == 0:
             raise ValidationError("Dataset file must contain at least one column.")
-        renamed = apply_tabular_schema(frame, schema)
-        return {
-            "frame": renamed,
-            "sheet_name": sheet_name,
-            "sheet_index": sheet_index,
-        }
+        return _SourceTable(apply_tabular_schema(frame, schema), sheet_name, sheet_index)
 
     def _dataset_storage_path(self, dataset_id: int, *, derived: bool) -> Path:
         directory = self._paths.state / "datasets" / ("derived" if derived else "imported")
@@ -833,7 +758,7 @@ class DatasetService:
 
     def _dataset_audit_presentation(
         self,
-        session,
+        session: Session,
         dataset: DatasetRow,
         derivation: DatasetDerivationRow | None,
     ) -> DatasetAuditPresentation:
@@ -846,7 +771,7 @@ class DatasetService:
             for position, source_id in enumerate(source_ids):
                 source = self._datasets.get(session, source_id)
                 legacy_inputs.append(DatasetAuditInputPresentation(
-                    dataset_id=source_id, name=source.name if source else source_id, position=position,
+                    dataset_id=source_id, name=source.name if source else str(source_id), position=position,
                 ))
             return DatasetAuditPresentation(
                 dataset_id=dataset.id, name=dataset.name,
@@ -864,7 +789,7 @@ class DatasetService:
             inputs.append(
                 DatasetAuditInputPresentation(
                     dataset_id=edge.input_dataset_id,
-                    name=source.name if source is not None else edge.input_dataset_id,
+                    name=source.name if source is not None else str(edge.input_dataset_id),
                     position=edge.input_position,
                     alias=edge.alias,
                 )
@@ -883,9 +808,9 @@ class DatasetService:
 
     def _dataset_generation(
         self,
-        session,
+        session: Session,
         dataset_id: int,
-        memo: dict[str, int],
+        memo: dict[int, int],
     ) -> int:
         known = memo.get(dataset_id)
         if known is not None:
@@ -909,7 +834,7 @@ class DatasetService:
 
     def _resolve_derivation_sources(
         self,
-        session,
+        session: Session,
         derivation: DatasetDerivationInput | None,
     ) -> list[DatasetRow]:
         if derivation is None:
@@ -924,7 +849,7 @@ class DatasetService:
 
     def _create_dataset_derivation(
         self,
-        session,
+        session: Session,
         *,
         dataset_id: int,
         derivation: DatasetDerivationInput,
@@ -954,7 +879,7 @@ class DatasetService:
 
     def _resolve_project_id(
         self,
-        session,
+        session: Session,
         project_id: int | None,
         *,
         source_datasets: list[DatasetRow],
@@ -984,8 +909,8 @@ class DatasetService:
             return False
         return True
 
-    def _has_dataset_references(self, session, dataset_id: int) -> bool:
+    def _has_dataset_references(self, session: Session, dataset_id: int) -> bool:
         return self._datasets.has_references(session, dataset_id)
 
-    def _delete_dataset_derivation(self, session, dataset_id: int) -> None:
+    def _delete_dataset_derivation(self, session: Session, dataset_id: int) -> None:
         self._datasets.delete_derivation(session, dataset_id)

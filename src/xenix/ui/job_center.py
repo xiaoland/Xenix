@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from html import escape
+from typing import TYPE_CHECKING, Protocol
 import logging
 
 from PySide6.QtCore import QEvent, QObject, QRunnable, QSignalBlocker, Qt, QThreadPool, QTimer, Signal
@@ -41,8 +42,16 @@ from .icons import icon
 from .ocr_deployment_tasks import ocr_error_text, ocr_phase_text
 from .semantic_identity import identify
 from .widgets.task_log_view import TaskLogView
-from ..services.job_scheduler import JobScheduler
+from ..services.job_scheduler import JobActions
 from ..services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
+
+if TYPE_CHECKING:
+    from ..services.ml_service import MLTaskDetails
+
+
+class MLTaskReader(Protocol):
+    def get_task_details(self, ml_task_id: int) -> MLTaskDetails: ...
+
 
 JOB_POLL_INTERVAL_MS = 2_000
 JOB_PAGE_SIZE = 50
@@ -98,8 +107,8 @@ class JobCenterView(QWidget):
         self,
         service: JobQueryService,
         *,
-        scheduler: JobScheduler | None = None,
-        ml_service=None,
+        scheduler: JobActions | None = None,
+        ml_service: MLTaskReader | None = None,
         audit: AuditQueryService | None = None,
         thread_id: int | None = None,
         parent: QWidget | None = None,

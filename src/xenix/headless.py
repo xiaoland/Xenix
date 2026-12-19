@@ -7,31 +7,30 @@ import os
 import secrets
 import sys
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
+import uvicorn
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-import uvicorn
 
 from .application_lifetime import ApplicationLifetime
+from .application_services import Workspace
 from .config import AppPaths, default_app_home, ensure_app_dirs, get_app_paths
 from .exceptions import InvalidStateTransitionError, NotFoundError, ValidationError
 from .observability import LLM_USAGE_JOURNAL_FILE_NAME, LocalLLMUsageObservability
-from .runtime_composition import RuntimeServices, build_runtime_services
+from .runtime_composition import build_runtime_services
 from .runtime_profile import workspace_mutex_name
-from .services.agent.harness_service import DatasetAttachmentInput, SubmitUserTurnInput
-from .services.dataset_service import RegisterDatasetInput
-from .services.project_workspace import ProjectWorkspaceService
+from .services.agent.contracts import SubmitUserTurnInput
+from .services.dataset_contracts import RegisterDatasetInput
 from .services.storage.bootstrap import StorageBootstrapService
 from .services.storage.models import DatasetRow
 from .single_instance import SingleInstanceGuard
-
 
 MAX_DATASET_BYTES = 64 * 1024 * 1024
 PositiveID = Annotated[int, PathParam(gt=0)]
@@ -53,18 +52,9 @@ class TurnInput(BaseModel):
     submission_id: str = Field(min_length=1, max_length=128)
 
 
-@dataclass(frozen=True)
-class Workspace:
-    runtime: RuntimeServices
-    projects: ProjectWorkspaceService
-
-    @property
-    def agent(self):
-        return self.runtime.application.agent
-
-
 def _workspace(request: Request) -> Workspace:
-    return request.app.state.workspace
+    workspace: Workspace = request.app.state.workspace
+    return workspace
 
 
 CurrentWorkspace = Annotated[Workspace, Depends(_workspace)]
@@ -107,8 +97,8 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
                 lifetime=lifetime,
                 usage_observability=LocalLLMUsageObservability(paths.logs / LLM_USAGE_JOURNAL_FILE_NAME),
             )
-            runtime.application.agent.scheduler.start()
-            app.state.workspace = Workspace(runtime, ProjectWorkspaceService(storage.session_factory))
+            app.state.workspace = runtime.workspace
+            runtime.start()
             yield
         finally:
             lifetime.close()
@@ -143,7 +133,7 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
 
     @api.get("/datasets")
     def list_datasets(workspace: CurrentWorkspace, project_id: Annotated[int | None, Query(gt=0)] = None):
-        return [_dataset(row) for row in workspace.agent.datasets.list_datasets(project_id)]
+        return [_dataset(row) for row in workspace.datasets.list_datasets(project_id)]
 
     @api.post("/datasets", status_code=201)
     async def upload_dataset(
@@ -166,44 +156,38 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
                         raise HTTPException(413, "Dataset must be at most 64 MiB.")
                     upload.write(chunk)
             result = await run_in_threadpool(
-                workspace.agent.datasets.register_dataset_attachment,
+                workspace.datasets.register_dataset_attachment,
                 RegisterDatasetInput(source_path=str(destination), project_id=project_id),
             )
         return {"datasets": result.datasets}
 
     @api.get("/conversations")
     def list_conversations(workspace: CurrentWorkspace):
-        return workspace.agent.harness.list_threads()
+        return workspace.conversations.list_threads()
 
     @api.post("/conversations", status_code=201)
     def create_conversation(body: ConversationInput, workspace: CurrentWorkspace):
-        return workspace.agent.harness.create_thread(title=body.title, project_id=body.project_id)
+        return workspace.conversations.create_thread(title=body.title, project_id=body.project_id)
 
     @api.get("/conversations/{thread_id}")
     def get_conversation(thread_id: PositiveID, workspace: CurrentWorkspace):
-        return workspace.agent.harness.get_thread_snapshot(thread_id)
+        return workspace.conversations.get_thread_snapshot(thread_id)
 
     @api.post("/conversations/{thread_id}/turns")
     def submit_turn(thread_id: PositiveID, body: TurnInput, workspace: CurrentWorkspace):
-        attachments = []
-        for dataset_id in body.dataset_ids:
-            dataset = workspace.agent.datasets.get_dataset(dataset_id)
-            rows, columns = workspace.agent.datasets.registered_dataset_shape(dataset_id)
-            attachments.append(DatasetAttachmentInput(
-                dataset_id=dataset_id, name=dataset.name, row_count=rows, column_count=columns,
-            ))
-        return workspace.agent.harness.submit_user_turn(SubmitUserTurnInput(
+        attachments = [workspace.datasets.dataset_attachment(dataset_id) for dataset_id in body.dataset_ids]
+        return workspace.conversations.submit_user_turn(SubmitUserTurnInput(
             thread_id=thread_id, text=body.text, dataset_attachments=attachments,
             client_submission_id=body.submission_id,
         ))
 
     @api.get("/jobs")
     def list_jobs(workspace: CurrentWorkspace, limit: Annotated[int, Query(ge=1, le=200)] = 100):
-        return workspace.runtime.jobs.list_jobs(limit=limit)
+        return workspace.jobs.list_jobs(limit=limit)
 
     @api.get("/artifacts/{artifact_id}/content")
     def download_artifact(artifact_id: PositiveID, workspace: CurrentWorkspace):
-        artifact = workspace.agent.artifacts.resolve_uri(f"artifact://{artifact_id}")
+        artifact = workspace.artifacts.resolve_uri(f"artifact://{artifact_id}")
         if not artifact.exists or not artifact.ready_to_open:
             raise HTTPException(404, "Artifact content is unavailable.")
         path = Path(artifact.absolute_path)

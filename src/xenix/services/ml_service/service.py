@@ -4,9 +4,10 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session
 
 from ...config import AppPaths
 from ...exceptions import DatasetSourceMissingError, ValidationError, report_exception
@@ -27,6 +28,7 @@ from ..ml.contracts import (
     HyperparameterTuningPayload,
     HyperparameterTuningTaskRequest,
     ManualTrainingPayload,
+    MLRequest,
     TaskContinuationPlan,
 )
 from ..ml.evaluation import get_default_policy
@@ -36,7 +38,7 @@ from ..ml.trained_model_metadata import (
     with_evaluation,
     with_evaluation_task,
 )
-from ..ml.types import ApplyMode, ModelFamily
+from ..ml.types import ApplyMode, ModelCatalogEntry, ModelFamily
 from ..ml_task_service import CancelMLTaskInput, CreateMLTaskInput, MLTaskService
 from ..storage.identity import reserve_ids
 from ..storage.models import (
@@ -63,6 +65,7 @@ from .contracts import (
     CreateColumnBindingInput,
     FitWithEvaluateInput,
     MLTaskDetails,
+    TrainingCompletion,
     TuneWithEvaluateInput,
     _ApplyContext,
     _ResolvedColumnBinding,
@@ -82,10 +85,12 @@ if TYPE_CHECKING:
 
 
 class MLService:
+    """将绑定的数据和模型选择提交为后台任务。训练返回根任务，模型和评估按任务身份查询。"""
+
     def __init__(
         self,
         paths: AppPaths,
-        session_factory: sessionmaker,
+        session_factory: sessionmaker[Session],
         dataset_service: DatasetService,
         ml_task_service: MLTaskService,
         scheduler: JobScheduler | None = None,
@@ -114,10 +119,10 @@ class MLService:
         self._ml_task_service.prepare_ml_task(task.id)
         self._scheduler.enqueue(JobDomain.ML, task.task_type.value, task.id)
 
-    def list_models(self) -> list[Any]:
+    def list_models(self) -> list[ModelCatalogEntry]:
         return list_model_catalog()
 
-    def get_model(self, model_key: str) -> Any:
+    def get_model(self, model_key: str) -> ModelCatalogEntry:
         return get_model_catalog_entry(model_key)
 
     def create_column_binding(self, input_data: CreateColumnBindingInput) -> DatasetColumnBindingRow:
@@ -177,7 +182,7 @@ class MLService:
             return row
 
     def fit_with_evaluate(self, input_data: FitWithEvaluateInput) -> MLTaskRow:
-        context = self._build_training_context(input_data, input_data.model_key)
+        context = self._build_training_context(input_data)
         validate_model_runtime_admission(context)
         model_service = get_model_service(input_data.model_key)
         try:
@@ -215,10 +220,10 @@ class MLService:
             ),
             trained_model_context=build_trained_model_context(context),
         )
-        return self._create_and_submit_task(context, MLTaskType.FIT, request, origin=input_data.origin)
+        return self._submit_request(request, origin=input_data.origin)
 
     def tune_with_evaluate(self, input_data: TuneWithEvaluateInput) -> MLTaskRow:
-        context = self._build_training_context(input_data, input_data.model_key)
+        context = self._build_training_context(input_data)
         if not context.catalog.supports_hyperparameter_tuning:
             raise ValidationError(
                 f"Model '{input_data.model_key}' does not support hyperparameter tuning."
@@ -254,7 +259,7 @@ class MLService:
             ),
             trained_model_context=build_trained_model_context(context),
         )
-        return self._create_and_submit_task(context, MLTaskType.HYPERPARAMETER_TUNING, request, origin=input_data.origin)
+        return self._submit_request(request, origin=input_data.origin)
 
     def bulk_tune_with_evaluate(self, input_data: BulkTuneWithEvaluateInput) -> list[MLTaskRow]:
         tasks: list[MLTaskRow] = []
@@ -337,7 +342,7 @@ class MLService:
         *,
         cancel_requested: Callable[[], bool],
         timeout_seconds: float,
-    ) -> tuple[list[MLTaskRow], list[TrainedModelRow]] | None:
+    ) -> TrainingCompletion | None:
         """Poll a training run and its required follow-up evaluation to completion."""
         deadline = time.time() + timeout_seconds
         while time.time() < deadline:
@@ -364,7 +369,7 @@ class MLService:
             root_tasks_succeeded = all(task.status is MLTaskStatus.SUCCEEDED for task in root_tasks)
             if root_tasks_succeeded and len(trained_models) == len(root_task_ids):
                 if not self._training_follow_up_pending(root_tasks, trained_models):
-                    return related_tasks, trained_models
+                    return TrainingCompletion(related_tasks, trained_models)
 
             time.sleep(0.1)
         return None
@@ -425,7 +430,7 @@ class MLService:
     @staticmethod
     def training_task_requires_follow_up_evaluation(task: MLTaskRow) -> bool:
         continuation = task.request_payload.get("continuation_plan")
-        return isinstance(continuation, dict) and continuation.get("next_operation") == "evaluate"
+        return isinstance(continuation, dict) and continuation.get("next_operation") == MLTaskType.EVALUATE.value
 
     def apply(self, input_data: ApplyWithFilesInput) -> MLTaskRow:
         apply_context = self._build_apply_context(input_data)
@@ -469,7 +474,7 @@ class MLService:
             input_files=input_files,
             forecast_horizon=input_data.horizon,
         )
-        return self._create_task_from_request(MLTaskType.APPLY, request, auto_submit=True, origin=input_data.origin)
+        return self._submit_request(request, origin=input_data.origin)
 
     def _handle_task_completion(self, task: MLTaskRow) -> None:
         if task.status is not MLTaskStatus.SUCCEEDED:
@@ -480,22 +485,10 @@ class MLService:
             self._update_evaluated_trained_model(task)
 
     def _submit_follow_up_evaluation(self, task: MLTaskRow) -> None:
-        request_payload = task.request_payload
-        continuation = request_payload.get("continuation_plan")
-        if not isinstance(continuation, dict) or continuation.get("next_operation") != MLTaskType.EVALUATE.value:
+        if not self.training_task_requires_follow_up_evaluation(task):
             return
-        result_payload = task.result_payload or {}
-        trained_model_id = result_payload.get("trained_model_id")
-        canonical_model_path = result_payload.get("canonical_model_artifact_path")
-        evaluation_model_path = result_payload.get("evaluation_model_artifact_path") or canonical_model_path
-        holdout_artifact_path = result_payload.get("holdout_artifact_path")
-        model_key = result_payload.get("model_key")
-        if not isinstance(trained_model_id, int) or not all(
-            isinstance(value, str) and value
-            for value in (evaluation_model_path, holdout_artifact_path, model_key)
-        ):
-            raise ValidationError("Training result is missing the references required for evaluation.")
-
+        request_payload = task.request_payload
+        model = self._evaluation_model(task)
         evaluate_request = EvaluateTaskRequest(
             task_id=reserve_ids(self._session_factory)[0],
             project_id=request_payload["project_id"],
@@ -506,12 +499,7 @@ class MLService:
             evaluation_policy=request_payload["evaluation_policy"],
             dataset_snapshot=request_payload["dataset_snapshot"],
             forecast_options=request_payload.get("forecast_options"),
-            evaluate_model=EvaluateModelPayload(
-                trained_model_id=trained_model_id,
-                model_key=model_key,
-                trained_model_artifact_path=evaluation_model_path,
-                holdout_artifact_path=holdout_artifact_path,
-            ),
+            evaluate_model=model,
         )
         origin = (
             ExecutionOrigin(
@@ -523,9 +511,31 @@ class MLService:
             if task.origin_thread_id and task.agent_explanation
             else None
         )
-        created = self._create_task_from_request(MLTaskType.EVALUATE, evaluate_request, origin=origin)
-        self._attach_evaluation_task_to_trained_model(trained_model_id, created.id)
-        self._submit_ml_task(created)
+        self._submit_request(evaluate_request, origin=origin)
+
+    @staticmethod
+    def _evaluation_model(task: MLTaskRow) -> EvaluateModelPayload:
+        """从已发布的训练结果恢复评估输入，旧记录可能只保留一个模型文件。"""
+        result_payload = task.result_payload or {}
+        trained_model_id = result_payload.get("trained_model_id")
+        canonical_model_path = result_payload.get("canonical_model_artifact_path")
+        evaluation_model_path = result_payload.get("evaluation_model_artifact_path") or canonical_model_path
+        holdout_artifact_path = result_payload.get("holdout_artifact_path")
+        model_key = result_payload.get("model_key")
+        if (
+            not isinstance(trained_model_id, int)
+            or not isinstance(evaluation_model_path, str) or not evaluation_model_path
+            or not isinstance(holdout_artifact_path, str) or not holdout_artifact_path
+            or not isinstance(model_key, str) or not model_key
+        ):
+            raise ValidationError("Training result is missing the references required for evaluation.")
+
+        return EvaluateModelPayload(
+            trained_model_id=trained_model_id,
+            model_key=model_key,
+            trained_model_artifact_path=evaluation_model_path,
+            holdout_artifact_path=holdout_artifact_path,
+        )
 
     def _update_evaluated_trained_model(self, task: MLTaskRow) -> None:
         result_payload = task.result_payload or {}
@@ -547,8 +557,8 @@ class MLService:
     def _build_training_context(
         self,
         input_data: FitWithEvaluateInput | TuneWithEvaluateInput,
-        model_key: str,
     ) -> _TrainingContext:
+        model_key = input_data.model_key
         binding = self._resolve_column_binding(input_data.binding_id, model_key=model_key)
         feature_columns = binding.feature_columns
         target_columns = binding.target_columns
@@ -583,38 +593,21 @@ class MLService:
             dataset_snapshot=binding.dataset_snapshot,
         )
 
-    def _create_and_submit_task(
-        self,
-        context: _TrainingContext,
-        task_type: MLTaskType,
-        request: FitTaskRequest | HyperparameterTuningTaskRequest,
-        *,
-        origin: ExecutionOrigin | None = None,
-    ) -> MLTaskRow:
-        created = self._create_task_from_request(task_type, request, origin=origin)
-        self._submit_ml_task(created)
-        return created
-
-    def _create_task_from_request(
-        self,
-        task_type: MLTaskType,
-        request: FitTaskRequest | HyperparameterTuningTaskRequest | EvaluateTaskRequest | ApplyTaskRequest,
-        *,
-        auto_submit: bool = False,
-        origin: ExecutionOrigin | None = None,
-    ) -> MLTaskRow:
+    def _submit_request(self, request: MLRequest, *, origin: ExecutionOrigin | None) -> MLTaskRow:
+        """先登记任务并关联模型，再放行调度，避免快速评估先于关联记录完成。"""
         created = self._ml_task_service.create_ml_task(
             CreateMLTaskInput(
                 id=request.task_id,
                 origin=origin,
                 project_id=request.project_id,
                 dataset_id=request.dataset_id,
-                task_type=task_type,
+                task_type=request.task_type,
                 request_payload=request.model_dump(mode="json"),
             )
         )
-        if auto_submit:
-            self._submit_ml_task(created)
+        if isinstance(request, EvaluateTaskRequest):
+            self._attach_evaluation_task_to_trained_model(request.evaluate_model.trained_model_id, created.id)
+        self._submit_ml_task(created)
         return created
 
     def _build_apply_context(self, input_data: ApplyWithFilesInput) -> _ApplyContext:
@@ -732,7 +725,7 @@ class MLService:
 
     def _update_trained_model_metadata_with_evaluation(
         self,
-        session: Any,
+        session: Session,
         trained_model_id: int,
         evaluation: CandidateMetrics,
         *,

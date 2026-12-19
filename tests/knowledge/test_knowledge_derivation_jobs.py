@@ -1,4 +1,5 @@
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 from sqlmodel import select
@@ -8,9 +9,11 @@ from xenix.services.job_scheduler import JobScheduler
 from xenix.services.knowledge_derivation_service import KnowledgeDerivationService
 from xenix.services.knowledge_import_service import KnowledgeImportService
 from xenix.services.knowledge_import_worker import InlineKnowledgeImportWorkerRunner
+from xenix.services.knowledge_index_service import KnowledgeIndexService
 from xenix.services.knowledge_job_handlers import KnowledgeDerivationHandler
 from xenix.services.knowledge_service import KnowledgeService
 from xenix.services.knowledge_task_query import KnowledgeTaskQueryService
+from xenix.services.knowledge_workspace_service import KnowledgeTaskActions
 from xenix.services.storage.identity import reserve_ids
 from xenix.services.storage.models import JobRow, JobStatus, KnowledgeDerivationRow
 from xenix.services.storage.repositories import KnowledgeRepository
@@ -145,6 +148,35 @@ def test_projection_write_failure_preserves_prior_units_and_allows_retry(
     finally:
         if scheduler is not None:
             scheduler.shutdown()
+        service.shutdown()
+
+
+def test_retry_from_import_row_rebuilds_only_failed_content(app_paths, storage, import_document, monkeypatch):
+    imported = import_document("inventory")
+    service = KnowledgeDerivationService(paths=app_paths, session_factory=storage.session_factory, start_worker=False)
+    query = KnowledgeTaskQueryService(storage.session_factory)
+    actions = KnowledgeTaskActions(Mock(spec=KnowledgeImportService), service, Mock(spec=KnowledgeIndexService))
+
+    def fail_publication(*args, **kwargs):
+        raise RuntimeError("injected publication failure")
+
+    try:
+        first = service.status_for_import(imported.import_id)
+        with monkeypatch.context() as failure:
+            failure.setattr(KnowledgeRepository, "replace_units", fail_publication)
+            service.run_unit(first.job_id)
+        [task] = query.list_tasks()
+        assert task.job_reference == imported.import_id
+        assert task.owner_id == first.job_id and task.can_retry
+
+        actions.retry(task)
+        retry = service.status_for_import(imported.import_id)
+        assert retry.job_id != first.job_id
+        assert service.derive_now(retry.job_id).retrieval_ready
+        [completed] = query.list_tasks()
+        assert completed.job_reference == task.job_reference
+        assert completed.status == "succeeded"
+    finally:
         service.shutdown()
 
 

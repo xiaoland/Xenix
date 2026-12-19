@@ -5,8 +5,16 @@ from threading import Event
 
 import pytest
 
-from xenix.services.agent import AgentHarnessStreamEvent, SubmitUserTurnInput
+from xenix.services.agent.contracts import AgentHarnessStreamEvent, LiveChatEvent, SubmitUserTurnInput
+from xenix.services.agent.chatbot_events import ChatbotEventStatus, build_thinking_chatbot_event
 from xenix.ui.conversation.execution import ThreadedSubmissionExecutor
+
+
+def _thinking() -> LiveChatEvent:
+    return LiveChatEvent(
+        kind="thinking", client_submission_id="generation-1", thread_id=101, pending_message_id=102,
+        chatbot_event=build_thinking_chatbot_event(pending_message_id=102, status=ChatbotEventStatus.IN_PROGRESS),
+    )
 
 
 def _submission(generation: str = "generation-1") -> SubmitUserTurnInput:
@@ -17,7 +25,7 @@ def test_threaded_executor_delivers_events_asynchronously() -> None:
     stream_started = Event()
     event_delivered = Event()
     received: list[AgentHarnessStreamEvent] = []
-    expected = AgentHarnessStreamEvent(kind="thinking", client_submission_id="generation-1")
+    expected = _thinking()
 
     def stream(_submission: SubmitUserTurnInput) -> Iterator[AgentHarnessStreamEvent]:
         stream_started.set()
@@ -63,7 +71,7 @@ def test_shutdown_suppresses_later_callbacks_and_rejects_new_work() -> None:
         stream_started.set()
         assert allow_yield.wait(1)
         try:
-            yield AgentHarnessStreamEvent(kind="thinking", client_submission_id="generation-1")
+            yield _thinking()
         finally:
             stream_finished.set()
 

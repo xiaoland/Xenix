@@ -22,17 +22,22 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QDialog, QProgressDialog
 
 from ..exceptions import XenixError, report_exception
-from ..services.agent.harness_service import (
-    AgentHarnessService,
+from ..services.agent.contracts import (
+    AttachmentImportEvent,
+    ChatModels,
+    ChatSession,
+    SubmissionEvent,
+    TitleUpdated,
+    TurnSnapshot,
     AgentHarnessStreamEvent,
     AttachmentImportStatus,
-    SourceAttachmentInput,
     SubmitUserTurnInput,
 )
-from ..services.agent.source_attachments import DatasetAttachmentInput
-from ..services.artifact_service import ArtifactService
+from ..services.agent.source_attachments import SourceAttachmentInput
+from ..services.dataset_contracts import DatasetAttachmentInput
+from ..services.artifact_service import ArtifactReader
 from ..services.link_router import LinkRouter
-from ..services.llm import ConversationSnapshot, LLMService
+from ..services.llm import ConversationSnapshot
 from ..services.llm.conversation_models import UserMessageReplacement
 from .chatbot import ComposerAttachmentState, ComposerAttachmentStatus, ThreadDetailView
 from .dialogs import confirm_action, style_progress_dialog
@@ -118,9 +123,9 @@ class ChatWorkspace(QObject):
     def __init__(
         self,
         *,
-        agent_harness_service: AgentHarnessService,
-        llm_service: LLMService,
-        artifact_service: ArtifactService,
+        agent_harness_service: ChatSession,
+        llm_service: ChatModels,
+        artifact_service: ArtifactReader,
         link_router: LinkRouter,
         current_locale: Callable[[], str],
         history_panel: HistoryPanel,
@@ -571,11 +576,11 @@ class ChatWorkspace(QObject):
     def _render_harness_stream_event(self, event: AgentHarnessStreamEvent) -> None:
         if self._closed:
             return
-        if event.kind == "title":
+        if isinstance(event, TitleUpdated):
             if event.thread_id == self.conversation_thread_id:
                 self.refresh_history(selected_thread_id=self.conversation_thread_id)
             return
-        submission_id = event.client_submission_id or ""
+        submission_id = event.client_submission_id
         lane = self._by_submission.get(submission_id)
         if lane is None or lane.active is None:
             return
@@ -584,8 +589,7 @@ class ChatWorkspace(QObject):
         update = lane.controller.route(event)
         if update.action is TurnAction.IGNORE:
             return
-        if event.thread_id is not None:
-            self._by_thread[event.thread_id] = lane
+        self._by_thread[event.thread_id] = lane
         if lane is self._lane:
             if previous_thread_id is None and update.action is TurnAction.ATTACHMENT:
                 self.conversation_changed.emit(lane.controller.thread_id)
@@ -597,10 +601,10 @@ class ChatWorkspace(QObject):
             self._finish_submission(lane, submission_id)
 
     def _render_active_event(
-        self, event: AgentHarnessStreamEvent, update: TurnUpdate, entry: _Submission,
+        self, event: SubmissionEvent, update: TurnUpdate, entry: _Submission,
     ) -> None:
-        if update.action is TurnAction.ATTACHMENT:
-            if update.attachment_index is not None and entry.holding_draft and event.attachment_import is not None:
+        if isinstance(event, AttachmentImportEvent):
+            if update.attachment_index is not None and entry.holding_draft:
                 path = entry.paths[update.attachment_index]
                 status = (
                     ComposerAttachmentStatus.PENDING if event.attachment_import.status is AttachmentImportStatus.PENDING
@@ -608,18 +612,13 @@ class ChatWorkspace(QObject):
                 )
                 self._thread_detail_view.set_attachment_status(path, status)
             return
-        if update.action in {TurnAction.SNAPSHOT, TurnAction.FINAL_SNAPSHOT}:
-            assert event.snapshot is not None
+        if isinstance(event, TurnSnapshot):
             if (update.acknowledge_composer or update.action is TurnAction.FINAL_SNAPSHOT) and entry.holding_draft:
                 self._clear_submitted_draft(entry)
                 self._thread_detail_view.abort_composer_submission()
             if update.acknowledge_composer:
                 self._thread_detail_view.set_running(True)
-            self._thread_detail_view.render_events(
-                event.chatbot_events
-                if event.chatbot_events is not None
-                else self._agent_harness_service.project_chatbot_events(event.snapshot)
-            )
+            self._thread_detail_view.render_events(event.chatbot_events)
             if update.acknowledge_composer:
                 self._thread_detail_view.timeline.reveal_submission()
             if update.action is TurnAction.FINAL_SNAPSHOT:

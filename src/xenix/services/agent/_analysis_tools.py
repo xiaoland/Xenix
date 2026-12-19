@@ -2,48 +2,50 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..analysis_graph import GraphDatasetInput
-from ..audit_contracts import ArtifactDerivation, AuditReference, ExecutionOrigin
 from ..analysis_profile import ProfileDatasetInput
-from ..artifact_service import (
-    RegisterArtifactInput,
-)
-from ..storage.models import (
-    ArtifactKind,
-)
+from ..artifact_service import RegisterArtifactInput
+from ..audit_contracts import ArtifactDerivation, AuditReference
 from ..llm.tool_protocol import (
     ToolExecutionContext,
     ToolSuccess,
 )
+from ..storage.models import ArtifactKind
+from ._tool_common import execution_origin, raise_if_cancelled
 from .tool_inputs import (
     AnalysisGraphInput,
     AnalysisProfileInput,
 )
-from ._tool_common import _raise_if_cancelled
+
+if TYPE_CHECKING:
+    from ..analysis_graph import AnalysisGraphService
+    from ..analysis_profile import AnalysisProfileService
+    from ..artifact_service import ArtifactService
+    from ..dataset_service import DatasetService
 
 
 class AnalysisTools:
     def __init__(
         self,
         *,
-        dataset_service,
-        artifact_service,
-        analysis_profile_service,
-        analysis_graph_service,
-        ml_service,
+        dataset_service: DatasetService,
+        artifact_service: ArtifactService,
+        analysis_profile_service: AnalysisProfileService,
+        analysis_graph_service: AnalysisGraphService,
     ) -> None:
         self._dataset_service = dataset_service
         self._artifact_service = artifact_service
         self._analysis_profile_service = analysis_profile_service
         self._analysis_graph_service = analysis_graph_service
-        self._ml_service = ml_service
 
-    def _analysis_graph(
+    def graph(
         self,
         input_data: AnalysisGraphInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         raw_wordcloud_spec = (
             input_data.wordcloud_spec.model_dump(exclude_none=True)
@@ -65,7 +67,7 @@ class AnalysisTools:
         artifact = self._artifact_service.register_artifact(
             RegisterArtifactInput(
                 derivation=ArtifactDerivation(operation="analysis.graph",
-                    origin=ExecutionOrigin(thread_id=context.thread_id, tool_call_message_id=context.tool_call_message_id, explanation=input_data.explanation, submitted_parameters=input_data.model_dump(mode="json", exclude_unset=True, exclude={"explanation"})),
+                    origin=execution_origin(context, input_data, input_data.explanation),
                     inputs=[AuditReference(kind="dataset", id=dataset.id)],
                     effective_parameters=graph_result.effective_parameters),
                 kind=ArtifactKind.IMAGE,
@@ -87,12 +89,12 @@ class AnalysisTools:
         }
         return ToolSuccess(value=payload)
 
-    def _analysis_profile(
+    def profile(
         self,
         input_data: AnalysisProfileInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess:
-        _raise_if_cancelled(self._ml_service, context)
+        raise_if_cancelled(context)
         result = self._analysis_profile_service.profile_dataset(
             ProfileDatasetInput(
                 dataset_id=input_data.dataset_id,

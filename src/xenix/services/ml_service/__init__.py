@@ -9,6 +9,7 @@ from .contracts import (
     FitWithEvaluateInput,
     InlineApplyRowsInput,
     MLTaskDetails,
+    TrainingCompletion,
     TuneWithEvaluateInput,
 )
 from .service import MLService
@@ -23,5 +24,6 @@ __all__ = [
     "InlineApplyRowsInput",
     "MLService",
     "MLTaskDetails",
+    "TrainingCompletion",
     "TuneWithEvaluateInput",
 ]

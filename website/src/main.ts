@@ -1,9 +1,8 @@
 import "./styles.css";
 import { apiUrl } from "./lib/config";
-
-type DownloadResponse =
-  | { ok: true; downloadUrl: string; message: string }
-  | { ok: false; message: string; code?: string };
+import {
+  defaultEdition, editions, type DownloadRequest, type DownloadResponse, type Edition, type EditionsResponse,
+} from "./lib/download";
 
 const screenshots = [
   {
@@ -179,18 +178,22 @@ const contactInput = app.querySelector<HTMLInputElement>("#xenix-contact");
 const status = app.querySelector<HTMLParagraphElement>(".form-status");
 const editionPicker = app.querySelector<HTMLDivElement>("#xenix-edition-picker");
 const editionSelect = app.querySelector("select");
-const editionLabels = { "self-hosted": "自部署版（Windows）", consumer: "消费版（Windows）", headless: "Headless（Linux）" };
+const editionLabels: Record<Edition, string> = {
+  "self-hosted": "自部署版（Windows）",
+  consumer: "消费版（Windows）",
+  headless: "Headless（Linux）",
+};
+let availableEditions: Edition[] = [];
 
 if (editionPicker && editionSelect) {
   void fetch(apiUrl("/api/xenix/editions")).then(async (response) => {
     if (!response.ok) return;
-    const payload = await response.json() as { editions: string[] };
-    for (const edition of Object.keys(editionLabels) as (keyof typeof editionLabels)[]) {
-      if (payload.editions.includes(edition)) {
-        editionSelect.add(new Option(editionLabels[edition], edition));
-      }
+    const payload = await response.json() as EditionsResponse;
+    availableEditions = editions.filter((edition) => payload.editions.includes(edition));
+    for (const edition of availableEditions) {
+      editionSelect.add(new Option(editionLabels[edition], edition));
     }
-    editionPicker.hidden = editionSelect.options.length < 2;
+    editionPicker.hidden = availableEditions.length < 2;
   }).catch(() => {});
 }
 
@@ -216,10 +219,11 @@ form?.addEventListener("submit", async (event) => {
   showStatus("正在准备下载...", "idle");
 
   try {
+    const edition = availableEditions[editionSelect?.selectedIndex ?? 0] ?? defaultEdition;
     const response = await fetch(apiUrl("/api/xenix/download"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contact, edition: editionSelect?.value || "self-hosted" }),
+      body: JSON.stringify({ contact, edition } satisfies DownloadRequest),
     });
     const payload = (await response.json()) as DownloadResponse;
 

@@ -7,25 +7,40 @@ flowchart TD
     App[app.py: startup and recovery] --> Lifetime[ApplicationLifetime]
     App --> Composition[application_composition.py: desktop wiring]
     Composition --> Runtime[runtime_composition.py: shared services]
+    HTTP[headless.py: HTTP routes] --> Runtime
     Composition --> UI[MainWindow and feature factories]
+    Runtime --> Workspace[Workspace]
+    Workspace --> Ports[Feature-specific service ports]
+    HTTP --> Workspace
     Runtime --> Agent[build_headless_agent_services]
     Runtime --> Knowledge[Knowledge import / derivation / index]
     Agent --> Scheduler[JobScheduler]
     Knowledge --> Scheduler
-    UI --> Ports[Feature-specific service ports]
+    UI --> Ports
 ```
 
 `app.py` creates QApplication, translations, splash, logging/observability, and storage, then delegates service and window wiring. Heavy imports stay on the application thread, with progress/event processing between prewarm boundaries. Prewarming returns no dynamic service namespace; actual dependencies are ordinary imports in the composition root. The desktop rendering seams below explain the Qt Quick splash constraints.
 
 The headless Agent factory constructs the common graph. Its typed lazy factories delay domain implementations without string-based module/class lookup. A lazy service forwards ordinary method/property access and is unsuitable for Python special methods or `isinstance` checks. Register implementations in composition; do not add imports from a domain back into the application.
 
-Desktop assembly shares one AI settings source across the provider editor, conversation, and Knowledge text vectors. The settings service resolves model choices against the provider registry and projects request settings to the chat and embedding adapters. Each adapter owns its wire protocol, and a Knowledge embedding session freezes the resolved connection and profile for the operation.
+## 从接口阅读工作台
 
-Shared runtime assembly registers the ML and Knowledge handlers against one stopped scheduler. The desktop starts recovery and dispatch after building the window. A caller of the shared runtime starts the scheduler after wiring its entry point. No handler may be replaced or added after start; this makes the full recovery graph and routing table stable for the process lifetime. See [Job Feed Contract](../20-prd-tdd/job-feed-contract.md) for kind routing and domain concurrency.
+从 [`Workspace`](../../src/xenix/application_services.py) 看一个项目内可执行的操作。桌面入口把每个窗口用到的接口交给它，无界面入口在应用生命周期内复用同一工作区。两条路径都通过 [`build_runtime_services`](../../src/xenix/runtime_composition.py) 装配。
+
+- [对话](../../src/xenix/services/agent/contracts.py) 的流式提交先报告附件准备进度，再用快照确认追加。停止后仍接收最终快照。标题更新可晚于提交结束，不能用来判断下一轮是否可提交。
+- [数据](../../src/xenix/services/dataset_contracts.py) 区分登记新文件和引用已有数据。桌面与 HTTP 都用 `dataset_attachment` 从托管副本取得附件信息，原文件可用性只影响打开来源。
+- [训练和评估](../../src/xenix/services/ml/contracts.py) 的请求类型决定任务类型。[MLService](../../src/xenix/services/ml_service/service.py) 按训练或调参请求中的后续计划衔接评估，在调度前把评估任务关联到已发布的模型。
+- [任务中心](../../src/xenix/services/job_scheduler.py) 通过 `JobActions` 发起操作，从 `JobQueryService` 读取状态。[知识库队列](../../src/xenix/services/knowledge_workspace_service.py) 通过 `KnowledgeTaskActions` 把重试送给实际失败的阶段，合并显示的导入记录仍使用原导入编号。
+
+自部署版从同一份 AI 设置解析对话和向量模型，向量会话在操作期间固定连接和模型配置。消费版通过 `ManagedRuntime` 一次提供账户模型、向量设置、本地计算和自动 OCR 服务。
+
+桌面创建窗口、HTTP 绑定工作区后，各自调用 `RuntimeServices.start()`。此时 ML 和知识库处理器均已注册，调度器才能恢复和分发任务。启动后禁止新增或替换处理器，路由和并发约束见[后台任务契约](../20-prd-tdd/job-feed-contract.md)。
+
+## 资源与宿主
 
 Register each acquired resource with `ApplicationLifetime` immediately. Release order is the window and its feature work, scheduler, Knowledge services, database engine, observability flush, then logging. Startup failure uses this same owner; repeated window/application close releases resources once, and a cleanup exception is logged without preventing later cleanup. Scheduler shutdown stops admission and has a bounded worker wait; a warning reports workers still running after that deadline, rather than claiming every domain has drained.
 
-`ApplicationServices` projects the Agent and Knowledge handles for host diagnostics and headed benchmarks. It is not a widget dependency bag. Window factories close over the exact service ports each feature needs; `MainWindow` continues to own shell navigation rather than feature-service construction.
+`ApplicationServices` 供宿主诊断和有界面基准测试观察当前实例。窗口的依赖由装配层和功能工厂提供。
 
 MainWindow owns navigation, grouped project history, and the scope of the in-window inspector. ChatWorkspace keeps unsent input with its conversation or its new-analysis project during a window session. It binds the draft to a durable conversation on first submission. Registered dataset selections enter the existing turn input as dataset IDs. A submitted input belongs to its original turn and can be recovered in that conversation's queue if preparation fails after the user leaves it.
 

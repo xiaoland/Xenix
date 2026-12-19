@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import Field, model_validator
 from sqlmodel import SQLModel
 
 from ..audit_contracts import ExecutionOrigin
-from ..ml.contracts import ColumnSelection, DatasetSnapshotFact, TaskLogEntry
-from ..ml.types import ApplyMode, ColumnRoleBinding
+from ..dataset_inspection import DatasetInspection
+from ..ml.contracts import ColumnSelection, DatasetSnapshotFact, EvaluationPolicySnapshot, TaskLogEntry
+from ..ml.types import ApplyMode, ColumnRoleBinding, ModelCatalogEntry
 from ..storage.models import DatasetRow, MLTaskArtifactRow, MLTaskRow, TrainedModelRow
 
 
@@ -82,16 +83,23 @@ class MLTaskDetails:
     logs: list[TaskLogEntry]
 
 
+class TrainingCompletion(NamedTuple):
+    """包含每个根训练任务、必要的评估任务和已发布模型。超时由等待接口返回 None。"""
+
+    tasks: list[MLTaskRow]
+    models: list[TrainedModelRow]
+
+
 @dataclass(frozen=True)
 class _TrainingContext:
     project_id: int
-    dataset: Any
+    dataset: DatasetRow
     run_name: str
-    catalog: Any
+    catalog: ModelCatalogEntry
     train_role_bindings: list[ColumnRoleBinding]
     column_selection: ColumnSelection
-    evaluation_policy: Any
-    inspection: Any
+    evaluation_policy: EvaluationPolicySnapshot
+    inspection: DatasetInspection
     dataset_snapshot: DatasetSnapshotFact
 
 
@@ -101,14 +109,14 @@ class _ResolvedColumnBinding:
     role_bindings: list[ColumnRoleBinding]
     feature_columns: list[str]
     target_columns: list[str]
-    inspection: Any
+    inspection: DatasetInspection
     dataset_snapshot: DatasetSnapshotFact
 
 
 @dataclass(frozen=True)
 class _ApplyContext:
     project_id: int
-    dataset: Any
+    dataset: DatasetRow
     feature_columns: list[str]
     trained_model: TrainedModelRow
     apply_mode: ApplyMode

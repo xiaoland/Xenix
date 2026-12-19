@@ -202,7 +202,7 @@ class DatasetRepository:
 
     def list_derivation_input_ids(
         self, session: Session, dataset_id: int,
-    ) -> list[str]:
+    ) -> list[int]:
         statement = select(DatasetDerivationInputRow.input_dataset_id).where(
             DatasetDerivationInputRow.derivation_dataset_id == dataset_id,
         )

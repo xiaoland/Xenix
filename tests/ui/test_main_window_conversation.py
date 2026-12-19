@@ -16,6 +16,9 @@ from tests.ui.pytest_plugin import UiArtifactRegistry
 from xenix.exceptions import ValidationError
 from xenix.services.agent import (
     AgentHarnessStreamEvent,
+    AttachmentImportEvent,
+    LiveChatEvent,
+    TurnSnapshot,
     AttachmentImportProgress,
     AttachmentImportStatus,
     SubmitUserTurnInput,
@@ -29,7 +32,7 @@ from xenix.services.agent.chatbot_events import (
     ChatbotEventStatus,
     build_thinking_chatbot_event,
 )
-from xenix.services.agent.harness_service import MessageDraft, MessageDraftAttachment
+from xenix.services.agent.contracts import MessageDraft, MessageDraftAttachment
 from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
 from xenix.services.project_workspace import ProjectWorkspaceService
 from xenix.ui.main_window import MainWindow
@@ -139,10 +142,17 @@ def _submit(view, text: str, attachment: Path | None = None) -> None:
     view.message_submitted.emit(text, paths, "")
 
 
+def _turn_snapshot(*, snapshot, client_submission_id: str, is_final: bool = False) -> TurnSnapshot:
+    return TurnSnapshot(
+        client_submission_id=client_submission_id, snapshot=snapshot,
+        chatbot_events=snapshot.events, is_final=is_final,
+    )
+
+
 def _snapshot_event(recorded, *, final: bool) -> AgentHarnessStreamEvent:
-    return AgentHarnessStreamEvent(
-        kind="snapshot", client_submission_id=recorded.submission.client_submission_id,
-        thread_id=102, snapshot=_snapshot(102, "Thread A"), is_final=final,
+    return _turn_snapshot(
+        client_submission_id=recorded.submission.client_submission_id,
+        snapshot=_snapshot(102, "Thread A"), is_final=final,
     )
 
 
@@ -689,8 +699,8 @@ def test_pre_ack_failure_preserves_composer_for_retry(qtbot: QtBot, ui_artifacts
     _submit(view, "Retry this", attachment)
     recorded = executor.submissions[0]
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="attachment_import",
+        AttachmentImportEvent(
+            thread_id=102,
             client_submission_id=recorded.submission.client_submission_id,
             attachment_import=AttachmentImportProgress(0, AttachmentImportStatus.FAILED),
         )
@@ -712,9 +722,7 @@ def test_acknowledged_failure_reloads_canonical_without_restoring_input(qtbot: Q
     recorded = executor.submissions[0]
     appended = _snapshot(102, "Thread A", [_text_event(901, "Committed")])
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=recorded.submission.client_submission_id,
             snapshot=appended,
         )
@@ -746,9 +754,7 @@ def test_history_switch_clears_preparing_turn_and_old_callbacks_cannot_mutate_ne
     new = executor.submissions[1]
     harness.get_thread_snapshot.reset_mock()
     old.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=old.submission.client_submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(902, "OLD")]),
             is_final=True,
@@ -775,14 +781,12 @@ def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(
     submission_id = recorded.submission.client_submission_id
     appended = _snapshot(102, "Thread A", [_text_event(901, "Stop after append")])
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=appended,
         )
     )
-    thinking = AgentHarnessStreamEvent(
+    thinking = LiveChatEvent(
         kind="thinking",
         thread_id=102,
         client_submission_id=submission_id,
@@ -800,9 +804,7 @@ def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(
     assert not view.composer.running
 
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(903, "Final")]),
             is_final=True,
@@ -821,17 +823,13 @@ def test_ack_then_direct_final_snapshot_unlocks_composer(qtbot: QtBot, ui_artifa
     recorded = executor.submissions[0]
     submission_id = recorded.submission.client_submission_id
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(901, "No live event")]),
         )
     )
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(903, "Done")]),
             is_final=True,
@@ -851,9 +849,7 @@ def test_close_shuts_executor_and_late_callbacks_do_not_change_view(qtbot: QtBot
     rendered_ids = set(view.timeline.message_bubbles_by_id)
     window.close()
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=recorded.submission.client_submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(904, "late")]),
             is_final=True,

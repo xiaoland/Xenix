@@ -7,7 +7,7 @@ from threading import Event, Thread
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from ...services.agent.harness_service import AgentHarnessStreamEvent, SubmitUserTurnInput
+    from ...services.agent.contracts import AgentHarnessStreamEvent, SubmitUserTurnInput
 
 
 class SubmissionExecutor(Protocol):

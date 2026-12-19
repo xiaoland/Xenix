@@ -12,8 +12,9 @@ from ..data_tokenization_contracts import (
     TextPreparationInput,
     TextProcessingOptions,
 )
-from ..dataset_inspection import InspectDatasetInput
-from ..dataset_service import DatasetService, MaterializeManualApplyCsvInput
+from ..dataset_inspection import DatasetInspection, InspectDatasetInput
+from ..dataset_contracts import MaterializeManualApplyCsvInput
+from ..dataset_service import DatasetService
 from ..ml.contracts import (
     ApplyInputFile,
     DatasetSnapshotFact,
@@ -146,7 +147,7 @@ def _stage_text_resource(
 
 def build_dataset_snapshot(
     dataset: DatasetRow,
-    inspection: Any,
+    inspection: DatasetInspection,
 ) -> DatasetSnapshotFact:
     source_path = Path(dataset.source_path)
     source_digest = hashlib.sha256()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, Qt, QTimer
@@ -18,16 +19,18 @@ from ..design import apply_theme, style_button, style_panel, style_scrollbar
 from ._tasks import TASK_POLL_INTERVAL_MS
 
 if TYPE_CHECKING:
-    from ...services.knowledge_import_service import KnowledgeImportService
+    from ...services.knowledge_task_logs import KnowledgeTaskLogEntry
 
 
 class KnowledgeImportLogDialog(QDialog):
-    def __init__(self, import_service: KnowledgeImportService, parent=None) -> None:
+    def __init__(
+        self, read_logs: Callable[[int], tuple[KnowledgeTaskLogEntry, ...]], parent=None,
+    ) -> None:
         super().__init__(parent)
         apply_theme(self)
         self.setWindowModality(Qt.NonModal)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
-        self._service = import_service
+        self._read_logs = read_logs
         self._import_id: int | None = None
         self._file_name = ""
         self._content = QPlainTextEdit(self)
@@ -63,7 +66,7 @@ class KnowledgeImportLogDialog(QDialog):
             self._content.clear()
             return
         try:
-            entries = self._service.read_import_logs(self._import_id)
+            entries = self._read_logs(self._import_id)
         except Exception as exc:
             report_exception(exc)
             self._content.setPlainText(self.tr("The import log could not be read."))

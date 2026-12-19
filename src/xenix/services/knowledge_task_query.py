@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import col, select
@@ -26,7 +27,7 @@ class KnowledgeTaskItem:
     trigger: str
     updated_at: datetime
     error_code: str | None
-    owner: str
+    owner: Literal["import", "derivation", "index"]
     owner_id: int
     import_id: int | None
     error_summary: str | None = None
@@ -35,6 +36,14 @@ class KnowledgeTaskItem:
     can_retry: bool = False
     can_view_log: bool = False
     can_view_details: bool = True
+
+    @property
+    def job_reference(self) -> int:
+        """合并展示的导入沿用导入任务身份，即使当前可重试的是后续内容准备。"""
+        if self.kind == "import":
+            assert self.import_id is not None
+            return self.import_id
+        return self.owner_id
 
 
 @dataclass(frozen=True)
@@ -103,7 +112,7 @@ class KnowledgeTaskQueryService:
                 )
             )
 
-        derivations_by_import: dict[str, list[KnowledgeDerivationRow]] = {}
+        derivations_by_import: dict[int, list[KnowledgeDerivationRow]] = {}
         derivations_by_generation: dict[tuple[int, int], list[KnowledgeDerivationRow]] = {}
         for row in derivations:
             if row.import_id:

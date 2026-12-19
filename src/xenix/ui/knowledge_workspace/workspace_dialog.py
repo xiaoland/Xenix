@@ -40,32 +40,24 @@ from ._tasks import (
 from .task_queue_dialog import KnowledgeTaskQueueDialog
 
 if TYPE_CHECKING:
-    from ...services.knowledge_derivation_service import KnowledgeDerivationService
     from ...services.knowledge_document_lifecycle_service import (
         KnowledgeDocumentLifecycleService,
     )
-    from ...services.knowledge_import_service import KnowledgeImportService
-    from ...services.knowledge_index_service import KnowledgeIndexService
-    from ...services.knowledge_service import KnowledgeService
     from ...services.knowledge_task_query import KnowledgeTaskQueryService
     from ...services.knowledge_workspace_service import (
+        KnowledgeTaskActions,
         KnowledgeWorkspaceDocument,
         KnowledgeWorkspaceDocuments,
         KnowledgeWorkspaceService,
         KnowledgeWorkspaceStatus,
     )
-    from ...services.paddle_ocr import PaddleOcrDeploymentService
 
 
 class KnowledgeWorkspaceDialog(QDialog):
     def __init__(
         self,
         *,
-        import_service: KnowledgeImportService,
-        derivation_service: KnowledgeDerivationService | None = None,
-        knowledge_service: KnowledgeService | None = None,
-        knowledge_index_service: KnowledgeIndexService | None = None,
-        ocr_deployment: PaddleOcrDeploymentService | None = None,
+        actions: KnowledgeTaskActions,
         task_query_service: KnowledgeTaskQueryService | None = None,
         workspace_service: KnowledgeWorkspaceService | None = None,
         document_lifecycle_service: KnowledgeDocumentLifecycleService | None = None,
@@ -76,9 +68,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         apply_theme(self)
         self.setWindowModality(Qt.NonModal)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
-        self._import_service = import_service
-        self._derivation_service = derivation_service
-        self._knowledge_index_service = knowledge_index_service
+        self._actions = actions
         self._task_query = task_query_service
         self._workspace_service = workspace_service
         self._document_lifecycle = document_lifecycle_service
@@ -166,9 +156,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         if self._queue_dialog is None:
             self._queue_dialog = KnowledgeTaskQueueDialog(
                 task_query=self._task_query,
-                import_service=self._import_service,
-                derivation_service=self._derivation_service,
-                index_service=self._knowledge_index_service,
+                actions=self._actions,
                 parent=self,
             )
         self._queue_dialog.show()
@@ -196,7 +184,7 @@ class KnowledgeWorkspaceDialog(QDialog):
         failed_count = 0
         for path in accepted:
             try:
-                self._import_service.enqueue_file(path)
+                self._actions.enqueue_file(path)
                 queued = True
             except Exception as exc:
                 report_exception(exc)

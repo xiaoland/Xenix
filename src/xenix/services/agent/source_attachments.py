@@ -1,18 +1,17 @@
 """Materialize user-selected source files before the Harness appends a turn."""
 
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sqlmodel import SQLModel
 
 from ...exceptions import ValidationError
-from ..dataset_service import DatasetService, RegisterDatasetInput
+from ..dataset_contracts import DatasetAttachmentInput, RegisterDatasetInput
 
-
-class DatasetAttachmentInput(SQLModel):
-    dataset_id: int
-    name: str
-    row_count: int
-    column_count: int
+if TYPE_CHECKING:
+    from ..dataset_service import DatasetService
 
 
 class SourceAttachmentInput(SQLModel):

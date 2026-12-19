@@ -26,6 +26,8 @@ class JobCapabilities:
 
 @dataclass(frozen=True)
 class JobOutcome:
+    """领域工作已结束。调度器写入终态后唤醒等待者，失败和取消同样会唤醒。"""
+
     status: JobStatus
     error_summary: str | None = None
 
@@ -36,7 +38,7 @@ class JobInterrupted(Exception):
 
 @dataclass(frozen=True)
 class JobDependency:
-    """Suspend this job until another job in its domain finishes."""
+    """释放执行名额，等同域的前置任务结束后再次调用 run。处理器自行读取其结果。"""
 
     reference: int
 
@@ -51,6 +53,14 @@ class JobDependency:
         return None
 
 
+class JobActions(Protocol):
+    """任务中心用领域和原始编号定位任务。接受取消请求后仍须从任务列表读取最终状态。"""
+
+    def capabilities(self, domain: JobDomain, reference: int) -> JobCapabilities: ...
+    def request_cancel(self, domain: JobDomain, reference: int) -> bool: ...
+    def request_retry(self, domain: JobDomain, reference: int) -> bool: ...
+
+
 @runtime_checkable
 class RetryHandler(Protocol):
     def retry(self, job: JobRow) -> None: ...
@@ -60,7 +70,9 @@ class JobHandler(Protocol):
     """Domain adapter executed by the JobScheduler.
 
     The scheduler owns queueing, dispatch, concurrency, and JobRow status. A
-    handler owns its domain row lifecycle and reports a terminal JobOutcome.
+    handler owns its domain row lifecycle. Return JobOutcome to finish,
+    JobDependency to suspend, or raise JobInterrupted during shutdown to
+    leave the decision to the domain's next recover call.
     """
 
     @property
