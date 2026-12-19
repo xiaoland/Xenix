@@ -29,9 +29,10 @@ FEED_PUBLICATION_ORDER = (
     ASSETS_FEED_NAME,
     CANONICAL_FEED_NAME,
 )
-MANIFEST_SCHEMA_VERSION = 3
+MANIFEST_SCHEMA_VERSION = 4
 RELEASE_PROTOCOL_VERSION = 1
-ARTIFACT_TYPES = {"desktop_release", "update_feed", "knowledge_ocr_runtime"}
+ARTIFACT_TYPES = {"desktop_release", "update_feed", "knowledge_ocr_runtime", "knowledge_vector_runtime"}
+SETUP_SIZE_LIMIT = 300_000_000
 _COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 _STABLE_SEMVER_PATTERN = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 _UPLOAD_THRESHOLD = 64 * 1024 * 1024
@@ -114,8 +115,10 @@ def validated_artifacts(
     expected_commit: str,
     expected_promotion_pr: int | None,
     expected_repository: str | None = None,
+    allow_legacy_cleanup: bool = False,
 ) -> list[dict]:
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != MANIFEST_SCHEMA_VERSION:
+    schemas = (3, MANIFEST_SCHEMA_VERSION) if allow_legacy_cleanup else (MANIFEST_SCHEMA_VERSION,)
+    if not isinstance(manifest, dict) or manifest.get("schema_version") not in schemas:
         raise RuntimeError("Release manifest schema is unsupported.")
     version = manifest.get("version")
     release = manifest.get("release")
@@ -158,6 +161,7 @@ def validated_artifacts(
     validated: list[dict] = []
     names: set[str] = set()
     ocr_count = 0
+    vector_count = 0
     for item in artifacts:
         if not isinstance(item, dict) or item.keys() != {
             "type",
@@ -191,9 +195,15 @@ def validated_artifacts(
             raise RuntimeError("Release artifact identity is invalid.")
         names.add(name)
         ocr_count += artifact_type == "knowledge_ocr_runtime"
+        if artifact_type == "knowledge_vector_runtime":
+            if name != f"xenix-vector-{item['sha256']}.zip" or raw_path != f"knowledge-vector/{name}":
+                raise RuntimeError("Knowledge vector runtime artifact identity is invalid.")
+            vector_count += 1
         validated.append(item)
     if ocr_count != 1:
         raise RuntimeError("Release must contain exactly one Knowledge OCR runtime.")
+    if vector_count != (0 if manifest["schema_version"] == 3 else 1):
+        raise RuntimeError("Knowledge vector runtime count is invalid for this manifest schema.")
     return validated
 
 
@@ -213,6 +223,10 @@ def partition_artifacts(
     ]
     if len(setups) != 1:
         raise RuntimeError("Release must contain exactly one Windows Setup.")
+    if setups[0]["bytes"] >= SETUP_SIZE_LIMIT:
+        raise RuntimeError(
+            f"Windows Setup is {setups[0]['bytes']} bytes, must be smaller than {SETUP_SIZE_LIMIT} bytes."
+        )
     if set(feeds) != FEED_NAMES or any(
         item["type"] != "update_feed" for item in feeds.values()
     ):
@@ -641,6 +655,7 @@ def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
         expected_tag=tag,
         expected_commit=str(manifest.get("commit", "")),
         expected_promotion_pr=None,
+        allow_legacy_cleanup=True,
     )
     canonical_key = f"published/{CANONICAL_FEED_NAME}"
     if store.exists(canonical_key):

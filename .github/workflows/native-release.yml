@@ -183,6 +183,7 @@ jobs:
           name: native-release-${{ needs.preflight.outputs.tag }}-attempt-${{ github.run_attempt }}
           path: |
             dist/knowledge-ocr/runtime_catalog.json
+            dist/knowledge-vector/vector_catalog.json
             dist/release-manifest.json
             dist/release-publication-timing.json
           if-no-files-found: warn

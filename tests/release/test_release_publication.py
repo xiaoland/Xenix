@@ -22,6 +22,7 @@ def _load_script(name: str):
 
 
 publish_release = _load_script("publish_oss_release")
+write_manifest = _load_script("write_release_manifest")
 
 
 def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
@@ -30,10 +31,12 @@ def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
     setup_name = "dev.lanzhijiang.xenix-win-x64-stable-Setup.exe"
     full_name = f"dev.lanzhijiang.xenix-{version}-win-x64-stable-full.nupkg"
     ocr_name = f"xenix-knowledge-ocr-win-x64-test-runtime-{publish_release.digest(b'native ocr')}.zip"
+    vector_name = f"xenix-vector-{publish_release.digest(b'vector runtime')}.zip"
     payloads = {
         setup_name: b"new setup",
         full_name: b"new full package",
         ocr_name: b"native ocr",
+        vector_name: b"vector runtime",
         "assets.win-x64-stable.json": json.dumps(
             [
                 {"RelativeFileName": setup_name, "Type": "Installer"},
@@ -55,52 +58,46 @@ def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
         ).encode(),
         "RELEASES-win-x64-stable": b"release-index",
     }
-    artifacts = []
+    dist = tmp_path / "dist"
+    embedded = dist / "xenix" / "_internal" / "xenix" / "resources"
+    embedded.mkdir(parents=True)
+    components = {ocr_name: "knowledge-ocr", vector_name: "knowledge-vector"}
     for name, data in payloads.items():
-        if name == ocr_name:
-            artifact_type = "knowledge_ocr_runtime"
-            relative = f"knowledge-ocr/{name}"
-        elif name in publish_release.FEED_NAMES:
-            artifact_type = "update_feed"
-            relative = f"velopack/{name}"
-        else:
-            artifact_type = "desktop_release"
-            relative = f"velopack/{name}"
-        path = tmp_path / "dist" / Path(*relative.split("/"))
+        path = dist / components.get(name, "velopack") / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-        artifacts.append(
-            {
-                "type": artifact_type,
-                "path": relative,
-                "name": name,
-                "bytes": len(data),
-                "sha256": publish_release.digest(data),
+        if name not in components:
+            continue
+        catalog = {
+            "schema_version": 1,
+            "artifact_name": name,
+            "artifact_bytes": len(data),
+            "artifact_sha256": publish_release.digest(data),
+        }
+        if name == ocr_name:
+            catalog.update(protocol_version=1, runtime_id="test-runtime", model_pack_id="test-pack")
+            (path.parent / "runtime_catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+        else:
+            catalog["files"] = {
+                f"{package}/__init__.py": publish_release.digest(b"test")
+                for package in ("pyarrow", "lancedb")
             }
-        )
-    manifest = {
-        "schema_version": 3,
-        "version": version,
-        "commit": commit,
-        "release": {
-            "protocol_version": 1,
-            "tag": tag,
-            "promotion_pr": 42,
-        },
-        "workflow": {
-            "repository": "xiaoland/Xenix",
-            "run_id": 100,
-            "run_attempt": 2,
-        },
-        "unsigned": True,
-        "packaged_smoke": "passed",
-        "toolchain": {"python": "3.14.2"},
-        "release_toml_sha256": "b" * 64,
-        "lock_sha256": "c" * 64,
-        "artifacts": artifacts,
-    }
-    manifest_path = tmp_path / "dist" / "release-manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            for directory in (path.parent, embedded):
+                (directory / "vector_catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n', encoding="utf-8")
+    (tmp_path / "release.toml").write_text(
+        '[release]\nprotocol_version = 1\n[toolchain]\npython = "3.14.2"\n', encoding="utf-8"
+    )
+    (tmp_path / "pdm.lock").write_bytes(b"lock")
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("XENIX_PUBLIC_RELEASE_BUILD", "1")
+        env.setenv("XENIX_BUILD_COMMIT", commit)
+        env.setenv("XENIX_RELEASE_TAG", tag)
+        env.setenv("XENIX_PROMOTION_PR", "42")
+        env.setenv("GITHUB_REPOSITORY", "xiaoland/Xenix")
+        env.setenv("GITHUB_RUN_ID", "100")
+        env.setenv("GITHUB_RUN_ATTEMPT", "2")
+        manifest_path = write_manifest.write_manifest(tmp_path, commit)
     plan = publish_release.build_plan(
         tmp_path,
         manifest_path=manifest_path,
@@ -175,6 +172,79 @@ class FakeReleaseStore:
         assert key in self.objects
 
 
+@pytest.mark.parametrize("failure", ["catalog", "archive", "name"])
+def test_manifest_rejects_mismatched_vector_runtime(tmp_path: Path, failure: str) -> None:
+    _release_fixture(tmp_path)
+    dist = tmp_path / "dist"
+    base = dist / "knowledge-vector"
+    archive = next(base.glob("*.zip"))
+    embedded = dist / "xenix" / "_internal" / "xenix" / "resources" / "vector_catalog.json"
+    if failure == "catalog":
+        embedded.write_text("{}", encoding="utf-8")
+    elif failure == "archive":
+        archive.write_bytes(b"altered bytes!")
+    else:
+        catalog = json.loads(embedded.read_text(encoding="utf-8"))
+        catalog["artifact_name"] = "unpinned.zip"
+        archive.rename(base / "unpinned.zip")
+        for path in (embedded, base / "vector_catalog.json"):
+            path.write_text(json.dumps(catalog), encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="vector"):
+        write_manifest.collect_artifacts(dist)
+
+
+@pytest.mark.parametrize("failure", ["missing", "name", "path", "oversized", "legacy"])
+def test_reject_invalid_publication_before_upload(tmp_path: Path, failure: str) -> None:
+    plan, _ = _release_fixture(tmp_path)
+    vector = next(item for item in plan.immutable if item["type"] == "knowledge_vector_runtime")
+    if failure in {"missing", "legacy"}:
+        plan.manifest["artifacts"].remove(vector)
+        if failure == "legacy":
+            plan.manifest["schema_version"] = 3
+    elif failure == "name":
+        vector.update(name="unversioned.zip", path="knowledge-vector/unversioned.zip")
+    elif failure == "path":
+        vector["path"] = f"velopack/{vector['name']}"
+    else:
+        plan.setup["bytes"] = 300_000_000
+    plan.manifest_path.write_text(json.dumps(plan.manifest), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="vector|Setup|schema"):
+        publish_release.build_plan(
+            tmp_path,
+            manifest_path=plan.manifest_path,
+            expected_tag=plan.tag,
+            expected_commit=plan.manifest["commit"],
+            expected_promotion_pr=42,
+            expected_repository="xiaoland/Xenix",
+        )
+
+
+def test_vector_public_verification_failure_leaves_previous_setup_and_feeds(tmp_path: Path) -> None:
+    plan, payloads = _release_fixture(tmp_path)
+    vector = next(item for item in plan.immutable if item["type"] == "knowledge_vector_runtime")
+    key = f"published/{vector['name']}"
+
+    class InterruptedStore(FakeReleaseStore):
+        fail = True
+
+        def verify_public(self, target: str, expected_sha256: str) -> None:
+            if self.fail and target == key:
+                raise RuntimeError("Vector download failed")
+            super().verify_public(target, expected_sha256)
+
+    store = InterruptedStore({"published/Xenix-Setup.exe": b"old setup"})
+    with pytest.raises(RuntimeError, match="Vector download failed"):
+        publish_release.publish_release(plan, store)
+
+    assert store.objects[key] == payloads[vector["name"]]
+    assert store.objects["published/Xenix-Setup.exe"] == b"old setup"
+    assert all(operation == "immutable-file" for operation, _ in store.mutations)
+    store.fail = False
+    publish_release.publish_release(plan, store)
+    assert store.objects["published/Xenix-Setup.exe"] == payloads[plan.setup["name"]]
+
+
 def test_direct_release_updates_setup_and_publishes_canonical_feed_last(
     tmp_path: Path,
 ) -> None:
@@ -247,7 +317,8 @@ def test_release_version_regression_is_rejected_before_mutation(tmp_path: Path) 
     assert store.mutations == []
 
 
-def test_failed_tag_cleanup_removes_only_its_own_packages_and_manifest(tmp_path: Path) -> None:
+@pytest.mark.parametrize("legacy", [False, True])
+def test_failed_tag_cleanup_removes_only_its_own_packages_and_manifest(tmp_path: Path, legacy: bool) -> None:
     live, _ = _release_fixture(tmp_path / "live", version="1.1.0")
     failed, payloads = _release_fixture(tmp_path / "failed", version="1.2.0")
     store = FakeReleaseStore()
@@ -261,6 +332,12 @@ def test_failed_tag_cleanup_removes_only_its_own_packages_and_manifest(tmp_path:
     for item in failed.immutable:
         store.objects[f"published/{item['name']}"] = payloads[item["name"]]
     failed.manifest["artifacts"].extend([live_full, shared])
+    if legacy:
+        failed.manifest["schema_version"] = 3
+        failed.manifest["artifacts"] = [
+            item for item in failed.manifest["artifacts"] if item["type"] != "knowledge_vector_runtime"
+        ]
+        failed.setup["bytes"] = 526_450_108
     manifest_key = f"published/release-manifests/{failed.tag}.json"
     store.objects[manifest_key] = json.dumps(failed.manifest).encode()
 
