@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from pydantic import StringConstraints
@@ -33,6 +34,26 @@ class DatasetDerivationInput(SQLModel):
     agent_explanation: str | None = None
     tool_call_message_id: int | None = None
     origin_thread_id: int | None = None
+
+
+class PublishDatasetInput(SQLModel):
+    """发布已物化的派生结果。输入文件归生成方，登记的表和导出文件由工作区管理。"""
+
+    output_path: Path
+    name: RequiredDerivationText
+    summary: str
+    derivation: DatasetDerivationInput
+    derived_from_dataset_id: int | None = None
+    metadata_payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class PublishedDataset(SQLModel):
+    """登记和导出均已完成。后续分析使用 dataset_id，用户打开文件使用 artifact_id。"""
+
+    dataset_id: int
+    artifact_id: int
+    summary: str
+    inspection: dict[str, Any]
 
 
 class RegisterDatasetInput(SQLModel):

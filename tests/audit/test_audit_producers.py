@@ -1,10 +1,17 @@
 from pathlib import Path
 
+import pytest
+
 from xenix.services.analysis_graph import AnalysisGraphService, GraphDatasetInput
 from xenix.services.audit_contracts import AuditReference, ThreadScope
 from xenix.services.audit_service import AuditQueryService
-from xenix.services.dataset_service import DatasetService, RegisterDatasetInput
-from xenix.services.preprocessing_worker import LocalPreprocessingWorkerRunner
+from xenix.services.dataset_contracts import (
+    DatasetDerivationInput, DatasetDerivationSourceInput, PublishDatasetInput, RegisterDatasetInput,
+)
+from xenix.services.dataset_export_service import DatasetExportService
+from xenix.services.dataset_publication import integrate_datasets
+from xenix.services.dataset_service import DatasetService
+from xenix.services.preprocessing_worker import InlinePreprocessingWorkerRunner, LocalPreprocessingWorkerRunner
 
 
 def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storage, app_paths, tmp_path):
@@ -12,9 +19,8 @@ def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storag
     source.write_text("region,sales\nnorth,12\nsouth,15\n")
     datasets = DatasetService(storage.session_factory, app_paths)
     imported = datasets.register_dataset(RegisterDatasetInput(source_path=str(source), name="Sales"))
-    result = LocalPreprocessingWorkerRunner().run(
-        "data.register_generated_dataset",
-        {
+    result = LocalPreprocessingWorkerRunner().publish(
+        PublishDatasetInput.model_validate({
             "output_path": str(source),
             "name": "Prepared sales",
             "summary": "Registered",
@@ -27,11 +33,11 @@ def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storag
                 "inputs": [{"dataset_id": imported.id, "alias": "sales"}],
             },
             "metadata_payload": {"cleaning_report": {"row_count_before": 2, "row_count_after": 2}},
-        },
+        }),
         paths=app_paths,
     )
     query = AuditQueryService(storage.session_factory)
-    ref = AuditReference(kind="dataset", id=result["dataset_id"])
+    ref = AuditReference(kind="dataset", id=result.dataset_id)
     assert [item.reference for item in query.list_outputs(ThreadScope(201))] == [ref]
     detail = query.get_detail(ref)
     assert detail.inputs[0].reference.id == imported.id
@@ -145,3 +151,30 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
     assert detail.summary.rationale.startswith("Compare regional")
     assert detail.explanations[0].text.startswith("South has 15")
     assert detail.files[0].available
+
+
+def test_integrations_are_independent_and_failed_export_disposes_only_its_own_table(
+    storage, app_paths, tmp_path, monkeypatch,
+):
+    source = tmp_path / "regions.csv"
+    source.write_text("region,sales\nnorth,12\n")
+    datasets = DatasetService(storage.session_factory, app_paths)
+    original = datasets.register_dataset(RegisterDatasetInput(source_path=str(source), name="Sales"))
+    derivation = DatasetDerivationInput(
+        operation_name="data.integrate", inputs=[DatasetDerivationSourceInput(dataset_id=original.id)],
+    )
+    first = integrate_datasets(app_paths, datasets, derivation)
+    second = integrate_datasets(app_paths, datasets, derivation)
+    assert first != second and first.read_bytes() == second.read_bytes()
+    worker = InlinePreprocessingWorkerRunner()
+    request = PublishDatasetInput(output_path=first, name="Merged", summary="Integrated", derivation=derivation)
+    published = worker.publish(request, app_paths)
+    assert published.artifact_id and published.inspection["row_count"] == 1
+
+    def reject_export(*args, **kwargs):
+        raise OSError("export failed")
+
+    monkeypatch.setattr(DatasetExportService, "materialize_dataset_export_artifact", reject_export)
+    with pytest.raises(OSError, match="export failed"):
+        worker.publish(request.model_copy(update={"output_path": second}), app_paths)
+    assert {row.id for row in datasets.list_datasets()} == {original.id, published.dataset_id}

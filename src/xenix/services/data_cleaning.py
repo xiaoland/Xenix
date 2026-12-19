@@ -19,12 +19,7 @@ class DataCleaningService:
         self._worker_runner = worker_runner or LocalPreprocessingWorkerRunner()
 
     def clean_dataset(self, input_data: CleanDatasetInput) -> CleanDatasetResult:
-        payload = self._worker_runner.run(
-            "data.clean",
-            {"input": input_data.model_dump(mode="json")},
-            paths=self._paths,
-        )
-        return CleanDatasetResult.model_validate(payload)
+        return self._worker_runner.clean(input_data, self._paths)
 
 
 __all__ = [

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd  # type: ignore[import-untyped]
 from pydantic import ValidationError as PydanticValidationError
 
 from ...exceptions import ValidationError
@@ -25,15 +23,16 @@ from ..data_transform import (
 from ..dataset_contracts import (
     DatasetDerivationInput,
     DatasetDerivationSourceInput,
+    PublishDatasetInput,
 )
-from ..dataset_inspection import InspectDatasetInput, detect_source_format, load_dataframe
+from ..dataset_inspection import InspectDatasetInput
+from ..dataset_publication import integrate_datasets
 from ..llm.tool_protocol import (
     ToolExecutionContext,
     ToolSuccess,
 )
 from ..llm.xenix_table_text import render_xenix_table_tool_result
 from ..ml_service import CreateColumnBindingInput
-from ._model_keys import slug
 from ._tool_common import raise_if_cancelled
 from .tool_inputs import (
     DataCleanInput,
@@ -82,38 +81,21 @@ class DataTools:
         context: ToolExecutionContext,
     ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
-        datasets = [
-            self._dataset_service.get_dataset(dataset_id)
-            for dataset_id in input_data.dataset_ids
-        ]
-        frames = [self._load_frame(Path(dataset.source_path).expanduser().resolve()) for dataset in datasets]
-        output_dir = self._paths.artifacts / "datasets" / "integrated"
-        output_dir.mkdir(parents=True, exist_ok=True)
-        name = input_data.name or "Integrated dataset"
-        output_path = output_dir / f"{slug(name)}-{int(time.time())}.csv"
-        pd.concat(frames, ignore_index=True).to_csv(output_path, index=False)
-        input_dataset_ids = [dataset.id for dataset in datasets]
+        source = DatasetDerivationInput(
+            operation_name="data.integrate",
+            agent_explanation=input_data.explanation,
+            inputs=[DatasetDerivationSourceInput(dataset_id=key) for key in input_data.dataset_ids],
+            parameters_payload=input_data.model_dump(mode="json", exclude={"dataset_ids", "explanation"}, exclude_none=True),
+        )
         payload = self._register_generated_dataset_result(
             context,
-            output_path=output_path,
-            name=name,
+            output_path=integrate_datasets(self._paths, self._dataset_service, source),
+            name=input_data.name or "Integrated dataset",
             summary="Integrated dataset created.",
-            derivation=DatasetDerivationInput(
-                operation_name="data.integrate",
-                agent_explanation=input_data.explanation,
-                inputs=[
-                    DatasetDerivationSourceInput(dataset_id=dataset.id)
-                    for dataset in datasets
-                ],
-                parameters_payload=input_data.model_dump(
-                    mode="json",
-                    exclude={"dataset_ids", "explanation"},
-                    exclude_none=True,
-                ),
-            ),
-            metadata_payload={"input_dataset_ids": input_dataset_ids},
+            derivation=source,
+            metadata_payload={"input_dataset_ids": input_data.dataset_ids},
         )
-        payload["input_dataset_ids"] = input_dataset_ids
+        payload["input_dataset_ids"] = input_data.dataset_ids
         return self._tabular_tool_success("data.integrate", payload)
 
     def clean(
@@ -491,31 +473,22 @@ class DataTools:
         compatibility_parent_dataset_id: int | None = None,
         metadata_payload: dict[str, Any] | None = None,
     ) -> DatasetReceipt:
-        resolved_output_path = output_path.resolve()
-        payload = self._preprocessing_worker_runner.run(
-            "data.register_generated_dataset",
-            {
-                "output_path": str(resolved_output_path),
-                "name": name,
-                "summary": summary,
-                "derivation": derivation.model_copy(
-                    update={"tool_call_message_id": context.tool_call_message_id, "origin_thread_id": context.thread_id}
-                ).model_dump(mode="json"),
-                "derived_from_dataset_id": compatibility_parent_dataset_id,
-                "metadata_payload": dict(metadata_payload or {}),
-            },
-            paths=self._paths,
+        request = PublishDatasetInput(
+            output_path=output_path.resolve(), name=name, summary=summary,
+            derivation=derivation.model_copy(update={
+                "tool_call_message_id": context.tool_call_message_id, "origin_thread_id": context.thread_id,
+            }),
+            derived_from_dataset_id=compatibility_parent_dataset_id,
+            metadata_payload=metadata_payload or {},
         )
-        return cast(DatasetReceipt, payload)
+        published = self._preprocessing_worker_runner.publish(request, self._paths)
+        return DatasetReceipt(
+            dataset_id=published.dataset_id, artifact_id=published.artifact_id,
+            summary=published.summary, inspection=published.inspection,
+        )
 
     def _compact_table(self, keys: list[str], rows: list[list[Any]]) -> dict[str, Any]:
         return {
             "_schema": {key: index for index, key in enumerate(keys)},
             "data": rows,
         }
-
-    def _load_frame(self, path: Path) -> pd.DataFrame:
-        source_format = detect_source_format(path)
-        if source_format.value == "unknown":
-            raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
-        return load_dataframe(path, source_format)

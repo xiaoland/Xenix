@@ -429,12 +429,7 @@ class DataQueryTransformService:
             return result
 
     def transform(self, input_data: DataTransformInput) -> DataTransformResult:
-        payload = self._worker_runner.run(
-            "data.transform",
-            {"input": input_data.model_dump(mode="json")},
-            paths=self._paths,
-        )
-        return DataTransformResult.model_validate(payload)
+        return self._worker_runner.transform(input_data, self._paths)
 
     def _transform_in_process(self, input_data: DataTransformInput) -> DataTransformResult:
         started_at = perf_counter()

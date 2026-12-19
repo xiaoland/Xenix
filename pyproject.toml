@@ -201,6 +201,8 @@ files = [
     "src/xenix/services/data_cleaning.py",
     "src/xenix/services/data_tokenization_contracts.py",
     "src/xenix/services/dataset_contracts.py",
+    "src/xenix/services/dataset_publication.py",
+    "src/xenix/services/preprocessing_worker.py",
     "src/xenix/services/dataset_service.py",
     "src/xenix/services/embedding_service.py",
     "src/xenix/services/job_scheduler.py",

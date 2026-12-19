@@ -218,11 +218,6 @@ def model_key_error_message(field_name: str, failures: list[str]) -> str:
     )
 
 
-def slug(value: str) -> str:
-    normalized = "".join(char.lower() if char.isalnum() else "-" for char in value).strip("-")
-    return normalized or "dataset"
-
-
 __all__ = [
     "build_model_key_aliases",
     "canonical_model_key",
@@ -233,6 +228,5 @@ __all__ = [
     "model_key_error_message",
     "normalize_model_keys",
     "normalize_model_mapping",
-    "slug",
     "strip_model_alias_suffix",
 ]
