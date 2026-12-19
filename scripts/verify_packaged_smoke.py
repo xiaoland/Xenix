@@ -50,7 +50,12 @@ def build_argument_parser() -> argparse.ArgumentParser:
         "--timeout-seconds",
         type=float,
         default=240.0,
-        help="Maximum time to wait for the packaged smoke test.",
+        help="Maximum time to wait for each packaged smoke process.",
+    )
+    parser.add_argument(
+        "--verify-offline-reuse",
+        action="store_true",
+        help="Launch again with no vector archive and require the cached index engine.",
     )
     return parser
 
@@ -124,6 +129,27 @@ def packaged_smoke_failure_diagnostic(
     }
 
 
+def _run_frozen_checks(
+    executable: Path, runtime_root: Path, environment: dict[str, str], *, timeout: float,
+) -> None:
+    try:
+        subprocess.run(
+            [str(executable), "--smoke-test"],
+            cwd=executable.parent,
+            env=environment,
+            timeout=timeout,
+            check=True,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        diagnostic = packaged_smoke_failure_diagnostic(runtime_root, environment)
+        print(
+            "packaged_smoke_diagnostic=" + json.dumps(diagnostic, ensure_ascii=True, sort_keys=True),
+            file=sys.stderr,
+            flush=True,
+        )
+        raise
+
+
 def main() -> int:
     args = build_argument_parser().parse_args()
     executable = resolve_executable(args.executable)
@@ -160,25 +186,8 @@ def main() -> int:
                     golden_image.resolve()
                 )
 
-        completed = subprocess.run(
-            [str(executable), "--smoke-test"],
-            cwd=str(executable.parent),
-            env=environment,
-            timeout=args.timeout_seconds,
-            check=False,
-        )
-        if completed.returncode != 0:
-            diagnostic = packaged_smoke_failure_diagnostic(
-                runtime_root,
-                environment,
-            )
-            print(
-                "packaged_smoke_diagnostic="
-                + json.dumps(diagnostic, ensure_ascii=True, sort_keys=True),
-                file=sys.stderr,
-                flush=True,
-            )
-            raise RuntimeError(f"Packaged smoke test failed with exit code {completed.returncode}.")
+        print("Packaged smoke: first launch and component activation", flush=True)
+        _run_frozen_checks(executable, runtime_root, environment, timeout=args.timeout_seconds)
 
         expected_paths = [
             runtime_root / "config",
@@ -195,7 +204,8 @@ def main() -> int:
         if missing:
             joined = ", ".join(str(path) for path in missing)
             raise RuntimeError(f"Packaged smoke test did not create expected runtime artifacts: {joined}")
-        marker = json.loads((runtime_root / "state" / "knowledge-smoke.json").read_text())
+        marker_path = runtime_root / "state" / "knowledge-smoke.json"
+        marker = json.loads(marker_path.read_text())
         if marker.get("lancedb") is not True:
             raise RuntimeError("Packaged smoke did not activate and query the on-demand vector runtime.")
         if marker.get("anydoc_rust_parser") is not True:
@@ -226,6 +236,18 @@ def main() -> int:
             raise RuntimeError(
                 "Packaged smoke did not retrieve text from the native OCR import."
             )
+
+        if args.verify_offline_reuse:
+            # A missing explicit source rules out both local reinstall and an
+            # accidental download from the production feed on the second run.
+            marker_path.unlink()
+            environment["XENIX_VECTOR_SMOKE_ARCHIVE"] = str(runtime_root / "unavailable.zip")
+            environment.pop("XENIX_KNOWLEDGE_OCR_SMOKE_ARCHIVE", None)
+            environment.pop("XENIX_KNOWLEDGE_OCR_SMOKE_IMAGE", None)
+            print("Packaged smoke: offline vector reuse in a new process", flush=True)
+            _run_frozen_checks(executable, runtime_root, environment, timeout=args.timeout_seconds)
+            if json.loads(marker_path.read_text()).get("lancedb") is not True:
+                raise RuntimeError("Packaged smoke did not query the cached vector engine offline.")
 
     print(f"Packaged smoke test passed for {executable}")
     return 0

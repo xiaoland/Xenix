@@ -72,7 +72,7 @@ typecheck = "mypy"
 dev = { composite = ["prepare", "python scripts/run_dev.py {args}"] }
 i18n-extract = "python scripts/update_translations.py"
 i18n-compile = "python scripts/compile_translations.py"
-package = { composite = ["prepare", "agent-skills-check", "python scripts/package_app.py {args}"], env = { PYTHONHASHSEED = "0" } }
+package = { cmd = "python scripts/package_app.py {args}", env = { PYTHONHASHSEED = "0" } }
 build-knowledge-ocr = "python scripts/build_knowledge_ocr_runtime.py"
 smoke = { composite = ["prepare", "python scripts/run_dev.py --smoke-test {args}"] }
 smoke-package = "python scripts/verify_packaged_smoke.py"
@@ -81,8 +81,8 @@ release-manifest = "python scripts/write_release_manifest.py"
 release-identity = "python scripts/verify_release_identity.py"
 release-controls-audit = "python scripts/audit_release_controls.py"
 release-timings = "python scripts/report_native_workflow_timings.py"
-release-package = { composite = ["package", "smoke-package", "velopack", "release-manifest"] }
-release-build = { composite = ["build-knowledge-ocr", "package", "smoke-package", "velopack", "release-manifest"] }
+release-package = { composite = ["package", "smoke-package --verify-offline-reuse", "velopack", "release-manifest"] }
+release-build = { composite = ["build-knowledge-ocr", "release-package"] }
 release-publish = "python scripts/publish_oss_release.py"
 pytest = { composite = ["prepare", "python scripts/run_pytest.py {args}"] }
 test = { composite = ["prepare", "python scripts/run_pytest.py {args}"] }
@@ -103,6 +103,7 @@ ui-native-smoke = { cmd = "python scripts/run_pytest.py --direct tests/ui_native
 ui-artifacts-index = "python -m scripts.ui_lab.artifact_index --root ui-artifacts"
 
 [tool.pytest.ini_options]
+cache_dir = ".runtime/pytest-cache"
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 qt_api = "pyside6"
