@@ -43,10 +43,10 @@ if TYPE_CHECKING:
     from ...services.knowledge_document_lifecycle_service import (
         KnowledgeDocumentLifecycleService,
     )
+    from ...services.knowledge_service import KnowledgeDocumentSummary
     from ...services.knowledge_task_query import KnowledgeTaskQueryService
     from ...services.knowledge_workspace_service import (
         KnowledgeTaskActions,
-        KnowledgeWorkspaceDocument,
         KnowledgeWorkspaceDocuments,
         KnowledgeWorkspaceService,
         KnowledgeWorkspaceStatus,
@@ -414,11 +414,11 @@ class KnowledgeWorkspaceDialog(QDialog):
         document = self._selected_document()
         return document.document_id if document is not None else None
 
-    def _selected_document(self) -> KnowledgeWorkspaceDocument | None:
+    def _selected_document(self) -> KnowledgeDocumentSummary | None:
         row = self._documents.currentRow()
         return self._document_at_row(row)
 
-    def _document_at_row(self, row: int) -> KnowledgeWorkspaceDocument | None:
+    def _document_at_row(self, row: int) -> KnowledgeDocumentSummary | None:
         if row < 0:
             return None
         item = self._documents.item(row, 0)
@@ -450,7 +450,7 @@ class KnowledgeWorkspaceDialog(QDialog):
 
     def _confirm_document_removal(
         self,
-        document: KnowledgeWorkspaceDocument,
+        document: KnowledgeDocumentSummary,
     ) -> None:
         if self._removal_task is not None:
             return
@@ -483,7 +483,7 @@ class KnowledgeWorkspaceDialog(QDialog):
 
     def _start_document_removal(
         self,
-        document: KnowledgeWorkspaceDocument,
+        document: KnowledgeDocumentSummary,
     ) -> None:
         if self._document_lifecycle is None or self._removal_task is not None:
             return

@@ -295,7 +295,7 @@ class KnowledgeImportService:
         return KnowledgeImportReceipt(row.id, row.status, False)
 
     def cancel_import(self, import_id: int) -> bool:
-        if self.ocr_preparation is not None and self._scheduler is not None:
+        if self._scheduler is not None:
             return self._scheduler.request_cancel(JobDomain.KNOWLEDGE, import_id)
         return self._cancel_import(import_id)
 
@@ -407,7 +407,7 @@ class KnowledgeImportService:
             password=password,
             automatic_ocr=self.ocr_preparation is not None,
         )
-        scheduler = self._scheduler if self.ocr_preparation is not None else None
+        scheduler = self._scheduler
         try:
             result = self._worker_runner.run(
                 request,

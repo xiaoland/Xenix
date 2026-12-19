@@ -23,6 +23,14 @@ class JobCapabilities:
     can_retry: bool = False
     can_view_log: bool = False
 
+    def for_status(self, status: JobStatus) -> JobCapabilities:
+        """处理器指定支持的操作，调度状态决定何时可执行。查看日志不受终态限制。"""
+        return JobCapabilities(
+            can_cancel=self.can_cancel and status in {JobStatus.QUEUED, JobStatus.RUNNING},
+            can_retry=self.can_retry and status in {JobStatus.FAILED, JobStatus.CANCELLED},
+            can_view_log=self.can_view_log,
+        )
+
 
 @dataclass(frozen=True)
 class JobOutcome:
@@ -214,15 +222,15 @@ class JobScheduler:
             if job is None:
                 return JobCapabilities()
             handler = self._handler_for(domain, job.kind)
-            return handler.capabilities(job) if handler is not None else JobCapabilities()
+            return handler.capabilities(job).for_status(job.status) if handler is not None else JobCapabilities()
 
     def request_retry(self, domain: JobDomain, reference: int) -> bool:
         with self._session_factory() as session:
             job = self._find(session, domain, reference)
-            if job is None or job.status not in {JobStatus.FAILED, JobStatus.CANCELLED}:
+            if job is None:
                 return False
             handler = self._handler_for(domain, job.kind)
-            if not isinstance(handler, RetryHandler) or not handler.capabilities(job).can_retry:
+            if not isinstance(handler, RetryHandler) or not handler.capabilities(job).for_status(job.status).can_retry:
                 return False
         handler.retry(job)
         return True
@@ -255,10 +263,10 @@ class JobScheduler:
         """Route a supported cancellation and leave other work runnable."""
         with self._lock, self._session_factory() as session:
             job = self._find(session, domain, reference)
-            if job is None or job.status in _TERMINAL_STATUSES:
+            if job is None:
                 return False
             handler = self._handler_for(domain, job.kind)
-            if handler is None or not handler.capabilities(job).can_cancel:
+            if handler is None or not handler.capabilities(job).for_status(job.status).can_cancel:
                 return False
             if job.status is JobStatus.QUEUED:
                 job.status = JobStatus.CANCELLED

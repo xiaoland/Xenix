@@ -50,18 +50,8 @@ storage libraries are owned by source, migrations, configuration, and tests.
 - Dataset disposal is allowed only when no workflow owns or references the dataset.
 - Disposal removes a service-owned materialization, never a user-selected source
   file or a source dataset referenced by derived data.
-- Artifact deletion is not a generic cross-unit operation. Knowledge document
-  removal is the narrow implemented exception: its lifecycle service first removes
-  all Knowledge references in one SQLite transaction, unregisters only a
-  metadata-and-path-verified Knowledge source Artifact with no remaining reference,
-  and delegates physical CAS reclamation to the Knowledge content owner after
-  commit. Artifact registration removal alone never authorizes byte deletion.
-- A Knowledge document with active import or derivation work is not removable.
-  Successful removal is a hard application-state cutover rather than a tombstone:
-  FTS and Units are removed explicitly, the affected Library's immutable vector
-  generation metadata is invalidated, and any replacement generation is rebuilt
-  from the remaining corpus. Cleanup failure may leave reclaimable app-owned bytes
-  but cannot make the document searchable again.
+- Knowledge removal atomically deactivates the library membership unless import or derivation work is active. Search and corpus fingerprints exclude inactive memberships immediately. Index convergence follows the committed change.
+- Removal retains source artifacts, canonical lineage and task history. Reimporting identical content into the library can reactivate the same document. Physical reclamation belongs to content retention, independently of the membership command. See [Knowledge Base boundary](knowledge-base-boundary.md).
 
 ## Verification
 

@@ -174,6 +174,9 @@ def test_cancel_is_scoped_to_domain_and_queued_work_never_runs(storage, schedule
     assert ml.runs == []
     assert ml.cancels == ["same-reference"]
     assert knowledge.runs == ["same-reference"]
+    for domain in (JobDomain.ML, JobDomain.KNOWLEDGE):
+        assert not scheduler.capabilities(domain, "same-reference").can_cancel
+        assert not scheduler.request_cancel(domain, "same-reference")
     assert _job(storage, JobDomain.ML, "same-reference").status is JobStatus.CANCELLED
     assert _job(storage, JobDomain.KNOWLEDGE, "same-reference").status is JobStatus.SUCCEEDED
 
