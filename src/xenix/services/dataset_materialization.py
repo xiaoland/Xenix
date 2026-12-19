@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,17 +44,32 @@ class PreparedSource:
 
 
 class DatasetBatch:
-    """Use inside DatasetService.registration_batch. Each stage releases its frames before the next file.
+    """Prepare files inside DatasetService.prepare_batch, releasing each file's frames before the next.
 
-    Receipts are provisional until the surrounding block succeeds. Propagate errors out of the block
-    to discard every staged file, including a partially written sheet.
+    Receipts are provisional until the transaction commits. Pass this batch to append_user_message
+    to register with its message, or commit inside register_in for a standalone registration.
     """
 
-    def __init__(self, sessions: sessionmaker[Session], paths: AppPaths, cleanup: ExitStack) -> None:
+    def __init__(
+        self, sessions: sessionmaker[Session], paths: AppPaths, cleanup: ExitStack,
+        register: Callable[[Session, PreparedSource], None],
+    ) -> None:
         self._session_factory = sessions
         self._paths = paths
         self._cleanup = cleanup
-        self.sources: list[PreparedSource] = []
+        self._register = register
+        self._sources: list[PreparedSource] = []
+
+    @contextmanager
+    def register_in(self, session: Session) -> Iterator[None]:
+        """Add rows to the caller's transaction. The caller commits inside this block.
+
+        A failed commit propagates to prepare_batch, which removes every provisional file.
+        """
+        for source in self._sources:
+            self._register(session, source)
+        yield
+        self._cleanup.pop_all()
 
     def stage(self, input_data: RegisterDatasetInput) -> RegisteredDatasetAttachment:
         source_path = Path(input_data.source_path).expanduser()
@@ -94,7 +110,7 @@ class DatasetBatch:
                 preview_columns=frame.columns,
             )
             prepared.append(PreparedTable(item, output, table.sheet_name, table.sheet_index))
-        self.sources.append(PreparedSource(input_data, source_path, source_format, prepared))
+        self._sources.append(PreparedSource(input_data, source_path, source_format, prepared))
         items = [table.item for table in prepared]
         return RegisteredDatasetAttachment(**items[0].model_dump(), datasets=items)
 

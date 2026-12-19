@@ -93,23 +93,17 @@ class DatasetService:
 
     def register_dataset_attachment(self, input_data: RegisterDatasetInput) -> RegisteredDatasetAttachment:
         """登记一个文件的全部工作表。再次传入同一路径会新建副本，复用已有表请传 dataset_id。"""
-        with self.registration_batch() as batch:
-            return batch.stage(input_data)
+        with self.prepare_batch() as batch:
+            receipt = batch.stage(input_data)
+            with self._session_factory() as session, batch.register_in(session):
+                session.commit()
+            return receipt
 
     @contextmanager
-    def registration_batch(self) -> Iterator[DatasetBatch]:
-        """同一提交的文件逐个准备，正常退出时一次登记。异常或关闭迭代器会清理整批副本。
-
-        仅在退出后使用回执。已登记的数据独立于后续消息的追加和撤销。
-        """
+    def prepare_batch(self) -> Iterator[DatasetBatch]:
+        """逐个准备副本，退出时清理所有未提交文件。将整批交给 append_user_message 与消息一起提交。"""
         with ExitStack() as cleanup:
-            batch = DatasetBatch(self._session_factory, self._paths, cleanup)
-            yield batch
-            with self._session_factory() as session:
-                for source in batch.sources:
-                    self._register_source(session, source)
-                session.commit()
-                cleanup.pop_all()
+            yield DatasetBatch(self._session_factory, self._paths, cleanup, self._register_source)
 
     def _register_source(self, session: Session, source: PreparedSource) -> None:
         now = _utc_now()

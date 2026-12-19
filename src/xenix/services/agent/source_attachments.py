@@ -23,7 +23,7 @@ class SourceAttachmentInput(SQLModel):
 def stage_source_attachment(
     batch: DatasetBatch, source: SourceAttachmentInput, *, project_id: int | None,
 ) -> list[DatasetAttachmentInput]:
-    """按工作表顺序准备附件，整批退出后才可用这些编号追加消息。"""
+    """按工作表顺序准备附件。编号与用户消息一起提交，追加失败时回收副本。"""
     try:
         source_path = Path(source.file_path).expanduser().resolve(strict=True)
     except (OSError, RuntimeError) as exc:

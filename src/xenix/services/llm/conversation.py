@@ -15,8 +15,8 @@ import copy
 import logging
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from typing import Any
+from contextlib import AbstractContextManager, contextmanager, nullcontext
+from typing import Any, Protocol
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, select
@@ -86,6 +86,14 @@ from .tool_registry import (
 )
 
 LOGGER = logging.getLogger(__name__)
+
+
+class PreparedAttachments(Protocol):
+    """Attachment owner registers files only for an accepted, non-duplicate message."""
+
+    def register_in(self, session: Session) -> AbstractContextManager[None]:
+        """Stage registrations in the writer's transaction. Retain files only after its commit returns."""
+        ...
 
 
 class LLMConversationService(TitleGenerationMixin):
@@ -306,8 +314,12 @@ class LLMConversationService(TitleGenerationMixin):
         input_data: AppendUserMessageInput,
         *,
         expected_frontier_id: int | None = None,
+        attachments: PreparedAttachments | None = None,
     ) -> ConversationSnapshot:
-        """新消息提交后解除暂停。重复提交只读快照。替换时在同一事务核对、截断和追加，确认失效会保留原历史。"""
+        """新消息与附件登记一起提交并解除暂停。重复提交只读快照，不登记附件。
+
+        替换时在同一事务核对、截断和追加。确认失效时原历史和已登记的数据不变。
+        """
         client_submission_id = input_data.client_submission_id.strip()
         if not client_submission_id:
             raise ValidationError("Client submission ID cannot be empty.")
@@ -350,7 +362,8 @@ class LLMConversationService(TitleGenerationMixin):
                         self._repository.append_message(session, row)
                         thread.updated_at = _utc_now()
                         session.add(thread)
-                        session.commit()
+                        with attachments.register_in(session) if attachments is not None else nullcontext():
+                            session.commit()
                         # A new explicit User Message is the only re-entry
                         # command.  It never automatically replays the paused
                         # ToolResult frontier.

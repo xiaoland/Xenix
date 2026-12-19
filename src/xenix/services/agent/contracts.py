@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 class SubmitUserTurnInput(SQLModel):
     """已追加的提交在同一会话按 client_submission_id 去重，重试只返回快照。
 
-    source_attachments 整批导入，任一文件准备失败或准备时关闭流会撤销本批，修复后可重交原文件。
-    导入成功后数据独立保留，即使随后消息追加失败。要复用已登记的表，请传 dataset_attachments。
+    source_attachments 整批与消息一起登记。准备失败、准备时关闭流或追加被拒均不留副本，可重交原文件。
+    提交成功后，编辑或删除消息不会删除数据。复用已登记的表请传 dataset_attachments。
     """
 
     thread_id: int | None = None

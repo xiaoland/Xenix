@@ -18,6 +18,7 @@ from uuid import uuid4
 from ...exceptions import NotFoundError, ValidationError, report_exception
 from ...observability import start_span
 from ..dataset_contracts import DatasetAttachmentInput, DatasetSourcePresentation
+from ..dataset_materialization import DatasetBatch
 from ..dataset_service import DatasetService
 from ..llm import (
     AppendUserMessageInput,
@@ -323,20 +324,7 @@ class AgentHarnessService:
                 raise ValidationError("No chat model is configured.")
             if selected and selected != current:
                 self._conversation_service.set_thread_model(thread_id, selected)
-            imported = yield from self._prepare_attachments(input_data, thread, submission_id)
-            blocks = self._user_content_blocks(
-                input_data.text,
-                [*input_data.dataset_attachments, *imported],
-            )
-            snapshot = self._conversation_service.append_user_message(
-                AppendUserMessageInput(
-                    thread_id=thread_id,
-                    client_submission_id=submission_id,
-                    content_blocks=blocks,
-                    replacement=input_data.replacement,
-                ),
-                expected_frontier_id=claim.expected_frontier_id,
-            )
+            snapshot = yield from self._append_turn(input_data, thread, claim)
 
             yield TurnSnapshot(
                 client_submission_id=submission_id,
@@ -371,23 +359,35 @@ class AgentHarnessService:
             if titled_snapshot is not None:
                 yield TitleUpdated(snapshot=titled_snapshot)
 
-    def _prepare_attachments(
-        self, request: SubmitUserTurnInput, thread: ConversationThreadRow, submission_id: str,
-    ) -> Generator[AttachmentImportEvent, None, list[DatasetAttachmentInput]]:
+    def _append_turn(
+        self, request: SubmitUserTurnInput, thread: ConversationThreadRow, claim: SubmissionClaim,
+    ) -> Generator[AttachmentImportEvent, None, ConversationSnapshot]:
+        def append(datasets: list[DatasetAttachmentInput], batch: DatasetBatch | None = None) -> ConversationSnapshot:
+            return self._conversation_service.append_user_message(
+                AppendUserMessageInput(
+                    thread_id=thread.id,
+                    client_submission_id=claim.client_submission_id,
+                    content_blocks=self._user_content_blocks(request.text, datasets),
+                    replacement=request.replacement,
+                ),
+                expected_frontier_id=claim.expected_frontier_id,
+                attachments=batch,
+            )
+
         if not request.source_attachments:
-            return []
+            return append(request.dataset_attachments)
         if self._dataset_service is None:
             raise ValidationError("Source attachment import requires the dataset service.")
 
         def progress(index: int, status: AttachmentImportStatus) -> AttachmentImportEvent:
             return AttachmentImportEvent(
                 thread_id=thread.id,
-                client_submission_id=submission_id,
+                client_submission_id=claim.client_submission_id,
                 attachment_import=AttachmentImportProgress(source_index=index, status=status),
             )
 
-        items: list[DatasetAttachmentInput] = []
-        with self._dataset_service.registration_batch() as batch:
+        items = list(request.dataset_attachments)
+        with self._dataset_service.prepare_batch() as batch:
             for index, source in enumerate(request.source_attachments):
                 yield progress(index, AttachmentImportStatus.PENDING)
                 try:
@@ -395,7 +395,7 @@ class AgentHarnessService:
                 except Exception:
                     yield progress(index, AttachmentImportStatus.FAILED)
                     raise
-        return items
+            return append(items, batch)
 
     def _sample_until_client_frontier(
         self,

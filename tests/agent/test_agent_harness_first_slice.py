@@ -33,7 +33,7 @@ class EmptyToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def test_source_batch_rolls_back_on_close_or_late_failure_and_retries_once(storage, app_paths, tmp_path):
+def test_source_batch_rolls_back_on_close_or_late_failure_and_retries_once(storage, app_paths, tmp_path, monkeypatch):
     class Provider:
         def complete(self, messages, _tools):
             return ProviderResponse(assistant_content_blocks=[{"type": "text", "text": "Ready."}])
@@ -67,6 +67,19 @@ def test_source_batch_rolls_back_on_close_or_late_failure_and_retries_once(stora
     assert not harness.get_thread_snapshot(thread_id).messages
 
     second.write_text("x,y\n3,4\n", encoding="utf-8")
+    with monkeypatch.context() as patch:
+        create = datasets._datasets.create
+
+        def fail_after_write(session, row):
+            create(session, row)
+            raise OSError("registration failed")
+
+        patch.setattr(datasets._datasets, "create", fail_after_write)
+        with pytest.raises(OSError, match="registration failed"):
+            list(harness.submit_user_turn_stream(request))
+    assert not datasets.list_datasets()
+    assert not list(copies.glob("*.parquet"))
+    assert not harness.get_thread_snapshot(thread_id).messages
     list(harness.submit_user_turn_stream(request))
     ids = {row.id for row in datasets.list_datasets()}
     assert len(ids) == 2
@@ -76,6 +89,16 @@ def test_source_batch_rolls_back_on_close_or_late_failure_and_retries_once(stora
     assert {row.id for row in datasets.list_datasets()} == ids
     list(harness.submit_user_turn_stream(SubmitUserTurnInput(thread_id=thread_id, text="Continue")))
     assert not harness.is_thread_paused(thread_id)
+    before = [message.id for message in harness.get_thread_snapshot(thread_id).messages]
+    stale = SubmitUserTurnInput(
+        thread_id=thread_id, text="Changed", source_attachments=request.source_attachments,
+        replacement=UserMessageReplacement(message_id=before[0]),
+    )
+    with pytest.raises(ValidationError, match="following this edit have changed"):
+        list(harness.submit_user_turn_stream(stale))
+    assert {row.id for row in datasets.list_datasets()} == ids
+    assert len(list(copies.glob("*.parquet"))) == 2
+    assert [message.id for message in harness.get_thread_snapshot(thread_id).messages] == before
 
 
 @pytest.mark.parametrize("arrives_during_tool", [False, True])
