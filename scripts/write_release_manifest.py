@@ -27,18 +27,29 @@ def _optional_positive_int(name: str) -> int | None:
     return value
 
 
-def main() -> int:
-    root = Path(__file__).resolve().parents[1]
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    release = tomllib.loads((root / "release.toml").read_text(encoding="utf-8"))
-    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
-    configured_commit = os.environ.get("XENIX_BUILD_COMMIT", "").strip().lower()
-    if configured_commit and configured_commit != commit:
-        raise RuntimeError(
-            "Release manifest commit does not match the packaged build commit."
-        )
+def _runtime_artifact(directory: Path, catalog: dict, artifact_type: str) -> dict:
+    name = catalog["artifact_name"]
+    if not isinstance(name, str) or name in {"", ".", ".."} or Path(name).name != name:
+        raise RuntimeError(f"Unsafe runtime artifact name for {directory.name}.")
+    archive = directory / name
+    if (
+        not archive.is_file()
+        or archive.stat().st_size != catalog["artifact_bytes"]
+        or _sha256(archive) != catalog["artifact_sha256"]
+    ):
+        raise RuntimeError(f"{directory.name} runtime artifact does not match its catalog.")
+    return {
+        "type": artifact_type,
+        "path": f"{directory.name}/{name}",
+        "name": name,
+        "bytes": catalog["artifact_bytes"],
+        "sha256": catalog["artifact_sha256"],
+    }
+
+
+def collect_artifacts(dist: Path) -> list[dict]:
     artifacts = []
-    for path in sorted((root / "dist" / "velopack").glob("*")):
+    for path in sorted((dist / "velopack").glob("*")):
         if path.is_file():
             artifact_type = "update_feed" if path.name in {
                 "assets.win-x64-stable.json",
@@ -54,7 +65,7 @@ def main() -> int:
                     "sha256": _sha256(path),
                 }
             )
-    catalog_path = root / "dist" / "knowledge-ocr" / "runtime_catalog.json"
+    catalog_path = dist / "knowledge-ocr" / "runtime_catalog.json"
     if not catalog_path.is_file():
         raise RuntimeError("Knowledge OCR runtime catalog is missing from the release.")
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
@@ -68,25 +79,38 @@ def main() -> int:
         "model_pack_id",
     }:
         raise RuntimeError("Knowledge OCR runtime catalog shape is invalid.")
-    artifact_name = str(catalog.get("artifact_name") or "")
-    if Path(artifact_name).name != artifact_name or artifact_name in {"", ".", ".."}:
-        raise RuntimeError("Knowledge OCR runtime artifact name is unsafe.")
-    ocr_archive = catalog_path.parent / artifact_name
+    artifacts.append(_runtime_artifact(catalog_path.parent, catalog, "knowledge_ocr_runtime"))
+
+    vector_path = dist / "knowledge-vector" / "vector_catalog.json"
+    embedded = dist / "xenix" / "_internal" / "xenix" / "resources" / vector_path.name
+    if not vector_path.is_file() or not embedded.is_file():
+        raise RuntimeError("Knowledge vector runtime catalog is missing from the release.")
+    data = vector_path.read_bytes()
+    if embedded.read_bytes() != data:
+        raise RuntimeError("Knowledge vector runtime catalog differs from the packaged copy.")
+    vector = json.loads(data)
     if (
-        not ocr_archive.is_file()
-        or ocr_archive.stat().st_size != catalog.get("artifact_bytes")
-        or _sha256(ocr_archive) != catalog.get("artifact_sha256")
+        not isinstance(vector, dict)
+        or vector.keys() != {"schema_version", "artifact_name", "artifact_bytes", "artifact_sha256", "files"}
+        or vector["schema_version"] != 1
+        or not isinstance(vector["files"], dict)
+        or not vector["files"]
+        or vector["artifact_name"] != f"xenix-vector-{vector['artifact_sha256']}.zip"
     ):
-        raise RuntimeError("Knowledge OCR runtime artifact does not match its catalog.")
-    artifacts.append(
-        {
-            "type": "knowledge_ocr_runtime",
-            "path": f"knowledge-ocr/{ocr_archive.name}",
-            "name": ocr_archive.name,
-            "bytes": ocr_archive.stat().st_size,
-            "sha256": _sha256(ocr_archive),
-        }
-    )
+        raise RuntimeError("Knowledge vector runtime catalog identity is invalid.")
+    artifacts.append(_runtime_artifact(vector_path.parent, vector, "knowledge_vector_runtime"))
+    return artifacts
+
+
+def write_manifest(root: Path, commit: str) -> Path:
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    release = tomllib.loads((root / "release.toml").read_text(encoding="utf-8"))
+    configured_commit = os.environ.get("XENIX_BUILD_COMMIT", "").strip().lower()
+    if configured_commit and configured_commit != commit:
+        raise RuntimeError(
+            "Release manifest commit does not match the packaged build commit."
+        )
+    artifacts = collect_artifacts(root / "dist")
     tag = os.environ.get("XENIX_RELEASE_TAG", "").strip() or None
     promotion_pr = _optional_positive_int("XENIX_PROMOTION_PR")
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip() or None
@@ -104,7 +128,7 @@ def main() -> int:
                 "Public release manifest requires GitHub workflow run identity."
             )
     manifest = {
-        "schema_version": 3,
+        "schema_version": 4,
         "version": project["version"],
         "commit": commit,
         "release": {
@@ -128,7 +152,13 @@ def main() -> int:
     }
     destination = root / "dist" / "release-manifest.json"
     destination.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(destination)
+    return destination
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parents[1]
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+    print(write_manifest(root, commit))
     return 0
 
 

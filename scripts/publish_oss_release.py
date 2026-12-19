@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -28,9 +29,10 @@ FEED_PUBLICATION_ORDER = (
     ASSETS_FEED_NAME,
     CANONICAL_FEED_NAME,
 )
-MANIFEST_SCHEMA_VERSION = 3
+MANIFEST_SCHEMA_VERSION = 4
 RELEASE_PROTOCOL_VERSION = 1
-ARTIFACT_TYPES = {"desktop_release", "update_feed", "knowledge_ocr_runtime"}
+ARTIFACT_TYPES = {"desktop_release", "update_feed", "knowledge_ocr_runtime", "knowledge_vector_runtime"}
+SETUP_SIZE_LIMIT = 300_000_000
 _COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 _STABLE_SEMVER_PATTERN = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 _UPLOAD_THRESHOLD = 64 * 1024 * 1024
@@ -113,8 +115,10 @@ def validated_artifacts(
     expected_commit: str,
     expected_promotion_pr: int | None,
     expected_repository: str | None = None,
+    allow_legacy_cleanup: bool = False,
 ) -> list[dict]:
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != MANIFEST_SCHEMA_VERSION:
+    schemas = (3, MANIFEST_SCHEMA_VERSION) if allow_legacy_cleanup else (MANIFEST_SCHEMA_VERSION,)
+    if not isinstance(manifest, dict) or manifest.get("schema_version") not in schemas:
         raise RuntimeError("Release manifest schema is unsupported.")
     version = manifest.get("version")
     release = manifest.get("release")
@@ -157,6 +161,7 @@ def validated_artifacts(
     validated: list[dict] = []
     names: set[str] = set()
     ocr_count = 0
+    vector_count = 0
     for item in artifacts:
         if not isinstance(item, dict) or item.keys() != {
             "type",
@@ -190,9 +195,15 @@ def validated_artifacts(
             raise RuntimeError("Release artifact identity is invalid.")
         names.add(name)
         ocr_count += artifact_type == "knowledge_ocr_runtime"
+        if artifact_type == "knowledge_vector_runtime":
+            if name != f"xenix-vector-{item['sha256']}.zip" or raw_path != f"knowledge-vector/{name}":
+                raise RuntimeError("Knowledge vector runtime artifact identity is invalid.")
+            vector_count += 1
         validated.append(item)
     if ocr_count != 1:
         raise RuntimeError("Release must contain exactly one Knowledge OCR runtime.")
+    if vector_count != (0 if manifest["schema_version"] == 3 else 1):
+        raise RuntimeError("Knowledge vector runtime count is invalid for this manifest schema.")
     return validated
 
 
@@ -212,6 +223,10 @@ def partition_artifacts(
     ]
     if len(setups) != 1:
         raise RuntimeError("Release must contain exactly one Windows Setup.")
+    if setups[0]["bytes"] >= SETUP_SIZE_LIMIT:
+        raise RuntimeError(
+            f"Windows Setup is {setups[0]['bytes']} bytes, must be smaller than {SETUP_SIZE_LIMIT} bytes."
+        )
     if set(feeds) != FEED_NAMES or any(
         item["type"] != "update_feed" for item in feeds.values()
     ):
@@ -623,14 +638,11 @@ def _optional_positive_int(raw: str) -> int | None:
 
 
 def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
-    """Delete orphaned immutable objects left by a failed publish.
-
-    A transient failure after the immutable uploads leaves the versioned
-    package and OCR objects plus the manifest, while the canonical feed still
-    points at the previous release. Removing only those immutable objects lets
-    an unchanged-tag retry converge instead of failing closed on a byte
-    mismatch caused by a non-reproducible rebuild.
-    """
+    """Remove a failed tag's own Velopack packages and immutable manifest."""
+    if not tag.startswith("v"):
+        raise RuntimeError("Release cleanup requires a vX.Y.Z tag.")
+    version = tag[1:]
+    target_version = _stable_semver(version)
     manifest_key = f"published/release-manifests/{tag}.json"
     if not store.exists(manifest_key):
         print(f"cleanup_manifest_missing key={manifest_key}")
@@ -638,20 +650,30 @@ def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
     manifest = json.loads(store.read(manifest_key))
     if not isinstance(manifest, dict):
         raise RuntimeError("Release manifest is not an object.")
-    artifacts = manifest.get("artifacts")
-    if not isinstance(artifacts, list):
-        raise RuntimeError("Release manifest has no artifacts.")
-    excluded = FEED_NAMES | {
-        str(item.get("name") or "")
-        for item in artifacts
-        if isinstance(item, dict)
-        and item.get("type") == "desktop_release"
-        and str(item.get("name") or "").endswith("-Setup.exe")
-    }
+    artifacts = validated_artifacts(
+        manifest,
+        expected_tag=tag,
+        expected_commit=str(manifest.get("commit", "")),
+        expected_promotion_pr=None,
+        allow_legacy_cleanup=True,
+    )
+    canonical_key = f"published/{CANONICAL_FEED_NAME}"
+    if store.exists(canonical_key):
+        current = current_release_version(store.read(canonical_key))
+        if current is not None and target_version <= _stable_semver(current):
+            raise RuntimeError(f"Cannot clean {tag}: canonical release is {current}.")
+
+    release_path = Path(__file__).resolve().parents[1] / "release.toml"
+    with release_path.open("rb") as stream:
+        app = tomllib.load(stream)["application"]
+    package_prefix = f"{app['pack_id']}-{version}-{app['channel']}"
+    package_names = {f"{package_prefix}-{kind}.nupkg" for kind in ("full", "delta")}
     keys = [
         f"published/{item['name']}"
         for item in artifacts
-        if isinstance(item, dict) and item.get("name") not in excluded
+        if item["type"] == "desktop_release"
+        and item["name"] in package_names
+        and item["path"] == f"velopack/{item['name']}"
     ] + [manifest_key]
     for key in keys:
         if store.exists(key):
@@ -667,7 +689,7 @@ def main() -> int:
         "--cleanup-orphans",
         dest="cleanup_tag",
         default="",
-        help="Delete orphaned immutable objects for a release tag instead of publishing.",
+        help="Delete a failed tag's versioned packages and manifest.",
     )
     parser.add_argument(
         "--manifest",
