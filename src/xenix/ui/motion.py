@@ -17,6 +17,10 @@ from PySide6.QtWidgets import (
 
 
 def duration(widget: QWidget, limit: int) -> int:
+    """Return the permitted milliseconds for this transition. Zero means apply the final state immediately.
+
+    Query motion.duration at the point of use so all surfaces observe the same motion policy.
+    """
     if not widget.isVisible():
         return 0
     hint = widget.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, widget)

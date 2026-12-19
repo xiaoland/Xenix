@@ -201,7 +201,7 @@ def test_analysis_search_opens_in_place_and_supports_keyboard_navigation(
 
 
 def test_search_retargets_from_visible_edge_without_moving_the_field(qtbot, ui_artifacts, tmp_path, monkeypatch):
-    from xenix.ui import analysis_search, motion
+    from xenix.ui import motion
     from xenix.ui.analysis_search import SearchEntry
 
     window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
@@ -209,7 +209,6 @@ def test_search_retargets_from_visible_edge_without_moving_the_field(qtbot, ui_a
     qtbot.waitUntil(window.isActiveWindow)
     editor = window._thread_detail_view.composer.editor
     editor.setFocus()
-    monkeypatch.setattr(analysis_search, "duration", lambda _widget, limit: limit)
     monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
     search = window._search
     field, listing, slide = search._query, search._listing, search._expand
@@ -286,10 +285,10 @@ def test_search_reduced_motion_and_window_hide(qtbot, ui_artifacts, tmp_path):
 def test_inspector_slides_both_ways_and_reverses_in_place(
     qtbot, ui_artifacts, tmp_path, monkeypatch, opener,
 ) -> None:
-    from xenix.ui import inspector_slide
+    from xenix.ui import motion
 
     window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    monkeypatch.setattr(inspector_slide, "duration", lambda _widget, limit: limit)
+    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
     button = getattr(window, opener)
     slide = window._inspector_slide._slide
     available = window._workbench.width()

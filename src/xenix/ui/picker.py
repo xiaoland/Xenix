@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
 
 from ..resources import package_resource_path
 from .design import style_combo
-from .motion import duration
+from . import motion
 
 
 class Picker(QComboBox):
@@ -70,7 +70,7 @@ class Picker(QComboBox):
     def _move_edge(self, opening: bool) -> None:
         self._slide.stop()
         target = 1.0 if opening else 0.0
-        ms = duration(self, 155 if opening else 110)
+        ms = motion.duration(self, 155 if opening else 110)
         ms = round(ms * abs(target - self._fraction) ** 0.5)
         if not ms or not self.window().isActiveWindow():
             self._place(target)

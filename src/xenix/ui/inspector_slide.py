@@ -8,7 +8,7 @@ from PySide6.QtCore import QEasingCurve, QSignalBlocker, QVariantAnimation
 from PySide6.QtGui import QHideEvent, QPaintEvent, QPainter, QPixmap, QResizeEvent
 from PySide6.QtWidgets import QSplitter, QWidget
 
-from .motion import duration
+from . import motion
 
 
 class InspectorSlide(QWidget):
@@ -40,7 +40,7 @@ class InspectorSlide(QWidget):
         self._slide.stop()
         self.setMinimumWidth(0)
         target = 0
-        ms = duration(self._splitter, 210 if opened else 180)
+        ms = motion.duration(self._splitter, 210 if opened else 180)
         if opened:
             self._closing_frame = None
             self.show()

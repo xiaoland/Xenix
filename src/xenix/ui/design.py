@@ -33,7 +33,8 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from ..resources import package_resource_path
-from .motion import ButtonFill, TabIndicator, duration, reveal, tween
+from . import motion
+from .motion import ButtonFill, TabIndicator, reveal, tween
 
 
 @dataclass(frozen=True)
@@ -354,7 +355,7 @@ class _ScrollThumb(QObject):
             return
         self._visible = visible
         target = float(visible)
-        ms = duration(self._bar, 80 if visible else 155)
+        ms = motion.duration(self._bar, 80 if visible else 155)
         if ms:
             tween(self._fade, self._effect.opacity(), target, ms)
         else:

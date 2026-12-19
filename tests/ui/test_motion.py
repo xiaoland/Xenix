@@ -128,7 +128,7 @@ def test_back_to_latest_yields_to_reader_and_does_not_sweep_long_history(qtbot, 
 def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbot, monkeypatch, compact, above):
     from xenix.ui import picker
 
-    monkeypatch.setattr(picker, "duration", lambda _widget, limit: limit)
+    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
     owner = QWidget()
     qtbot.addWidget(owner)
     owner.resize(400, 230)
@@ -168,6 +168,9 @@ def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbo
     assert box.view().currentIndex().row() == box.currentIndex() == 0
     slide.setCurrentTime(slide.duration())
     assert overlay.mask().isEmpty()
+    # Deliver Qt's queued popup activation before the next key sequence. Even a plain
+    # QComboBox otherwise activates its already hidden popup after Return on offscreen.
+    QApplication.processEvents()
     qtbot.keyClick(box.view(), Qt.Key.Key_Down)
     qtbot.keyClick(box.view(), Qt.Key.Key_Return)
     assert changes == [1] and not overlay.isVisible()

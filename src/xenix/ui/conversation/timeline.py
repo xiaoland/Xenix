@@ -31,7 +31,8 @@ from ...services.agent import (
 )
 from ..design import apply_theme, style_button, style_scrollbar
 from ..icons import scroll_to_bottom_icon
-from ..motion import PopIn, duration, reveal, tween
+from .. import motion
+from ..motion import PopIn, reveal, tween
 from ..semantic_identity import identify
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
 from .widgets import ChatMessageBubble, ConnectionRetryItem, ToolCallItem, UsageOverviewItem
@@ -457,7 +458,7 @@ class ChatTimeline(QWidget):
 
     def _handle_scroll_to_bottom_clicked(self) -> None:
         bar = self._scroll.verticalScrollBar()
-        ms = duration(self, 175)
+        ms = motion.duration(self, 175)
         # A long animated sweep makes distant content unreadable.
         if ms and bar.maximum() - bar.value() <= 2 * bar.pageStep():
             tween(self._jump, bar.value(), bar.maximum(), ms)
