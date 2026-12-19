@@ -90,6 +90,31 @@ def recorded_model(storage):
     return AuditReference(kind="model", id=105)
 
 
+def test_attachable_tables_are_independent_of_the_results_page(storage, app_paths, recorded_model):
+    from xenix.services.dataset_service import DatasetService
+
+    datasets = DatasetService(storage.session_factory, app_paths)
+    with storage.session_factory() as session:
+        session.add_all(
+            DatasetRow(
+                id=500 + n, project_id=101, name=f"Later {n}", source_path=f"{n}.csv",
+                source_format=DatasetSourceFormat.CSV, ml_task_id=103 if n == 0 else None,
+            ) for n in range(51)
+        )
+        session.add(ConversationMessageRow(
+            thread_id=201, sequence_index=0, kind=ConversationMessageKind.USER,
+            content_payload={"blocks": [{"type": "dataset", "dataset_id": key} for key in [102, *range(501, 551)]]},
+        ))
+        session.commit()
+
+    assert datasets.list_workspace_datasets(None, thread_id=202) == []
+    assert datasets.list_workspace_datasets(None) == []
+    for project_id in (None, 101):
+        rows = datasets.list_workspace_datasets(project_id, thread_id=201)
+        assert len(rows) == len({row.id for row in rows}) == 52
+        assert 102 in {row.id for row in rows}
+
+
 def test_current_thread_jobs_read_only_their_own_ml_rows(storage, recorded_model, monkeypatch):
     def reject_global_read(*args, **kwargs):
         pytest.fail("A current-thread job query read the global knowledge library")

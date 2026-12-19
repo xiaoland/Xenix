@@ -17,6 +17,7 @@ class SubmissionExecutor(Protocol):
         self,
         submission: SubmitUserTurnInput,
         *,
+        stream: Callable[[SubmitUserTurnInput], Iterable[AgentHarnessStreamEvent]],
         on_event: Callable[[AgentHarnessStreamEvent], None],
         on_failure: Callable[[str, Exception], None],
     ) -> None:
@@ -34,17 +35,14 @@ class ThreadedSubmissionExecutor:
     its next iterator/callback boundary.
     """
 
-    def __init__(
-        self,
-        stream: Callable[[SubmitUserTurnInput], Iterable[AgentHarnessStreamEvent]],
-    ) -> None:
-        self._stream = stream
+    def __init__(self) -> None:
         self._shutdown_requested = Event()
 
     def start(
         self,
         submission: SubmitUserTurnInput,
         *,
+        stream: Callable[[SubmitUserTurnInput], Iterable[AgentHarnessStreamEvent]],
         on_event: Callable[[AgentHarnessStreamEvent], None],
         on_failure: Callable[[str, Exception], None],
     ) -> None:
@@ -58,7 +56,7 @@ class ThreadedSubmissionExecutor:
             try:
                 if self._shutdown_requested.is_set():
                     return
-                for event in self._stream(submission):
+                for event in stream(submission):
                     if self._shutdown_requested.is_set():
                         return
                     on_event(event)

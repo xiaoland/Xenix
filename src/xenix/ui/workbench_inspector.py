@@ -73,7 +73,6 @@ class WorkbenchInspector(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._audit = audit
         self._artifacts = artifacts
         self._datasets = datasets
         self._thread_id: int | None = None
@@ -232,11 +231,7 @@ class WorkbenchInspector(QWidget):
         self.refresh(force=True)
 
     def has_attachable_data(self, *, thread_id: int | None, project_id: int | None) -> bool:
-        if project_id is not None and self._datasets.list_workspace_datasets(project_id):
-            return True
-        return thread_id is not None and any(
-            item.reference.kind == "dataset" for item in self._audit.list_outputs(ThreadScope(thread_id))
-        )
+        return bool(self._datasets.list_workspace_datasets(project_id, thread_id=thread_id))
 
     def show_task_results(self, task_id: int) -> None:
         self._set_tab(RESULTS_TAB)
@@ -356,13 +351,8 @@ class WorkbenchInspector(QWidget):
         return None
 
     def _refresh_data(self) -> None:
-        datasets = self._datasets.list_workspace_datasets(self._project_id) if self._project_id is not None else []
+        datasets = self._datasets.list_workspace_datasets(self._project_id, thread_id=self._thread_id)
         self._data = {dataset.id: dataset for dataset in datasets}
-        if self._thread_id is not None:
-            for result in self._audit.list_outputs(ThreadScope(self._thread_id)):
-                dataset_id = result.reference.id
-                if result.reference.kind == "dataset" and dataset_id not in self._data:
-                    self._data[dataset_id] = self._datasets.registered_dataset_summary(dataset_id)
 
     def _data_list(self) -> None:
         if not self._data:

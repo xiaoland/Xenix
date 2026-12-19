@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from ...exceptions import NotFoundError, ValidationError, report_exception
 from ...observability import start_span
-from ..dataset_contracts import DatasetAttachmentInput, DatasetAuditPresentation, DatasetSourcePresentation
+from ..dataset_contracts import DatasetAttachmentInput, DatasetSourcePresentation
 from ..dataset_service import DatasetService
 from ..llm import (
     AppendUserMessageInput,
@@ -232,46 +232,6 @@ class AgentHarnessService:
             )
             enriched.append(event.model_copy(update={"detail_blocks": detail_blocks}))
         return enriched
-
-    def resolve_session_dataset_audits(
-        self,
-        thread_id: int,
-    ) -> list[DatasetAuditPresentation]:
-        """Compose session membership from canonical messages and domain records."""
-
-        if self._dataset_service is None:
-            return []
-        snapshot = self._conversation_service.get_thread_snapshot(thread_id)
-        tool_call_ids: list[int] = []
-        dataset_ids: set[int] = set()
-        task_ids: set[int] = set()
-        for message in snapshot.messages:
-            if message.kind.value == "tool_call":
-                tool_call_ids.append(message.id)
-            elif message.kind.value == "user":
-                dataset_ids.update(
-                    block.dataset_id
-                    for block in blocks_from_payload(message.content_payload)
-                    if isinstance(block, DatasetBlock)
-                )
-            elif message.kind.value == "tool_result" and isinstance(message.value_payload, dict):
-                # Public handles establish membership only. Dataset/ML storage
-                # still owns provenance, including outputs completed after a timeout.
-                value = message.value_payload
-                for key in ("dataset_id", "result_dataset_id"):
-                    if isinstance(value.get(key), int):
-                        dataset_ids.add(value[key])
-                if isinstance(value.get("ml_task_id"), int):
-                    task_ids.add(value["ml_task_id"])
-                task_ids.update(
-                    task_id for task_id in value.get("task_ids", [])
-                    if isinstance(task_id, int)
-                )
-        return self._dataset_service.resolve_session_dataset_audits(
-            dataset_ids=dataset_ids,
-            tool_call_message_ids=tool_call_ids,
-            ml_task_ids=task_ids,
-        )
 
     def set_provider(self, provider: AgentProvider | None) -> None:
         self._provider = provider

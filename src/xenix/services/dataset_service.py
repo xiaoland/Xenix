@@ -49,6 +49,7 @@ from .storage.models import (
     DatasetWorkbookRow,
 )
 from .storage.repositories import DatasetRepository, MLTaskRepository, ProjectRepository
+from .storage.repositories.audit import AuditRepository
 from .tabular import (
     TabularRuntimeError,
     TabularSchema,
@@ -99,6 +100,7 @@ class DatasetService:
         self._paths = paths
         self._projects = ProjectRepository()
         self._datasets = DatasetRepository()
+        self._audit = AuditRepository()
 
     def register_dataset(self, input_data: RegisterDatasetInput) -> DatasetRow:
         """Register a source file by materializing an app-owned Parquet copy.
@@ -367,8 +369,17 @@ class DatasetService:
                 raise NotFoundError(f"Dataset '{dataset_id}' was not found.")
             return row
 
-    def list_workspace_datasets(self, project_id: int) -> list[RegisteredDatasetSummary]:
-        return [RegisteredDatasetSummary.from_row(row) for row in self.list_datasets(project_id)]
+    def list_workspace_datasets(
+        self, project_id: int | None, *, thread_id: int | None = None,
+    ) -> list[RegisteredDatasetSummary]:
+        """项目数据优先，再按时间逆序补齐本会话的附件、生成和引用数据。移动会话保留可复用数据。"""
+        with self._session_factory() as session:
+            rows = self._datasets.list_by_project(session, project_id) if project_id is not None else []
+            by_id = {row.id: row for row in rows}
+            if thread_id is not None:
+                for row in self._audit.thread_datasets(session, thread_id):
+                    by_id.setdefault(row.id, row)
+            return [RegisteredDatasetSummary.from_row(row) for row in by_id.values()]
 
     def registered_dataset_summary(self, dataset_id: int) -> RegisteredDatasetSummary:
         return RegisteredDatasetSummary.from_row(self.get_dataset(dataset_id))
@@ -417,30 +428,6 @@ class DatasetService:
         if not tool_call_message_id:
             return []
         return self.resolve_dataset_audits_for_tool_calls([tool_call_message_id])
-
-    def resolve_session_dataset_audits(
-        self,
-        *,
-        dataset_ids: Collection[int],
-        tool_call_message_ids: Collection[int],
-        ml_task_ids: Collection[int],
-    ) -> list[DatasetAuditPresentation]:
-        """List attached and produced datasets using persisted provenance only."""
-        with self._session_factory() as session:
-            ids = set(dataset_ids)
-            ids.update(row.dataset_id for row in self._datasets.list_derivations_by_tool_calls(
-                session, tool_call_message_ids,
-            ))
-            ids.update(row.id for row in self._datasets.list_by_ml_tasks(session, ml_task_ids))
-            audits = []
-            for dataset_id in ids:
-                dataset = self._datasets.get(session, dataset_id)
-                if dataset is None:
-                    raise NotFoundError(f"Dataset '{dataset_id}' was not found.")
-                audits.append(self._dataset_audit_presentation(
-                    session, dataset, self._datasets.get_derivation(session, dataset_id),
-                ))
-            return sorted(audits, key=lambda audit: (audit.created_at, audit.dataset_id))
 
     def resolve_dataset_audits_for_tool_calls(
         self,

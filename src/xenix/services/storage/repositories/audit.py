@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlalchemy import func, or_
+from sqlmodel import Session, col, select
 from sqlalchemy.orm import defer
 
 from ..models import (
@@ -80,6 +81,25 @@ class AuditRepository:
             ),
             references=self.thread_references(session, thread_id) if thread_id else set(),
         )
+
+    def thread_datasets(self, session: Session, thread_id: int) -> list[DatasetRow]:
+        """All attached, generated or explicitly referenced tables, independent of audit pagination."""
+        references = self.thread_references(session, thread_id)
+        dataset_ids = [key for kind, key in references if kind == "dataset"]
+        task_ids = [key for kind, key in references if kind == "task"]
+        origin = func.coalesce(DatasetDerivationRow.origin_thread_id, MLTaskRow.origin_thread_id)
+        statement = (
+            select(DatasetRow)
+            .outerjoin(DatasetDerivationRow, DatasetDerivationRow.dataset_id == DatasetRow.id)
+            .outerjoin(MLTaskRow, MLTaskRow.id == DatasetRow.ml_task_id)
+            .where(or_(
+                origin == thread_id,
+                col(DatasetRow.id).in_(dataset_ids),
+                col(DatasetRow.ml_task_id).in_(task_ids),
+            ))
+            .order_by(col(DatasetRow.created_at).desc(), col(DatasetRow.id).desc())
+        )
+        return list(session.exec(statement))
 
     def thread_references(self, session: Session, thread_id: int) -> set[tuple[str, int]]:
         references: set[tuple[str, int]] = set()

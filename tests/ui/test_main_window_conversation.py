@@ -55,7 +55,7 @@ class _ControlledExecutor:
         self.submissions: list[_RecordedSubmission] = []
         self.shutdown_calls = 0
 
-    def start(self, submission, *, on_event, on_failure) -> None:
+    def start(self, submission, *, stream, on_event, on_failure) -> None:
         self.submissions.append(_RecordedSubmission(submission, on_event, on_failure))
 
     def shutdown(self) -> None:
@@ -103,7 +103,7 @@ def _text_event(event_id: int, text: str) -> ChatbotEvent:
     )
 
 
-def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None):
+def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None, audit=None):
     executor = _ControlledExecutor()
     harness = _Harness()
     llm = llm_service or SimpleNamespace(model_options=lambda: [], default_fq_model_key=lambda: None)
@@ -117,8 +117,8 @@ def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_ser
         link_router=Mock(),
         history_port=HarnessHistoryAdapter(harness),
         project_workspace=projects,
-        audit=Mock(),
-        datasets=Mock(),
+        audit=audit or Mock(list_outputs=Mock(return_value=[])),
+        datasets=Mock(list_workspace_datasets=Mock(return_value=[])),
         jobs_factory=lambda owner: JobCenterView(Mock(list_jobs=Mock(return_value=[])), parent=owner),
         auxiliary_factory=lambda owner: AuxiliaryWindowCoordinator(
             owner, settings_factory=Mock(), knowledge_factory=None,
@@ -289,7 +289,6 @@ def test_inspector_slides_both_ways_and_reverses_in_place(
     from xenix.ui import inspector_slide
 
     window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    window._inspector._audit.list_outputs.return_value = []
     monkeypatch.setattr(inspector_slide, "duration", lambda _widget, limit: limit)
     button = getattr(window, opener)
     slide = window._inspector_slide._slide
@@ -319,7 +318,6 @@ def test_inspector_slides_both_ways_and_reverses_in_place(
 
 def test_inspector_with_animation_disabled_moves_in_one_step(qtbot, ui_artifacts, tmp_path) -> None:
     window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    window._inspector._audit.list_outputs.return_value = []
     window._splitter.setStyleSheet("QSplitter { widget-animation-duration: 0; }")
     window._inspect_button.click()
     assert window._splitter.sizes()[1] == window._inspector.width() > 0
@@ -329,7 +327,6 @@ def test_inspector_with_animation_disabled_moves_in_one_step(qtbot, ui_artifacts
 
 def test_inspector_remembers_width_when_reopened(qtbot, ui_artifacts, tmp_path) -> None:
     window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    window._inspector._audit.list_outputs.return_value = []
     # Keep the requested wide layout even on a 1024px Windows test desktop.
     window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     window.resize(1220, 730)
@@ -349,7 +346,6 @@ def test_fullscreen_sidebar_drag_resizes_the_sidebar_independently(qtbot, ui_art
     from tests.support.ui_queries import find_control
 
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    window._inspector._audit.list_outputs.return_value = []
     window._history_panel.open_thread(101)
     sidebar = find_control(window, "main.history.panel", QFrame)
     handle = find_control(window, "workbench.sidebar.resize", QSplitterHandle)
@@ -532,8 +528,8 @@ def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: 
     from tests.support.ui_queries import find_control, find_controls
     from xenix.ui.results_view import ResultsView
 
-    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    window._inspector._audit.list_outputs.return_value = []
+    audit = Mock(list_outputs=Mock(return_value=[]))
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path, audit=audit)
     assert not find_controls(window, "main.header.audit")
     window._history_panel.open_thread(102)
     find_control(window, "workbench.inspect", QPushButton).click()
@@ -549,7 +545,7 @@ def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: 
     assert jobs.isVisible() and jobs.window() is window and not results.isVisible()
     jobs.output_requested.emit(103, 101)
     qtbot.waitUntil(lambda: any(call.args[0].thread_id == 101 and call.kwargs.get("task_id") == 103
-                               for call in window._inspector._audit.list_outputs.call_args_list))
+                               for call in audit.list_outputs.call_args_list))
     assert window.conversation_thread_id == 101 and results.isVisible()
 
 
@@ -567,7 +563,6 @@ def test_inspector_tabs_fit_at_the_smallest_panel_width(qtbot, ui_artifacts, tmp
     assert QApplication.installTranslator(translator)
     try:
         window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-        window._inspector._audit.list_outputs.return_value = []
         window.resize(1050, 730)
         find_control(window, "workbench.inspect", QPushButton).click()
         panel = window._inspector
@@ -590,7 +585,6 @@ def test_new_analysis_closes_workspace_panel_and_keeps_global_tasks_reachable(
     from tests.support.ui_queries import find_control
 
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    window._inspector._audit.list_outputs.return_value = []
     header = find_control(window, "workbench.conversation.header", QWidget)
     inspect = find_control(window, "workbench.inspect", QPushButton)
     new = find_control(window, "main.history.new-thread", QPushButton)
