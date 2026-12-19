@@ -6,8 +6,8 @@ from PySide6.QtGui import QColor, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollBar, QTabWidget, QToolButton, QVBoxLayout, QWidget
 
 from xenix.ui import motion
+from xenix.ui.conversation import timeline as timeline_module
 from xenix.ui.conversation.composer import ChatComposer
-from xenix.ui.conversation.timeline import ChatTimeline
 from xenix.ui.design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs
 
 
@@ -99,8 +99,8 @@ def test_disabled_motion_and_editor_focus_outline_follow_the_surface(qtbot):
 
 
 def test_back_to_latest_yields_to_reader_and_does_not_sweep_long_history(qtbot, monkeypatch):
-    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
-    timeline = ChatTimeline()
+    monkeypatch.setattr(timeline_module, "duration", lambda _widget, limit: limit)
+    timeline = timeline_module.ChatTimeline()
     qtbot.addWidget(timeline)
     timeline.resize(560, 280)
     timeline._message_column.setMinimumHeight(2400)
@@ -133,22 +133,32 @@ def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbo
     qtbot.addWidget(owner)
     owner.resize(400, 230)
     box = picker.Picker(owner, compact=compact)
-    box.addItems(["First", "Second", "Third", "Fourth"])
-    box.setGeometry(30, 175 if above else 18, 170, 34)
+    # Qt can clamp the list to the physical screen, including the taskbar.
+    # Leave enough rows for the popup to extend clearly past the anchor.
+    box.addItems(["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"])
+    box.setGeometry(30, owner.height() - 34 if above else 18, 170, 34)
     screen = owner.screen().availableGeometry()
-    owner.move(screen.center().x() - 200, screen.bottom() - 245 if above else screen.top() + 20)
-    owner.show()
+    top = screen.bottom() + 1 - owner.height() if above else screen.top() + 20
+    owner.setGeometry(screen.center().x() - owner.width() // 2, top, owner.width(), owner.height())
+    with qtbot.waitExposed(owner):
+        owner.show()
     owner.activateWindow()
-    qtbot.waitUntil(owner.isActiveWindow)
+    qtbot.waitUntil(lambda: owner.isActiveWindow() and box.hasFocus())
     changes = []
     box.currentIndexChanged.connect(changes.append)
     effect = Qt.UIEffect.UI_AnimateCombo
     previous = QApplication.isEffectEnabled(effect)
-    qtbot.mouseClick(box, Qt.MouseButton.LeftButton)
     overlay = box.view().window()
+    slide = box._slide
+    # Let Qt deliver the native popup's expose and focus events before sending
+    # keys, without advancing the animation while the window is being mapped.
+    with qtbot.waitExposed(overlay):
+        qtbot.mouseClick(box, Qt.MouseButton.LeftButton)
+        slide.pause()
+    slide.resume()
     assert QApplication.isEffectEnabled(effect) == previous
     assert QApplication.activePopupWidget() is overlay
-    slide = box._slide
+    assert (overlay.geometry().center().y() < box.mapToGlobal(box.rect().center()).y()) == above
     slide.setCurrentTime(slide.duration() // 4)
     visible = overlay.mask().boundingRect()
     assert 0 < visible.height() < overlay.height()
@@ -163,10 +173,11 @@ def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbo
     closing = box._exit.height()
     assert 0 < closing < visible.height()
     assert box._exit.windowFlags() & Qt.WindowType.WindowTransparentForInput
-    box.showPopup()
-    assert box._exit is None and overlay.mask().boundingRect().height() == closing
-    assert box.view().currentIndex().row() == box.currentIndex() == 0
-    slide.setCurrentTime(slide.duration())
+    with qtbot.waitExposed(overlay):
+        box.showPopup()
+        assert box._exit is None and overlay.mask().boundingRect().height() == closing
+        assert box.view().currentIndex().row() == box.currentIndex() == 0
+        slide.setCurrentTime(slide.duration())
     assert overlay.mask().isEmpty()
     qtbot.keyClick(box.view(), Qt.Key.Key_Down)
     qtbot.keyClick(box.view(), Qt.Key.Key_Return)
