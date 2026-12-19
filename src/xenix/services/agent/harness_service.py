@@ -419,113 +419,45 @@ class AgentHarnessService:
             pending: PendingSampling | None = None
             active_pending_id: int | None = None
             try:
-                if self._provider is not None:
-                    retry_events: list[dict[str, Any]] = []
-                    started = self._conversation_service.begin_sampling(
-                        thread_id=thread_id,
-                        expected_frontier_id=frontier_id,
-                        tool_scope=scope,
+                for live in self._conversation_service.sample_existing_frontier_stream(
+                    thread_id=thread_id, expected_frontier_id=frontier_id, tool_scope=scope, provider=self._provider,
+                ):
+                    if isinstance(live, PendingSampling):
+                        pending = live
+                        continue
+                    if live.kind == "sampling_started":
+                        active_pending_id = live.pending_message_id
+                        self._register_cancel_event(active_pending_id)
+                    yield from self._project_live_event(
+                        live, thread_id=thread_id, client_submission_id=client_submission_id,
                     )
-                    active_pending_id = started.pending_message_id
-                    self._register_cancel_event(active_pending_id)
-                    yield self._thinking_event(
-                        thread_id,
-                        active_pending_id,
-                        client_submission_id=client_submission_id,
-                    )
-
-                    def record_retry(
-                        retry: LLMRetryEvent,
-                        event_log: list[dict[str, Any]] = retry_events,
-                    ) -> None:
-                        event_log.append(_retry_payload(retry))
-
-                    pending = self._conversation_service.complete_pending_sampling(
-                        pending_message_id=active_pending_id,
-                        provider=self._provider,
-                        retry_callback=record_retry,
-                    )
-                    if retry_events:
-                        yield LiveChatEvent(
-                            kind="connection",
-                            thread_id=thread_id,
-                            pending_message_id=active_pending_id,
-                            client_submission_id=client_submission_id,
-                            chatbot_event=build_llm_connection_chatbot_event(
-                                sampling_id=active_pending_id, retry_events=retry_events,
-                            ),
-                        )
-                else:
-                    for live in self._conversation_service.sample_existing_frontier_stream(
-                        thread_id=thread_id,
-                        expected_frontier_id=frontier_id,
-                        tool_scope=scope,
-                    ):
-                        if isinstance(live, ConversationLiveEvent) and live.kind == "sampling_started":
-                            active_pending_id = live.pending_message_id
-                            self._register_cancel_event(active_pending_id)
-                        if isinstance(live, PendingSampling):
-                            pending = live
-                            continue
-                        yield from self._project_live_event(
-                            live,
-                            thread_id=thread_id,
-                            client_submission_id=client_submission_id,
-                        )
                 if pending is None:
                     raise ValidationError("LLM sampling did not complete its pending exchange.")
 
-                active_pending_id = pending.pending_message_id
-                self._register_cancel_event(active_pending_id)
-                if not pending.staged_calls:
-                    final_snapshot = self._conversation_service.finalize_pending_assistant(active_pending_id)
-                    self._clear_cancel_event(active_pending_id)
-                    active_pending_id = None
-                    yield TurnSnapshot(
-                        pending_message_id=pending.pending_message_id,
-                        client_submission_id=client_submission_id,
-                        snapshot=final_snapshot, chatbot_events=self.project_chatbot_events(final_snapshot), is_final=True,
+                pending_id = pending.pending_message_id
+                if pending.tool_count and should_steer is not None and should_steer():
+                    # No tool has started. A steering message may replace this proposal.
+                    self._conversation_service.cancel_sampling(pending_id)
+                    snapshot = None
+                else:
+                    snapshot = self._conversation_service.settle_sampling(
+                        pending_id, cancel_requested=self._cancel_requested(pending_id),
                     )
-                    return
-                if should_steer is not None and should_steer():
-                    # The proposed batch has not executed, so there are no Tool
-                    # Results to settle before admitting the steering message.
-                    self._conversation_service.cancel_sampling(active_pending_id)
-                    self._clear_cancel_event(active_pending_id)
-                    active_pending_id = None
-                    yield from self._settled_events(
-                        thread_id, pending_message_id=pending.pending_message_id,
-                        client_submission_id=client_submission_id,
-                    )
-                    return
-                snapshot: ConversationSnapshot | None = None
-                for call in pending.staged_calls:
-                    snapshot = self._conversation_service.invoke_staged_tool(
-                        pending_message_id=active_pending_id,
-                        staged_call_message_id=call.staged_call_id,
-                        cancel_requested=self._cancel_requested(active_pending_id),
-                    )
-                self._clear_cancel_event(active_pending_id)
+                self._clear_cancel_event(pending_id)
                 active_pending_id = None
                 if snapshot is None:
-                    # A cancellation removes the pending placeholder and is intentionally not recoverable.
-                    snapshot = self._snapshot_if_thread_exists(thread_id)
-                    if snapshot is None:
-                        return
-                    yield TurnSnapshot(
-                        pending_message_id=pending.pending_message_id,
-                        client_submission_id=client_submission_id,
-                        snapshot=snapshot, chatbot_events=self.project_chatbot_events(snapshot), is_final=True,
+                    yield from self._settled_events(
+                        thread_id, pending_message_id=pending_id, client_submission_id=client_submission_id,
                     )
                     return
-                paused = self.is_thread_paused(thread_id)
+                finished = pending.tool_count == 0 or self.is_thread_paused(thread_id)
                 yield TurnSnapshot(
-                    pending_message_id=pending.pending_message_id,
+                    pending_message_id=pending_id,
                     client_submission_id=client_submission_id,
                     snapshot=snapshot, chatbot_events=self.project_chatbot_events(snapshot),
-                    is_final=paused,
+                    is_final=finished,
                 )
-                if paused:
+                if finished:
                     return
                 frontier_id = snapshot.messages[-1].id
             except ThreadPausedError:

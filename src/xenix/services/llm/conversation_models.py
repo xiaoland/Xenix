@@ -144,7 +144,7 @@ class PendingSampling:
 
     pending_message_id: int
     thread_id: int
-    staged_calls: tuple[StagedToolCall, ...] = ()
+    tool_count: int = 0
     has_assistant_output: bool = False
 
 

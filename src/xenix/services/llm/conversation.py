@@ -361,28 +361,6 @@ class LLMConversationService(TitleGenerationMixin):
                         messages=self._repository.list_messages(session, input_data.thread_id),
                     )
 
-    def sample_existing_frontier(
-        self,
-        *,
-        thread_id: int,
-        expected_frontier_id: int,
-        tool_scope: ToolScope | None = None,
-        fq_model_key: str | None = None,
-        provider: AgentProvider | None = None,
-        retry_callback: Callable[[LLMRetryEvent], None] | None = None,
-    ) -> PendingSampling:
-        pending = self.begin_sampling(
-            thread_id=thread_id,
-            expected_frontier_id=expected_frontier_id,
-            tool_scope=tool_scope or ToolScope(),
-        )
-        return self.complete_pending_sampling(
-            pending_message_id=pending.pending_message_id,
-            provider=provider,
-            fq_model_key=fq_model_key,
-            retry_callback=retry_callback,
-        )
-
     def begin_sampling(
         self,
         *,
@@ -398,40 +376,6 @@ class LLMConversationService(TitleGenerationMixin):
             tool_scope=tool_scope or ToolScope(),
         )
 
-    def complete_pending_sampling(
-        self,
-        *,
-        pending_message_id: int,
-        provider: AgentProvider | None = None,
-        fq_model_key: str | None = None,
-        retry_callback: Callable[[LLMRetryEvent], None] | None = None,
-    ) -> PendingSampling:
-        """Perform provider I/O for an already-created pending placeholder."""
-
-        try:
-            with self._pending_lock:
-                exchange = self._current_exchange(pending_message_id)
-                scope = exchange.scope
-                thread_id = exchange.thread_id
-            snapshot = self.get_thread_snapshot(thread_id)
-            selected_model_key = fq_model_key or snapshot.thread.selected_fq_model_key
-            response = self._complete(
-                provider=provider,
-                fq_model_key=selected_model_key,
-                messages=self._provider_messages(snapshot),
-                tool_scope=scope,
-                retry_callback=retry_callback,
-                before_provider_request=lambda: self._admit_provider_request(pending_message_id),
-            )
-            return self._stage_provider_response(
-                pending_message_id,
-                response,
-                fq_model_key=selected_model_key,
-            )
-        except Exception:
-            self.cancel_sampling(pending_message_id)
-            raise
-
     def sample_existing_frontier_stream(
         self,
         *,
@@ -439,7 +383,13 @@ class LLMConversationService(TitleGenerationMixin):
         expected_frontier_id: int,
         tool_scope: ToolScope | None = None,
         fq_model_key: str | None = None,
+        provider: AgentProvider | None = None,
     ) -> Iterator[ConversationLiveEvent | PendingSampling]:
+        """一次采样先通知占位消息，再报告重试或工具进度，最后交付整批待提交输出。
+
+        交付前关闭流会撤销占位。调用方收到 PendingSampling 后须整批 settle_sampling 或 cancel_sampling。
+        注入的同步提供方和运行时流式提供方共用同一准入及交付顺序。
+        """
         effective_scope = tool_scope or ToolScope()
         pending = self.begin_sampling(
             thread_id=thread_id,
@@ -450,23 +400,25 @@ class LLMConversationService(TitleGenerationMixin):
         try:
             yield ConversationLiveEvent(kind="sampling_started", pending_message_id=pending.pending_message_id)
             snapshot = self.get_thread_snapshot(thread_id)
-            service = self._require_llm_service()
             selected_model_key = fq_model_key or snapshot.thread.selected_fq_model_key
+            messages = self._provider_messages(snapshot)
+            tools = self._tool_registry.list_specs(effective_scope)
             final_response: ProviderResponse | None = None
-            stream_arguments = {
-                "fq_model_key": selected_model_key,
-                "messages": self._provider_messages(snapshot),
-                "tools": self._tool_registry.list_specs(effective_scope),
-                "before_provider_request": lambda: self._admit_provider_request(pending.pending_message_id),
-            }
-            for event in service.stream(**stream_arguments):
-                if isinstance(event, LLMRetryEvent):
-                    yield ConversationLiveEvent(kind="retry", pending_message_id=pending.pending_message_id, retry=event)
-                elif isinstance(event, ProviderStreamEvent):
-                    if event.is_tool_call_delta:
-                        yield ConversationLiveEvent(kind="tool_progress", pending_message_id=pending.pending_message_id)
-                    if event.response is not None:
-                        final_response = event.response
+            if provider is not None:
+                self._admit_provider_request(pending.pending_message_id)
+                final_response = provider.complete(messages, tools)
+            else:
+                for event in self._require_llm_service().stream(
+                    fq_model_key=selected_model_key, messages=messages, tools=tools,
+                    before_provider_request=lambda: self._admit_provider_request(pending.pending_message_id),
+                ):
+                    if isinstance(event, LLMRetryEvent):
+                        yield ConversationLiveEvent(kind="retry", pending_message_id=pending.pending_message_id, retry=event)
+                    elif isinstance(event, ProviderStreamEvent):
+                        if event.is_tool_call_delta:
+                            yield ConversationLiveEvent(kind="tool_progress", pending_message_id=pending.pending_message_id)
+                        if event.response is not None:
+                            final_response = event.response
             if final_response is None:
                 raise ValidationError("LLM stream completed without a normalized response.")
             staged = self._stage_provider_response(
@@ -483,98 +435,51 @@ class LLMConversationService(TitleGenerationMixin):
             if not handed_off:
                 self.cancel_sampling(pending.pending_message_id)
 
-    def list_staged_tool_calls(self, pending_message_id: int) -> tuple[StagedToolCall, ...]:
+    def settle_sampling(
+        self, pending_message_id: int, *, cancel_requested: Callable[[], bool] = lambda: False,
+    ) -> ConversationSnapshot | None:
+        """按模型给出的顺序执行整批工具，再一次提交助手输出和全部调用结果。
+
+        首次调用前暂停会阻止执行。开始后暂停只阻止下一次采样，显式撤销则返回 None。
+        单个工具失败作为该调用的结果提交，领域副作用不会随会话撤销而回滚。
+        """
         with self._pending_lock:
             exchange = self._pending.get(pending_message_id)
             if exchange is None or exchange.cancelled:
-                raise ValidationError("The pending LLM exchange is no longer current.")
-            return tuple(exchange.calls.values())
-
-    def finalize_pending_assistant(self, pending_message_id: int) -> ConversationSnapshot:
-        with self._pending_lock:
-            exchange = self._current_exchange(pending_message_id)
-            if exchange.calls:
-                raise ValidationError("A tool-calling exchange can finalize only after all Tool Results exist.")
+                return None
+            if not exchange.output_items or exchange.tool_execution_started:
+                raise ValidationError("Sampling is not ready to settle.")
             with self._gate(exchange.thread_id):
                 if self._exchange_is_paused_locked(exchange):
                     self._discard_pending_locked(exchange.thread_id, expected_pending_id=pending_message_id)
                     raise ThreadPausedError(exchange.thread_id)
-        return self._finalize_exchange(pending_message_id)
+                exchange.tool_execution_started = bool(exchange.calls)
 
-    def invoke_staged_tool(
-        self,
-        *,
-        pending_message_id: int,
-        staged_call_message_id: int,
-        cancel_requested: Callable[[], bool] | None = None,
-    ) -> ConversationSnapshot | None:
-        cancel_requested = cancel_requested or (lambda: False)
-        with self._pending_lock:
-            exchange = self._pending.get(pending_message_id)
-            if exchange is None or exchange.cancelled:
-                # A provider/tool callback can arrive after cancellation has
-                # revoked its live capability.  It is not an invalid command
-                # and must not resurrect or poison the Thread.
+        for call_id, call in exchange.calls.items():
+            if cancel_requested() or exchange.cancelled:
+                self.cancel_sampling(pending_message_id)
                 return None
-            call = exchange.calls.get(staged_call_message_id)
-            if call is None:
-                raise ValidationError("The staged Tool Call is not part of this pending exchange.")
-            if staged_call_message_id in exchange.results:
-                raise ValidationError("The staged Tool Call already has a terminal result.")
-            with self._gate(exchange.thread_id):
-                # Once one Tool in an admitted exchange has crossed this
-                # boundary, its complete result set may still converge after
-                # a pause.  Before that boundary, Stop wins without starting
-                # a fresh domain-side effect.
-                if not exchange.tool_execution_started and self._exchange_is_paused_locked(exchange):
-                    self._discard_pending_locked(exchange.thread_id, expected_pending_id=pending_message_id)
-                    raise ThreadPausedError(exchange.thread_id)
-                exchange.tool_execution_started = True
+            try:
+                outcome = self._tool_registry.invoke(
+                    tool_name=call.tool_name,
+                    arguments=call.arguments,
+                    context=ToolExecutionContext(
+                        thread_id=exchange.thread_id,
+                        tool_call_message_id=call_id,
+                        dataset_ids=exchange.scope.dataset_ids,
+                        cancel_requested=cancel_requested,
+                    ),
+                )
+                terminal = terminal_tool_result(outcome)
+            except Exception as exc:
+                logging.getLogger(__name__).exception("Operation failed: %s", exc)
+                terminal = terminal_tool_result(tool_failure_from_exception(exc))
 
-        if cancel_requested():
-            self.cancel_sampling(pending_message_id)
-            return None
-        try:
-            outcome = self._tool_registry.invoke(
-                tool_name=call.tool_name,
-                arguments=call.arguments,
-                context=ToolExecutionContext(
-                    thread_id=exchange.thread_id,
-                    tool_call_message_id=staged_call_message_id,
-                    dataset_ids=exchange.scope.dataset_ids,
-                    cancel_requested=cancel_requested,
-                ),
-            )
-            terminal = terminal_tool_result(outcome)
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Operation failed: %s", exc)
-            # Project the failure once into the same canonical value consumed
-            # by the provider and Chatbot.  The concrete exception message is
-            # preserved so the agent sees what actually failed.
-            terminal = terminal_tool_result(tool_failure_from_exception(exc))
-
-        if cancel_requested():
-            self.cancel_sampling(pending_message_id)
-            return None
-
-        try:
             with self._pending_lock:
-                exchange = self._pending.get(pending_message_id)
-                if exchange is None or exchange.cancelled:
+                if exchange.cancelled or cancel_requested():
+                    self.cancel_sampling(pending_message_id)
                     return None
-                if staged_call_message_id not in exchange.calls:
-                    raise ValidationError("The staged Tool Call is not part of this pending exchange.")
-                if staged_call_message_id in exchange.results:
-                    raise ValidationError("The staged Tool Call already has a terminal result.")
-                exchange.results[staged_call_message_id] = terminal
-                if len(exchange.results) != len(exchange.calls):
-                    return None
-        except Exception:
-            # A complete result set that cannot be committed is no longer a
-            # valid live exchange.  Discard its placeholder instead of leaving
-            # a hidden pending tombstone that blocks future client messages.
-            self.cancel_sampling(pending_message_id)
-            raise
+                exchange.results[call_id] = terminal
         return self._finalize_exchange(pending_message_id)
 
     def cancel_sampling(self, pending_message_id: int) -> None:
@@ -721,7 +626,7 @@ class LLMConversationService(TitleGenerationMixin):
             return PendingSampling(
                 pending_message_id=pending_message_id,
                 thread_id=exchange.thread_id,
-                staged_calls=tuple(calls.values()),
+                tool_count=len(calls),
                 has_assistant_output=assistant_seen,
             )
 
@@ -772,30 +677,6 @@ class LLMConversationService(TitleGenerationMixin):
             # frontier rather than retaining a recoverable pseudo-run.
             self.cancel_sampling(pending_message_id)
             raise
-
-    def _complete(
-        self,
-        *,
-        provider: AgentProvider | None,
-        fq_model_key: str | None,
-        messages: list[ProviderMessage],
-        tool_scope: ToolScope,
-        retry_callback: Callable[[LLMRetryEvent], None] | None,
-        before_provider_request: Callable[[], None] | None = None,
-    ) -> ProviderResponse:
-        specs = self._tool_registry.list_specs(tool_scope)
-        if provider is not None:
-            if before_provider_request is not None:
-                before_provider_request()
-            return provider.complete(messages, specs)
-        arguments = {
-            "fq_model_key": fq_model_key,
-            "messages": messages,
-            "tools": specs,
-            "retry_callback": retry_callback,
-            "before_provider_request": before_provider_request,
-        }
-        return self._require_llm_service().complete(**arguments)
 
     def _provider_messages(self, snapshot: ConversationSnapshot) -> list[ProviderMessage]:
         return build_provider_messages(
