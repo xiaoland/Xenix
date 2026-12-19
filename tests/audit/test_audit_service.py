@@ -144,6 +144,43 @@ def test_training_wait_and_later_query_share_the_same_evaluation_without_reading
         scheduler.shutdown()
 
 
+def test_wait_distinguishes_timeout_candidate_failure_and_explicit_group_cancel(
+    storage, recorded_model, app_paths, monkeypatch,
+):
+    from xenix.services.dataset_service import DatasetService
+    from xenix.services.job_scheduler import JobScheduler
+    from xenix.services.ml_service import MLService
+    from xenix.services.ml_task_service import MLTaskService
+
+    sessions = storage.session_factory
+    scheduler = JobScheduler(sessions, [])
+    models = MLService(app_paths, sessions, DatasetService(sessions, app_paths), MLTaskService(sessions, app_paths), scheduler)
+    cancelled = []
+    monkeypatch.setattr(models, "cancel_task", cancelled.append)
+    try:
+        with sessions() as session:
+            evaluation = session.get(MLTaskRow, 104)
+            evaluation.status = MLTaskStatus.FAILED
+            session.commit()
+        assert models.wait_for_training_models([103, 106], cancel_requested=lambda: False, timeout_seconds=0) is None
+        with pytest.raises(ValidationError, match="104.*failed"):
+            models.wait_for_training_models([103, 106], cancel_requested=lambda: False, timeout_seconds=1)
+        assert not cancelled
+        with sessions() as session:
+            evaluation = session.get(MLTaskRow, 104)
+            evaluation.status = MLTaskStatus.PENDING
+            session.commit()
+        with pytest.raises(ValidationError, match="cancelled"):
+            models.wait_for_training_models([103, 106], cancel_requested=lambda: True, timeout_seconds=1)
+        assert cancelled == [106, 104]
+        cancelled.clear()
+        with pytest.raises(ValidationError, match="cancelled"):
+            models.wait_for_task(106, cancel_requested=lambda: True, timeout_seconds=1)
+        assert cancelled == [106]
+    finally:
+        scheduler.shutdown()
+
+
 def test_current_thread_jobs_read_only_their_own_ml_rows(storage, recorded_model, monkeypatch):
     def reject_global_read(*args, **kwargs):
         pytest.fail("A current-thread job query read the global knowledge library")

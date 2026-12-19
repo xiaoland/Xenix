@@ -57,6 +57,7 @@ pending -> cancelled
   layout and application-log rotation belong to source and Deployment.
 - Failure detail is actionable and may include bounded worker/setup diagnostics,
   but never SSH credentials or private-key material.
+- A wait timeout leaves the tasks running. Explicit cancellation during a training wait targets the unfinished roots and evaluations visible in that poll. A failed candidate ends the wait without cancelling its siblings. Query the original root IDs to recover the current group.
 - Synchronous train, tune and apply waits include the persisted task error summary when reporting a failed terminal task. The originating Tool caller should not need an additional status query to learn why execution failed.
 - User-openable outputs follow the [artifact link contract](artifact-links.md);
   storage medium and deletion follow [storage ownership](storage-ownership.md).

@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
@@ -345,19 +345,14 @@ class MLService:
         cancel_requested: Callable[[], bool],
         timeout_seconds: float,
     ) -> MLTaskRow | None:
-        """Poll one ML task until it settles or the timeout elapses.
+        """等待指定任务成功。超时返回 None，任务继续。失败或被取消时抛出 ValidationError。
 
-        A non-successful terminal status raises; a timeout returns None so the
-        caller can choose an async receipt instead of blocking the turn.
+        cancel_requested 为真会尝试取消这一个任务并抛出 ValidationError，不追踪后续评估。
         """
-        deadline = time.time() + timeout_seconds
-        while time.time() < deadline:
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
             if cancel_requested():
-                try:
-                    self.cancel_task(task_id)
-                except Exception as exc:
-                    report_exception(exc)
-                raise ValidationError("Agent run was cancelled.")
+                self._cancel_wait([task_id])
             task = self._ml_task_service.get_ml_task(task_id)
             if task.status in {MLTaskStatus.SUCCEEDED, MLTaskStatus.FAILED, MLTaskStatus.CANCELLED}:
                 if task.status is not MLTaskStatus.SUCCEEDED:
@@ -373,17 +368,18 @@ class MLService:
         cancel_requested: Callable[[], bool],
         timeout_seconds: float,
     ) -> MLTaskGroup | None:
-        """Poll a training run and its required follow-up evaluation to completion."""
-        deadline = time.time() + timeout_seconds
-        while time.time() < deadline:
+        """等待全部模型与计划中的评估。超时返回 None，可用原任务编号调用 task_group 继续查询。
+
+        cancel_requested 为真时，尝试取消本次查询可见的未结束根任务及评估并抛出 ValidationError。
+        任一任务失败或被取消也抛出 ValidationError，其他任务继续。已提交的成果保留。
+        """
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
             group = self.task_group(root_task_ids)
             if cancel_requested():
-                for task in group.tasks:
-                    try:
-                        self.cancel_task(task.id)
-                    except Exception as exc:
-                        report_exception(exc)
-                raise ValidationError("Agent run was cancelled.")
+                self._cancel_wait([
+                    task.id for task in group.tasks if task.status in {MLTaskStatus.PENDING, MLTaskStatus.RUNNING}
+                ])
             for task in group.tasks:
                 if task.status in {MLTaskStatus.FAILED, MLTaskStatus.CANCELLED}:
                     raise _unsuccessful_task_error(task)
@@ -391,6 +387,14 @@ class MLService:
                 return group
             time.sleep(0.1)
         return None
+
+    def _cancel_wait(self, task_ids: list[int]) -> Never:
+        for task_id in task_ids:
+            try:
+                self.cancel_task(task_id)
+            except Exception as exc:
+                report_exception(exc)
+        raise ValidationError("Agent run was cancelled.")
 
     def apply(self, input_data: ApplyWithFilesInput) -> MLTaskRow:
         apply_context = self._build_apply_context(input_data)

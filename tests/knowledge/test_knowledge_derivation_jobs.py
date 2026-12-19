@@ -4,10 +4,11 @@ from unittest.mock import Mock
 import pytest
 from sqlmodel import select
 
+from xenix.exceptions import ValidationError
 from xenix.services.artifact_service import ArtifactService
 from xenix.services.job_scheduler import JobScheduler
 from xenix.services.knowledge_derivation_service import KnowledgeDerivationService
-from xenix.services.knowledge_import_service import KnowledgeImportService
+from xenix.services.knowledge_import_service import ImportCompletion, KnowledgeImportService
 from xenix.services.knowledge_import_worker import InlineKnowledgeImportWorkerRunner
 from xenix.services.knowledge_index_service import KnowledgeIndexService
 from xenix.services.knowledge_job_handlers import KnowledgeDerivationHandler, KnowledgeImportHandler
@@ -55,7 +56,13 @@ def test_queued_import_without_automatic_ocr_cancels_both_records(app_paths, sto
         source = tmp_path / "cancel.txt"
         source.write_text("Cancel before dispatch", encoding="utf-8")
         key = imports.enqueue_file(source).import_id
+        with pytest.raises(TimeoutError):
+            imports.wait_for_import(key, timeout=0)
         assert imports.cancel_import(key)
+        with pytest.raises(ValidationError) as stopped:
+            imports.wait_for_import(key)
+        assert stopped.value.error_code == "knowledge_import_cancelled"
+        assert stopped.value.retryable
         assert not imports.cancel_import(key)
         assert imports.job_outcome(key)[0] == "cancelled"
         with storage.session_factory() as session:
@@ -63,6 +70,14 @@ def test_queued_import_without_automatic_ocr_cancels_both_records(app_paths, sto
     finally:
         scheduler.shutdown()
         imports.shutdown()
+
+
+def test_import_finishes_before_retrieval_and_identifies_reuse(import_document):
+    first = import_document("inventory")
+    second = import_document("inventory")
+    assert first.status is ImportCompletion.CANONICAL_READY
+    assert second.status is ImportCompletion.REUSED
+    assert second.document_id == first.document_id
 
 
 def test_startup_dispatches_existing_and_missing_derivations_once(app_paths, storage, import_document):

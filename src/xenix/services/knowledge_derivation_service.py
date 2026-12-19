@@ -154,6 +154,7 @@ class KnowledgeDerivationService:
         return job_id
 
     def status_for_import(self, import_id: int) -> KnowledgeDerivationView | None:
+        """返回最近一次检索派生。没有关联任务时返回 None，失败且可重试时用 retry_for_import 复用规范内容。"""
         with self._session_factory() as session:
             row = session.exec(
                 select(KnowledgeDerivationRow)

@@ -52,16 +52,16 @@ from ..storage.models import (
     utc_now,
 )
 from ..storage.repositories import KnowledgeRepository
-from .contracts import (
-    SAFE_IMPORT_ERRORS,
+from ..knowledge_import_contracts import (
     TERMINAL_IMPORT_STATUSES,
-    ImportCancelled,
+    UNSUCCESSFUL_IMPORT_STATUSES,
+    ImportCompletion,
     KnowledgeImportReceipt,
     KnowledgeImportResult,
     KnowledgeImportView,
-    is_current_source_cas_reference,
 )
-from .snapshot import prepare_source_snapshot
+from .errors import SAFE_IMPORT_ERRORS, ImportCancelled
+from .snapshot import is_current_source_cas_reference, prepare_source_snapshot
 
 if TYPE_CHECKING:
     from ..job_scheduler import JobScheduler
@@ -175,6 +175,7 @@ class KnowledgeImportService:
         password: str | None = None,
         timeout: float = 900.0,
     ) -> KnowledgeImportResult:
+        """提交并等待规范内容。需要在超时后继续跟踪时，请先 enqueue_file 保存 import_id。"""
         receipt = self.enqueue_file(source_path, password=password)
         return self.wait_for_import(receipt.import_id, timeout=timeout)
 
@@ -184,6 +185,11 @@ class KnowledgeImportService:
         *,
         timeout: float = 900.0,
     ) -> KnowledgeImportResult:
+        """等待规范内容，返回 canonical_ready、reused 或 retrieval_ready 的回执，不等待检索派生。
+
+        超时抛出 TimeoutError，原任务继续，可使用同一 import_id 再次等待。
+        未找到、failed、needs_attention 或 cancelled 抛出 ValidationError。仅在 retryable 时用 retry_import。
+        """
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             result = self._completed_result(import_id)
@@ -203,7 +209,7 @@ class KnowledgeImportService:
             previous = self._knowledge_repo.get_import(session, import_id)
             if previous is None:
                 raise ValidationError("Knowledge import attempt was not found.")
-            if previous.status not in {"failed", "needs_attention", "cancelled"} or not previous.retryable:
+            if previous.status not in UNSUCCESSFUL_IMPORT_STATUSES or not previous.retryable:
                 raise ValidationError(
                     "Knowledge import attempt is not retryable.",
                     error_code="knowledge_import_not_retryable",
@@ -627,9 +633,9 @@ class KnowledgeImportService:
             row = self._knowledge_repo.get_import(session, import_id)
             if row is None:
                 raise ValidationError("Knowledge import attempt was not found.")
-            if row.status in {"queued", "running"}:
+            if row.status not in TERMINAL_IMPORT_STATUSES:
                 return None
-            if row.status in {"failed", "needs_attention", "cancelled"}:
+            if row.status in UNSUCCESSFUL_IMPORT_STATUSES:
                 raise ValidationError(
                     row.error_summary or "Knowledge import could not be completed.",
                     error_code=row.error_code or "knowledge_import_failed",
@@ -647,14 +653,17 @@ class KnowledgeImportService:
                     )
                 except ValidationError:
                     canonical_path = None
+            document_id = row.document_id or row.planned_document_id
+            if document_id is None:
+                raise ValidationError("Completed knowledge import has no document reference.")
             return KnowledgeImportResult(
                 import_id=row.id,
-                document_id=row.document_id or row.planned_document_id or "",
+                document_id=document_id,
                 source_artifact_id=row.source_artifact_id,
                 source_sha256=row.source_sha256 or "",
                 canonical_path=canonical_path,
                 canonical_generation_id=row.canonical_generation_id,
-                canonical_ready=row.status in {"canonical_ready", "reused", "retrieval_ready"},
+                status=ImportCompletion(row.status),
                 reused_existing=row.reused_existing,
             )
 
@@ -853,11 +862,7 @@ class KnowledgeImportService:
     def _mark_import_cancelled(self, import_id: int) -> None:
         with self._session_factory() as session:
             row = self._knowledge_repo.get_import(session, import_id)
-            if row is None or row.status in {
-                "canonical_ready",
-                "retrieval_ready",
-                "reused",
-            }:
+            if row is None or row.status in ImportCompletion:
                 return
             self._mark_cancelled(row, session)
         self._log_event(

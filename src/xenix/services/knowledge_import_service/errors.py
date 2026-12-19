@@ -1,14 +1,7 @@
-from __future__ import annotations
-
-import os
-from dataclasses import dataclass
-from pathlib import Path
+"""Safe errors shown for import failures and cancellation."""
 
 from ..knowledge_ocr_preparation import OCR_ERRORS
 
-TERMINAL_IMPORT_STATUSES = frozenset(
-    {"retrieval_ready", "canonical_ready", "needs_attention", "failed", "cancelled", "reused"}
-)
 
 SAFE_IMPORT_ERRORS = {
     **OCR_ERRORS,
@@ -73,70 +66,5 @@ SAFE_IMPORT_ERRORS = {
 }
 
 
-@dataclass(frozen=True)
-class KnowledgeImportReceipt:
-    import_id: int
-    status: str
-    reused_existing: bool
-
-
-@dataclass(frozen=True)
-class KnowledgeImportResult:
-    import_id: int
-    document_id: int
-    source_artifact_id: int | None
-    source_sha256: str
-    canonical_path: str | None
-    canonical_generation_id: int | None
-    canonical_ready: bool
-    reused_existing: bool
-
-
-@dataclass(frozen=True)
-class KnowledgeImportView:
-    import_id: int
-    file_name: str
-    source_format: str
-    status: str
-    phase: str
-    attempt_number: int
-    document_id: int | None
-    canonical_generation_id: int | None
-    reused_existing: bool
-    error_code: str | None
-    error_summary: str | None
-    retryable: bool
-    cancel_requested: bool
-
-
 class ImportCancelled(Exception):
     pass
-
-
-def path_is_lexically_within(candidate: Path, root: Path) -> bool:
-    try:
-        absolute_candidate = Path(os.path.abspath(candidate.expanduser()))
-        absolute_root = Path(os.path.abspath(root.expanduser()))
-        absolute_candidate.relative_to(absolute_root)
-    except (OSError, ValueError):
-        return False
-    return True
-
-
-def is_current_source_cas_reference(candidate: Path, root: Path) -> bool:
-    if not path_is_lexically_within(candidate, root):
-        return False
-    absolute_candidate = Path(os.path.abspath(candidate.expanduser()))
-    absolute_root = Path(os.path.abspath(root.expanduser()))
-    relative = absolute_candidate.relative_to(absolute_root)
-    parts = relative.parts
-    if len(parts) != 6 or parts[:2] != ("objects", "source"):
-        return False
-    digest = parts[4]
-    return bool(
-        len(digest) == 64
-        and all(character in "0123456789abcdef" for character in digest)
-        and parts[2] == digest[:2]
-        and parts[3] == digest[2:4]
-        and (parts[5] == "source" or parts[5].startswith("source."))
-    )

@@ -7,7 +7,8 @@ from ..knowledge_pipeline import (
     FormatNormalizer,
     ParserRouter,
 )
-from .contracts import (
+from ..knowledge_import_contracts import (
+    ImportCompletion,
     KnowledgeImportReceipt,
     KnowledgeImportResult,
     KnowledgeImportView,
@@ -18,6 +19,7 @@ __all__ = [
     "FileProbe",
     "FileProbeResult",
     "FormatNormalizer",
+    "ImportCompletion",
     "KnowledgeImportReceipt",
     "KnowledgeImportResult",
     "KnowledgeImportService",

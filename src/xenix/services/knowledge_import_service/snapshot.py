@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -179,3 +180,32 @@ def prepare_source_snapshot(
     if not identity_values["document_id"] or not identity_values["source_sha256"]:
         raise ValidationError("Knowledge import identity is incomplete.")
     return source_path, probed, identity_values
+
+
+def path_is_lexically_within(candidate: Path, root: Path) -> bool:
+    try:
+        absolute_candidate = Path(os.path.abspath(candidate.expanduser()))
+        absolute_root = Path(os.path.abspath(root.expanduser()))
+        absolute_candidate.relative_to(absolute_root)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def is_current_source_cas_reference(candidate: Path, root: Path) -> bool:
+    if not path_is_lexically_within(candidate, root):
+        return False
+    absolute_candidate = Path(os.path.abspath(candidate.expanduser()))
+    absolute_root = Path(os.path.abspath(root.expanduser()))
+    relative = absolute_candidate.relative_to(absolute_root)
+    parts = relative.parts
+    if len(parts) != 6 or parts[:2] != ("objects", "source"):
+        return False
+    digest = parts[4]
+    return bool(
+        len(digest) == 64
+        and all(character in "0123456789abcdef" for character in digest)
+        and parts[2] == digest[:2]
+        and parts[3] == digest[2:4]
+        and (parts[5] == "source" or parts[5].startswith("source."))
+    )

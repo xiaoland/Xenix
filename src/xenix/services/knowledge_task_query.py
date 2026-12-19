@@ -7,6 +7,7 @@ from typing import Literal
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
 
+from .knowledge_import_contracts import ImportCompletion
 from .storage.models import KnowledgeDerivationRow, KnowledgeImportRow
 from .storage.repositories.knowledge_tasks import ACTIVE_STATUSES, KnowledgeTaskRepository
 
@@ -150,7 +151,7 @@ class KnowledgeTaskQueryService:
 
 def _import_item(source: KnowledgeImportRow, attempt: KnowledgeDerivationRow | None) -> KnowledgeTaskItem:
     """展示成功导入的后续进度。只有可重试的派生失败才将重试指向内容准备。"""
-    prepared = attempt if source.status in {"canonical_ready", "retrieval_ready", "reused"} else None
+    prepared = attempt if source.status in ImportCompletion else None
     current = prepared or source
     retry = prepared if prepared and prepared.retryable else None
     return KnowledgeTaskItem(
