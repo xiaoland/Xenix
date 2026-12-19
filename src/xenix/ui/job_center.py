@@ -379,10 +379,7 @@ class JobCenterView(QWidget):
         can_cancel = False
         can_retry = False
         if job is not None and self._scheduler is not None:
-            capabilities = self._scheduler.capabilities(
-                job.domain,
-                job.raw_reference,
-            )
+            capabilities = job.available_actions(self._scheduler)
             can_cancel = capabilities.can_cancel
             can_retry = capabilities.can_retry
         self._retry_button.setVisible(can_retry)

@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, col, select
 
 from .audit_contracts import CatalogScope, JobScope, ThreadScope
+from .job_scheduler import JobActions, JobCapabilities
 from .job_status import knowledge_job_status, ml_job_status
 from .knowledge_ocr_preparation import OCR_ERRORS, KnowledgeOcrPreparation
 from .knowledge_task_query import KnowledgeTaskQueryService
@@ -31,6 +32,10 @@ class JobItem:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     error_code: str | None = None
+
+    def available_actions(self, scheduler: JobActions) -> JobCapabilities:
+        """只展示调度器和当前列表快照均允许的操作，防止已更新的操作出现在旧详情上。"""
+        return scheduler.capabilities(self.domain, self.raw_reference).for_status(self.status)
 
     @property
     def active(self) -> bool:
