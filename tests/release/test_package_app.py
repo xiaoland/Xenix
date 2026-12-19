@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from tests.support.paths import project_script
 
@@ -61,3 +64,40 @@ def test_windows_pyinstaller_does_not_inherit_ambient_binary_paths(tmp_path: Pat
         windows_root.resolve(),
     ]
     assert environment["SOURCE_DATE_EPOCH"] == "1"
+
+
+def test_failed_freeze_keeps_release_settings_and_timestamps_out_of_source(tmp_path, monkeypatch):
+    source = tmp_path / "src" / "xenix"
+    source.mkdir(parents=True)
+    main = source / "main.py"
+    main.write_text("# developer checkout")
+    before = main.stat().st_mtime_ns
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.0.0"\n')
+    (tmp_path / "release.toml").write_bytes((package_app.PROJECT_ROOT / "release.toml").read_bytes())
+    for name in ("logo.ico", "xenix.spec"):
+        (tmp_path / name).touch()
+    monkeypatch.setattr(package_app, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["package_app.py"])
+    monkeypatch.setenv("XENIX_BUILD_COMMIT", "123abcd")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
+    monkeypatch.setenv("RELEASES_OSS_PUBLIC_URL", "https://release.invalid/test")
+    monkeypatch.delenv("XENIX_PUBLIC_RELEASE_BUILD", raising=False)
+    monkeypatch.delenv("XENIX_RELEASE_BUILD", raising=False)
+    builds = []
+
+    def fail_freeze(command, *, cwd, check, env=None):
+        if "PyInstaller" in command:
+            builds.append(cwd)
+            staged = Path(env["PYTHONPATH"]) / "xenix"
+            assert "https://release.invalid/test" in (staged / "_generated_release_config.py").read_text()
+            assert (staged / "main.py").stat().st_mtime == 1700000000
+            assert not (source / "_generated_release_config.py").exists()
+            raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(package_app.subprocess, "run", fail_freeze)
+    with pytest.raises(subprocess.CalledProcessError):
+        package_app.main()
+    assert len(builds) == 1 and not builds[0].exists()
+    assert list(source.iterdir()) == [main]
+    assert main.stat().st_mtime_ns == before

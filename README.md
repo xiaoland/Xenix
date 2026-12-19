@@ -120,7 +120,7 @@ docs/                   产品、设计与部署文档
 准备 **Python 3.14.2** 与 **PDM 2.26.6**，在仓库根目录执行：
 
 ```powershell
-pdm sync --clean -G :all
+pdm sync --only-keep -G :all
 pdm run prepare
 pdm run dev --isolated
 ```

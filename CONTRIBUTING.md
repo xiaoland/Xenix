@@ -28,6 +28,7 @@ Use these cases during the [release review](docs/40-deployment/windows-distribut
 | Stopping or failing sampling left an idle conversation unable to accept a new message (`503fff6`, `2b599e6`). | Submission admission, cancellation, or model switching changes. | The [Harness acceptance](tests/agent/test_agent_harness_first_slice.py) covers a new submission after Stop and continuation after a terminal failure with a switched model. |
 | Offline PDF text import was broken while packaged smoke only exercised PDF rendering (`f3c6249`). | PDF routing, bundled document dependencies, or worker packaging changes. | The [packaged smoke](src/xenix/services/knowledge_packaged_smoke.py) requires an embedded-text PDF to reach lookup with its page locator through the spawned import worker. |
 | A successful evaluation was observed before its completion listener had published the model summary ([#136](https://github.com/xiaoland/Xenix/pull/136)). | Changes to ML task completion or evaluation metadata. | The [forecast lifecycle test](tests/ml/test_ml_forecasting_service.py) waits for the summary and checks its task ID and primary metric against the persisted evaluation result. |
+| During the 1.6.4 build, a simultaneous source launch read the frozen update configuration and tried to locate a Velopack installation. | Changes to generated release metadata, package staging or the development launcher. | The [packaging isolation test](tests/release/test_package_app.py) checks the checkout during and after a failed freeze. Run the source smoke alongside a package build to verify both configurations independently. |
 
 Group related commits by failure. For a newly relevant failure, preserve its source references, user impact, triggering change, missed check, and verification result when known. Update the existing entry when the same failure recurs. Keep entries here while they guide future reviews, and maintain current guarantees in their owning specs, tests, or smoke checks.
 
@@ -46,10 +47,10 @@ Check the startup manifest's `runtime_home` and confirm the main window has open
 ## Development Commands
 
 - Python `3.14.2` is the project and packaged runtime.
-- PDM `2.26.6` is the project workflow frontend; `pdm sync --clean -G :all` makes the project-local virtual environment match `pdm.lock`. Follow it with `pdm run prepare` to generate the ignored Skill catalog and compiled translations before a first static check.
+- Use PDM `2.26.6` and `pdm sync --only-keep -G :all` to synchronize the project-local virtual environment. Platform selection matters because the Windows CPU and non-Windows distributions of XGBoost share import paths. The weaker `--clean` keeps packages locked for another platform. Follow synchronization with `pdm run prepare` to generate the ignored Skill catalog and compiled translations before a first static check.
 - `pdm run test` prepares runtime resources and runs the complete offline acceptance portfolio in one process. Pass normal pytest selectors directly, for example `pdm run test tests/ml/test_data_cleaning_service.py -q`; `--direct` remains accepted for existing scripts but does not select a different runner.
 - `pdm run test-fast` runs the fast behavioral verification tier (`-m "not slow and not ui_capture"`), covering unit, boundary, contract, service, and pure Qt UI behavioral checks while deferring heavy ML training, subprocess acceptance, and Windows pixel-capture tests to `pdm run test`.
-- `pdm run pytest --direct <pytest selectors/options>` runs a focused selection with the same isolated temporary-path setup.
+- `pdm run pytest --direct <pytest selectors/options>` runs a focused selection with the same isolated temporary-path setup. The reusable pytest cache lives in the worktree's `.runtime/pytest-cache`, separate from each invocation's temporary files.
 - `pdm run test-affected` runs only the offline tests affected by source changes via `pytest-testmon`'s coverage-based selection: the first run builds the `.testmondata` baseline (running everything), and later runs re-run only affected tests. `pdm run list-affected` lists the affected set without running. It is a developer aid and never narrows CI.
 - `pdm run lint` runs Ruff over source, tests, and scripts.
 - `pdm run typecheck` runs the strict Mypy slice over typed boundary modules.
@@ -58,7 +59,7 @@ Check the startup manifest's `runtime_home` and confirm the main window has open
 - `pdm run smoke` runs the desktop application in smoke-test mode against the platform default home; combine with `--isolated` to use a fresh temp home.
 - `pdm run i18n-extract` and `pdm run i18n-compile` update Qt translations.
 - `pdm run package` builds the Windows bundle. Use `pdm run package --dist-dir dist/review` while another bundle is running, then `pdm run smoke-package --executable dist/review/xenix/xenix.exe` to verify that output.
-- `pdm run smoke-package` verifies the packaged executable.
+- `pdm run smoke-package --verify-offline-reuse` verifies the packaged executable and then repeats the vector query in a fresh process without access to the component archive.
 - `pdm run diagnostic-bundle` creates a local support archive (logs, task logs, install id, database summaries) without the raw database.
 - `pdm run release-identity` verifies tag/version/promotion identity before pushing a release tag.
 - `pdm run release-controls-audit` audits repository branch-protection and Environment rules.

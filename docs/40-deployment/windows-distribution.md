@@ -127,6 +127,8 @@ The schema 4 manifest requires exactly one `knowledge_vector_runtime`. The embed
 
 Packaged smoke uses the local candidate ZIP with the same verification and activation as a download. Before activation it exercises the base bundle, including Parquet terms, Excel, charts and document retrieval. After activation it writes a vector generation and checks the first search result.
 
+The release recipe runs `pdm run smoke-package --verify-offline-reuse`. A second process reuses the first process's application home with an unavailable component source. It must produce fresh evidence of a successful vector query without installing the engine again.
+
 ## Native OCR Release Gate
 
 The app package embeds only the native OCR catalog. The manifest admits the OCR
@@ -186,8 +188,9 @@ The client feed and stable Setup URLs derive from it. The trial lock state secre
 
 ## Time and Evidence Budget
 
-Measure controlled job execution separately from GitHub event/runner/Environment
-queue time.
+Measure controlled execution using the union of successful job intervals in the selected attempt. Count overlapping intervals once. Calendar time ends at the last job completion. Waiting for runners or an Environment, including gaps between jobs, counts as queue time.
+
+For a retry, measure from that attempt's start and exclude inherited jobs completed before it. Changes to run metadata after completion must not extend the recorded duration.
 
 | Boundary | Acceptance budget |
 | --- | --- |
@@ -226,8 +229,12 @@ installed clients, or restore SQLite.
 Before every client update apply, Xenix creates and verifies a database backup
 under `%LOCALAPPDATA%\Xenix\state\update-backups` and retains the latest three.
 
-Before first public visibility on a materially changed packaging/runtime path,
-complete the clean Windows 10 LTSC 2019 and current Windows 11 acceptance in the
-distribution modernization worksheet. Record Unknown Publisher, SmartScreen, and
-Defender behavior honestly; do not describe unsigned artifacts as authenticated
-publisher output.
+## Windows acceptance
+
+For this project, the owner has permanently authorized the following three checks together as an alternative to clean Windows 10 LTSC 2019 and current Windows 11 acceptance, including for packaging or runtime changes. No per-release exception is required.
+
+1. Build the Windows candidate locally and run packaged smoke, including the base analysis and document workflows.
+2. Verify offline component reuse in a fresh process with the same application home. Use `pdm run smoke-package --verify-offline-reuse` to cover these first two checks together.
+3. Confirm the promotion's GitHub Windows Native CI succeeds for the reviewed tree.
+
+Record which checks ran and any untested conditions. Clean systems remain useful for testing installation, update, uninstall, Unknown Publisher, SmartScreen and Defender. Report only observed behavior and keep the unsigned status explicit. The tag workflow still verifies the exact release commit and its artifacts.
