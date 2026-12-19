@@ -20,7 +20,11 @@ if TYPE_CHECKING:
 
 
 class SubmitUserTurnInput(SQLModel):
-    """同一会话内 client_submission_id 标识一次提交。已追加的提交重试只返回快照。"""
+    """已追加的提交在同一会话按 client_submission_id 去重，重试只返回快照。
+
+    source_attachments 整批导入，任一文件准备失败或准备时关闭流会撤销本批，修复后可重交原文件。
+    导入成功后数据独立保留，即使随后消息追加失败。要复用已登记的表，请传 dataset_attachments。
+    """
 
     thread_id: int | None = None
     text: str
@@ -146,7 +150,7 @@ class ChatSession(Protocol):
         ...
 
     def pause_thread(self, thread_id: int) -> None:
-        """阻止本会话的下一次采样，已开始的工具批次仍可完成。"""
+        """阻止下一次采样，已开始的工具批次仍可完成。追加新的用户消息才会继续，重试旧提交不会解除暂停。"""
         ...
 
     def message_draft(self, thread_id: int, message_id: int) -> MessageDraft:

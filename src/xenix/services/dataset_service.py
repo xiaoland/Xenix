@@ -4,7 +4,8 @@ import codecs
 import csv
 import logging
 import shutil
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,7 +40,7 @@ from .dataset_inspection import (
     inspect_attachment_metadata_file,
     inspect_dataset_file,
 )
-from .storage.identity import reserve_ids
+from .dataset_materialization import DatasetBatch, PreparedSource
 from .storage.models import (
     DatasetDerivationInputRow,
     DatasetDerivationRow,
@@ -52,10 +53,7 @@ from .storage.repositories import DatasetRepository, MLTaskRepository, ProjectRe
 from .storage.repositories.audit import AuditRepository
 from .tabular import (
     TabularRuntimeError,
-    TabularSchema,
-    apply_tabular_schema,
     load_tabular_frame,
-    resolve_tabular_schema_for_loaded_frame,
 )
 
 
@@ -67,26 +65,8 @@ LOGGER = logging.getLogger("xenix.services.dataset")
 
 
 @dataclass(frozen=True)
-class _MaterializedDataset:
-    row: DatasetRow
-    original_file_name: str
-    original_source_format: DatasetSourceFormat
-    row_count: int
-    column_count: int
-    preview_columns: list[str]
-
-
-@dataclass(frozen=True)
-class _SourceTable:
-    frame: pl.DataFrame
-    sheet_name: str | None
-    sheet_index: int | None
-
-
-@dataclass(frozen=True)
 class _DatasetOrigin:
     project_id: int
-    derived: bool
     parent_id: int | None = None
     import_id: int | None = None
     workbook_id: int | None = None
@@ -109,91 +89,56 @@ class DatasetService:
         app-owned Parquet copy, not the caller's original file; the original
         provenance is preserved on the paired DatasetImportRow.
         """
-        return self._register_materialized_datasets(input_data)[0].row
+        return self.get_dataset(self.register_dataset_attachment(input_data).dataset_id)
 
-    def _register_materialized_datasets(self, input_data: RegisterDatasetInput) -> list[_MaterializedDataset]:
-        source_path = Path(input_data.source_path).expanduser()
-        if not source_path.is_absolute():
-            raise ValidationError("Dataset source path must be absolute.")
-        if not source_path.exists() or not source_path.is_file():
-            raise ValidationError("Dataset source path must point to an existing file.")
+    def register_dataset_attachment(self, input_data: RegisterDatasetInput) -> RegisteredDatasetAttachment:
+        """登记一个文件的全部工作表。再次传入同一路径会新建副本，复用已有表请传 dataset_id。"""
+        with self.registration_batch() as batch:
+            return batch.stage(input_data)
 
-        source_format = detect_source_format(source_path)
-        if source_format is DatasetSourceFormat.UNKNOWN:
-            raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
+    @contextmanager
+    def registration_batch(self) -> Iterator[DatasetBatch]:
+        """同一提交的文件逐个准备，正常退出时一次登记。异常或关闭迭代器会清理整批副本。
 
-        name = input_data.name.strip() if input_data.name else source_path.stem
-        if not name:
-            raise ValidationError("Dataset name cannot be empty.")
-
-        tables = self._load_import_frames(source_path, source_format)
-        if not tables:
-            raise ValidationError("Dataset file must contain at least one non-empty table.")
-
-        dataset_numbers = reserve_ids(self._session_factory, len(tables))
-        with self._session_factory() as session:
-            now = _utc_now()
-            origin = self._register_origin(session, input_data, source_path, source_format, tables, now)
-            materialized: list[_MaterializedDataset] = []
-            written_paths: list[Path] = []
-            try:
-                for dataset_id, table in zip(dataset_numbers, tables, strict=True):
-                    multi_sheet = len(tables) > 1 and table.sheet_name
-                    dataset_name = f"{name} - {table.sheet_name}" if multi_sheet else name
-                    output_path = self._dataset_storage_path(dataset_id, derived=origin.derived)
-                    frame = table.frame
-                    frame.write_parquet(output_path)
-                    written_paths.append(output_path)
-                    row = DatasetRow(
-                        id=dataset_id,
-                        project_id=origin.project_id,
-                        name=dataset_name,
-                        source_path=str(output_path),
-                        source_format=DatasetSourceFormat.PARQUET,
-                        import_id=origin.import_id,
-                        workbook_id=origin.workbook_id,
-                        sheet_name=table.sheet_name,
-                        sheet_index=table.sheet_index,
-                        derived_from_dataset_id=origin.parent_id,
-                        ml_task_id=None,
-                        created_at=now,
-                        updated_at=now,
-                    )
-                    self._datasets.create(session, row)
-                    if input_data.derivation is not None:
-                        self._create_dataset_derivation(
-                            session,
-                            dataset_id=row.id,
-                            derivation=input_data.derivation,
-                            now=now,
-                        )
-                    materialized.append(
-                        _MaterializedDataset(
-                            row=row,
-                            original_file_name=source_path.name,
-                            original_source_format=source_format,
-                            row_count=int(frame.height),
-                            column_count=int(frame.width),
-                            preview_columns=[str(column) for column in frame.columns],
-                        )
-                    )
+        仅在退出后使用回执。已登记的数据独立于后续消息的追加和撤销。
+        """
+        with ExitStack() as cleanup:
+            batch = DatasetBatch(self._session_factory, self._paths, cleanup)
+            yield batch
+            with self._session_factory() as session:
+                for source in batch.sources:
+                    self._register_source(session, source)
                 session.commit()
-            except Exception:
-                session.rollback()
-                for path in written_paths:
-                    path.unlink(missing_ok=True)
-                raise
-            return materialized
+                cleanup.pop_all()
 
-    def _register_origin(
-        self,
-        session: Session,
-        input_data: RegisterDatasetInput,
-        source_path: Path,
-        source_format: DatasetSourceFormat,
-        tables: list[_SourceTable],
-        now: datetime,
-    ) -> _DatasetOrigin:
+    def _register_source(self, session: Session, source: PreparedSource) -> None:
+        now = _utc_now()
+        origin = self._register_origin(session, source, now)
+        for table in source.tables:
+            row = DatasetRow(
+                id=table.item.dataset_id,
+                project_id=origin.project_id,
+                name=table.item.name,
+                source_path=str(table.path),
+                source_format=DatasetSourceFormat.PARQUET,
+                import_id=origin.import_id,
+                workbook_id=origin.workbook_id,
+                sheet_name=table.sheet_name,
+                sheet_index=table.sheet_index,
+                derived_from_dataset_id=origin.parent_id,
+                ml_task_id=None,
+                created_at=now,
+                updated_at=now,
+            )
+            self._datasets.create(session, row)
+            if source.request.derivation is not None:
+                self._create_dataset_derivation(
+                    session, dataset_id=row.id, derivation=source.request.derivation, now=now,
+                )
+
+    def _register_origin(self, session: Session, source: PreparedSource, now: datetime) -> _DatasetOrigin:
+        input_data = source.request
+        source_path, source_format, tables = source.source_path, source.source_format, source.tables
         derivation = input_data.derivation
         derivation_sources = self._resolve_derivation_sources(session, derivation)
         derived_from: DatasetRow | None = None
@@ -220,7 +165,7 @@ class DatasetService:
             source_datasets=source_datasets,
         )
         if source_datasets:
-            return _DatasetOrigin(project_id, derived=True, parent_id=derived_from.id if derived_from else None)
+            return _DatasetOrigin(project_id, parent_id=derived_from.id if derived_from else None)
 
         workbook_row: DatasetWorkbookRow | None = None
         import_row = self._datasets.create_import(
@@ -249,7 +194,6 @@ class DatasetService:
             )
         return _DatasetOrigin(
             project_id=project_id,
-            derived=False,
             import_id=import_row.id,
             workbook_id=workbook_row.id if workbook_row else None,
         )
@@ -289,22 +233,6 @@ class DatasetService:
                 exc=exc,
                 message="Unable to read dataset file.",
             ) from exc
-
-    def register_dataset_attachment(self, input_data: RegisterDatasetInput) -> RegisteredDatasetAttachment:
-        materialized = self._register_materialized_datasets(input_data)
-        items = [
-            RegisteredDatasetAttachmentItem(
-                dataset_id=item.row.id,
-                name=item.row.name,
-                file_name=item.original_file_name,
-                source_format=item.original_source_format.value,
-                row_count=item.row_count,
-                column_count=item.column_count,
-                preview_columns=item.preview_columns,
-            )
-            for item in materialized
-        ]
-        return RegisteredDatasetAttachment(**items[0].model_dump(), datasets=items)
 
     def discard_unreferenced_dataset(self, dataset_id: int) -> bool:
         normalized = dataset_id
@@ -676,72 +604,6 @@ class DatasetService:
             return codecs.lookup(normalized).name
         except LookupError as exc:
             raise ValidationError(f"CSV export encoding '{encoding_name}' is not supported.") from exc
-
-    def _load_import_frames(
-        self,
-        source_path: Path,
-        source_format: DatasetSourceFormat,
-    ) -> list[_SourceTable]:
-        if source_format is DatasetSourceFormat.CSV:
-            frame = pl.read_csv(source_path, try_parse_dates=False, infer_schema_length=None)
-            schema = resolve_tabular_schema_for_loaded_frame(source_path, source_format, frame)
-            return [self._source_table(frame, schema=schema, sheet_name=None, sheet_index=None)]
-        if source_format is DatasetSourceFormat.PARQUET:
-            frame = pl.read_parquet(source_path)
-            schema = resolve_tabular_schema_for_loaded_frame(source_path, source_format, frame)
-            return [self._source_table(frame, schema=schema, sheet_name=None, sheet_index=None)]
-        if source_format in {DatasetSourceFormat.XLSX, DatasetSourceFormat.XLS}:
-            workbook = pl.read_excel(
-                source_path,
-                engine="calamine",
-                sheet_id=0,
-                raise_if_empty=False,
-            )
-            if isinstance(workbook, pl.DataFrame):
-                schema = resolve_tabular_schema_for_loaded_frame(
-                    source_path,
-                    source_format,
-                    workbook,
-                    sheet_name=0,
-                )
-                return [self._source_table(workbook, schema=schema, sheet_name=None, sheet_index=0)]
-            specs: list[_SourceTable] = []
-            for index, (sheet_name, frame) in enumerate(workbook.items()):
-                if frame.width == 0:
-                    continue
-                schema = resolve_tabular_schema_for_loaded_frame(
-                    source_path,
-                    source_format,
-                    frame,
-                    sheet_name=str(sheet_name),
-                )
-                specs.append(
-                    self._source_table(
-                        frame,
-                        schema=schema,
-                        sheet_name=str(sheet_name),
-                        sheet_index=index,
-                    )
-                )
-            return specs
-        raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
-
-    def _source_table(
-        self,
-        frame: pl.DataFrame,
-        *,
-        schema: TabularSchema,
-        sheet_name: str | None,
-        sheet_index: int | None,
-    ) -> _SourceTable:
-        if frame.width == 0:
-            raise ValidationError("Dataset file must contain at least one column.")
-        return _SourceTable(apply_tabular_schema(frame, schema), sheet_name, sheet_index)
-
-    def _dataset_storage_path(self, dataset_id: int, *, derived: bool) -> Path:
-        directory = self._paths.state / "datasets" / ("derived" if derived else "imported")
-        directory.mkdir(parents=True, exist_ok=True)
-        return directory / f"{dataset_id}.parquet"
 
     def _dataset_audit_presentation(
         self,

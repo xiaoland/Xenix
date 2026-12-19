@@ -66,6 +66,7 @@ Tool modules.
 - Final Messages are durable. A pending sampling Message is the sole
   provisional canonical state. There is no persistent `Turn`, `Run`,
   `ConversationStore`, execution ledger, or automatic cross-process recovery.
+- One submission stages its source files in order and registers all sheets in a single Dataset transaction. A failed file or a closed stream during preparation leaves no partial import. After registration, the datasets survive a rejected message edit and can be reattached by ID.
 - User-message editing replaces the target and removes the confirmed suffix in one Conversation transaction, then samples from the replacement. A changed suffix rejects the write and leaves history intact. Existing Dataset attachments can be retained by identity. Independently managed artifacts, datasets, and jobs follow their own lifecycle.
 - Finalization atomically commits independent ToolCall/ToolResult Messages and
   an Assistant Message when the provider emitted one. A ToolResult directly

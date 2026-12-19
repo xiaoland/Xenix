@@ -233,7 +233,7 @@ class LLMConversationService(TitleGenerationMixin):
                 self._thread_controls.pop(thread_id, None)
 
     def pause_thread(self, thread_id: int) -> None:
-        """Pause new LLM provider sends for one Thread in this process only."""
+        """Block new sends in this process until a new user message is appended. Never replay the paused frontier."""
 
         with self._pending_lock:
             with self._gate(thread_id):
@@ -307,7 +307,7 @@ class LLMConversationService(TitleGenerationMixin):
         *,
         expected_frontier_id: int | None = None,
     ) -> ConversationSnapshot:
-        """按提交 ID 去重。替换时在同一事务核对、截断和追加，确认失效会保留原历史。"""
+        """新消息提交后解除暂停。重复提交只读快照。替换时在同一事务核对、截断和追加，确认失效会保留原历史。"""
         client_submission_id = input_data.client_submission_id.strip()
         if not client_submission_id:
             raise ValidationError("Client submission ID cannot be empty.")

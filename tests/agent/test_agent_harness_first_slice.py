@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict
 
 from xenix.exceptions import NotFoundError, ValidationError
 from xenix.services.agent import AgentHarnessService, SubmitUserTurnInput
+from xenix.services.agent.source_attachments import SourceAttachmentInput
 from xenix.services.dataset_contracts import DatasetAttachmentInput
+from xenix.services.dataset_service import DatasetService
 from xenix.services.llm import (
     AgentToolRegistry,
     AppendUserMessageInput,
@@ -29,6 +31,51 @@ from xenix.services.llm.conversation_models import UserMessageReplacement
 
 class EmptyToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+def test_source_batch_rolls_back_on_close_or_late_failure_and_retries_once(storage, app_paths, tmp_path):
+    class Provider:
+        def complete(self, messages, _tools):
+            return ProviderResponse(assistant_content_blocks=[{"type": "text", "text": "Ready."}])
+
+    datasets = DatasetService(storage.session_factory, app_paths)
+    harness = AgentHarnessService(
+        conversation_service=LLMConversationService(
+            session_factory=storage.session_factory, tool_registry=AgentToolRegistry(),
+        ),
+        provider=Provider(),
+        dataset_service=datasets,
+    )
+    thread_id = harness.create_thread().thread.id
+    first, second = tmp_path / "first.csv", tmp_path / "second.csv"
+    first.write_text("x,y\n1,2\n", encoding="utf-8")
+    request = SubmitUserTurnInput(
+        thread_id=thread_id, text="Review both", client_submission_id="two-files",
+        source_attachments=[SourceAttachmentInput(file_path=str(path)) for path in (first, second)],
+    )
+    copies = app_paths.state / "datasets" / "imported"
+    with closing(harness.submit_user_turn_stream(request)) as stream:
+        assert next(stream).attachment_import.source_index == 0
+        assert next(stream).attachment_import.source_index == 1
+        assert len(list(copies.glob("*.parquet"))) == 1
+        assert not datasets.list_datasets()
+    assert not list(copies.glob("*.parquet"))
+    with pytest.raises(ValidationError, match="no longer available"):
+        list(harness.submit_user_turn_stream(request))
+    assert not datasets.list_datasets()
+    assert not list(copies.glob("*.parquet"))
+    assert not harness.get_thread_snapshot(thread_id).messages
+
+    second.write_text("x,y\n3,4\n", encoding="utf-8")
+    list(harness.submit_user_turn_stream(request))
+    ids = {row.id for row in datasets.list_datasets()}
+    assert len(ids) == 2
+    harness.pause_thread(thread_id)
+    assert len(list(harness.submit_user_turn_stream(request))) == 1
+    assert harness.is_thread_paused(thread_id)
+    assert {row.id for row in datasets.list_datasets()} == ids
+    list(harness.submit_user_turn_stream(SubmitUserTurnInput(thread_id=thread_id, text="Continue")))
+    assert not harness.is_thread_paused(thread_id)
 
 
 @pytest.mark.parametrize("arrives_during_tool", [False, True])

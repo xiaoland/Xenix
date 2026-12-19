@@ -6,13 +6,13 @@ from dataclasses import dataclass, field
 from threading import Event
 from typing import TYPE_CHECKING
 
+from ...services.agent.source_attachments import SourceAttachmentInput
+from ...services.dataset_contracts import DatasetAttachmentInput
 from .turn_controller import ConversationTurnController, FailureRecovery
 
 if TYPE_CHECKING:
     from ...consumer_gateway import ConsumerTurn
     from ...services.agent.contracts import SubmitUserTurnInput
-    from ...services.agent.source_attachments import SourceAttachmentInput
-    from ...services.dataset_contracts import DatasetAttachmentInput
     from ..chatbot import ComposerAttachmentState
 
 type DraftAttachment = SourceAttachmentInput | DatasetAttachmentInput
@@ -81,6 +81,7 @@ class ThreadInput:
         self._sync_steering()
 
     def set_paused(self, paused: bool) -> None:
+        """Resume queue dispatch only. Sampling resumes when the next new user message is committed."""
         self.paused = paused
         self._sync_steering()
 

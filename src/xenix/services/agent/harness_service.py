@@ -12,7 +12,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from queue import SimpleQueue
-from typing import Any, Iterator
+from typing import Any, Generator, Iterator
 from uuid import uuid4
 
 from ...exceptions import NotFoundError, ValidationError, report_exception
@@ -62,7 +62,7 @@ from .contracts import (
     TitleUpdated,
     TurnSnapshot,
 )
-from .source_attachments import import_source_attachment
+from .source_attachments import stage_source_attachment
 from .tool_presentations import tool_presentation_for_name
 
 LOGGER = logging.getLogger(__name__)
@@ -323,30 +323,7 @@ class AgentHarnessService:
                 raise ValidationError("No chat model is configured.")
             if selected and selected != current:
                 self._conversation_service.set_thread_model(thread_id, selected)
-            imported: list[DatasetAttachmentInput] = []
-            for source_index, source in enumerate(input_data.source_attachments):
-                yield AttachmentImportEvent(
-                    thread_id=thread_id,
-                    client_submission_id=submission_id,
-                    attachment_import=AttachmentImportProgress(
-                        source_index=source_index,
-                        status=AttachmentImportStatus.PENDING,
-                    ),
-                )
-                try:
-                    imported.extend(import_source_attachment(self._dataset_service, source, project_id=thread.project_id))
-                except Exception:
-                    # The event is intentionally path-free.  The UI already
-                    # owns the local path and maps this index back to its tag.
-                    yield AttachmentImportEvent(
-                        thread_id=thread_id,
-                        client_submission_id=submission_id,
-                        attachment_import=AttachmentImportProgress(
-                            source_index=source_index,
-                            status=AttachmentImportStatus.FAILED,
-                        ),
-                    )
-                    raise
+            imported = yield from self._prepare_attachments(input_data, thread, submission_id)
             blocks = self._user_content_blocks(
                 input_data.text,
                 [*input_data.dataset_attachments, *imported],
@@ -393,6 +370,32 @@ class AgentHarnessService:
             titled_snapshot = self._snapshot_if_thread_exists(thread_id)
             if titled_snapshot is not None:
                 yield TitleUpdated(snapshot=titled_snapshot)
+
+    def _prepare_attachments(
+        self, request: SubmitUserTurnInput, thread: ConversationThreadRow, submission_id: str,
+    ) -> Generator[AttachmentImportEvent, None, list[DatasetAttachmentInput]]:
+        if not request.source_attachments:
+            return []
+        if self._dataset_service is None:
+            raise ValidationError("Source attachment import requires the dataset service.")
+
+        def progress(index: int, status: AttachmentImportStatus) -> AttachmentImportEvent:
+            return AttachmentImportEvent(
+                thread_id=thread.id,
+                client_submission_id=submission_id,
+                attachment_import=AttachmentImportProgress(source_index=index, status=status),
+            )
+
+        items: list[DatasetAttachmentInput] = []
+        with self._dataset_service.registration_batch() as batch:
+            for index, source in enumerate(request.source_attachments):
+                yield progress(index, AttachmentImportStatus.PENDING)
+                try:
+                    items.extend(stage_source_attachment(batch, source, project_id=thread.project_id))
+                except Exception:
+                    yield progress(index, AttachmentImportStatus.FAILED)
+                    raise
+        return items
 
     def _sample_until_client_frontier(
         self,
