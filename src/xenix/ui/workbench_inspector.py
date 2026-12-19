@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from ..exceptions import XenixError, report_exception
 from ..services.artifact_service import ArtifactReader, ResolvedArtifact, build_artifact_uri
-from ..services.audit_contracts import AuditReference, AuditScope, AuditSummary
+from ..services.audit_contracts import AuditReference, CatalogScope, ProjectScope, ThreadScope
 from ..services.audit_service import AuditQueryService
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
@@ -186,7 +186,12 @@ class WorkbenchInspector(QWidget):
             return
         self.mode = mode
         self._thread_id = thread_id
-        self._results_view.set_scope(thread_id, project_id)
+        if thread_id is not None:
+            self._results_view.set_scope(ThreadScope(thread_id))
+        elif project_id is not None:
+            self._results_view.set_scope(ProjectScope(project_id))
+        else:
+            self._results_view.set_scope(CatalogScope.EMPTY)
         self._jobs_view.set_thread_id(thread_id)
         self._project_id = project_id
         self._source_id = None
@@ -230,7 +235,7 @@ class WorkbenchInspector(QWidget):
         if project_id is not None and self._datasets.list_workspace_datasets(project_id):
             return True
         return thread_id is not None and any(
-            item.reference.kind == "dataset" for item in self._audit.list_outputs(AuditScope(thread_id=thread_id))
+            item.reference.kind == "dataset" for item in self._audit.list_outputs(ThreadScope(thread_id))
         )
 
     def show_task_results(self, task_id: int) -> None:
@@ -319,9 +324,6 @@ class WorkbenchInspector(QWidget):
         self._body.insertWidget(self._body.count() - 1, button)
         return button
 
-    def _thread_outputs(self) -> list[AuditSummary]:
-        return self._audit.list_outputs(AuditScope(thread_id=self._thread_id))
-
     def _result_preview(self, reference: AuditReference, file_id: int | None, width: int) -> QWidget | None:
         if file_id is not None:
             uri = build_artifact_uri(file_id)
@@ -357,7 +359,7 @@ class WorkbenchInspector(QWidget):
         datasets = self._datasets.list_workspace_datasets(self._project_id) if self._project_id is not None else []
         self._data = {dataset.id: dataset for dataset in datasets}
         if self._thread_id is not None:
-            for result in self._thread_outputs():
+            for result in self._audit.list_outputs(ThreadScope(self._thread_id)):
                 dataset_id = result.reference.id
                 if result.reference.kind == "dataset" and dataset_id not in self._data:
                     self._data[dataset_id] = self._datasets.registered_dataset_summary(dataset_id)

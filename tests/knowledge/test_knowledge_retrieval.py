@@ -6,6 +6,7 @@ from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.services.knowledge_service import (
     KnowledgeRetrievalUnavailable,
     KnowledgeSemanticCandidates,
+    KnowledgeSemanticIntegrityError,
     KnowledgeSemanticUnavailable,
     KnowledgeService,
 )
@@ -15,7 +16,7 @@ from tests.support.knowledge_test_support import seed_knowledge_text
 
 class _SemanticSearch:
     def __init__(self) -> None:
-        self.unit_ids: list[str] = []
+        self.unit_ids: list[int] = []
         self.error: Exception | None = None
         self.calls: list[tuple[str, str, int]] = []
 
@@ -113,8 +114,26 @@ def test_auto_falls_back_honestly_but_explicit_semantic_does_not(
 
     automatic = service.retrieve("雨具补货", mode="auto")
 
+    assert automatic.requested_mode == "auto"
     assert automatic.mode == "keyword"
     assert len(automatic.matches) == 1
     with pytest.raises(KnowledgeRetrievalUnavailable) as error:
         service.retrieve("雨具补货", mode="semantic")
     assert error.value.available_modes == ["keyword"]
+
+    with pytest.raises(KnowledgeRetrievalUnavailable):
+        service.retrieve("雨具补货", mode="hybrid")
+    semantic.error = KnowledgeSemanticIntegrityError()
+    with pytest.raises(KnowledgeSemanticIntegrityError):
+        service.retrieve("雨具补货", mode="auto")
+
+
+def test_empty_semantic_matches_are_not_an_unavailable_index(storage) -> None:
+    semantic = _SemanticSearch()
+    service = KnowledgeService(storage.session_factory, semantic_search=semantic)
+    seed_knowledge_text(service, title="规则", text="雨具补货使用三周需求。")
+    assert service.lookup("雨具补货")
+    assert not semantic.calls
+    result = service.retrieve("雨具补货", mode="semantic")
+    assert result.requested_mode == result.mode == "semantic"
+    assert result.matches == []

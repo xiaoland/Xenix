@@ -29,7 +29,7 @@ from sqlmodel import select
 from tests.support.ui_queries import find_control
 from xenix.services.agent import AgentHarnessService
 from xenix.services.artifact_service import ArtifactService, RegisterArtifactInput, build_artifact_uri
-from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, ExecutionOrigin
+from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, ExecutionOrigin, ProjectScope
 from xenix.services.audit_service import AuditQueryService
 from xenix.services.dataset_service import DatasetService
 from xenix.services.job_service import JobQueryService
@@ -476,7 +476,7 @@ def test_moving_a_conversation_keeps_its_draft_and_prior_data(
     project_label = find_control(window, "workbench.conversation.project", QPushButton)
     assert project_label.isVisible() and project_label.text() == "Weekly && sales"
     assert [row.id for row in projects.overview(first.id).conversations] == [thread_id]
-    assert [item.reference.id for item in audit.list_project_outputs(first.id)] == [result.id]
+    assert [item.reference.id for item in audit.list_outputs(ProjectScope(first.id))] == [result.id]
 
     find_control(window, "workbench.inspect", QPushButton).click()
     window._inspector.show_data()
@@ -502,8 +502,8 @@ def test_moving_a_conversation_keeps_its_draft_and_prior_data(
     assert project_label.text() == "Follow-up"
     assert not projects.overview(first.id).conversations
     assert [row.id for row in projects.overview(second.id).conversations] == [thread_id]
-    assert not audit.list_project_outputs(first.id)
-    assert [item.reference.id for item in audit.list_project_outputs(second.id)] == [result.id]
+    assert not audit.list_outputs(ProjectScope(first.id))
+    assert [item.reference.id for item in audit.list_outputs(ProjectScope(second.id))] == [result.id]
 
     move_from_sidebar(reopened, None)
     assert reopened.conversation_thread_id == thread_id and project_label.isHidden()

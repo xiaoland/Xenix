@@ -83,6 +83,7 @@ class ConsumerSession(QObject):
         *,
         token: str | None = None,
     ) -> QNetworkReply:
+        """Send one JSON or empty response through Qt. The model gateway consumes EventStream."""
         if self._network is None:
             self._network = QNetworkAccessManager(self)
         request = QNetworkRequest(QUrl(self.api_url + operation.path))

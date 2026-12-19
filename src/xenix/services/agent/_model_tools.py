@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ...exceptions import NotFoundError, ValidationError
 from ..llm.tool_protocol import (
@@ -39,6 +39,17 @@ from .tool_inputs import (
     ModelTaskQueryInput,
     ModelTaskStopInput,
     ModelTrainInput,
+)
+from .tool_results import (
+    ApplyResult,
+    PendingTasks,
+    RunningTask,
+    TaskQueryResult,
+    TaskSnapshot,
+    TaskStatus,
+    TaskStopResult,
+    TrainingArtifact,
+    TrainingResult,
 )
 
 # Synchronous wait window for ML fit/tune/apply. The tool blocks up to this
@@ -85,7 +96,7 @@ class ModelTools:
         self,
         input_data: ModelMetadataInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[dict[str, Any]]:
         raise_if_cancelled(context)
         detail_model_key: str | None = None
         if input_data.model_key is not None:
@@ -145,7 +156,7 @@ class ModelTools:
         self,
         input_data: ModelTrainInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TrainingResult | PendingTasks]:
         raise_if_cancelled(context)
         binding_id = input_data.binding_id
         models = normalize_model_keys(
@@ -185,7 +196,7 @@ class ModelTools:
         self,
         input_data: ModelHyperTrainInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TrainingResult | PendingTasks]:
         raise_if_cancelled(context)
         binding_id = input_data.binding_id
         normalized_grids = normalize_model_mapping(
@@ -219,7 +230,7 @@ class ModelTools:
     def _wait_for_training(
         self, dataset_id: int, created_task_ids: list[int], context: ToolExecutionContext,
         operation: str, timeout: float,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TrainingResult | PendingTasks]:
         training_result = self._ml_service.wait_for_training_models(
             created_task_ids,
             cancel_requested=context.cancel_requested,
@@ -240,10 +251,10 @@ class ModelTools:
 
     def _training_completion(
         self, dataset_id: int, tasks: list[MLTaskRow], trained_models: list[TrainedModelRow],
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TrainingResult]:
         # Public links remain attached to task IDs, which identify each
         # candidate's training and evaluation in the model summaries.
-        artifacts = [
+        artifacts: list[TrainingArtifact] = [
             {
                 "ml_task_id": task.id,
                 "artifact_id": artifact.artifact_id,
@@ -266,7 +277,7 @@ class ModelTools:
         self,
         input_data: ModelApplyInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[ApplyResult | PendingTasks]:
         raise_if_cancelled(context)
         resolved_input_sources = self._resolve_apply_input_sources(input_data.input_sources)
         apply_input = ApplyWithFilesInput(
@@ -300,7 +311,7 @@ class ModelTools:
             )
         return self._apply_completion(completed_task.id)
 
-    def _apply_completion(self, task_id: int) -> ToolSuccess:
+    def _apply_completion(self, task_id: int) -> ToolSuccess[ApplyResult]:
         details = self._ml_service.get_task_details(task_id)
         output_artifact = next(
             artifact
@@ -331,13 +342,13 @@ class ModelTools:
         self,
         input_data: ModelTaskQueryInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TaskQueryResult]:
         raise_if_cancelled(context)
         requested = [self._ml_service.get_task_details(task_id).task for task_id in input_data.task_ids]
         models = self._ml_service.trained_models_for_root_tasks(input_data.task_ids)
         models_by_task = {model.ml_task_id: model for model in models}
         related = self._ml_service.related_training_tasks(requested, models)
-        tasks = []
+        tasks: list[TaskSnapshot] = []
         for related_task in related:
             details = self._ml_service.get_task_details(related_task.id)
             task = details.task
@@ -354,7 +365,7 @@ class ModelTools:
                     "trained_model_id": model.id,
                     "evaluation_task_id": self._ml_service.evaluation_task_id_for_model(model),
                 }
-            item = {
+            item: TaskSnapshot = {
                 "task_id": task.id,
                 "task_type": task.task_type.value,
                 "status": task.status.value,
@@ -380,16 +391,16 @@ class ModelTools:
         self,
         input_data: ModelTaskStopInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TaskStopResult]:
         raise_if_cancelled(context)
-        stopped = []
+        stopped: list[TaskStatus] = []
         for task_id in input_data.task_ids:
             task = self._ml_service.cancel_task(task_id)
             stopped.append({"task_id": task_id, "status": task.status.value})
         return ToolSuccess(value={"task_ids": input_data.task_ids, "tasks": stopped})
 
-    def _in_progress_result(self, task_ids: list[int], *, message: str) -> ToolSuccess:
-        tasks = []
+    def _in_progress_result(self, task_ids: list[int], *, message: str) -> ToolSuccess[PendingTasks]:
+        tasks: list[RunningTask] = []
         for task_id in task_ids:
             details = self._ml_service.get_task_details(task_id)
             tasks.append(

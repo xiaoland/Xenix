@@ -54,7 +54,9 @@ def build_agent_tools(
     analysis_profile_service: AnalysisProfileService | None = None,
     analysis_graph_service: AnalysisGraphService | None = None,
 ) -> list[AgentTool[Any]]:
-    """Bind each Tool to its domain services without creating another dispatcher."""
+    """Bind tool_inputs to domain handlers. See tool_results for the values returned
+    before AgentToolRegistry.invoke applies its inline size limit and pagination.
+    """
     data_tokenization_service = data_tokenization_service or DataTokenizationService(paths)
     analysis_profile_service = analysis_profile_service or AnalysisProfileService(dataset_service)
     analysis_graph_service = analysis_graph_service or AnalysisGraphService(paths)

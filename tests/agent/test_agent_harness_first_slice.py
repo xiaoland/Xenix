@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 from xenix.exceptions import NotFoundError, ValidationError
 from xenix.services.agent import AgentHarnessService, SubmitUserTurnInput
+from xenix.services.dataset_contracts import DatasetAttachmentInput
 from xenix.services.llm import (
     AgentToolRegistry,
     AppendUserMessageInput,
@@ -87,6 +88,36 @@ def test_steering_yields_at_complete_exchange_boundary(storage, arrives_during_t
     assert len(executed) == (2 if arrives_during_tool else 0)
     redirected = harness.submit_user_turn(SubmitUserTurnInput(thread_id=snapshot.thread.id, text="Steer here"))
     assert redirected.messages[-1].text == "Redirected."
+
+
+@pytest.mark.parametrize(("retained", "expected"), [(None, [1, 2, 3]), ((), []), ((3, 1), [1, 3])])
+def test_edit_retains_selected_datasets_in_original_order(storage, retained, expected):
+    class Provider:
+        def complete(self, messages, _tools):
+            return ProviderResponse(assistant_content_blocks=[{"type": "text", "text": "Done."}])
+
+    harness = AgentHarnessService(
+        conversation_service=LLMConversationService(
+            session_factory=storage.session_factory, tool_registry=AgentToolRegistry(),
+        ),
+        provider=Provider(),
+    )
+    original = harness.submit_user_turn(SubmitUserTurnInput(
+        text="Original",
+        dataset_attachments=[
+            DatasetAttachmentInput(dataset_id=i, name=f"Sheet {i}", row_count=1, column_count=1) for i in (1, 2, 3)
+        ],
+    ))
+    thread_id, target = original.thread.id, original.messages[0].id
+    draft = harness.message_draft(thread_id, target)
+    edited = harness.submit_user_turn(SubmitUserTurnInput(
+        thread_id=thread_id, text="Updated",
+        replacement=UserMessageReplacement(
+            message_id=target, confirmed_following_ids=draft.following_ids, retained_dataset_ids=retained,
+        ),
+    ))
+    current = harness.message_draft(thread_id, edited.messages[0].id)
+    assert [dataset for item in current.attachments for dataset in item.dataset_ids] == expected
 
 
 def test_edit_requires_current_suffix_confirmation_and_replays_from_replacement(storage) -> None:

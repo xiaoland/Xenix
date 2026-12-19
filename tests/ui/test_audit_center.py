@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QWidget
 
 from scripts.ui_lab.audit_scenarios import SyntheticAudit, SyntheticJobs
 from tests.ui.scenario_adapter import attach_scenario
-from xenix.services.audit_contracts import AuditReference
+from xenix.services.audit_contracts import AuditReference, CatalogScope, ThreadScope
 from xenix.ui.async_read import AsyncRead
 from xenix.ui.job_center import JobCenterView
 from xenix.ui.results_view import ResultsView
@@ -129,13 +129,13 @@ def test_explanation_evidence_back_and_missing_file(qtbot):
         dialog.refresh()
         qtbot.waitUntil(lambda: not dialog._open.isEnabled())
         assert dialog._open.text() == dialog.tr("File unavailable")
-        dialog.set_scope(None, None)
+        dialog.set_scope(CatalogScope.EMPTY)
         assert dialog._list.rowCount() == 0
         assert not dialog._open.isEnabled()
         assert dialog._explanation.text() == ""
         assert dialog._catalog_state.text() == dialog.tr("Open a conversation to see its results.")
         assert dialog._search.isHidden() and dialog._refresh.isHidden()
-        dialog.set_scope(201, None)
+        dialog.set_scope(ThreadScope(201))
         qtbot.waitUntil(lambda: dialog._list.rowCount() == 1)
     finally:
         dialog.shutdown()

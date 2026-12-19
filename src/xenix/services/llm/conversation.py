@@ -59,11 +59,9 @@ from .conversation_titles import TitleGenerationMixin
 from .conversation_usage import primary_usage_root, query_usage_overviews
 from .messages import (
     AssistantOutputItem,
-    DatasetBlock,
     ProviderOutputItem,
     SourceAttachmentBlock,
     ToolCallOutputItem,
-    blocks_from_payload,
     blocks_to_json,
     normalize_message_blocks,
 )
@@ -188,6 +186,7 @@ class LLMConversationService(TitleGenerationMixin):
             return self.get_thread_snapshot(thread_id)
 
     def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
+        """只改变会话的项目归属，None 表示移出项目。提交或采样期间拒绝变更。"""
         with self._pending_lock, self._gate(thread_id), self._session_factory() as session:
             thread = self._repository.get_thread(session, thread_id)
             if thread is None:
@@ -308,6 +307,7 @@ class LLMConversationService(TitleGenerationMixin):
         *,
         expected_frontier_id: int | None = None,
     ) -> ConversationSnapshot:
+        """按提交 ID 去重。替换时在同一事务核对、截断和追加，确认失效会保留原历史。"""
         client_submission_id = input_data.client_submission_id.strip()
         if not client_submission_id:
             raise ValidationError("Client submission ID cannot be empty.")
@@ -335,30 +335,10 @@ class LLMConversationService(TitleGenerationMixin):
                             )
                         sequence_index = len(messages)
                         if replacement := input_data.replacement:
-                            match = next((
-                                (index, row) for index, row in enumerate(messages)
-                                if row.id == replacement.message_id and row.kind is ConversationMessageKind.USER
-                            ), None)
-                            if match is None:
-                                raise NotFoundError("The user message to edit was not found.")
-                            index, previous = match
-                            if tuple(row.id for row in messages[index + 1:]) != replacement.confirmed_following_ids:
-                                raise ValidationError(
-                                    "The messages following this edit have changed.",
-                                    error_code="conversation_edit_changed",
-                                )
-                            canonical_blocks += tuple(
-                                block for block in blocks_from_payload(previous.content_payload)
-                                if isinstance(block, DatasetBlock)
-                                and (
-                                    replacement.retained_dataset_ids is None
-                                    or block.dataset_id in replacement.retained_dataset_ids
-                                )
-                            )
-                            if not canonical_blocks:
-                                raise ValidationError("A conversation message needs text or at least one attachment.")
-                            self._repository.delete_message_suffix(session, messages[index:])
-                            sequence_index = index
+                            edit = replacement.prepare(messages, canonical_blocks)
+                            self._repository.delete_message_suffix(session, edit.removed)
+                            sequence_index = edit.sequence_index
+                            canonical_blocks = edit.content_blocks
                         row = ConversationMessageRow(
                             thread_id=input_data.thread_id,
                             sequence_index=sequence_index,

@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from xenix.services.analysis_graph import AnalysisGraphService, GraphDatasetInput
-from xenix.services.audit_contracts import AuditReference, AuditScope
+from xenix.services.audit_contracts import AuditReference, ThreadScope
 from xenix.services.audit_service import AuditQueryService
 from xenix.services.dataset_service import DatasetService, RegisterDatasetInput
 from xenix.services.preprocessing_worker import LocalPreprocessingWorkerRunner
@@ -32,7 +32,7 @@ def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storag
     )
     query = AuditQueryService(storage.session_factory)
     ref = AuditReference(kind="dataset", id=result["dataset_id"])
-    assert [item.reference for item in query.list_outputs(AuditScope(thread_id=201))] == [ref]
+    assert [item.reference for item in query.list_outputs(ThreadScope(201))] == [ref]
     detail = query.get_detail(ref)
     assert detail.inputs[0].reference.id == imported.id
     assert detail.inputs[0].role == "sales"

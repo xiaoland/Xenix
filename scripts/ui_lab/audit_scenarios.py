@@ -16,6 +16,8 @@ from xenix.services.audit_contracts import (
     AuditInput,
     AuditReference,
     AuditSummary,
+    CatalogScope,
+    ThreadScope,
 )
 from xenix.services.job_service import JobDomain, JobItem, JobStatus
 from xenix.services.ml.contracts import TaskLogEntry
@@ -137,7 +139,7 @@ class SyntheticAudit:
     def list_outputs(self, scope, *, category="", search="", limit=50, task_id=None, membership=None):
         if self.fail:
             raise RuntimeError("Synthetic evidence read failed")
-        if self.variant == "empty-and-error" or (not scope.all_threads and scope.thread_id is None):
+        if self.variant == "empty-and-error" or scope is CatalogScope.EMPTY:
             return []
         key = {"dataset-lineage": "dataset:102", "chart-limits": "artifact:110"}.get(self.variant, "model:105")
         items = [self.details[key].summary]
@@ -146,7 +148,7 @@ class SyntheticAudit:
             items += [self.details["dataset:102"].summary]
         if self.variant == "referenced-result":
             items += [self.details["dataset:101"].summary.model_copy(update={"thread_id": 202, "membership": "referenced"})]
-        elif scope.all_threads:
+        elif scope is CatalogScope.ALL:
             items += [self.details["dataset:101"].summary]
         return [
             item.model_copy(deep=True)
@@ -162,7 +164,7 @@ class SyntheticAudit:
 
 
 class SyntheticJobs:
-    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=None):
+    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=CatalogScope.ALL):
         base = JobItem(
             reference="ml:103",
             raw_reference=103,
@@ -210,9 +212,8 @@ class SyntheticJobs:
             item
             for item in items
             if (
-                scope is None
-                or scope.all_threads
-                or (scope.thread_id is not None and item.thread_id == scope.thread_id)
+                scope is CatalogScope.ALL
+                or (isinstance(scope, ThreadScope) and item.thread_id == scope.thread_id)
             )
             and (domain is None or item.domain == domain)
             and (status is None or item.status == status)

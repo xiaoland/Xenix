@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-import pandas as pd
+import pandas as pd  # type: ignore[import-untyped]
 from pydantic import ValidationError as PydanticValidationError
 
 from ...exceptions import ValidationError
@@ -44,6 +44,7 @@ from .tool_inputs import (
     DataTokenizeInput,
     DataTransformInput as DataTransformToolInput,
 )
+from .tool_results import DatasetReceipt, FeatureSelection, QueryTable, TableResult
 
 if TYPE_CHECKING:
     from ...config import AppPaths
@@ -79,7 +80,7 @@ class DataTools:
         self,
         input_data: DataIntegrateInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
         datasets = [
             self._dataset_service.get_dataset(dataset_id)
@@ -119,7 +120,7 @@ class DataTools:
         self,
         input_data: DataCleanInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         name = input_data.name or f"{dataset.name} cleaned"
@@ -137,20 +138,18 @@ class DataTools:
                 "warnings": [],
                 "no_op": True,
             }
-            return self._tabular_tool_success(
-                "data.clean",
-                {
-                    "dataset_id": dataset.id,
-                    "source_dataset_id": dataset.id,
-                    "scope": "whole_dataset",
-                    "holdout_safe_model_preparation": False,
-                    "cleaning_report": report,
-                    "message": (
-                        "No whole-Dataset cleaning operations were requested. Nothing happened. "
-                        "Use split-fitted model preparation for holdout-safe learned preprocessing."
-                    ),
-                },
-            )
+            unchanged: DatasetReceipt = {
+                "dataset_id": dataset.id,
+                "source_dataset_id": dataset.id,
+                "scope": "whole_dataset",
+                "holdout_safe_model_preparation": False,
+                "cleaning_report": report,
+                "message": (
+                    "No whole-Dataset cleaning operations were requested. Nothing happened. "
+                    "Use split-fitted model preparation for holdout-safe learned preprocessing."
+                ),
+            }
+            return self._tabular_tool_success("data.clean", unchanged)
         try:
             clean_input = CleanDatasetInput(
                 source_path=dataset.source_path,
@@ -199,7 +198,7 @@ class DataTools:
         self,
         input_data: DataCleanMetadataInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[dict[str, Any]]:
         raise_if_cancelled(context)
         groups: list[str] = (
             list(input_data.groups)
@@ -213,7 +212,7 @@ class DataTools:
         self,
         input_data: DataTokenizeInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         custom_dictionary_resources = self._staged_text_resources(
@@ -294,7 +293,7 @@ class DataTools:
         self,
         input_data: DataQueryToolInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TableResult[QueryTable]]:
         raise_if_cancelled(context)
         bindings = self._resolve_sql_bindings(
             input_data,
@@ -307,7 +306,7 @@ class DataTools:
                 column_reference=input_data.column_reference,
             )
         )
-        payload = {
+        payload: QueryTable = {
             "columns": self._query_columns_payload(query_result.columns),
             "rows": self._query_rows_payload(query_result.rows, query_result.columns),
             "returned_row_count": query_result.returned_row_count,
@@ -320,7 +319,7 @@ class DataTools:
         self,
         input_data: DataTransformToolInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
         bindings = self._resolve_sql_bindings(input_data)
         input_dataset_ids = [binding.dataset_id for binding in bindings]
@@ -372,7 +371,7 @@ class DataTools:
         self,
         input_data: DataFeatureSelectInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[FeatureSelection]:
         raise_if_cancelled(context)
         binding = self._ml_service.create_column_binding(
             CreateColumnBindingInput(
@@ -470,20 +469,10 @@ class DataTools:
             "data": data,
         }
 
-
-
-
-
-
-    def _tabular_tool_success(self, tool_name: str, payload: dict[str, Any]) -> ToolSuccess:
-        """Return the one canonical value for a tabular Tool.
-
-        The formatter runs while the concrete Tool still owns the raw
-        intermediate payload.  Once this method returns, only the XTT text
-        (when the payload has a tabular contract) crosses the LLM boundary;
-        there is no later raw-payload-to-XTT projection.
-        """
-
+    def _tabular_tool_success[Payload: DatasetReceipt | QueryTable](
+        self, tool_name: str, payload: Payload,
+    ) -> ToolSuccess[TableResult[Payload]]:
+        """Render once. Storage, provider and UI share the same canonical value."""
         rendered = render_xenix_table_tool_result(
             tool_name=tool_name,
             status="succeeded",
@@ -501,7 +490,7 @@ class DataTools:
         derivation: DatasetDerivationInput,
         compatibility_parent_dataset_id: int | None = None,
         metadata_payload: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    ) -> DatasetReceipt:
         resolved_output_path = output_path.resolve()
         payload = self._preprocessing_worker_runner.run(
             "data.register_generated_dataset",
@@ -517,7 +506,7 @@ class DataTools:
             },
             paths=self._paths,
         )
-        return payload
+        return cast(DatasetReceipt, payload)
 
     def _compact_table(self, keys: list[str], rows: list[list[Any]]) -> dict[str, Any]:
         return {

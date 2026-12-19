@@ -39,7 +39,8 @@ def check_sample(method, path, operation, sample):
     query = fixture.get("query", {})
     kwargs = {key.replace("-", "_").replace("requestId", "request_id"): value
               for key, value in (headers | params | query).items()}
-    build = getattr(operations, operation["operationId"])
+    streaming = sample.get("contentType") == "text/event-stream"
+    build = getattr(operations, ("stream_" if streaming else "") + operation["operationId"])
     if "body" in fixture:
         expected = TypeAdapter(get_type_hints(build)["body"])
         kwargs["body"] = expected.validate_python(fixture["body"], strict=True)
@@ -49,8 +50,9 @@ def check_sample(method, path, operation, sample):
     assert dict(parse_qsl(url.query, keep_blank_values=True)) == query
     assert call.headers == headers
     assert (json.loads(call.body) if call.body else None) == fixture.get("body")
-    if sample.get("contentType") == "text/event-stream":
-        TypeAdapter(list[models.StreamEvent]).validate_json(body, strict=True)
+    if streaming:
+        assert isinstance(call, operations.EventStream)
+        TypeAdapter(list[call.event_schema]).validate_json(body, strict=True)
     else:
         call.parse(status, body)
 

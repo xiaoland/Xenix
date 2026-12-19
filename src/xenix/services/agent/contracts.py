@@ -41,6 +41,8 @@ class MessageDraftAttachment:
 
 @dataclass(frozen=True)
 class MessageDraft:
+    """可复制用户或助手消息。following_ids 含全部后续已提交记录，排除正在采样的占位消息。"""
+
     text: str
     following_ids: tuple[int, ...]
     attachments: tuple[MessageDraftAttachment, ...]
@@ -147,7 +149,10 @@ class ChatSession(Protocol):
         """阻止本会话的下一次采样，已开始的工具批次仍可完成。"""
         ...
 
-    def message_draft(self, thread_id: int, message_id: int) -> MessageDraft: ...
+    def message_draft(self, thread_id: int, message_id: int) -> MessageDraft:
+        """编辑只适用于用户消息。提交前重新读取草稿，确认截断范围后将 following_ids 交给 UserMessageReplacement。"""
+        ...
+
     def set_thread_model(self, thread_id: int, fq_model_key: str) -> ConversationSnapshot: ...
     def project_chatbot_events(self, snapshot: ConversationSnapshot) -> list[ChatbotEvent]: ...
 

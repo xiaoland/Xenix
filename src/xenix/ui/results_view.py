@@ -26,7 +26,9 @@ from PySide6.QtWidgets import (
 
 from ..exceptions import NotFoundError, report_exception
 from ..services.artifact_service import ResolvedArtifact, build_artifact_uri
-from ..services.audit_contracts import AuditDetail, AuditFile, AuditMembership, AuditReference, AuditScope, AuditSummary
+from ..services.audit_contracts import (
+    AuditDetail, AuditFile, AuditMembership, AuditReference, AuditScope, AuditSummary, CatalogScope, ThreadScope,
+)
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
@@ -76,8 +78,7 @@ class ResultsView(QWidget):
         identify(self, "workbench.results")
         self._service = service
         self._build_preview = preview
-        self._thread_id = thread_id
-        self._project_id: int | None = None
+        self._scope: AuditScope = ThreadScope(thread_id) if thread_id is not None else CatalogScope.EMPTY
         self._task_id: int | None = None
         self._open_single = False
         self._limit = 50
@@ -230,11 +231,15 @@ class ResultsView(QWidget):
         self._clear_detail()
         self._list.hide()
 
-    def set_scope(self, thread_id: int | None, project_id: int | None) -> None:
-        if (self._thread_id, self._project_id) == (thread_id, project_id):
+    @property
+    def _thread_id(self) -> int | None:
+        return self._scope.thread_id if isinstance(self._scope, ThreadScope) else None
+
+    def set_scope(self, scope: AuditScope) -> None:
+        """切换到单一目录范围，同时清除上一范围的任务和筛选条件。"""
+        if self._scope == scope:
             return
-        self._thread_id = thread_id
-        self._project_id = project_id
+        self._scope = scope
         self._task_id = None
         with QSignalBlocker(self._membership), QSignalBlocker(self._category), QSignalBlocker(self._search):
             self._membership.setCurrentIndex(0)
@@ -307,7 +312,7 @@ class ResultsView(QWidget):
         self._membership.setVisible(self._thread_id is not None and self._task_id is None)
 
     def _sync_catalog_controls(self) -> None:
-        has_scope = self._thread_id is not None or self._project_id is not None
+        has_scope = self._scope is not CatalogScope.EMPTY
         for control in (self._category, self._search, self._refresh):
             control.setVisible(has_scope)
         self._sync_view(self._view.currentIndex())
@@ -342,20 +347,16 @@ class ResultsView(QWidget):
         if self._list_loading:
             return
         category, search, limit = self._category.currentData() or "", self._search.text(), self._limit + 1
-        if self._thread_id is not None:
-            scope, task_id = AuditScope(thread_id=self._thread_id), self._task_id
-            membership: AuditMembership | None = self._membership.currentData() if task_id is None else None
-            self._list_read.submit(lambda: self._service.list_outputs(
-                scope, category=category, search=search, limit=limit, task_id=task_id, membership=membership,
-            ))
-        elif self._project_id is not None:
-            project_id = self._project_id
-            self._list_read.submit(lambda: self._service.list_project_outputs(
-                project_id, category=category, search=search, limit=limit,
-            ))
-        else:
+        scope, task_id = self._scope, self._task_id
+        if scope is CatalogScope.EMPTY:
             self._catalog_state.setText(self.tr("Open a conversation to see its results."))
             return
+        membership: AuditMembership | None = None
+        if isinstance(scope, ThreadScope) and task_id is None:
+            membership = self._membership.currentData()
+        self._list_read.submit(lambda: self._service.list_outputs(
+            scope, category=category, search=search, limit=limit, task_id=task_id, membership=membership,
+        ))
         if not self._catalog_state.text():
             self._catalog_state.setText(self.tr("Loading results…"))
         self._list_loading = True

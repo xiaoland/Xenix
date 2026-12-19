@@ -6,11 +6,11 @@ from datetime import datetime
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, col, select
 
+from .audit_contracts import CatalogScope, JobScope, ThreadScope
 from .job_status import knowledge_job_status, ml_job_status
 from .knowledge_ocr_preparation import OCR_ERRORS, KnowledgeOcrPreparation
 from .knowledge_task_query import KnowledgeTaskQueryService
 from .storage.models import ConversationThreadRow, DatasetRow, JobDomain, JobRow, JobStatus, MLTaskRow
-from .audit_contracts import AuditScope
 
 
 @dataclass(frozen=True)
@@ -59,12 +59,13 @@ class JobQueryService:
         status: JobStatus | str | None = None,
         search: str = "",
         limit: int = 200,
-        scope: AuditScope | None = None,
+        scope: JobScope = CatalogScope.ALL,
     ) -> list[JobItem]:
-        if scope is not None and not scope.all_threads and scope.thread_id is None:
+        """默认返回全局任务，含知识库和无来源记录。引用其他会话的成果不会转移发起任务。"""
+        if scope is CatalogScope.EMPTY:
             return []
         bounded_limit = max(1, int(limit))
-        thread_id = scope.thread_id if scope is not None and not scope.all_threads else None
+        thread_id = scope.thread_id if isinstance(scope, ThreadScope) else None
         jobs: list[JobItem] = []
         if thread_id is None and domain in {None, JobDomain.KNOWLEDGE}:
             jobs.extend(self._knowledge_jobs())

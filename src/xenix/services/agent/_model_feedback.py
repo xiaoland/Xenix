@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from ..storage.models import MLTaskRow, TrainedModelRow
+from .tool_results import TrainingCandidate
 
 
 def training_feedback(
     tasks: list[MLTaskRow], trained_models: list[TrainedModelRow],
-) -> list[dict[str, Any]]:
+) -> list[TrainingCandidate]:
     """Associate each retained candidate with its settled training/evaluation facts."""
     tasks_by_id = {task.id: task for task in tasks}
-    models = []
+    models: list[TrainingCandidate] = []
     for model in trained_models:
         training = tasks_by_id[model.ml_task_id]
         evaluation_id = model.metadata_payload.get("evaluation_ml_task_id")
@@ -24,13 +25,14 @@ def training_feedback(
                 key: value for key, value in (tasks_by_id[evaluation_id].result_payload or {}).items()
                 if value is not None
             })
-        models.append({
+        candidate: TrainingCandidate = {
             "trained_model_id": model.id,
             "model_key": model.model_key,
             "training_task_id": training.id,
             "evaluation_task_id": evaluation_id,
-            **training_result_summary(facts),
-        })
+        }
+        # The model family determines which extra metric keys accompany this identity.
+        models.append(cast(TrainingCandidate, {**candidate, **training_result_summary(facts)}))
     return models
 
 

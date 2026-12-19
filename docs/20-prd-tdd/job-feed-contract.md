@@ -67,5 +67,5 @@ Scheduling and recovery behavior is covered by `tests/runtime/test_job_scheduler
 
 ## 会话范围与执行详情
 
-JobQueryService 接收显式 AuditScope，范围过滤先于状态、文本和分页过滤；当前会话只包含直接发起的任务及继承来源的自动评估，无当前会话时为空，全局 Knowledge 任务仅在所有会话中显示。
+JobQueryService 用 JobScope 区分无选中会话、指定会话和所有会话，先限定范围，再按状态和文本筛选并分页。当前会话只包含直接发起的任务及继承来源的自动评估，无当前会话时为空，全局 Knowledge 任务仅在所有会话中显示。
 JobCenterView 在工作台检查栏显示任务记录与日志，通过任务身份打开成果详情或该任务的成果列表。会话范围、成果可用性和导航见[成果追溯契约](audit-center-contract.md)。

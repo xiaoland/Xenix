@@ -19,7 +19,7 @@ from ..analysis_profile import (
     MAX_NUMERIC_SUMMARY_LIMIT,
     MAX_PROFILE_FIELD_LIMIT,
 )
-from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS
+from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS, LookupMode
 from ..audit_contracts import ExecutionRationale
 
 
@@ -382,7 +382,7 @@ class KnowledgeLookupInput(AgentToolInput):
             max_length=MAX_KNOWLEDGE_QUERY_CHARS,
         ),
     ] = Field(description="Business question or search terms.")
-    mode: Literal["auto", "keyword", "semantic", "hybrid"] = Field(
+    mode: LookupMode = Field(
         default="auto",
         description="auto selects an available retrieval mode.",
     )

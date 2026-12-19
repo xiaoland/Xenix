@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from functools import cache
-from typing import cast
+from typing import ClassVar, cast
 from urllib.parse import quote, urlencode
 
 from pydantic import TypeAdapter
@@ -21,12 +21,33 @@ def segment(value: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class Request[T]:
+class Operation:
+    """Transport fields shared by one-shot responses and server-sent events."""
+
+    accept: ClassVar[str]
     method: str
     path: str
+    headers: dict[str, str] = field(repr=False)
+    body: bytes | None = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class EventStream[Event](Operation):
+    """Consume SSE frames as Event values. Chat requires finish, usage, then [DONE].
+
+    An error event or premature EOF interrupts the turn. Never replay a billed request.
+    """
+
+    accept: ClassVar[str] = "text/event-stream"
+    event_schema: object = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Request[T](Operation):
+    """A single JSON or empty response decoded by HTTP status."""
+
+    accept: ClassVar[str] = "application/json"
     _responses: dict[int, object] = field(repr=False)
-    headers: dict[str, str] = field(default_factory=dict, repr=False)
-    body: bytes | None = field(default=None, repr=False)
 
     def parse(self, status: int, data: bytes) -> T:
         if status not in self._responses:
@@ -35,6 +56,10 @@ class Request[T]:
         if schema is None and data:
             raise ValueError("Expected an empty response")
         return cast(T, _adapter(schema).validate_json(data if schema is not None else b"null", strict=True))
+
+
+def encode_body(body: object) -> bytes:
+    return json.dumps(body, allow_nan=False, ensure_ascii=False).encode()
 
 
 def request[T](
@@ -50,7 +75,7 @@ def request[T](
     return Request(
         method,
         f"{path}?{params}" if params else path,
-        responses,
         {k: v for k, v in (headers or {}).items() if v is not None},
-        json.dumps(body, allow_nan=False, ensure_ascii=False).encode() if body is not None else None,
+        encode_body(body) if body is not None else None,
+        responses,
     )

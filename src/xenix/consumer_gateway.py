@@ -129,7 +129,7 @@ class _Gateway:
 
     @contextmanager
     def _open(
-        self, operation: api.Request[Any], *, timeout: int, stream: bool = False, turn: ConsumerTurn | None = None,
+        self, operation: api.Request[Any] | api.EventStream[Any], *, timeout: int, turn: ConsumerTurn | None = None,
     ) -> Iterator[HTTPResponse]:
         connection = HTTPSConnection if self.origin.scheme == "https" else HTTPConnection
         client = connection(self.origin.netloc, timeout=timeout)
@@ -142,7 +142,7 @@ class _Gateway:
             client.request(operation.method, self.origin.path + operation.path, operation.body, {
                 **operation.headers,
                 "Content-Type": "application/json",
-                "Accept": "text/event-stream" if stream else "application/json",
+                "Accept": operation.accept,
                 "Authorization": "Bearer " + self.token,
             })
             with client.getresponse() as response:
@@ -165,7 +165,7 @@ class _Gateway:
 
     @contextmanager
     def attempt(
-        self, operation: api.Request[Any], request_id: str, *, stream: bool = False, embedding: bool = False,
+        self, operation: api.Request[Any] | api.EventStream[Any], request_id: str, *, embedding: bool = False,
     ) -> Iterator[HTTPResponse]:
         failure = ManagedEmbeddingError if embedding else ValidationError
         turn = None if embedding else _turn.get()
@@ -178,7 +178,7 @@ class _Gateway:
             raise failure(_message("session_invalid"), error_code="session_invalid")
         code = "interrupted"
         try:
-            with self._open(operation, timeout=120, stream=stream, turn=turn) as response:
+            with self._open(operation, timeout=120, turn=turn) as response:
                 if response.status != 200:
                     code = error_code(response.status, response.read(65536))
                 elif response.getheader("X-Request-ID") == request_id:
@@ -245,8 +245,8 @@ class _ConsumerChat(OpenAICompatibleChatProvider):
 
     def _post_stream(self, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
         request_id = str(uuid4())
-        operation = api.chat_completions(x_request_id=request_id, body=_chat_request(payload))
-        with self._gateway.attempt(operation, request_id, stream=True) as response:
+        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request(payload))
+        with self._gateway.attempt(operation, request_id) as response:
             event = b""
             data = []
             finished = False

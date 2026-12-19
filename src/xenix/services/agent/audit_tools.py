@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import Field
 
-from ..audit_contracts import AuditReference, AuditScope
+from ..audit_contracts import AuditReference, ThreadScope
 from ..audit_service import AuditExplanationService, AuditQueryService, ResultInterpretation
 from ..llm.tool_protocol import AgentTool, ToolExecutionContext, ToolSuccess
 from ..llm.tool_registry import AgentToolRegistry
@@ -35,7 +35,7 @@ def register_audit_tools(registry: AgentToolRegistry, session_factory: Any) -> N
 
     def list_outputs(arguments: AuditListInput, context: ToolExecutionContext) -> ToolSuccess:
         items = query.list_outputs(
-            AuditScope(thread_id=context.thread_id),
+            ThreadScope(context.thread_id),
             search=arguments.search,
             limit=arguments.limit + 1,
             offset=arguments.offset,

@@ -3,10 +3,11 @@ from __future__ import annotations
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Iterable, Protocol
+from typing import Any, Iterable, Literal, Protocol, cast, get_args
 
-import jieba
+import jieba  # type: ignore[import-untyped]
 from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session
 
 from ..exceptions import ValidationError
 from .storage.models import KnowledgeDocumentRow
@@ -17,7 +18,9 @@ MAX_KNOWLEDGE_TOP_K = 8
 MAX_KNOWLEDGE_QUOTE_CHARS = 1600
 MAX_KNOWLEDGE_UNIT_CHARS = 4_000
 KNOWLEDGE_UNIT_OVERLAP_CHARS = 400
-KNOWLEDGE_LOOKUP_MODES = ("auto", "keyword", "semantic", "hybrid")
+RetrievalMode = Literal["keyword", "semantic", "hybrid"]
+LookupMode = Literal["auto", RetrievalMode]
+KNOWLEDGE_LOOKUP_MODES = get_args(LookupMode)
 _HYBRID_RRF_K = 60
 _MAX_RETRIEVAL_CANDIDATES = 32
 
@@ -52,7 +55,10 @@ class KnowledgeMatch:
 
 @dataclass(frozen=True)
 class KnowledgeRetrievalResult:
-    mode: str
+    """mode 是实际用于查找的模式。匹配为空表示查询成功且没有命中。"""
+
+    requested_mode: LookupMode
+    mode: RetrievalMode
     matches: list[KnowledgeMatch]
 
 
@@ -83,6 +89,8 @@ class KnowledgeSemanticIntegrityError(ValidationError):
 
 
 class KnowledgeRetrievalUnavailable(ValidationError):
+    """显式语义或混合查询无法执行。available_modes 指明可由调用者重新选择的模式。"""
+
     def __init__(self, *, requested_mode: str, available_modes: list[str]) -> None:
         super().__init__(
             f"The requested '{requested_mode}' Knowledge retrieval mode is not available.",
@@ -122,7 +130,7 @@ class KnowledgeService:
 
     def __init__(
         self,
-        session_factory: sessionmaker,
+        session_factory: sessionmaker[Session],
         *,
         semantic_search: KnowledgeSemanticSearch | None = None,
     ) -> None:
@@ -173,38 +181,24 @@ class KnowledgeService:
         top_k: int = 5,
         library_id: str = "global",
     ) -> list[KnowledgeMatch]:
-        normalized_query, filters = _validated_lookup(
-            query,
-            document_ids=document_ids,
-            top_k=top_k,
-        )
-
-        with self._session_factory() as session:
-            unit_ids = self._repository.search_unit_ids(
-                session,
-                fts_query=_fts_query(normalized_query),
-                library_id=library_id,
-                document_ids=filters,
-                limit=top_k,
-            )
-            return self._matches_for_unit_ids(
-                session,
-                unit_ids,
-                library_id=library_id,
-                document_ids=filters,
-                limit=top_k,
-                excerpt_query=normalized_query,
-            )
+        """固定使用本地关键词索引，不调用向量服务。"""
+        return self.retrieve(
+            query, mode="keyword", document_ids=document_ids, top_k=top_k, library_id=library_id,
+        ).matches
 
     def retrieve(
         self,
         query: str,
         *,
-        mode: str = "auto",
+        mode: LookupMode = "auto",
         document_ids: list[int] | None = None,
         top_k: int = 5,
         library_id: str = "global",
     ) -> KnowledgeRetrievalResult:
+        """auto 优先混合检索。语义服务未配置、暂不可用或索引过期时，仅 auto 回退到关键词。
+
+        显式 semantic 或 hybrid 此时抛 KnowledgeRetrievalUnavailable。完整性错误直接上报，空结果不触发回退。
+        """
         normalized_query, filters = _validated_lookup(
             query,
             document_ids=document_ids,
@@ -215,36 +209,38 @@ class KnowledgeService:
             raise ValidationError(
                 "Knowledge retrieval mode must be auto, keyword, semantic, or hybrid."
             )
+        requested = cast(LookupMode, normalized_mode)
+
         def keyword_result() -> KnowledgeRetrievalResult:
-            return KnowledgeRetrievalResult(
-                mode="keyword",
-                matches=self.lookup(
-                    normalized_query,
-                    document_ids=filters,
-                    top_k=top_k,
-                    library_id=library_id,
-                ),
-            )
+            with self._session_factory() as session:
+                ids = self._repository.search_unit_ids(
+                    session, fts_query=_fts_query(normalized_query), library_id=library_id,
+                    document_ids=filters, limit=top_k,
+                )
+                matches = self._matches_for_unit_ids(
+                    session, ids, library_id=library_id, document_ids=filters,
+                    limit=top_k, excerpt_query=normalized_query,
+                )
+            return KnowledgeRetrievalResult(requested, "keyword", matches)
 
         def unavailable_result(
             cause: BaseException | None = None,
         ) -> KnowledgeRetrievalResult:
-            if normalized_mode == "auto":
+            if requested == "auto":
                 return keyword_result()
             failure = KnowledgeRetrievalUnavailable(
-                requested_mode=normalized_mode,
+                requested_mode=requested,
                 available_modes=["keyword"],
             )
             if cause is not None:
                 raise failure from cause
             raise failure
 
-        if normalized_mode == "keyword":
+        if requested == "keyword":
             return keyword_result()
 
         semantic = self._semantic_search
-        semantic_ready = semantic is not None and semantic.is_configured()
-        if not semantic_ready:
+        if semantic is None or not semantic.is_configured():
             return unavailable_result()
 
         candidate_k = min(
@@ -252,7 +248,6 @@ class KnowledgeService:
             max(20, top_k * 4),
         )
         try:
-            assert semantic is not None
             semantic_candidates = semantic.search(
                 normalized_query,
                 library_id=library_id,
@@ -263,7 +258,8 @@ class KnowledgeService:
 
         semantic_ids = list(semantic_candidates.unit_ids)
 
-        if normalized_mode == "semantic":
+        resolved_mode: RetrievalMode
+        if requested == "semantic":
             ranked_ids = list(dict.fromkeys(semantic_ids))
             resolved_mode = "semantic"
         else:
@@ -298,7 +294,7 @@ class KnowledgeService:
             return unavailable_result(exc)
         if not semantic_current:
             return unavailable_result()
-        return KnowledgeRetrievalResult(mode=resolved_mode, matches=matches)
+        return KnowledgeRetrievalResult(requested, resolved_mode, matches)
 
     def _keyword_unit_ids(
         self,
@@ -319,7 +315,7 @@ class KnowledgeService:
 
     def _matches_for_unit_ids(
         self,
-        session,
+        session: Session,
         unit_ids: list[int],
         *,
         library_id: str,

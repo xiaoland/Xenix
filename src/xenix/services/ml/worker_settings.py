@@ -120,6 +120,8 @@ class MLWorkerConfig(BaseModel):
 
 
 class MLWorkerPoolConfig(BaseModel):
+    """关闭池时只使用已配置的本地节点。启用时按负载选择，selection_policy 仅保留配置兼容性。"""
+
     enabled: bool = True
     selection_policy: str = "least_busy"
     max_concurrent_tasks: int = Field(default=32, ge=1, le=32)
@@ -130,6 +132,22 @@ class MLWorkerSettings(BaseModel):
     schema_version: int = 1
     pool: MLWorkerPoolConfig = Field(default_factory=MLWorkerPoolConfig)
     workers: list[MLWorkerConfig] = Field(default_factory=lambda: [_default_local_worker()])
+
+    def eligible_workers(self) -> list[MLWorkerConfig]:
+        """启用的本机须获池允许，SSH 须已就绪且最近验证成功。能力标签不参与准入。关闭池时忽略节点开关。"""
+        if not self.pool.enabled:
+            return [worker for worker in self.workers if worker.kind is MLWorkerKind.LOCAL]
+        eligible = []
+        for worker in self.workers:
+            if not worker.enabled:
+                continue
+            if worker.kind is MLWorkerKind.LOCAL:
+                if self.pool.local_worker_enabled:
+                    eligible.append(worker)
+            elif (worker.setup_state is MLWorkerSetupState.READY
+                  and worker.last_validation.status is MLWorkerValidationStatus.SUCCEEDED):
+                eligible.append(worker)
+        return eligible
 
     @model_validator(mode="after")
     def _validate_workers(self) -> MLWorkerSettings:

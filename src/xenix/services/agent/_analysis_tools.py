@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..analysis_graph import GraphDatasetInput
 from ..analysis_profile import ProfileDatasetInput
@@ -18,6 +18,7 @@ from .tool_inputs import (
     AnalysisGraphInput,
     AnalysisProfileInput,
 )
+from .tool_results import GraphResult
 
 if TYPE_CHECKING:
     from ..analysis_graph import AnalysisGraphService
@@ -44,7 +45,7 @@ class AnalysisTools:
         self,
         input_data: AnalysisGraphInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[GraphResult]:
         raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         raw_wordcloud_spec = (
@@ -82,7 +83,7 @@ class AnalysisTools:
                 },
             )
         )
-        payload = {
+        payload: GraphResult = {
             "dataset_id": dataset.id,
             "artifact_id": artifact.id,
             "graph": graph_metadata,
@@ -93,7 +94,7 @@ class AnalysisTools:
         self,
         input_data: AnalysisProfileInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[dict[str, Any]]:
         raise_if_cancelled(context)
         result = self._analysis_profile_service.profile_dataset(
             ProfileDatasetInput(

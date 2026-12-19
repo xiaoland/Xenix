@@ -6,7 +6,7 @@ from sqlmodel import select
 
 from xenix.exceptions import ValidationError
 from xenix.services.artifact_service import ArtifactService, RegisterArtifactInput
-from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, AuditScope, ExecutionOrigin
+from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, CatalogScope, ExecutionOrigin, ThreadScope
 from xenix.services.audit_service import AuditExplanationService, AuditQueryService
 from xenix.services.job_service import JobQueryService
 from xenix.services.knowledge_task_query import KnowledgeTaskQueryService
@@ -103,25 +103,26 @@ def test_current_thread_jobs_read_only_their_own_ml_rows(storage, recorded_model
     event.listen(MLTaskRow, "load", record_task)
     try:
         service = JobQueryService(storage.session_factory)
-        assert service.list_jobs(scope=AuditScope()) == []
-        jobs = service.list_jobs(scope=AuditScope(thread_id=201))
+        assert service.list_jobs(scope=CatalogScope.EMPTY) == []
+        jobs = service.list_jobs(scope=ThreadScope(201))
         assert set(loaded) == {103, 104}
         assert {(job.raw_reference, job.thread_title, job.target) for job in jobs} == {
             (103, "Demand", "Sales"), (104, "Demand", "Sales"),
         }
-        assert service.list_jobs(domain="knowledge", scope=AuditScope(thread_id=201)) == []
+        assert service.list_jobs(domain="knowledge", scope=ThreadScope(201)) == []
     finally:
         event.remove(MLTaskRow, "load", record_task)
 
 
 def test_scopes_evidence_and_versioned_interpretation(storage, recorded_model):
     query = AuditQueryService(storage.session_factory)
-    assert query.list_outputs(AuditScope()) == []
-    assert [s.reference for s in query.list_outputs(AuditScope(thread_id=201))] == [recorded_model]
-    assert query.list_outputs(AuditScope(thread_id=202)) == []
+    assert query.list_outputs(CatalogScope.EMPTY) == []
+    assert recorded_model in [item.reference for item in query.list_outputs(CatalogScope.ALL)]
+    assert [s.reference for s in query.list_outputs(ThreadScope(201))] == [recorded_model]
+    assert query.list_outputs(ThreadScope(202)) == []
     jobs = JobQueryService(storage.session_factory)
-    assert {j.raw_reference for j in jobs.list_jobs(scope=AuditScope(thread_id=201))} == {103, 104}
-    assert jobs.list_jobs(scope=AuditScope()) == []
+    assert {j.raw_reference for j in jobs.list_jobs(scope=ThreadScope(201))} == {103, 104}
+    assert jobs.list_jobs(scope=CatalogScope.EMPTY) == []
     detail = query.get_detail(recorded_model)
     assert detail.submitted_parameters == {"test_size": 0.2}
     assert detail.effective_parameters == {"seed": 42, "test_size": 0.2}
@@ -179,7 +180,7 @@ def test_artifact_origin_survives_missing_tool_result_and_deleted_conversation(s
     )
     ref = AuditReference(kind="artifact", id=artifact.id)
     query = AuditQueryService(storage.session_factory)
-    assert [item.reference for item in query.list_outputs(AuditScope(thread_id=201))] == [ref]
+    assert [item.reference for item in query.list_outputs(ThreadScope(201))] == [ref]
     AuditExplanationService(storage.session_factory).explain(
         ref,
         text="Compare regions; this is descriptive, not causal.",
@@ -202,24 +203,25 @@ def test_artifact_origin_survives_missing_tool_result_and_deleted_conversation(s
 
 def test_reused_model_explanation_is_attributed_to_new_conversation(storage, recorded_model):
     with storage.session_factory() as session:
-        session.add(
-            ConversationMessageRow(
-                id=301,
-                thread_id=202,
+        for thread_id in (201, 202):
+            session.add(ConversationMessageRow(
+                thread_id=thread_id,
                 sequence_index=0,
                 kind=ConversationMessageKind.TOOL_CALL,
                 tool_id="audit.inspect",
                 arguments_payload={"reference": recorded_model.model_dump()},
-            )
-        )
+            ))
         session.commit()
     query = AuditQueryService(storage.session_factory)
-    items = query.list_outputs(AuditScope(thread_id=202))
+    original = query.list_outputs(ThreadScope(201))
+    assert [(item.reference, item.membership) for item in original] == [(recorded_model, "generated")]
+    assert query.list_outputs(ThreadScope(201), membership="referenced") == []
+    items = query.list_outputs(ThreadScope(202))
     assert items[0].membership == "referenced"
     assert items[0].thread_id == 201
-    assert not query.list_outputs(AuditScope(thread_id=202), membership="generated", limit=1)
+    assert not query.list_outputs(ThreadScope(202), membership="generated", limit=1)
     assert [item.reference for item in query.list_outputs(
-        AuditScope(thread_id=202), membership="referenced", limit=1,
+        ThreadScope(202), membership="referenced", limit=1,
     )] == [recorded_model]
     AuditExplanationService(storage.session_factory).explain(
         recorded_model,
@@ -232,7 +234,7 @@ def test_reused_model_explanation_is_attributed_to_new_conversation(storage, rec
     assert detail.explanations[0].thread_id == 202
     assert detail.summary.thread_id == 201
     assert {
-        job.raw_reference for job in JobQueryService(storage.session_factory).list_jobs(scope=AuditScope(thread_id=202))
+        job.raw_reference for job in JobQueryService(storage.session_factory).list_jobs(scope=ThreadScope(202))
     } == {106}
 
 
