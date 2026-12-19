@@ -6,11 +6,13 @@ import json
 import os
 import pprint
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = PROJECT_ROOT / "src"
@@ -22,18 +24,6 @@ from xenix.release_config import ReleaseConfig
 
 _BUILD_COMMIT_PATTERN = re.compile(r"^[0-9a-fA-F]{7,40}$")
 _SEMVER_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$")
-
-
-def _generated_build_info_path(project_root: Path) -> Path:
-    return project_root / "src" / "xenix" / "_generated_build_info.py"
-
-
-def _generated_release_config_path(project_root: Path) -> Path:
-    return project_root / "src" / "xenix" / "_generated_release_config.py"
-
-
-def _windows_version_info_path(project_root: Path) -> Path:
-    return project_root / "build" / "xenix-version-info.txt"
 
 
 def _validate_build_commit(value: str) -> str:
@@ -106,7 +96,7 @@ def _resolve_app_version(project_root: Path) -> str:
 def _write_generated_build_info(
     project_root: Path, app_version: str, build_commit: str, *, consumer_api_url: str = "",
 ) -> Path:
-    build_info_path = _generated_build_info_path(project_root)
+    build_info_path = project_root / "src" / "xenix" / "_generated_build_info.py"
     build_info_path.parent.mkdir(parents=True, exist_ok=True)
     build_info_path.write_text(
         "\n".join(
@@ -132,7 +122,7 @@ def _write_windows_version_info(
     parts = tuple(int(part) for part in numeric.split("."))
     file_version = (*parts, 0)
     dotted = ".".join(str(part) for part in file_version)
-    path = _windows_version_info_path(project_root)
+    path = project_root / "build" / "xenix-version-info.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         f"""VSVersionInfo(
@@ -152,12 +142,8 @@ def _write_windows_version_info(
     return path
 
 
-def _remove_generated_build_info(project_root: Path) -> None:
-    _generated_build_info_path(project_root).unlink(missing_ok=True)
-
-
 def _write_generated_release_config(project_root: Path, config: ReleaseConfig) -> Path:
-    path = _generated_release_config_path(project_root)
+    path = project_root / "src" / "xenix" / "_generated_release_config.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = pprint.pformat(config.model_dump(mode="python"), sort_dicts=True, width=100)
     path.write_text(
@@ -169,24 +155,6 @@ def _write_generated_release_config(project_root: Path, config: ReleaseConfig) -
     return path
 
 
-def _remove_generated_release_config(project_root: Path) -> None:
-    _generated_release_config_path(project_root).unlink(missing_ok=True)
-    # Clean files produced by the superseded split configuration implementation.
-    (project_root / "src" / "xenix" / "_generated_trial_llm.py").unlink(missing_ok=True)
-    (project_root / "src" / "xenix" / "_generated_trial_lock.py").unlink(missing_ok=True)
-
-
-def _generated_knowledge_ocr_catalog_path(project_root: Path) -> Path:
-    return (
-        project_root
-        / "src"
-        / "xenix"
-        / "resources"
-        / "knowledge_ocr"
-        / "runtime_catalog.json"
-    )
-
-
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -195,10 +163,8 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _prepare_knowledge_ocr_catalog(project_root: Path, *, required: bool) -> Path | None:
-    source = project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json"
-    target = _generated_knowledge_ocr_catalog_path(project_root)
-    target.unlink(missing_ok=True)
+def _prepare_knowledge_ocr_catalog(source: Path, stage: Path, *, required: bool) -> Path | None:
+    target = stage / "src" / "xenix" / "resources" / "knowledge_ocr" / "runtime_catalog.json"
     if not source.is_file():
         if required:
             raise RuntimeError(
@@ -238,16 +204,18 @@ def _prepare_knowledge_ocr_catalog(project_root: Path, *, required: bool) -> Pat
     return target
 
 
-def _remove_generated_knowledge_ocr_catalog(project_root: Path) -> None:
-    _generated_knowledge_ocr_catalog_path(project_root).unlink(missing_ok=True)
-
-
-def _generate_agent_skill_catalog(project_root: Path) -> None:
-    subprocess.run(
-        [sys.executable, str(project_root / "scripts" / "agent_skills.py"), "generate"],
-        check=True,
-        cwd=project_root,
+def _stage_sources(project_root: Path, stage: Path) -> None:
+    # Freeze a private source tree so neither release secrets nor normalized
+    # timestamps can be seen by a concurrent developer process.
+    ignore = shutil.ignore_patterns(
+        "__pycache__", "*.pyc", "*.qm", "_generated_*.py", "runtime_catalog.json",
     )
+    for directory in ("src", "scripts"):
+        shutil.copytree(project_root / directory, stage / directory, ignore=ignore)
+    for filename in ("pyproject.toml", "release.toml", "xenix.spec", "logo.ico"):
+        shutil.copyfile(project_root / filename, stage / filename)
+    for script in (["agent_skills.py", "generate"], ["compile_translations.py"]):
+        subprocess.run([sys.executable, *script], cwd=stage / "scripts", check=True)
 
 
 def _pyinstaller_environment(
@@ -294,7 +262,7 @@ def _pyinstaller_environment(
 
 
 def _run_pyinstaller(
-    project_root: Path, *, dist_dir: Path | None = None, edition: str = "self-hosted",
+    project_root: Path, *, dist_dir: Path, epoch: int, edition: str = "self-hosted",
 ) -> None:
     environment = _pyinstaller_environment(
         os.environ,
@@ -304,10 +272,13 @@ def _run_pyinstaller(
         platform=sys.platform,
     )
     environment["XENIX_PACKAGE_EDITION"] = edition
-    command = [sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm"]
-    if dist_dir is not None:
-        command.extend(["--distpath", str(dist_dir.resolve())])
-    command.append(str(project_root / "xenix.spec"))
+    environment["SOURCE_DATE_EPOCH"] = str(epoch)
+    environment["PYTHONPATH"] = str(project_root / "src")
+    environment["PYINSTALLER_CONFIG_DIR"] = str(project_root / "build" / "pyinstaller-cache")
+    command = [
+        sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
+        "--distpath", str(dist_dir.resolve()), str(project_root / "xenix.spec"),
+    ]
     subprocess.run(
         command,
         check=True,
@@ -324,13 +295,7 @@ def main() -> int:
         help="Output root containing xenix/. Use a separate root when a previous bundle is running.",
     )
     args = parser.parse_args()
-    project_root = Path(__file__).resolve().parents[1]
-    subprocess.run(
-        [sys.executable, str(project_root / "scripts" / "compile_translations.py")],
-        check=True,
-        cwd=project_root,
-    )
-    _generate_agent_skill_catalog(project_root)
+    project_root = PROJECT_ROOT
     build_commit = _resolve_build_commit(project_root)
     app_version = _resolve_app_version(project_root)
     release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
@@ -350,28 +315,28 @@ def main() -> int:
         public_release_build=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
         build_commit=build_commit,
     )
-    try:
+    epoch = int(_resolve_build_epoch(project_root))
+    with TemporaryDirectory(prefix="xenix-package-") as temporary:
+        stage = Path(temporary)
+        _stage_sources(project_root, stage)
         _prepare_knowledge_ocr_catalog(
-            project_root,
+            project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json",
+            stage,
             required=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
         )
-        _write_generated_build_info(project_root, app_version, build_commit, consumer_api_url=consumer_url)
-        _write_windows_version_info(project_root, app_version, title=app["title"], executable=app["main_exe"])
-        _write_generated_release_config(project_root, release_config)
+        _write_generated_build_info(stage, app_version, build_commit, consumer_api_url=consumer_url)
+        _write_windows_version_info(stage, app_version, title=app["title"], executable=app["main_exe"])
+        _write_generated_release_config(stage, release_config)
         print(f"Embedding app version: {app_version}")
         print(f"Embedding build commit: {build_commit}")
         if release_config.trial_lock_days > 0:
             print(f"Embedding startup trial lock: {release_config.trial_lock_days} day(s)")
         else:
             print("Embedding startup trial lock: disabled")
-        epoch = int(_resolve_build_epoch(project_root))
-        os.environ.setdefault("SOURCE_DATE_EPOCH", str(epoch))
-        _normalize_mtimes(project_root / "src", epoch)
-        _run_pyinstaller(project_root, dist_dir=args.dist_dir, edition=args.edition)
-    finally:
-        _remove_generated_knowledge_ocr_catalog(project_root)
-        _remove_generated_build_info(project_root)
-        _remove_generated_release_config(project_root)
+        _normalize_mtimes(stage / "src", epoch)
+        _run_pyinstaller(
+            stage, dist_dir=args.dist_dir or project_root / "dist", epoch=epoch, edition=args.edition,
+        )
     return 0
 
 
