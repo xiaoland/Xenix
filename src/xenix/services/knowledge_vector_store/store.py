@@ -14,6 +14,7 @@ from ..storage.layout import (
     knowledge_root,
     knowledge_staging_root,
 )
+from ..vector_runtime import VectorRuntimeUnavailable
 from .contracts import (
     TABLE_NAME,
     TRASH_DIRECTORY_NAME,
@@ -205,6 +206,8 @@ class LanceKnowledgeVectorStore:
                 ),
                 expected_unit_ids=unit_ids,
             )
+        except VectorRuntimeUnavailable:
+            raise
         except Exception as exc:
             report_exception(exc)
             return False
@@ -302,6 +305,8 @@ class LanceKnowledgeVectorStore:
                     expected_count=expected_count,
                     expected_dimensions=expected_dimensions,
                 )
+            except VectorRuntimeUnavailable:
+                raise
             except Exception as exc:
                 report_exception(exc)
                 return KnowledgeVectorGenerationState.CORRUPT
@@ -589,6 +594,10 @@ class LanceKnowledgeVectorStore:
                 if len(actual_unit_ids) != expected_count:
                     raise KnowledgeVectorStoreError()
                 actual_unit_ids = validated_unit_ids(actual_unit_ids)
+        except ImportError as exc:
+            # LanceDB can lazily import an extension when opening the table.
+            # Its absence says nothing about the integrity of the stored bytes.
+            raise VectorRuntimeUnavailable() from exc
         except Exception as exc:
             failed = True
             discard_exception_traceback(exc)

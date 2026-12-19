@@ -131,7 +131,8 @@ class KnowledgeTaskQueueDialog(QDialog):
             values = (
                 self._translated_kind(task.kind),
                 task.target,
-                self._translated_status(task.status),
+                self.tr("Downloading semantic search") if task.owner == "index" and task.can_cancel
+                else self._translated_status(task.status),
                 task.updated_at.astimezone().strftime("%Y-%m-%d %H:%M"),
             )
             for column, value in enumerate(values):
@@ -202,8 +203,11 @@ class KnowledgeTaskQueueDialog(QDialog):
 
     def _cancel_selected(self) -> None:
         task = self._selected_task()
-        if task is not None and task.can_cancel and task.import_id:
-            self._imports.cancel_import(task.import_id)
+        if task is not None and task.can_cancel:
+            if task.owner == "index" and self._indexes is not None:
+                self._indexes.cancel_download(task.owner_id)
+            elif task.import_id:
+                self._imports.cancel_import(task.import_id)
         self.refresh()
 
     def _view_selected_log(self) -> None:

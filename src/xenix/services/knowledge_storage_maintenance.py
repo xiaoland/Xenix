@@ -14,6 +14,7 @@ from .knowledge_vector_store import (
 )
 from .storage.models import KnowledgeVectorGenerationRow
 from .storage.repositories.knowledge import KnowledgeRepository
+from .vector_runtime import ensure_vector_runtime
 
 _DEFAULT_STALE_STAGING_SECONDS = 24 * 60 * 60
 
@@ -53,6 +54,9 @@ class KnowledgeStorageMaintenance:
     def cleanup(self) -> KnowledgeStorageCleanupResult:
         """Remove only projections whose vector ownership can be proven locally."""
 
+        # A missing reader cannot establish corruption. Do not touch even orphan
+        # directories until the matching runtime can inspect this installation.
+        ensure_vector_runtime(download=False)
         with self._vector_store.lifecycle():
             rows = self._list_metadata()
             healthy = 0

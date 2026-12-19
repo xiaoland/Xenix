@@ -191,11 +191,15 @@ class KnowledgeTaskQueryService:
             )
 
         for row in indexes:
+            downloading = row.status == "running" and row.phase.startswith("downloading_semantic_search ")
+            target = _index_target(tuple(row.index_kinds_payload))
+            if downloading:
+                target += f" · {row.phase.partition(' ')[2]}"
             items.append(
                 KnowledgeTaskItem(
                     reference=f"index:{row.id}",
                     kind="index_build",
-                    target=_index_target(tuple(row.index_kinds_payload)),
+                    target=target,
                     status=row.status,
                     phase=row.phase,
                     trigger=row.trigger,
@@ -206,7 +210,8 @@ class KnowledgeTaskQueryService:
                     import_id=None,
                     error_summary=row.error_summary,
                     index_kinds=tuple(row.index_kinds_payload),
-                    can_retry=row.status == "failed",
+                    can_cancel=downloading,
+                    can_retry=row.status in {"failed", "cancelled"},
                     can_view_log=False,
                 )
             )
