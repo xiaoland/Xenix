@@ -1,6 +1,6 @@
 [project]
 name = "xenix-native"
-version = "1.7.0"
+version = "1.6.4"
 description = "Xenix native"
 authors = [{ name = "Lan_zhijiang", email = "lanzhijiang@foxmail.com" }]
 readme = "README.md"
