@@ -99,6 +99,7 @@ canonical-ready generation
   and hybrid lookup are compatible derived projections; absence of embeddings must
   not disable an available keyword projection or cause an explicit semantic/hybrid
   request to fall back silently. Canonical-ready alone does not imply retrieval-ready.
+- The Windows vector engine is optional. Startup, status reads, keyword lookup and empty libraries do not initiate its download. A background index task may install it automatically once embeddings are configured and searchable content exists. The task exposes progress, cancellation and retry. A matching existing index can also require installation on a background search. Missing components suspend vector maintenance and chargeable embedding work. Recheck the active profile and corpus after installation and reuse a current index.
 - Embedding configuration is independent from LLM configuration. SQLite publishes
   immutable generation metadata; each LanceDB directory contains only unit identity
   and vectors, and is accepted only when its bounded manifest, corpus/profile
