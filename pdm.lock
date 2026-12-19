@@ -5,7 +5,7 @@
 groups = ["default", "dev", "release"]
 strategy = ["inherit_metadata"]
 lock_version = "4.5.0"
-content_hash = "sha256:0e10759a1f6e378bb44bf84f9603fae185ca1fe8af132d93c92a4ed0d6b8dc56"
+content_hash = "sha256:940608e45e4af3358af57001d42faf7ecbbcab778b9fa6491861d493a554626b"
 
 [[metadata.targets]]
 requires_python = "==3.14.2"
@@ -1145,7 +1145,7 @@ version = "2.27.5"
 requires_python = ">=3"
 summary = "NVIDIA Collective Communication Library (NCCL) Runtime"
 groups = ["default"]
-marker = "platform_system == \"Linux\""
+marker = "platform_system == \"Linux\" and sys_platform != \"win32\""
 files = [
     {file = "nvidia_nccl_cu12-2.27.5-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:31432ad4d1fb1004eb0c56203dc9bc2178a1ba69d1d9e02d64a6938ab5e40e7a"},
     {file = "nvidia_nccl_cu12-2.27.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ad730cf15cb5d25fe849c6e6ca9eb5b76db16a80f13f425ac68d8e2e55624457"},
@@ -2572,6 +2572,7 @@ version = "3.3.0"
 requires_python = ">=3.12"
 summary = "XGBoost Python Package"
 groups = ["default"]
+marker = "sys_platform != \"win32\""
 dependencies = [
     "numpy",
     "nvidia-nccl-cu12; platform_system == \"Linux\"",
@@ -2584,6 +2585,25 @@ files = [
     {file = "xgboost-3.3.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:f59edaf28eccd1c519788607c72ed907ee6cedfa933d706620bc1612d24b354e"},
     {file = "xgboost-3.3.0-py3-none-win_amd64.whl", hash = "sha256:b06057f6a018fc04e6b3e0c15568ca636b8151a5b5f333478e500fcaf4fc7594"},
     {file = "xgboost-3.3.0.tar.gz", hash = "sha256:58bcb8a4cace648cdab7b94fa4f16d2c9ff26d90dd4d26907168106fa06d8746"},
+]
+
+[[package]]
+name = "xgboost-cpu"
+version = "3.3.0"
+requires_python = ">=3.12"
+summary = "XGBoost Python Package"
+groups = ["default"]
+marker = "sys_platform == \"win32\""
+dependencies = [
+    "numpy",
+    "scipy",
+]
+files = [
+    {file = "xgboost_cpu-3.3.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:66119333b84d881953b3ebfa40a73aae1ac41ecd70e1d9f4f84b2e4ce52fa83d"},
+    {file = "xgboost_cpu-3.3.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:04faff7816f887e89ab1e28161c2644f8830f631fa257d509054063c421a40c1"},
+    {file = "xgboost_cpu-3.3.0-py3-none-win_amd64.whl", hash = "sha256:fcda9bb61c3104821bf4ce89673d99f97ca96e00034a377dce9bc202ea46fcce"},
+    {file = "xgboost_cpu-3.3.0-py3-none-win_arm64.whl", hash = "sha256:8ce241ef4a31366d7325e8a0f43e8885d96d37de580233a1aa9d12cc2ce8f9f7"},
+    {file = "xgboost_cpu-3.3.0.tar.gz", hash = "sha256:9bf15e819f57ab8b83c9c34510b13711f79faf0cef1a92a5fbe5cef9178f72a6"},
 ]
 
 [[package]]

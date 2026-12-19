@@ -9,19 +9,25 @@ from .config import AppPaths
 
 def run_smoke_checks(paths: AppPaths) -> None:
     import pandas as pd
+    import polars as pl
     from polars._cpu_check import get_runtime_repr
 
     from .services.analysis_graph import AnalysisGraphService, GraphDatasetInput
     from .services.data_transform import DataQueryInput, DataQueryTransformService, DatasetSqlBinding
     from .services.dataset_inspection import detect_source_format
     from .services.ml.models.regression import XGBoostRegressionService
+    from .services.ml.text_preparation import _read_term_values
     from .services.tabular import load_tabular_frame
 
     if get_runtime_repr() != "rtcompat":
         raise RuntimeError("Polars packaged runtime smoke expected rtcompat runtime.")
 
     duckdb_smoke_path = paths.temp / "duckdb-smoke.parquet"
-    pd.DataFrame({"value": [1, 2]}).to_parquet(duckdb_smoke_path)
+    pl.DataFrame({"value": [1, 2]}).write_parquet(duckdb_smoke_path)
+    terms = paths.temp / "custom-terms.parquet"
+    pl.DataFrame({"terms": ["客户留存", "复购"]}).write_parquet(terms)
+    if _read_term_values(terms) != ["客户留存", "复购"]:
+        raise RuntimeError("Parquet term list failed without optional components.")
     result = DataQueryTransformService(paths).query(
         DataQueryInput(
             bindings=[

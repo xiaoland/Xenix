@@ -82,6 +82,8 @@ def main() -> int:
     for portable in output.glob("*-Portable.*"):
         portable.unlink()
     prune_missing_assets(output)
+    for setup in output.glob("*-Setup.exe"):
+        print(f"Windows Setup: {setup.name} ({setup.stat().st_size:,} bytes)")
     return 0
 
 

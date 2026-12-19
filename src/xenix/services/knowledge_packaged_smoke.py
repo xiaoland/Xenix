@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import time
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -31,6 +33,7 @@ from .paddle_ocr import (
 )
 from .storage import StorageBootstrapService
 from .storage.layout import knowledge_import_result_path
+from .vector_runtime import ensure_vector_runtime
 
 
 def run_knowledge_packaged_smoke(paths: AppPaths) -> None:
@@ -222,6 +225,9 @@ def run_knowledge_packaged_smoke(paths: AppPaths) -> None:
             derivation.shutdown()
             storage.engine.dispose()
 
+        if getattr(sys, "frozen", False) and any(find_spec(name) for name in ("lancedb", "pyarrow")):
+            raise RuntimeError("Vector packages were loaded before the first vector operation.")
+        ensure_vector_runtime()
         vector_store = LanceKnowledgeVectorStore(smoke_paths)
         relative_path = vector_store.write_generation(
             generation_id=104,

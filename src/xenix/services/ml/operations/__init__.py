@@ -1,20 +1,16 @@
 from __future__ import annotations
 
 import json
+import mmap
+import sys
 import traceback
 from pathlib import Path
 
-from ..contracts import (
-    ApplyTaskRequest,
-    EvaluateTaskRequest,
-    FitTaskRequest,
-    HyperparameterTuningTaskRequest,
-    TaskLogEntry,
-)
-from ..registry import get_model_service
-
 
 def run_fit_task(task_dir_str: str) -> None:
+    from ..contracts import FitTaskRequest
+    from ..registry import get_model_service
+
     task_dir = Path(task_dir_str)
     request = FitTaskRequest.model_validate_json(task_request_path_from_dir(task_dir).read_text(encoding="utf-8"))
     logger = TaskFileLogger(task_dir)
@@ -40,6 +36,9 @@ def run_fit_task(task_dir_str: str) -> None:
 
 
 def run_hyperparameter_tuning_task(task_dir_str: str) -> None:
+    from ..contracts import HyperparameterTuningTaskRequest
+    from ..registry import get_model_service
+
     task_dir = Path(task_dir_str)
     request = HyperparameterTuningTaskRequest.model_validate_json(
         task_request_path_from_dir(task_dir).read_text(encoding="utf-8")
@@ -66,11 +65,28 @@ def run_hyperparameter_tuning_task(task_dir_str: str) -> None:
         raise
 
 
+def _needs_legacy_arrow(path: Path) -> bool:
+    # Protocol 5 stores the ArrowStringArray class name followed by MEMOIZE
+    # and STACK_GLOBAL. Matching just "pyarrow.lib" also hits ordinary text.
+    if not path.is_file() or not path.stat().st_size:
+        return False
+    with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return data.find(b"ArrowStringArray\x94\x93") >= 0 and data.find(b"pyarrow.lib") >= 0
+
+
 def run_evaluate_task(task_dir_str: str) -> None:
     task_dir = Path(task_dir_str)
-    request = EvaluateTaskRequest.model_validate_json(
-        task_request_path_from_dir(task_dir).read_text(encoding="utf-8")
-    )
+    payload = json.loads(task_request_path_from_dir(task_dir).read_text(encoding="utf-8"))
+    # A spawned evaluation worker must see Arrow before pandas initializes.
+    # Both the ML contracts and model registry transitively import pandas.
+    if getattr(sys, "frozen", False) and _needs_legacy_arrow(Path(payload["evaluate_model"]["holdout_artifact_path"])):
+        from ...vector_runtime import mount_vector_runtime
+
+        mount_vector_runtime()
+    from ..contracts import EvaluateTaskRequest
+    from ..registry import get_model_service
+
+    request = EvaluateTaskRequest.model_validate(payload)
     logger = TaskFileLogger(task_dir)
     logger.info(f"Starting evaluation for model '{request.evaluate_model.model_key}'.")
     service = get_model_service(request.evaluate_model.model_key)
@@ -94,6 +110,9 @@ def run_evaluate_task(task_dir_str: str) -> None:
 
 
 def run_apply_task(task_dir_str: str) -> None:
+    from ..contracts import ApplyTaskRequest
+    from ..registry import get_model_service
+
     task_dir = Path(task_dir_str)
     request = ApplyTaskRequest.model_validate_json(
         task_request_path_from_dir(task_dir).read_text(encoding="utf-8")
@@ -151,6 +170,8 @@ class TaskFileLogger:
         self._write("ERROR", message)
 
     def _write(self, level: str, message: str) -> None:
+        from ..contracts import TaskLogEntry
+
         entry = TaskLogEntry(level=level, message=message)
         with self._path.open("a", encoding="utf-8") as handle:
             handle.write(entry.model_dump_json())

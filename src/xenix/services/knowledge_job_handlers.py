@@ -102,7 +102,7 @@ class _KnowledgeHandler:
         return JobOutcome(knowledge_job_status(status), summary)
 
     def request_cancel(self, job: JobRow) -> None:
-        """Only import has a cancellation command; derived work is not cancellable."""
+        """Only handlers with a cancellable phase override this command."""
 
     def capabilities(self, job: JobRow) -> JobCapabilities:
         return JobCapabilities(
@@ -136,6 +136,15 @@ class KnowledgeIndexHandler(_KnowledgeHandler):
 
     def __init__(self, service: "KnowledgeIndexService") -> None:
         super().__init__(service)
+        self._indexes = service
+
+    def capabilities(self, job: JobRow) -> JobCapabilities:
+        return JobCapabilities(
+            can_cancel=job.status is JobStatus.RUNNING and self._indexes.can_cancel_download(job.reference),
+        )
+
+    def request_cancel(self, job: JobRow) -> None:
+        self._indexes.cancel_download(job.reference)
 
 
 __all__ = [
