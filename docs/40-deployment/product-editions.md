@@ -12,6 +12,8 @@ The build defaults to `HEAD`. Commit changes first or select another Git revisio
 
 ## Desktop builds
 
+Windows candidates include a separate `knowledge-vector/` directory. Publish the exact ZIP named by the embedded catalog under the edition’s configured HTTPS release origin before exposing Setup or its update feed. The application verifies the downloaded archive and files, activates them on the first eligible vector operation, and reuses the compatible installation offline. A consumer build without a deployed API and update origin is for local testing only. The consumer Setup must stay below 300,000,000 bytes.
+
 Use Windows with the pinned Python, PDM and .NET SDK. When available, the build reuses the validated Windows OCR catalog and archive in `dist/knowledge-ocr` or the directory passed with `--ocr-dir`. The Windows packaging scripts run the established packaged smoke before creating each installer. The existing signed-off self-hosted publication procedure remains [Windows Distribution](windows-distribution.md).
 
 The self-hosted target retains its install ID, update channel and default data home. The consumer target uses `dev.lanzhijiang.xenix.consumer`, `win-x64-consumer-stable` and `XenixConsumer` for those identities. To build the consumer desktop against its deployed API, set `XENIX_CONSUMER_API_URL` to its HTTPS origin and `XENIX_CONSUMER_UPDATE_FEED` to its own stable feed. The fallback API origin is `http://127.0.0.1:8788` for local development. Those variables are public connection settings. Configure the [consumer backend](../../backend/README.md) to hold model and payment credentials.

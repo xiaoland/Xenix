@@ -78,6 +78,9 @@ def build_windows(
         python, "scripts/package_velopack.py", "--edition", edition,
         "--source", str(bundle), "--output", str(output),
     )
+    # Keep the catalog-bound component with the candidate for offline smoke
+    # and publication to this edition's own feed.
+    shutil.copytree(bundle_root / "knowledge-vector", output / "knowledge-vector")
 
 
 def build_container(

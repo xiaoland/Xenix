@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+import sys
 import tomllib
 
 from PyInstaller.utils.hooks import copy_metadata, collect_all, collect_data_files, collect_dynamic_libs
@@ -10,17 +11,19 @@ from PyInstaller.utils.hooks import copy_metadata, collect_all, collect_data_fil
 project_root = Path.cwd()
 src_root = project_root / "src"
 scripts_root = project_root / "scripts"
+sys.path.insert(0, str(scripts_root))
+from vector_bundle import write_vector_bundle
+
 release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
 target = release["editions"][os.environ.get("XENIX_PACKAGE_EDITION", "self-hosted")]
 application = release["application"] | target
 bundle_name = Path(application["main_exe"]).stem
 xgboost_binaries = collect_dynamic_libs("xgboost")
 xgboost_datas = collect_data_files("xgboost", includes=["VERSION", "py.typed"])
-polars_binaries = collect_dynamic_libs("_polars_runtime_compat") + collect_dynamic_libs("_polars_runtime_32")
+polars_binaries = collect_dynamic_libs("_polars_runtime_compat")
 polars_datas = (
     collect_data_files("polars")
     + collect_data_files("_polars_runtime_compat")
-    + collect_data_files("_polars_runtime_32")
     + collect_data_files("fastexcel")
 )
 skill_catalog = src_root / "xenix" / "services" / "agent" / "skills" / "catalog.json"
@@ -44,6 +47,9 @@ for package_name in (
     knowledge_hiddenimports += package_hiddenimports
 
 knowledge_datas += copy_metadata("firecrawl-anydoc")
+# The frozen metadata finder must answer lancedb's version lookup even
+# though the importable code is supplied by the component finder.
+knowledge_datas += copy_metadata("lancedb")
 
 
 def collect_xenix_worker_source():
@@ -124,16 +130,43 @@ a = Analysis(
         "polars",
         "_polars_runtime_compat",
         "_polars_runtime_compat._polars_runtime",
-        "_polars_runtime_32",
-        "_polars_runtime_32._polars_runtime",
     ] + knowledge_hiddenimports,
     hookspath=[str(scripts_root / "pyinstaller_hooks")],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["_polars_runtime_32", "mypy", "pytest", "_pytest", "jieba.lac_small", "jieba.analyse"],
     noarchive=False,
     optimize=0,
 )
+# Analyse the complete import graph first so dependencies shared by optional
+# and built-in features remain available to the frozen interpreter.
+vector_files = {}
+for module, source, kind in a.pure:
+    if module.partition(".")[0] in {"pyarrow", "lancedb"}:
+        path = Path(source)
+        suffix = "/__init__.py" if path.name == "__init__.py" else ".py"
+        vector_files[module.replace(".", "/") + suffix] = path
+a.pure = [entry for entry in a.pure if entry[0].partition(".")[0] not in {"pyarrow", "lancedb"}]
+
+def keep_in_app(entry):
+    destination, source, _ = entry
+    name = Path(destination).as_posix()
+    root = name.split("/", 1)[0]
+    if root in {"lancedb", "pyarrow", "pyarrow.libs"}:
+        vector_files[name] = Path(source)
+        return False
+    if name.startswith("PySide6/translations/"):
+        return name.endswith(("_en.qm", "_en_US.qm", "_zh.qm", "_zh_CN.qm", "_zh_TW.qm", "_ja.qm"))
+    # Only JPEG/PNG are accepted by the image pipeline. Documents use PDFium.
+    return not name.startswith(("_polars_runtime_32/", "jieba/lac_small/", "jieba/analyse/", "PIL/_avif.")) and name not in {
+        "PySide6/Qt6Pdf.dll",
+        "PySide6/plugins/imageformats/qpdf.dll",
+    }
+
+a.binaries = [entry for entry in a.binaries if keep_in_app(entry)]
+a.datas = [entry for entry in a.datas if keep_in_app(entry)]
+catalog = write_vector_bundle(vector_files, Path(DISTPATH) / "knowledge-vector")
+a.datas.append(("xenix/resources/vector_catalog.json", str(catalog), "DATA"))
 pyz = PYZ(a.pure)
 
 exe = EXE(

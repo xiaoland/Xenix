@@ -1,6 +1,6 @@
 [project]
 name = "xenix-native"
-version = "1.6.3"
+version = "1.7.0"
 description = "Xenix native"
 authors = [{ name = "Lan_zhijiang", email = "lanzhijiang@foxmail.com" }]
 readme = "README.md"
@@ -13,7 +13,8 @@ dependencies = [
     "joblib>=1.5.0",
     "scikit-learn>=1.7.0",
     "duckdb>=1.5.2",
-    "xgboost>=3.2.0",
+    "xgboost-cpu==3.3.0; sys_platform == 'win32'",
+    "xgboost>=3.2.0; sys_platform != 'win32'",
     "lightgbm>=4.6.0",
     "mlxtend>=0.24.0",
     "apyori>=1.1.2",

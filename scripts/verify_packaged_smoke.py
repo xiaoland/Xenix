@@ -134,6 +134,12 @@ def main() -> int:
         runtime_root = Path(runtime_home)
         environment = os.environ.copy()
         environment["XENIX_APP_HOME"] = str(runtime_root)
+        vector_dir = executable.parent.parent / "knowledge-vector"
+        vector_catalog = json.loads((vector_dir / "vector_catalog.json").read_text(encoding="utf-8"))
+        archive = vector_dir / vector_catalog["artifact_name"]
+        if not archive.is_file() or archive.parent != vector_dir:
+            raise RuntimeError("The packaged vector component is missing.")
+        environment["XENIX_VECTOR_SMOKE_ARCHIVE"] = str(archive.resolve())
         project_root = Path(__file__).resolve().parents[1]
         catalog_path = project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json"
         ocr_archive: Path | None = None
@@ -190,6 +196,8 @@ def main() -> int:
             joined = ", ".join(str(path) for path in missing)
             raise RuntimeError(f"Packaged smoke test did not create expected runtime artifacts: {joined}")
         marker = json.loads((runtime_root / "state" / "knowledge-smoke.json").read_text())
+        if marker.get("lancedb") is not True:
+            raise RuntimeError("Packaged smoke did not activate and query the on-demand vector runtime.")
         if marker.get("anydoc_rust_parser") is not True:
             raise RuntimeError("Packaged smoke did not execute the AnyDoc Rust parser.")
         if marker.get("spawned_docx_import") is not True:

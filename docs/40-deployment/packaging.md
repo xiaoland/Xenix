@@ -32,6 +32,10 @@ The packaged splash intentionally collects only its base QML modules through `sc
 
 ## Packaged-Only Failures
 
+The Windows build locks the CPU distribution of XGBoost and uses the compatible Polars runtime. It omits Jieba's optional analysis data and Paddle model, AVIF decoding and Qt PDF image plugins. The document pipeline still uses PDFium. Keep the packaged chart, PDF, text, and ML smoke paths independent of the optional engine.
+
+PyInstaller analyzes the full dependency graph before splitting LanceDB and PyArrow. `package` writes the catalog and archive to `knowledge-vector/` next to the application directory, including when using `--dist-dir`. Keep them together for `smoke-package`. The stable runtime verifies the archive and each file against the embedded catalog before activating the generation in the app's `cache/vector/<sha256>/`. An interrupted download leaves existing generations intact. Retry in the knowledge task queue after reconnecting. Component absence never authorizes deleting indexes.
+
 Start with the smoke gate and its failing boundary. Inspect PyInstaller analysis/collection evidence and the built `_internal` tree for missing native libraries, metadata, or data files; a successful analysis-time import does not prove delayed runtime loading.
 
 - For Polars CPU-feature failures, verify the compatible runtime is packaged and dependency versions agree. Do not bypass the CPU check.
