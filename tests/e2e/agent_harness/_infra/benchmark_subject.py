@@ -213,6 +213,7 @@ class _HeadlessBenchmarkCell:
                 ),
             )
             self._scheduler = services.scheduler
+            self._scheduler.start()
             self._knowledge_index = KnowledgeIndexService(
                 session_factory=self._storage.session_factory,
                 semantic_service=services.knowledge_semantic,
