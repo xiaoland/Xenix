@@ -12,11 +12,11 @@ from uuid import uuid4
 from ..config import AppPaths
 from ..exceptions import ValidationError
 from .dataset_contracts import PublishDatasetInput, PublishedDataset
+from .dataset_sql_contracts import DataTransformInput, DataTransformResult
 
 
 if TYPE_CHECKING:
     from .cleaning.contracts import CleanDatasetInput, CleanDatasetResult
-    from .data_transform import DataTransformInput, DataTransformResult
 
 type Operation = Literal["data.clean", "data.transform", "data.register_generated_dataset"]
 
@@ -31,8 +31,6 @@ class PreprocessingWorkerRunner(ABC):
         return CleanDatasetResult.model_validate(result)
 
     def transform(self, request: DataTransformInput, paths: AppPaths) -> DataTransformResult:
-        from .data_transform import DataTransformResult
-
         result = self._exchange("data.transform", request.model_dump(mode="json"), paths)
         return DataTransformResult.model_validate(result)
 
@@ -130,7 +128,6 @@ def _execute(
     paths: AppPaths,
 ) -> dict[str, Any]:
     if operation == "data.transform":
-        from .data_transform import DataTransformInput
         from .dataset_sql_engine import DatasetSqlEngine
 
         request = DataTransformInput.model_validate(payload)

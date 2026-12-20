@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..storage.models import ProblemKind
+from .evaluation_policy import EvaluationKind as EvaluationKind
 
 if TYPE_CHECKING:
     from .contracts import (
@@ -42,18 +43,6 @@ class ModelTaskKind(StrEnum):
     FORECASTER = "forecaster"
     TEXT_ANALYZER = "text_analyzer"
     RETRIEVER = "retriever"
-
-
-class EvaluationKind(StrEnum):
-    REGRESSION = "regression"
-    CLASSIFICATION = "classification"
-    RANKING = "ranking"
-    SUMMARY = "summary"
-    NONE = "none"
-    FORECASTING = "forecasting"
-    TEXT_CLUSTERING = "text_clustering"
-    TOPIC_MODELING = "topic_modeling"
-    RETRIEVAL = "retrieval"
 
 
 class ApplyMode(StrEnum):

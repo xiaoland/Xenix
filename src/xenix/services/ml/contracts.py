@@ -9,6 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..data_tokenization_contracts import TextPreparationInput
 from ..storage.models import MLTaskType
 from .clustering_evidence import ClusteringEvaluationFacts
+from .evaluation_policy import (
+    EvaluationKind as EvaluationKind,
+    EvaluationPolicySnapshot as EvaluationPolicySnapshot,
+    MetricDirection as MetricDirection,
+)
 from .recommendation_contracts import (
     RecommendationEvaluationFacts,
     RecommendationPreparationFacts,
@@ -31,16 +36,10 @@ from .text_preparation import (
     TextVectorizationFacts,
 )
 from .trained_model_metadata import TrainedModelContextPayload
-from .types import EvaluationKind
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-class MetricDirection(StrEnum):
-    MAX = "max"
-    MIN = "min"
 
 
 class EvaluationVerdict(StrEnum):
@@ -75,18 +74,6 @@ def _role_columns(role_bindings: list[dict[str, Any]], role: str) -> list[str]:
             if isinstance(raw_columns, list):
                 return [str(column) for column in raw_columns]
     return []
-
-
-class EvaluationPolicySnapshot(BaseModel):
-    policy_key: str
-    evaluation_kind: EvaluationKind
-    primary_metric_name: str
-    primary_metric_direction: MetricDirection
-    tie_breaker_metrics: list[str]
-    split_strategy: str
-    test_size: float
-    cv_folds: int | None = None
-    random_state: int
 
 
 class ForecastOptions(BaseModel):

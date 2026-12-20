@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..exceptions import ValidationError
-from .data_transform import ColumnReferenceMode, DataQueryInput, DatasetSqlBinding, DataTransformInput, SqlValidation
+from .dataset_sql_contracts import ColumnReferenceMode, DataQueryInput, DatasetSqlBinding, DataTransformInput, SqlValidation
 
 
 _MAX_SQL_LENGTH = 20_000

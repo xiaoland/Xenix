@@ -16,7 +16,7 @@ from ..ml.contracts import (
     ColumnSelection,
     DatasetSnapshotFact,
 )
-from ..ml.evaluation import get_default_policy
+from ..ml.evaluation_policy import get_default_policy
 from ..ml.registry import get_model_catalog_entry, get_model_service
 from ..ml.trained_model_metadata import (
     parse_trained_model_metadata,

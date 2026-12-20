@@ -18,7 +18,7 @@ import pandas as pd
 from ..config import AppPaths
 from ..exceptions import ValidationError
 from ..observability import record_counter, record_histogram, start_span
-from .data_transform import (
+from .dataset_sql_contracts import (
     ColumnReferenceMode,
     DataQueryInput,
     DataQueryResult,
