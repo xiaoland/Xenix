@@ -61,23 +61,7 @@ def _weekly_panel(path: Path = WEEKLY_PANEL, *, snapshot: str = "snapshot-v1"):
     )
 
 
-def test_three_forecasters_share_rolling_folds_and_apply_future_horizon() -> None:
-    panel = _weekly_panel()
-    options = _weekly_options()
-
-    seasonal = evaluate_forecast(panel, model_key=ForecastModelKey.SEASONAL_NAIVE, options=options)
-    holt_winters = evaluate_forecast(panel, model_key=ForecastModelKey.HOLT_WINTERS, options=options)
-    sarima = evaluate_forecast(
-        panel,
-        model_key=ForecastModelKey.SARIMA,
-        options=options,
-        sarima_budget=SarimaFitBudget(
-            max_fits_per_group=48,
-            max_total_fits=100,
-            max_wall_seconds=120.0,
-        ),
-    )
-
+def _assert_shared_rolling_folds(holt_winters, panel, sarima, seasonal):
     fold_digests = {
         result.facts.split.fold_identity_digest
         for result in (seasonal, holt_winters, sarima)
@@ -148,6 +132,8 @@ def test_three_forecasters_share_rolling_folds_and_apply_future_horizon() -> Non
     expected_seasonal = first_group.values[56:60]
     assert [record.forecast for record in first_fold_records] == pytest.approx(expected_seasonal, abs=1e-6)
 
+
+def _assert_future_horizon_for_all_models(options, panel):
     for model_key in ForecastModelKey:
         analyzer = fit_full_history(
             panel,
@@ -178,6 +164,28 @@ def test_three_forecasters_share_rolling_folds_and_apply_future_horizon() -> Non
         ]
         assert output["model_key"].unique().tolist() == [model_key.value]
         assert output["horizon"].unique().tolist() == [5]
+
+
+def test_three_forecasters_share_rolling_folds_and_apply_future_horizon() -> None:
+    panel = _weekly_panel()
+    options = _weekly_options()
+
+    seasonal = evaluate_forecast(panel, model_key=ForecastModelKey.SEASONAL_NAIVE, options=options)
+    holt_winters = evaluate_forecast(panel, model_key=ForecastModelKey.HOLT_WINTERS, options=options)
+    sarima = evaluate_forecast(
+        panel,
+        model_key=ForecastModelKey.SARIMA,
+        options=options,
+        sarima_budget=SarimaFitBudget(
+            max_fits_per_group=48,
+            max_total_fits=100,
+            max_wall_seconds=120.0,
+        ),
+    )
+
+    _assert_shared_rolling_folds(holt_winters, panel, sarima, seasonal)
+
+    _assert_future_horizon_for_all_models(options, panel)
 
 
 def test_prefix_identical_tail_variant_changes_only_validation_dependent_facts() -> None:

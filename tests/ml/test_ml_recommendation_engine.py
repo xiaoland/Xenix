@@ -236,59 +236,7 @@ def test_retained_analyzer_excludes_seen_items_and_uses_cold_user_popularity() -
     assert "SKU-NEVER-SEEN" not in cold["recommended_item"].tolist()
 
 
-def test_service_fit_evaluate_and_apply_core_round_trip(tmp_path: Path) -> None:
-    source_path = tmp_path / "ratings.csv"
-    apply_path = tmp_path / "users.csv"
-    _ratings().to_csv(source_path, index=False)
-    pd.DataFrame({"user_id": ["USER-01", "COLD-USER"]}).to_csv(apply_path, index=False)
-    policy = get_default_policy(EvaluationKind.RANKING)
-    snapshot = DatasetSnapshotFact(
-        dataset_id=102,
-        source_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
-        source_byte_size=source_path.stat().st_size,
-        schema_digest="b" * 64,
-    )
-    common = {
-        "project_id": 101,
-        "dataset_id": 102,
-        "dataset_source_path": str(source_path),
-        "evaluation_kind": EvaluationKind.RANKING,
-        "train_role_bindings": [
-            {"role": "user", "columns": ["user_id"]},
-            {"role": "item", "columns": ["item_id"]},
-            {"role": "rating", "columns": ["rating"]},
-            {"role": "time", "columns": ["event_time"]},
-        ],
-        "evaluation_policy": policy,
-        "dataset_snapshot": snapshot,
-    }
-    fit_result = CollaborativeTopKRecommendationService.fit(
-        FitTaskRequest(
-            task_id=104,
-            **common,
-            manual_training=ManualTrainingPayload(
-                model_key=CollaborativeTopKRecommendationService.key,
-                params={
-                    "top_k": 2,
-                    "min_user_interactions": 3,
-                    "min_item_interactions": 2,
-                    "positive_rating_threshold": 4,
-                },
-            ),
-        ),
-        tmp_path / "fit-task",
-    )
-
-    assert Path(fit_result.model_artifact_path).is_file()
-    assert Path(fit_result.final_model_artifact_path or "").is_file()
-    assert Path(fit_result.holdout_artifact_path or "").is_file()
-    assert Path(fit_result.export_artifact_path or "").is_file()
-    assert Path(fit_result.report_artifact_path or "").is_file()
-    assert fit_result.recommendation_split_facts is not None
-    assert (
-        fit_result.recommendation_split_facts.source_dataset_snapshot_digest
-        == dataset_snapshot_digest(snapshot)
-    )
+def _assert_recommendation_evaluation_and_holdout(common, fit_result, tmp_path):
     retained = joblib.load(fit_result.final_model_artifact_path)
     assert isinstance(retained, RetainedRecommendationAnalyzer)
     private_context_text = Path(fit_result.holdout_artifact_path or "").read_text(
@@ -344,6 +292,63 @@ def test_service_fit_evaluate_and_apply_core_round_trip(tmp_path: Path) -> None:
             ),
             tmp_path / "evaluate-tampered-task",
         )
+    return retained
+
+
+def test_service_fit_evaluate_and_apply_core_round_trip(tmp_path: Path) -> None:
+    source_path = tmp_path / "ratings.csv"
+    apply_path = tmp_path / "users.csv"
+    _ratings().to_csv(source_path, index=False)
+    pd.DataFrame({"user_id": ["USER-01", "COLD-USER"]}).to_csv(apply_path, index=False)
+    policy = get_default_policy(EvaluationKind.RANKING)
+    snapshot = DatasetSnapshotFact(
+        dataset_id=102,
+        source_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
+        source_byte_size=source_path.stat().st_size,
+        schema_digest="b" * 64,
+    )
+    common = {
+        "project_id": 101,
+        "dataset_id": 102,
+        "dataset_source_path": str(source_path),
+        "evaluation_kind": EvaluationKind.RANKING,
+        "train_role_bindings": [
+            {"role": "user", "columns": ["user_id"]},
+            {"role": "item", "columns": ["item_id"]},
+            {"role": "rating", "columns": ["rating"]},
+            {"role": "time", "columns": ["event_time"]},
+        ],
+        "evaluation_policy": policy,
+        "dataset_snapshot": snapshot,
+    }
+    fit_result = CollaborativeTopKRecommendationService.fit(
+        FitTaskRequest(
+            task_id=104,
+            **common,
+            manual_training=ManualTrainingPayload(
+                model_key=CollaborativeTopKRecommendationService.key,
+                params={
+                    "top_k": 2,
+                    "min_user_interactions": 3,
+                    "min_item_interactions": 2,
+                    "positive_rating_threshold": 4,
+                },
+            ),
+        ),
+        tmp_path / "fit-task",
+    )
+
+    assert Path(fit_result.model_artifact_path).is_file()
+    assert Path(fit_result.final_model_artifact_path or "").is_file()
+    assert Path(fit_result.holdout_artifact_path or "").is_file()
+    assert Path(fit_result.export_artifact_path or "").is_file()
+    assert Path(fit_result.report_artifact_path or "").is_file()
+    assert fit_result.recommendation_split_facts is not None
+    assert (
+        fit_result.recommendation_split_facts.source_dataset_snapshot_digest
+        == dataset_snapshot_digest(snapshot)
+    )
+    retained = _assert_recommendation_evaluation_and_holdout(common, fit_result, tmp_path)
 
     apply_result = CollaborativeTopKRecommendationService.apply(
         ApplyTaskRequest(
