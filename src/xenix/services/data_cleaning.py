@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..config import AppPaths
 from .cleaning.catalog import OPERATIONS, cleaning_operation_group_names, cleaning_operation_metadata
 from .cleaning.contracts import CleanDatasetInput, CleanDatasetResult, CleanOperation
+from .cleaning.reports import CleaningReport, OperationResult, ValidationResult
 from .preprocessing_worker import LocalPreprocessingWorkerRunner, PreprocessingWorkerRunner
 
 
@@ -28,7 +29,10 @@ __all__ = [
     "CleanDatasetInput",
     "CleanDatasetResult",
     "CleanOperation",
+    "CleaningReport",
     "DataCleaningService",
+    "OperationResult",
+    "ValidationResult",
     "cleaning_operation_group_names",
     "cleaning_operation_metadata",
 ]

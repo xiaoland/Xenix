@@ -15,7 +15,8 @@ from ...observability import record_counter, record_histogram, start_span
 from ..dataset_inspection import detect_source_format
 from ..storage.models import DatasetSourceFormat
 from ..tabular import load_pandas_frame_with_schema
-from .contracts import CleaningReport, CleanDatasetInput, CleanDatasetResult
+from .contracts import CleanDatasetInput, CleanDatasetResult
+from .reports import CleaningReport
 from .operations import apply_operation
 
 
@@ -60,7 +61,7 @@ def clean_dataset(input_data: CleanDatasetInput, paths: AppPaths) -> CleanDatase
                     f"after '{index_reference_invalidated_by}' may add or remove columns in the same "
                     "data.clean call; use column_name(s), or start a new data.query/data.clean call."
                 )
-            frame = apply_operation(frame, operation, definition, report)
+            frame = apply_operation(frame, definition, operation.params, report)
             if definition.changes_columns:
                 index_reference_invalidated_by = definition.name
 

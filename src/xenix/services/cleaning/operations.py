@@ -10,19 +10,19 @@ import pandas as pd
 from pandas.api.types import is_numeric_dtype
 
 from ...exceptions import ValidationError
-from .contracts import CleaningReport, CleanOperation, ValidationResult
+from .reports import CleaningReport, ValidationResult
 from . import catalog, parameters
 
 
 def apply_operation(
     frame: pd.DataFrame,
-    operation: CleanOperation,
     definition: catalog.Operation,
+    params: dict[str, Any],
     report: CleaningReport,
 ) -> pd.DataFrame:
     name = definition.name
-    columns = parameters.resolve_columns(frame, definition, operation.params)
-    options = definition.parse_options(operation.params)
+    columns = parameters.resolve_columns(frame, definition, params)
+    options = definition.parse_options(params)
     match options:
         case catalog.NormalizeNames():
             return _apply_schema_operation(frame, name, options, report)

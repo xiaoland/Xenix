@@ -1,11 +1,12 @@
 """可跨工作进程传输的清洗请求与回执，不依赖 pandas。"""
 
-from typing import Annotated, Any, Literal, NotRequired, TypedDict
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ...exceptions import ValidationError
 from .catalog import OPERATIONS, Operation
+from .reports import CleaningReport
 
 
 class CleanOperation(BaseModel):
@@ -36,27 +37,6 @@ class CleanDatasetInput(BaseModel):
     source_path: str
     name: str
     operations: list[CleanOperation] = Field(default_factory=list)
-
-
-class ValidationResult(TypedDict):
-    name: str
-    column: str
-    operation: str
-    action: Literal["report_only", "drop_rows"]
-    violations: int
-    rows_removed: NotRequired[int]
-
-
-class CleaningReport(TypedDict):
-    """operations 记录实际变换，可能按列展开。验证规则单列在 validation_rules 中。"""
-
-    row_count_before: int
-    row_count_after: int
-    rows_removed: int
-    operations: list[dict[str, Any]]
-    validation_rules: list[ValidationResult]
-    warnings: list[str]
-    no_op: bool
 
 
 class CleanDatasetResult(BaseModel):

@@ -369,7 +369,7 @@ def test_all_advertised_cleaning_steps_execute_from_the_same_catalog(app_paths, 
     from xenix.services.data_cleaning import OPERATIONS, cleaning_operation_metadata
 
     source = tmp_path / "numbers.csv"
-    source.write_text("values\n1\n1\n3\n5\n", encoding="utf-8")
+    source.write_text('values\n1\n1\n3\n""\n', encoding="utf-8")
     options = {
         "missing.fill_constant": {"value": 0},
         "missing.drop_high_missing_columns": {"threshold": 0.5},
@@ -395,6 +395,9 @@ def test_all_advertised_cleaning_steps_execute_from_the_same_catalog(app_paths, 
         ))
         assert result.report["row_count_before"] == 4
         assert not result.report["no_op"]
+        key = "validation_rules" if name.startswith("validation.") else "operations"
+        assert [step["operation"] for step in result.report[key]] == [name]
+        assert type(result).model_validate_json(result.model_dump_json()) == result
         assert Path(result.output_path).is_file()
 
 

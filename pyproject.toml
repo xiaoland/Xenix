@@ -199,6 +199,7 @@ files = [
     "src/xenix/services/cleaning/__init__.py",
     "src/xenix/services/cleaning/catalog.py",
     "src/xenix/services/cleaning/contracts.py",
+    "src/xenix/services/cleaning/reports.py",
     "src/xenix/services/data_cleaning.py",
     "src/xenix/services/data_tokenization_contracts.py",
     "src/xenix/services/dataset_contracts.py",
