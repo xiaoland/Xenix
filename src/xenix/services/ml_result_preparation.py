@@ -104,6 +104,71 @@ def require_artifact(path: Path) -> None:
         raise ValidationError(f"ML task artifact '{path}' does not exist.")
 
 
+@dataclass(frozen=True)
+class _TrainingPublication:
+    """Model, provenance and operation-specific metadata destined for a single publication."""
+
+    context: TrainedModelContextPayload
+    result: TrainingTaskResult
+    forecast_options: dict[str, Any] | None
+    extra: Mapping[str, Any]
+
+    def model_row(self, row: MLTaskRow, catalog_entry: ModelCatalogEntry, canonical_path: Path) -> TrainedModelRow:
+        result = self.result
+        trained_model_context = self.context
+        training_scopes = result.training_scopes
+        model_display_name = catalog_entry.display_name
+        metadata = TrainedModelMetadata(
+            model_key=result.model_key,
+            evaluation_kind=trained_model_context.evaluation_kind or catalog_entry.evaluation_kind.value,
+            model_family=trained_model_context.model_family or catalog_entry.model_family.value,
+            model_task_kind=trained_model_context.model_task_kind or catalog_entry.model_task_kind.value,
+            supports_evaluation=catalog_entry.supports_evaluation,
+            supports_apply=catalog_entry.supports_apply,
+            apply_mode=catalog_entry.apply_mode.value,
+            forecast_options=self.forecast_options,
+            model_display_name=model_display_name,
+            display_name=model_display_name,
+            saved_name=build_saved_name(
+                trained_model_context.run_name,
+                model_display_name,
+                row.created_at,
+            ),
+            artifact_file_name=artifact_file_name_from_path(str(canonical_path)),
+            save_note=build_save_note(model_display_name),
+            training_operation=row.task_type.value,
+            source_run_name=trained_model_context.run_name,
+            source_dataset_name=trained_model_context.dataset_name,
+            source_dataset_file_name=trained_model_context.dataset_file_name,
+            train_role_bindings=[dict(binding) for binding in trained_model_context.train_role_bindings],
+            apply_role_schema=dict(trained_model_context.apply_role_schema),
+            result_contract=dict(trained_model_context.result_contract),
+            dataset_row_count=trained_model_context.dataset_row_count,
+            dataset_column_count=trained_model_context.dataset_column_count,
+            preview_columns=list(trained_model_context.preview_columns),
+            preview_rows=[list(row_values) for row_values in trained_model_context.preview_rows],
+            evaluation_model_training_scope=(
+                training_scopes.evaluation_model
+                if training_scopes is not None
+                else ("holdout_train_split" if result.final_model_artifact_path else None)
+            ),
+            apply_model_training_scope=(
+                training_scopes.apply_model
+                if training_scopes is not None
+                else ("all_eligible_rows" if result.final_model_artifact_path else None)
+            ),
+            **self.extra,
+        )
+        return TrainedModelRow(
+            dataset_id=row.dataset_id,
+            ml_task_id=row.id,
+            model_key=result.model_key,
+            problem_kind=catalog_entry.problem_kind,
+            artifact_path=str(canonical_path),
+            metadata_payload=metadata.model_dump(mode="json"),
+        )
+
+
 class MLResultPreparer:
     """Materialize worker results in a caller-owned staging directory.
 
@@ -143,14 +208,14 @@ class MLResultPreparer:
             session,
             row,
             outputs,
-            trained_model_context=trained_model_context,
-            result=result,
-            forecast_options_json=(
-                request.forecast_options.model_dump(mode="json")
-                if request.forecast_options is not None
-                else None
+            _TrainingPublication(
+                context=trained_model_context,
+                result=result,
+                forecast_options=(
+                    request.forecast_options.model_dump(mode="json") if request.forecast_options is not None else None
+                ),
+                extra={"training_params": dict(result.params)},
             ),
-            extra_metadata_fields={"training_params": dict(result.params)},
         )
 
     def _prepare_tuning_task(
@@ -166,20 +231,19 @@ class MLResultPreparer:
             session,
             row,
             outputs,
-            trained_model_context=trained_model_context,
-            result=result,
-            forecast_options_json=(
-                request.forecast_options.model_dump(mode="json")
-                if request.forecast_options is not None
-                else None
-            ),
-            extra_metadata_fields={
-                "best_params": dict(result.best_params),
-                "tuning_grid": {
-                    str(key): list(values)
-                    for key, values in request.hyperparameter_tuning.param_grid.items()
+            _TrainingPublication(
+                context=trained_model_context,
+                result=result,
+                forecast_options=(
+                    request.forecast_options.model_dump(mode="json") if request.forecast_options is not None else None
+                ),
+                extra={
+                    "best_params": dict(result.best_params),
+                    "tuning_grid": {
+                        str(key): list(values) for key, values in request.hyperparameter_tuning.param_grid.items()
+                    },
                 },
-            },
+            ),
         )
 
     def _prepare_training_task(
@@ -187,27 +251,21 @@ class MLResultPreparer:
         session: Session,
         row: MLTaskRow,
         outputs: _StagedOutputs,
-        *,
-        trained_model_context: TrainedModelContextPayload,
-        result: TrainingTaskResult,
-        forecast_options_json: dict[str, Any] | None,
-        extra_metadata_fields: Mapping[str, Any],
+        publication: _TrainingPublication,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
+        result = publication.result
+        trained_model_context = publication.context
         evaluation_model_path = Path(result.model_artifact_path)
-        final_model_path = Path(result.final_model_artifact_path) if result.final_model_artifact_path else evaluation_model_path
+        final_model_path = (
+            Path(result.final_model_artifact_path) if result.final_model_artifact_path else evaluation_model_path
+        )
         holdout_path = Path(result.holdout_artifact_path) if result.holdout_artifact_path else None
         export_path = Path(result.export_artifact_path) if result.export_artifact_path else None
         report_path = Path(result.report_artifact_path) if result.report_artifact_path else None
-        require_artifact(evaluation_model_path)
-        require_artifact(final_model_path)
-        if holdout_path is not None:
-            require_artifact(holdout_path)
-        if export_path is not None:
-            require_artifact(export_path)
-        if report_path is not None:
-            require_artifact(report_path)
+        for path in (evaluation_model_path, final_model_path, holdout_path, export_path, report_path):
+            if path is not None:
+                require_artifact(path)
         catalog_entry = _get_model_catalog_entry(result.model_key)
-        training_scopes = result.training_scopes
         model_display_name = catalog_entry.display_name
         artifact_file_name = build_artifact_file_name(
             trained_model_context.run_name,
@@ -217,66 +275,16 @@ class MLResultPreparer:
         )
         destination_dir = (
             dataset_model_dir(self._paths, row.dataset_id)
-            if row.dataset_id is not None else task_models_dir(self._paths, row.id)
+            if row.dataset_id is not None
+            else task_models_dir(self._paths, row.id)
         )
         canonical_path = destination_dir / artifact_file_name
         shutil.copy2(final_model_path, outputs.stage(canonical_path))
-        metadata = TrainedModelMetadata(
-            model_key=result.model_key,
-            evaluation_kind=trained_model_context.evaluation_kind or catalog_entry.evaluation_kind.value,
-            model_family=trained_model_context.model_family or catalog_entry.model_family.value,
-            model_task_kind=trained_model_context.model_task_kind or catalog_entry.model_task_kind.value,
-            supports_evaluation=catalog_entry.supports_evaluation,
-            supports_apply=catalog_entry.supports_apply,
-            apply_mode=catalog_entry.apply_mode.value,
-            forecast_options=forecast_options_json,
-            model_display_name=model_display_name,
-            display_name=model_display_name,
-            saved_name=build_saved_name(
-                trained_model_context.run_name,
-                model_display_name,
-                row.created_at,
-            ),
-            artifact_file_name=artifact_file_name_from_path(str(canonical_path)),
-            save_note=build_save_note(model_display_name),
-            training_operation=row.task_type.value,
-            source_run_name=trained_model_context.run_name,
-            source_dataset_name=trained_model_context.dataset_name,
-            source_dataset_file_name=trained_model_context.dataset_file_name,
-            train_role_bindings=[dict(binding) for binding in trained_model_context.train_role_bindings],
-            apply_role_schema=dict(trained_model_context.apply_role_schema),
-            result_contract=dict(trained_model_context.result_contract),
-            dataset_row_count=trained_model_context.dataset_row_count,
-            dataset_column_count=trained_model_context.dataset_column_count,
-            preview_columns=list(trained_model_context.preview_columns),
-            preview_rows=[list(row_values) for row_values in trained_model_context.preview_rows],
-            evaluation_model_training_scope=(
-                training_scopes.evaluation_model
-                if training_scopes is not None
-                else ("holdout_train_split" if result.final_model_artifact_path else None)
-            ),
-            apply_model_training_scope=(
-                training_scopes.apply_model
-                if training_scopes is not None
-                else ("all_eligible_rows" if result.final_model_artifact_path else None)
-            ),
-            **extra_metadata_fields,
-        )
-        outputs.trained_model = TrainedModelRow(
-            dataset_id=row.dataset_id,
-            ml_task_id=row.id,
-            model_key=result.model_key,
-            problem_kind=catalog_entry.problem_kind,
-            artifact_path=str(canonical_path),
-            metadata_payload=metadata.model_dump(mode="json"),
-        )
+        outputs.trained_model = publication.model_row(row, catalog_entry, canonical_path)
         payload = result.model_dump(mode="json")
         payload["canonical_model_artifact_path"] = str(canonical_path)
         payload["evaluation_model_artifact_path"] = str(evaluation_model_path)
-        if (
-            export_path is not None
-            and "table" in catalog_entry.result_contract.train_result_kinds
-        ):
+        if export_path is not None and "table" in catalog_entry.result_contract.train_result_kinds:
             payload["result_dataset_id"] = self._materialize_fit_result_dataset(
                 session=session,
                 row=row,
@@ -285,30 +293,15 @@ class MLResultPreparer:
                 result_name_suffix=self._fit_result_name_suffix(catalog_entry.model_task_kind),
             )
         artifacts = [
-            MLTaskArtifactInput(artifact_kind=MLTaskArtifactKind.MODEL, absolute_path=str(canonical_path)),
+            MLTaskArtifactInput(artifact_kind=kind, absolute_path=str(path), ready_to_open=ready)
+            for kind, path, ready in (
+                (MLTaskArtifactKind.MODEL, canonical_path, True),
+                (MLTaskArtifactKind.HOLDOUT_DATA, holdout_path, False),
+                (MLTaskArtifactKind.EXPORT_FILE, export_path, True),
+                (MLTaskArtifactKind.TRAINING_REPORT, report_path, True),
+            )
+            if path is not None
         ]
-        if holdout_path is not None:
-            artifacts.append(
-                MLTaskArtifactInput(
-                    artifact_kind=MLTaskArtifactKind.HOLDOUT_DATA,
-                    absolute_path=str(holdout_path),
-                    ready_to_open=False,
-                )
-            )
-        if export_path is not None:
-            artifacts.append(
-                MLTaskArtifactInput(
-                    artifact_kind=MLTaskArtifactKind.EXPORT_FILE,
-                    absolute_path=str(export_path),
-                )
-            )
-        if report_path is not None:
-            artifacts.append(
-                MLTaskArtifactInput(
-                    artifact_kind=MLTaskArtifactKind.TRAINING_REPORT,
-                    absolute_path=str(report_path),
-                )
-            )
         return payload, artifacts
 
     def _prepare_evaluate_task(
@@ -342,7 +335,8 @@ class MLResultPreparer:
         require_artifact(output_path)
         destination_dir = (
             dataset_apply_dir(self._paths, row.dataset_id)
-            if row.dataset_id is not None else task_output_dir(self._paths, row.id)
+            if row.dataset_id is not None
+            else task_output_dir(self._paths, row.id)
         )
         canonical_path = destination_dir / f"{row.id}-apply-results.csv"
         staged_csv = outputs.stage(canonical_path)
@@ -353,27 +347,17 @@ class MLResultPreparer:
         source_dataset_ids = (
             [row.dataset_id]
             if request.forecast_horizon is not None and row.dataset_id is not None
-            else _ordered_unique(
-                input_file.dataset_id
-                for input_file in request.input_files
-                if input_file.dataset_id
-            )
+            else _ordered_unique(input_file.dataset_id for input_file in request.input_files if input_file.dataset_id)
         )
         source_artifact_ids = _ordered_unique(
-            input_file.artifact_id
-            for input_file in request.input_files
-            if input_file.artifact_id
+            input_file.artifact_id for input_file in request.input_files if input_file.artifact_id
         )
         lineage_dataset_id = (
             row.dataset_id
             if request.forecast_horizon is not None
             else (source_dataset_ids[0] if len(source_dataset_ids) == 1 else None)
         )
-        lineage_dataset = (
-            self._datasets.get(session, lineage_dataset_id)
-            if lineage_dataset_id is not None
-            else None
-        )
+        lineage_dataset = self._datasets.get(session, lineage_dataset_id) if lineage_dataset_id is not None else None
         if lineage_dataset_id is not None and lineage_dataset is None:
             raise NotFoundError(f"Dataset '{lineage_dataset_id}' was not found.")
         result_name_owner = lineage_dataset or training_dataset
