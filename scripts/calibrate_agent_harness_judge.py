@@ -24,7 +24,7 @@ from tests.e2e.agent_harness._infra.judge_calibration import (  # noqa: E402
     run_judge_calibration,
     write_calibration_report,
 )
-from tests.e2e.agent_harness._infra.runner import (  # noqa: E402
+from tests.e2e.agent_harness._infra.benchmark_settings import (  # noqa: E402
     BenchmarkSettingsError,
     load_settings_snapshot,
     resolve_judge_llm_settings_path,
