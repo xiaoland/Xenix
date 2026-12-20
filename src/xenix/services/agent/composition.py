@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from .harness_service import AgentHarnessService
     from .skill_catalog import AgentSkillCatalog
     from .tool_catalog import AgentToolCatalog
+    from .tools import ToolServices
 
 
 @dataclass(frozen=True)
@@ -64,14 +65,12 @@ def build_headless_agent_services(
     embedding_settings_service: EmbeddingSettingsSource,
     ml_worker_settings: MLWorkerSettingsService,
     usage_observability: LLMUsageObservability,
-    start_scheduler: bool = True,
     embedding_service: EmbeddingService | None = None,
 ) -> HeadlessAgentServices:
     """Build the production Agent graph without owning its runtime lifecycle.
 
-    Desktop composition passes ``start_scheduler=False``, registers Knowledge
-    handlers, then starts the complete graph once. No worker starts before the
-    graph has been assembled successfully.
+    The caller starts the scheduler after installing all domain handlers
+    and owns shutdown. Construction never dispatches a job.
 
     Domain service factories retain desktop lazy construction while Tool
     registrations are assembled immediately. The supplied ``llm`` is the only
@@ -79,21 +78,45 @@ def build_headless_agent_services(
     Conversation -> ``LLMService.stream`` path.
     """
 
-    # Preserve delayed domain imports for desktop startup and headless
-    # preflight; they are needed only when a caller actually builds the graph.
-    from ..artifact_service import ArtifactService
     from ..embedding_service import OpenAICompatibleEmbeddingService
     from ..knowledge_semantic_service import KnowledgeSemanticService
     from ..knowledge_service import KnowledgeService
     from ..knowledge_vector_store import LanceKnowledgeVectorStore
+
+    domains, scheduler = _workspace_services(paths, session_factory, ml_worker_settings)
+    embedding = embedding_service or OpenAICompatibleEmbeddingService(embedding_settings_service)
+    semantic_knowledge = KnowledgeSemanticService(
+        session_factory,
+        embedding_service=embedding,
+        vector_store=LanceKnowledgeVectorStore(paths),
+    )
+    knowledge = KnowledgeService(
+        session_factory,
+        semantic_search=semantic_knowledge,
+    )
+
+    harness = _bind_conversation(domains, session_factory, knowledge, llm, usage_observability)
+    return HeadlessAgentServices(
+        harness=harness,
+        datasets=domains.dataset_service,
+        artifacts=domains.artifact_service,
+        ml=domains.ml_service,
+        llm=llm,
+        knowledge=knowledge,
+        embedding_settings=embedding_settings_service,
+        embedding=embedding,
+        knowledge_semantic=semantic_knowledge,
+        scheduler=scheduler,
+    )
+
+
+def _workspace_services(
+    paths: AppPaths, session_factory: sessionmaker[Session], ml_worker_settings: MLWorkerSettingsService
+) -> tuple[ToolServices, JobScheduler]:
+    """Share lazy domain instances between the tools and the scheduler."""
+    from ..artifact_service import ArtifactService
     from ..lazy_services import lazy_service
-    from ..llm import AgentToolRegistry as LLMToolRegistry
-    from ..llm import LLMConversationService
-    from .harness_service import AgentHarnessService
-    from .knowledge_tool import register_knowledge_lookup_tool
-    from .skill_catalog import AgentSkillCatalog
-    from .tool_catalog import AgentToolCatalog
-    from .tools import build_agent_tools
+    from .tools import ToolServices
 
     def create_datasets() -> DatasetService:
         from ..dataset_service import DatasetService
@@ -137,18 +160,7 @@ def build_headless_agent_services(
 
     ml = lazy_service(create_ml)
     artifacts = ArtifactService(session_factory)
-    embedding = embedding_service or OpenAICompatibleEmbeddingService(embedding_settings_service)
-    semantic_knowledge = KnowledgeSemanticService(
-        session_factory,
-        embedding_service=embedding,
-        vector_store=LanceKnowledgeVectorStore(paths),
-    )
-    knowledge = KnowledgeService(
-        session_factory,
-        semantic_search=semantic_knowledge,
-    )
-
-    domain_tools = build_agent_tools(
+    domains = ToolServices(
         paths=paths,
         dataset_service=datasets,
         data_cleaning_service=data_cleaning_service,
@@ -156,9 +168,29 @@ def build_headless_agent_services(
         ml_service=ml,
         artifact_service=artifacts,
     )
+    return domains, scheduler
+
+
+def _bind_conversation(
+    domains: ToolServices,
+    session_factory: sessionmaker[Session],
+    knowledge: KnowledgeService,
+    llm: LLMService,
+    usage_observability: LLMUsageObservability,
+) -> AgentHarnessService:
+    """Freeze tool visibility, then recover the canonical frontier before accepting turns."""
+    from ..llm import AgentToolRegistry as LLMToolRegistry
+    from ..llm import LLMConversationService
+    from .harness_service import AgentHarnessService
+    from .knowledge_tool import register_knowledge_lookup_tool
+    from .skill_catalog import AgentSkillCatalog
+    from .tool_catalog import AgentToolCatalog
+    from .tools import build_agent_tools
+
+    domain_tools = build_agent_tools(domains)
     llm_tools = LLMToolRegistry(
         domain_tools,
-        paged_results_dir=paths.state / "paged_results",
+        paged_results_dir=domains.paths.state / "paged_results",
     )
     register_knowledge_lookup_tool(llm_tools, knowledge)
     from .audit_tools import register_audit_tools
@@ -179,26 +211,12 @@ def build_headless_agent_services(
     )
     conversation.discard_stale_pending_messages()
 
-    harness = AgentHarnessService(
+    return AgentHarnessService(
         conversation_service=conversation,
         provider=None,
         llm_service=llm,
-        dataset_service=datasets,
+        dataset_service=domains.dataset_service,
         tool_name_scope_provider=tool_catalog.scope_names,
-    )
-    if start_scheduler:
-        scheduler.start()
-    return HeadlessAgentServices(
-        harness=harness,
-        datasets=datasets,
-        artifacts=artifacts,
-        ml=ml,
-        llm=llm,
-        knowledge=knowledge,
-        embedding_settings=embedding_settings_service,
-        embedding=embedding,
-        knowledge_semantic=semantic_knowledge,
-        scheduler=scheduler,
     )
 
 
@@ -222,7 +240,9 @@ def agent_skill_activated_skill_names(snapshot: ConversationSnapshot) -> set[str
 
 
 def agent_context_messages(
-    skills: AgentSkillCatalog, tools: AgentToolCatalog, snapshot: ConversationSnapshot,
+    skills: AgentSkillCatalog,
+    tools: AgentToolCatalog,
+    snapshot: ConversationSnapshot,
 ) -> list[ProviderMessage]:
     """分别从已提交的调用恢复已读指南和可见工具，顺序与首次请求一致。"""
     guidance = skills.catalog_provider_message(activated_skill_names=agent_skill_activated_skill_names(snapshot))

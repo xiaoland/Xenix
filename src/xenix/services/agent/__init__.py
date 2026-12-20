@@ -26,6 +26,7 @@ _EXPORTS = {
     "SubmitUserTurnInput": ".contracts",
     "AgentSkill": ".skill_catalog",
     "AgentSkillCatalog": ".skill_catalog",
+    "ToolServices": ".tools",
     "build_agent_tools": ".tools",
     "HeadlessAgentServices": ".composition",
     "build_headless_agent_services": ".composition",

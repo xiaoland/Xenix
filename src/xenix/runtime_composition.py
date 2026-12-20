@@ -63,7 +63,6 @@ def build_runtime_services(
         embedding_service=managed.embedding if managed else None,
         embedding_settings_service=embedding_settings,
         ml_worker_settings=workers,
-        start_scheduler=False,
         usage_observability=usage_observability,
     )
     scheduler = agent.scheduler

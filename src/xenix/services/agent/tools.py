@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from ...config import AppPaths
@@ -17,7 +18,10 @@ from ..data_transform import DataQueryTransformService
 from ..dataset_service import DatasetService
 from ..llm.tool_protocol import AgentTool
 from ..ml_service import MLService
-from ..preprocessing_worker import LocalPreprocessingWorkerRunner, PreprocessingWorkerRunner
+from ..preprocessing_worker import (
+    LocalPreprocessingWorkerRunner,
+    PreprocessingWorkerRunner,
+)
 from ._analysis_tools import AnalysisTools
 from ._data_tools import DataTools
 from ._model_keys import build_model_key_aliases
@@ -29,9 +33,7 @@ from .tool_inputs import (
     DataCleanMetadataInput,
     DataFeatureSelectInput,
     DataIntegrateInput,
-    DataQueryInput as DataQueryToolInput,
     DataTokenizeInput,
-    DataTransformInput as DataTransformToolInput,
     ModelApplyInput,
     ModelHyperTrainInput,
     ModelMetadataInput,
@@ -39,16 +41,29 @@ from .tool_inputs import (
     ModelTaskStopInput,
     ModelTrainInput,
 )
+from .tool_inputs import (
+    DataQueryInput as DataQueryToolInput,
+)
+from .tool_inputs import (
+    DataTransformInput as DataTransformToolInput,
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ToolServices:
+    """Shared data, model and artifact services for an Agent workspace."""
+
+    paths: AppPaths
+    dataset_service: DatasetService
+    data_cleaning_service: DataCleaningService
+    data_transform_service: DataQueryTransformService
+    ml_service: MLService
+    artifact_service: ArtifactService
 
 
 def build_agent_tools(
+    services: ToolServices,
     *,
-    paths: AppPaths,
-    dataset_service: DatasetService,
-    data_cleaning_service: DataCleaningService,
-    data_transform_service: DataQueryTransformService,
-    ml_service: MLService,
-    artifact_service: ArtifactService,
     preprocessing_worker_runner: PreprocessingWorkerRunner | None = None,
     data_tokenization_service: DataTokenizationService | None = None,
     analysis_profile_service: AnalysisProfileService | None = None,
@@ -57,30 +72,30 @@ def build_agent_tools(
     """Bind tool_inputs to domain handlers. See tool_results for the values returned
     before AgentToolRegistry.invoke applies its inline size limit and pagination.
     """
-    data_tokenization_service = data_tokenization_service or DataTokenizationService(paths)
-    analysis_profile_service = analysis_profile_service or AnalysisProfileService(dataset_service)
-    analysis_graph_service = analysis_graph_service or AnalysisGraphService(paths)
+    data_tokenization_service = data_tokenization_service or DataTokenizationService(services.paths)
+    analysis_profile_service = analysis_profile_service or AnalysisProfileService(services.dataset_service)
+    analysis_graph_service = analysis_graph_service or AnalysisGraphService(services.paths)
     preprocessing_worker_runner = preprocessing_worker_runner or LocalPreprocessingWorkerRunner()
     model_key_aliases = build_model_key_aliases()
     data_tools = DataTools(
-        paths=paths,
-        dataset_service=dataset_service,
-        data_cleaning_service=data_cleaning_service,
+        paths=services.paths,
+        dataset_service=services.dataset_service,
+        data_cleaning_service=services.data_cleaning_service,
         data_tokenization_service=data_tokenization_service,
-        data_transform_service=data_transform_service,
-        ml_service=ml_service,
+        data_transform_service=services.data_transform_service,
+        ml_service=services.ml_service,
         preprocessing_worker_runner=preprocessing_worker_runner,
     )
     analysis_tools = AnalysisTools(
-        dataset_service=dataset_service,
-        artifact_service=artifact_service,
+        dataset_service=services.dataset_service,
+        artifact_service=services.artifact_service,
         analysis_profile_service=analysis_profile_service,
         analysis_graph_service=analysis_graph_service,
     )
     model_tools = ModelTools(
-        dataset_service=dataset_service,
-        artifact_service=artifact_service,
-        ml_service=ml_service,
+        dataset_service=services.dataset_service,
+        artifact_service=services.artifact_service,
+        ml_service=services.ml_service,
         model_key_aliases=model_key_aliases,
     )
     return [
@@ -91,6 +106,14 @@ def build_agent_tools(
             input_model=DataIntegrateInput,
             implementation=data_tools.integrate,
         ),
+        *_analysis_registrations(analysis_tools),
+        *_preparation_registrations(data_tools),
+        *_model_registrations(model_tools),
+    ]
+
+
+def _analysis_registrations(analysis_tools: AnalysisTools) -> list[AgentTool[Any]]:
+    return [
         AgentTool(
             name="analysis.profile",
             provider_name="analysis_profile",
@@ -109,6 +132,11 @@ def build_agent_tools(
             input_model=AnalysisGraphInput,
             implementation=analysis_tools.graph,
         ),
+    ]
+
+
+def _preparation_registrations(data_tools: DataTools) -> list[AgentTool[Any]]:
+    return [
         AgentTool(
             name="data.clean",
             provider_name="data_clean",
@@ -161,6 +189,11 @@ def build_agent_tools(
             input_model=DataFeatureSelectInput,
             implementation=data_tools.feature_select,
         ),
+    ]
+
+
+def _model_registrations(model_tools: ModelTools) -> list[AgentTool[Any]]:
+    return [
         AgentTool(
             name="model.metadata",
             provider_name="model_metadata",

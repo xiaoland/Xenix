@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import polars as pl
 
 from xenix.config import ensure_app_dirs, get_app_paths
-from xenix.services.agent.tools import build_agent_tools
+from xenix.services.agent.tools import ToolServices, build_agent_tools
 from xenix.services.llm.tool_registry import AgentToolRegistry
 from xenix.services.analysis_profile import AnalysisProfileService, ProfileDatasetInput
 from xenix.services.artifact_service import ArtifactService, build_artifact_uri
@@ -41,12 +41,14 @@ def _xtt_json_metadata(value: str, key: str):
 def _invoke_whole_dataset_cleaning(artifacts, datasets, paths, source_dataset):
     inline_worker = InlinePreprocessingWorkerRunner()
     registrations = build_agent_tools(
-        paths=paths,
-        dataset_service=datasets,
-        data_cleaning_service=DataCleaningService(paths, worker_runner=inline_worker),
-        data_transform_service=Mock(),
-        ml_service=Mock(),
-        artifact_service=artifacts,
+        ToolServices(
+            paths=paths,
+            dataset_service=datasets,
+            data_cleaning_service=DataCleaningService(paths, worker_runner=inline_worker),
+            data_transform_service=Mock(),
+            ml_service=Mock(),
+            artifact_service=artifacts,
+        ),
         preprocessing_worker_runner=inline_worker,
     )
     tools = AgentToolRegistry(registrations)

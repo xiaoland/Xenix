@@ -90,7 +90,7 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
     from xenix.services.agent import AgentHarnessService, SubmitUserTurnInput
     from xenix.services.agent.audit_tools import register_audit_tools
     from xenix.services.agent.tool_catalog import AgentToolCatalog
-    from xenix.services.agent.tools import build_agent_tools
+    from xenix.services.agent.tools import ToolServices, build_agent_tools
     from xenix.services.artifact_service import ArtifactService
     from xenix.services.llm import AgentToolRegistry, LLMConversationService, ProviderResponse, ProviderToolCall
 
@@ -100,12 +100,14 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
     dataset = datasets.register_dataset(RegisterDatasetInput(source_path=str(source), name="Sales"))
     registry = AgentToolRegistry(paged_results_dir=tmp_path / "pages")
     for tool in build_agent_tools(
-        paths=app_paths,
-        dataset_service=datasets,
-        data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
-        data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
-        ml_service=SimpleNamespace(),  # type: ignore[arg-type]
-        artifact_service=ArtifactService(storage.session_factory),
+        ToolServices(
+            paths=app_paths,
+            dataset_service=datasets,
+            data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
+            ml_service=SimpleNamespace(),  # type: ignore[arg-type]
+            artifact_service=ArtifactService(storage.session_factory),
+        ),
         analysis_graph_service=AnalysisGraphService(app_paths),
     ):
         if tool.name == "analysis.graph":

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from xenix.exceptions import ValidationError
-from xenix.services.agent.tools import build_agent_tools
+from xenix.services.agent.tools import ToolServices, build_agent_tools
 from xenix.services.llm import AgentToolRegistry
 from xenix.services.llm.tool_protocol import ToolExecutionContext, ToolSuccess
 from xenix.services.ml_service import MLTaskGroup
@@ -16,12 +16,14 @@ from xenix.services.storage.models import MLTaskArtifactKind
 def _model_registry(app_paths, tmp_path: Path, ml_service) -> AgentToolRegistry:
     registry = AgentToolRegistry(paged_results_dir=tmp_path / "pages")
     for tool in build_agent_tools(
-        paths=app_paths,
-        dataset_service=SimpleNamespace(),  # type: ignore[arg-type]
-        data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
-        data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
-        ml_service=ml_service,
-        artifact_service=SimpleNamespace(),  # type: ignore[arg-type]
+        ToolServices(
+            paths=app_paths,
+            dataset_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
+            ml_service=ml_service,
+            artifact_service=SimpleNamespace(),  # type: ignore[arg-type]
+        ),
     ):
         if tool.name.startswith("model."):
             registry.register(tool)

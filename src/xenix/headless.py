@@ -30,11 +30,18 @@ from .observability import LLM_USAGE_JOURNAL_FILE_NAME, LocalLLMUsageObservabili
 from .runtime_composition import build_runtime_services
 from .runtime_profile import workspace_mutex_name
 from .services.agent.contracts import SubmitUserTurnInput
-from .services.dataset_contracts import RegisterDatasetInput, RegisteredDatasetAttachmentItem
+from .services.dataset_contracts import (
+    RegisterDatasetInput,
+    RegisteredDatasetAttachmentItem,
+)
 from .services.job_service import JobItem
 from .services.llm.conversation_models import ConversationSnapshot
 from .services.storage.bootstrap import StorageBootstrapService
-from .services.storage.models import ConversationThreadRow, DatasetSourceFormat, ProjectRow
+from .services.storage.models import (
+    ConversationThreadRow,
+    DatasetSourceFormat,
+    ProjectRow,
+)
 from .single_instance import SingleInstanceGuard
 
 MAX_DATASET_BYTES = 64 * 1024 * 1024
@@ -141,12 +148,21 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
     def domain_error(status: int) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
         async def handler(_request: Request, exc: Exception) -> JSONResponse:
             return JSONResponse({"detail": str(exc)}, status_code=status)
+
         return handler
 
     app.add_exception_handler(NotFoundError, domain_error(404))
     app.add_exception_handler(ValidationError, domain_error(422))
     app.add_exception_handler(InvalidStateTransitionError, domain_error(409))
 
+    _register_dataset_routes(api, paths)
+    _register_conversation_routes(api)
+    _register_output_routes(api)
+    app.include_router(api)
+    return app
+
+
+def _register_dataset_routes(api: APIRouter, paths: AppPaths) -> None:
     @api.get("/projects")
     def list_projects(workspace: CurrentWorkspace) -> list[ProjectRow]:
         return workspace.projects.list_projects()
@@ -157,21 +173,32 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
 
     @api.get("/datasets")
     def list_datasets(
-        workspace: CurrentWorkspace, project_id: Annotated[int | None, Query(gt=0)] = None,
+        workspace: CurrentWorkspace,
+        project_id: Annotated[int | None, Query(gt=0)] = None,
     ) -> list[DatasetListing]:
         return [
             DatasetListing(
-                id=row.id, project_id=row.project_id, name=row.name, source_format=row.source_format,
-                sheet_name=row.sheet_name, created_at=row.created_at,
+                id=row.id,
+                project_id=row.project_id,
+                name=row.name,
+                source_format=row.source_format,
+                sheet_name=row.sheet_name,
+                created_at=row.created_at,
             )
             for row in workspace.datasets.list_datasets(project_id)
         ]
 
     @api.post(
-        "/datasets", status_code=201,
-        openapi_extra={"requestBody": {"required": True, "content": {
-            "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
-        }}},
+        "/datasets",
+        status_code=201,
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+                },
+            }
+        },
     )
     async def upload_dataset(
         request: Request,
@@ -181,7 +208,10 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
     ) -> DatasetUpload:
         """请求体直接发送 CSV、Parquet 或 Excel 文件字节，通过 filename 指定文件名。"""
         if any(char in filename for char in "/\\:\x00") or Path(filename).suffix.lower() not in {
-            ".csv", ".parquet", ".xlsx", ".xls",
+            ".csv",
+            ".parquet",
+            ".xlsx",
+            ".xls",
         }:
             raise HTTPException(422, "Specify a CSV, Parquet or Excel filename.")
         with TemporaryDirectory(dir=paths.temp) as temporary:
@@ -199,6 +229,8 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
             )
         return DatasetUpload(datasets=result.datasets)
 
+
+def _register_conversation_routes(api: APIRouter) -> None:
     @api.get("/conversations")
     def list_conversations(workspace: CurrentWorkspace) -> list[ConversationThreadRow]:
         return workspace.conversations.list_threads()
@@ -215,17 +247,24 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
     def submit_turn(thread_id: PositiveID, body: TurnInput, workspace: CurrentWorkspace) -> ConversationSnapshot:
         """等待本轮结束，返回含工具记录的完整会话快照。已追加的提交重试只读取当前历史。"""
         attachments = [workspace.datasets.dataset_attachment(dataset_id) for dataset_id in body.dataset_ids]
-        return workspace.conversations.submit_user_turn(SubmitUserTurnInput(
-            thread_id=thread_id, text=body.text, dataset_attachments=attachments,
-            client_submission_id=body.submission_id,
-        ))
+        return workspace.conversations.submit_user_turn(
+            SubmitUserTurnInput(
+                thread_id=thread_id,
+                text=body.text,
+                dataset_attachments=attachments,
+                client_submission_id=body.submission_id,
+            )
+        )
 
+
+def _register_output_routes(api: APIRouter) -> None:
     @api.get("/jobs")
     def list_jobs(workspace: CurrentWorkspace, limit: Annotated[int, Query(ge=1, le=200)] = 100) -> list[JobItem]:
         return workspace.jobs.list_jobs(limit=limit)
 
     @api.get(
-        "/artifacts/{artifact_id}/content", response_class=FileResponse,
+        "/artifacts/{artifact_id}/content",
+        response_class=FileResponse,
         responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
     )
     def download_artifact(artifact_id: PositiveID, workspace: CurrentWorkspace) -> FileResponse:
@@ -235,9 +274,6 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
             raise HTTPException(404, "Artifact content is unavailable.")
         path = Path(artifact.absolute_path)
         return FileResponse(path, filename=path.name, media_type=artifact.mime_type or "application/octet-stream")
-
-    app.include_router(api)
-    return app
 
 
 def main() -> None:
