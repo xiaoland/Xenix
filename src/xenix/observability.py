@@ -5,7 +5,7 @@ import json
 import os
 import sys
 import threading
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -16,6 +16,7 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from opentelemetry import metrics, propagate, trace
+from opentelemetry.context import Context
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
@@ -23,6 +24,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+from . import otel_export
 from .build_info import APP_VERSION, BUILD_COMMIT
 from .config import AppPaths
 from .exceptions import report_exception
@@ -286,7 +288,7 @@ class LocalLLMUsageObservability:
         if self._path.exists():
             self._path.replace(self._rotated_path(1))
 
-    def _iter_records_locked(self):
+    def _iter_records_locked(self) -> Iterator[dict[str, Any]]:
         paths = [self._path, *(self._rotated_path(index) for index in range(1, self._backup_count + 1))]
         for path in paths:
             if not path.exists():
@@ -351,57 +353,46 @@ def load_or_create_install_id(paths: AppPaths) -> str:
 
 
 def setup_observability(paths: AppPaths) -> ObservabilityContext:
-    global _configured, _logging_instrumented, _meter_provider, _tracer_provider
+    global _configured, _logging_instrumented
 
     apply_frozen_otel_environment()
     install_id = load_or_create_install_id(paths)
-    trace_export_enabled = _trace_export_enabled()
-    metric_export_enabled = _metric_export_enabled()
-    log_export_enabled = _log_export_enabled()
-    otlp_enabled = trace_export_enabled or metric_export_enabled or log_export_enabled
+    traces = otel_export.trace_export_enabled()
+    metrics_enabled = otel_export.metric_export_enabled()
+    logs = otel_export.log_export_enabled()
+    context = ObservabilityContext(
+        install_id=install_id,
+        otlp_enabled=traces or metrics_enabled or logs,
+        trace_export_enabled=traces,
+        metric_export_enabled=metrics_enabled,
+        log_export_enabled=logs,
+    )
+    if not _configured and not otel_export.sdk_disabled():
+        _configure_providers(Resource.create(_resource_attributes(paths, install_id)), context)
+        _configured = True
+    if not _logging_instrumented:
+        LoggingInstrumentor().instrument(set_logging_format=True)
+        _logging_instrumented = True
+    return context
 
-    if _configured or _env_truthy("OTEL_SDK_DISABLED", default=False):
-        if not _logging_instrumented:
-            LoggingInstrumentor().instrument(set_logging_format=True)
-            _logging_instrumented = True
-        return ObservabilityContext(
-            install_id=install_id,
-            otlp_enabled=otlp_enabled,
-            trace_export_enabled=trace_export_enabled,
-            metric_export_enabled=metric_export_enabled,
-            log_export_enabled=log_export_enabled,
-        )
 
-    resource = Resource.create(_resource_attributes(paths, install_id))
-
+def _configure_providers(resource: Resource, context: ObservabilityContext) -> None:
+    global _meter_provider, _tracer_provider
     tracer_provider = TracerProvider(resource=resource)
-    if trace_export_enabled:
-        tracer_provider.add_span_processor(BatchSpanProcessor(_build_span_exporter()))
+    if context.trace_export_enabled:
+        tracer_provider.add_span_processor(BatchSpanProcessor(otel_export.build_span_exporter()))
     trace.set_tracer_provider(tracer_provider)
     _tracer_provider = tracer_provider
 
     metric_readers = []
-    if metric_export_enabled:
-        metric_readers.append(PeriodicExportingMetricReader(_build_metric_exporter()))
+    if context.metric_export_enabled:
+        metric_readers.append(PeriodicExportingMetricReader(otel_export.build_metric_exporter()))
     meter_provider = MeterProvider(resource=resource, metric_readers=metric_readers)
     metrics.set_meter_provider(meter_provider)
     _meter_provider = meter_provider
 
-    if log_export_enabled:
-        _setup_otlp_log_export(resource)
-
-    if not _logging_instrumented:
-        LoggingInstrumentor().instrument(set_logging_format=True)
-        _logging_instrumented = True
-
-    _configured = True
-    return ObservabilityContext(
-        install_id=install_id,
-        otlp_enabled=otlp_enabled,
-        trace_export_enabled=trace_export_enabled,
-        metric_export_enabled=metric_export_enabled,
-        log_export_enabled=log_export_enabled,
-    )
+    if context.log_export_enabled:
+        otel_export.setup_otlp_log_export(resource)
 
 
 def shutdown_observability() -> None:
@@ -418,16 +409,16 @@ def flush_observability() -> None:
         _meter_provider.force_flush()
 
 
-def get_tracer(name: str):
+def get_tracer(name: str) -> trace.Tracer:
     return trace.get_tracer(name)
 
 
-def get_meter(name: str):
+def get_meter(name: str) -> metrics.Meter:
     return metrics.get_meter(name)
 
 
 @contextmanager
-def start_span(name: str, attributes: dict[str, Any] | None = None):
+def start_span(name: str, attributes: dict[str, Any] | None = None) -> Iterator[trace.Span]:
     with trace.get_tracer("xenix").start_as_current_span(
         name,
         attributes=safe_attributes(attributes or {}),
@@ -448,7 +439,9 @@ def record_counter(name: str, value: int = 1, attributes: dict[str, Any] | None 
     counter.add(value, safe_attributes(attributes or {}))
 
 
-def record_histogram(name: str, value: float, attributes: dict[str, Any] | None = None, *, unit: str | None = None) -> None:
+def record_histogram(
+    name: str, value: float, attributes: dict[str, Any] | None = None, *, unit: str | None = None
+) -> None:
     key = f"{name}|{unit or ''}"
     histogram = _histograms.get(key)
     if histogram is None:
@@ -489,7 +482,7 @@ def inject_context(carrier: dict[str, str]) -> dict[str, str]:
     return carrier
 
 
-def extract_context(carrier: dict[str, str]):
+def extract_context(carrier: dict[str, str]) -> Context:
     return propagate.extract(carrier)
 
 
@@ -512,87 +505,6 @@ def _service_version() -> str:
         return version("xenix-native")
     except PackageNotFoundError:
         return "1.0.0"
-
-
-def _otlp_enabled() -> bool:
-    return _trace_export_enabled() or _metric_export_enabled() or _log_export_enabled()
-
-
-def _trace_export_enabled() -> bool:
-    return _signal_export_enabled("TRACES", "XENIX_OTEL_EXPORT_TRACES", global_default=True)
-
-
-def _metric_export_enabled() -> bool:
-    return _signal_export_enabled("METRICS", "XENIX_OTEL_EXPORT_METRICS", global_default=True)
-
-
-def _log_export_enabled() -> bool:
-    return _env_truthy("XENIX_OTEL_EXPORT_LOGS", default=False) and _signal_endpoint_configured("LOGS")
-
-
-def _signal_export_enabled(signal: str, override_name: str, *, global_default: bool) -> bool:
-    override = os.getenv(override_name)
-    if override is not None:
-        return _env_truthy(override_name, default=False) and _signal_endpoint_configured(signal)
-    if _signal_endpoint_configured(signal, include_global=False):
-        return True
-    return global_default and bool(os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
-
-
-def _signal_endpoint_configured(signal: str, *, include_global: bool = True) -> bool:
-    signal_endpoint = os.getenv(f"OTEL_EXPORTER_OTLP_{signal}_ENDPOINT")
-    return bool(signal_endpoint or (include_global and os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")))
-
-
-def _otlp_protocol(signal: str | None = None) -> str:
-    if signal is not None:
-        signal_protocol = os.getenv(f"OTEL_EXPORTER_OTLP_{signal}_PROTOCOL")
-        if signal_protocol:
-            return signal_protocol.lower()
-    return os.getenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc").lower()
-
-
-def _build_span_exporter():
-    if _otlp_protocol("TRACES") == "http/protobuf":
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-    else:
-        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
-
-    return OTLPSpanExporter()
-
-
-def _build_metric_exporter():
-    if _otlp_protocol("METRICS") == "http/protobuf":
-        from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-    else:
-        from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
-
-    return OTLPMetricExporter()
-
-
-def _setup_otlp_log_export(resource: Resource) -> None:
-    import logging
-
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
-
-    if _otlp_protocol("LOGS") == "http/protobuf":
-        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-    else:
-        from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
-    from opentelemetry._logs import set_logger_provider
-
-    logger_provider = LoggerProvider(resource=resource)
-    logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
-    set_logger_provider(logger_provider)
-    logging.getLogger().addHandler(LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider))
-
-
-def _env_truthy(name: str, *, default: bool) -> bool:
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _usage_count(value: Any) -> int | None:

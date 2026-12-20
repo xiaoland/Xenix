@@ -17,7 +17,7 @@ def _development_version() -> str:
         return "0.0.0"
 
 try:
-    from ._generated_build_info import APP_VERSION, BUILD_COMMIT as _RAW_BUILD_COMMIT
+    from ._generated_build_info import APP_VERSION as APP_VERSION, BUILD_COMMIT as _RAW_BUILD_COMMIT
 except ModuleNotFoundError as exc:
     if exc.name != "xenix._generated_build_info":
         raise
