@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import joblib
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel
@@ -250,41 +252,48 @@ def _top_terms_from_centers(
     return rows
 
 
-def _discovery_paths(model_key: str, task_dir: Path) -> tuple[Path, Path, Path, Path, Path]:
-    stem = model_key.replace(".", "_")
-    model_dir = task_dir / "models"
-    input_dir = task_dir / "input"
-    output_dir = task_dir / "output"
-    model_dir.mkdir(parents=True, exist_ok=True)
-    input_dir.mkdir(parents=True, exist_ok=True)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return (
-        model_dir / f"{stem}.joblib",
-        model_dir / f"{stem}-final.joblib",
-        input_dir / f"{stem}-evidence.json",
-        output_dir / f"{stem}-results.csv",
-        output_dir / f"{stem}-report.json",
-    )
+@dataclass(frozen=True)
+class DiscoveryArtifacts:
+    model: Path
+    final_model: Path
+    evidence: Path
+    export: Path
+    report: Path
 
+    @classmethod
+    def for_model(cls, model_key: str, task_dir: Path) -> DiscoveryArtifacts:
+        stem = model_key.replace(".", "_")
+        model_dir = task_dir / "models"
+        input_dir = task_dir / "input"
+        output_dir = task_dir / "output"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        input_dir.mkdir(parents=True, exist_ok=True)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        return cls(
+            model=model_dir / f"{stem}.joblib",
+            final_model=model_dir / f"{stem}-final.joblib",
+            evidence=input_dir / f"{stem}-evidence.json",
+            export=output_dir / f"{stem}-results.csv",
+            report=output_dir / f"{stem}-report.json",
+        )
 
-def _write_discovery_evidence(path: Path, facts: BaseModel, snapshot_digest: str) -> None:
-    path.write_text(
-        json.dumps(
-            {
-                "schema_key": facts.__class__.__name__,
-                "source_dataset_snapshot_digest": snapshot_digest,
-                "facts": facts.model_dump(mode="json"),
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        ),
-        encoding="utf-8",
-    )
-
-
-def _write_json_report(path: Path, facts: BaseModel) -> None:
-    path.write_text(facts.model_dump_json(indent=2), encoding="utf-8")
+    def write(self, *, model: object, final_model: object, facts: BaseModel, snapshot_digest: str) -> None:
+        joblib.dump(model, self.model)
+        joblib.dump(final_model, self.final_model)
+        self.evidence.write_text(
+            json.dumps(
+                {
+                    "schema_key": facts.__class__.__name__,
+                    "source_dataset_snapshot_digest": snapshot_digest,
+                    "facts": facts.model_dump(mode="json"),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            encoding="utf-8",
+        )
+        self.report.write_text(facts.model_dump_json(indent=2), encoding="utf-8")
 
 
 def _verify_discovery_evidence(path: Path, facts: BaseModel, snapshot_digest: str) -> None:

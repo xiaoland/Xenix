@@ -4,7 +4,6 @@ from .engines import (
     MultilingualTextClusterer,
     MultilingualTextRetriever,
     MultilingualTopicDiscoverer,
-    prepare_discovery_corpus,
 )
 from .facts import (
     PreparedDiscoveryCorpus,
@@ -35,6 +34,7 @@ from .facts import (
     TextTopicSplitFacts,
     TextTopicStabilityFacts,
 )
+from .preparation import prepare_discovery_corpus
 
 __all__ = [
     "MultilingualTextClusterer",

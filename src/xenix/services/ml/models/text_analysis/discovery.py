@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal, Protocol
 
 import joblib
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, Field, PositiveInt, field_validator
 
 from .....exceptions import ValidationError
 from ....storage.models import ProblemKind
@@ -42,11 +40,11 @@ from ...types import (
     ModelTaskKind,
 )
 from .._text_helpers import (
+    DiscoveryArtifacts,
     _append_topic_outputs,
     _cluster_candidate_metrics,
     _cluster_summary,
     _concat_optional_apply_column,
-    _discovery_paths,
     _eligible_role_values,
     _load_raw_text_apply_inputs,
     _optional_role_column,
@@ -60,53 +58,15 @@ from .._text_helpers import (
     _topic_summary,
     _verify_discovery_evidence,
     _verify_retrieval_source_identities,
-    _write_discovery_evidence,
-    _write_json_report,
 )
 
-
-class _TextDiscoveryParams(Protocol):
-    @property
-    def preparation_profile(self) -> str: ...
-
-    @property
-    def phrase_mode(self) -> str: ...
-
-    @property
-    def custom_dictionary_dataset_ids(self) -> list[int]: ...
-
-    @property
-    def stopword_dataset_ids(self) -> list[int]: ...
-
-
-class _MultilingualDiscoveryParamsBase(BaseModel):
-    preparation_profile: Literal["multilingual_business_v1"] = "multilingual_business_v1"
-    phrase_mode: Literal["unigram", "unigram_bigram"] = "unigram"
-    max_features: int = Field(default=5000, ge=200, le=50000)
-    custom_dictionary_dataset_ids: list[PositiveInt] = Field(default_factory=list, max_length=4)
-    stopword_dataset_ids: list[PositiveInt] = Field(default_factory=list, max_length=4)
-
-    @field_validator("custom_dictionary_dataset_ids", "stopword_dataset_ids")
-    @classmethod
-    def _resource_ids_are_unique(cls, values: list[int]) -> list[int]:
-        if len(values) != len(set(values)):
-            raise ValueError("Text preparation Dataset IDs cannot contain duplicates.")
-        return values
-
-
-class MultilingualTextClusteringParams(_MultilingualDiscoveryParamsBase):
-    n_clusters: int = Field(default=4, ge=2, le=20)
-    displayed_term_count: int = Field(default=8, ge=3, le=12)
-
-
-class MultilingualTextTopicModelingParams(_MultilingualDiscoveryParamsBase):
-    topic_count: int = Field(default=4, ge=2, le=20)
-    displayed_term_count: int = Field(default=8, ge=3, le=12)
-
-
-class MultilingualTextRetrievalParams(_MultilingualDiscoveryParamsBase):
-    top_k: int = Field(default=5, ge=1, le=50)
-    minimum_similarity: float = Field(default=0.1, ge=0.0, le=1.0)
+from .discovery_params import (
+    _TextDiscoveryParams as _TextDiscoveryParams,
+    _MultilingualDiscoveryParamsBase as _MultilingualDiscoveryParamsBase,
+    MultilingualTextClusteringParams as MultilingualTextClusteringParams,
+    MultilingualTextRetrievalParams as MultilingualTextRetrievalParams,
+    MultilingualTextTopicModelingParams as MultilingualTextTopicModelingParams,
+)
 
 
 class MultilingualTextClusteringService(ModelServiceBase):
@@ -181,29 +141,29 @@ class MultilingualTextClusteringService(ModelServiceBase):
         analyzer.text_column = text_column
         analyzer.group_column = group_column
         evaluation = analyzer.evaluate(prepared)
-        model_path, final_path, evidence_path, export_path, report_path = _discovery_paths(cls.key, task_dir)
-        joblib.dump(analyzer, model_path)
-        joblib.dump(analyzer, final_path)
-        _write_discovery_evidence(evidence_path, evaluation.facts, dataset_snapshot_digest(request.dataset_snapshot))
-        _write_json_report(report_path, evaluation.facts)
+        artifacts = DiscoveryArtifacts.for_model(cls.key, task_dir)
+        artifacts.write(
+            model=analyzer, final_model=analyzer, facts=evaluation.facts,
+            snapshot_digest=dataset_snapshot_digest(request.dataset_snapshot),
+        )
         cluster_output = dataframe.copy()
         cluster_output["cluster_label"] = pd.NA
         cluster_output.iloc[
             prepared.source_positions,
             cluster_output.columns.get_loc("cluster_label"),
         ] = evaluation.labels.tolist()
-        cluster_output.to_csv(export_path, index=False)
+        cluster_output.to_csv(artifacts.export, index=False)
         return FitTaskResult(
             task_id=request.task_id,
             evaluation_kind=request.evaluation_kind,
             evaluation_policy=request.evaluation_policy,
             model_key=cls.key,
             params=params.model_dump(mode="json"),
-            model_artifact_path=str(model_path),
-            final_model_artifact_path=str(final_path),
-            holdout_artifact_path=str(evidence_path),
-            export_artifact_path=str(export_path),
-            report_artifact_path=str(report_path),
+            model_artifact_path=str(artifacts.model),
+            final_model_artifact_path=str(artifacts.final_model),
+            holdout_artifact_path=str(artifacts.evidence),
+            export_artifact_path=str(artifacts.export),
+            report_artifact_path=str(artifacts.report),
             training_scopes=TrainingScopeFacts(
                 evaluation_model="all_eligible_rows",
                 apply_model="all_eligible_rows",
@@ -359,14 +319,14 @@ class MultilingualTextTopicModelingService(ModelServiceBase):
         ).fit_all(prepared, evaluation_reference=evaluation_analyzer)
         final_analyzer.text_column = text_column
         final_analyzer.group_column = group_column
-        model_path, final_path, evidence_path, export_path, report_path = _discovery_paths(cls.key, task_dir)
-        joblib.dump(evaluation_analyzer, model_path)
-        joblib.dump(final_analyzer, final_path)
-        _write_discovery_evidence(evidence_path, evaluation.facts, snapshot_digest)
-        _write_json_report(report_path, evaluation.facts)
+        artifacts = DiscoveryArtifacts.for_model(cls.key, task_dir)
+        artifacts.write(
+            model=evaluation_analyzer, final_model=final_analyzer, facts=evaluation.facts,
+            snapshot_digest=snapshot_digest,
+        )
         full_application = final_analyzer.apply(prepared.raw_texts)
         _append_topic_outputs(dataframe, prepared.source_positions, full_application.distributions).to_csv(
-            export_path,
+            artifacts.export,
             index=False,
         )
         return FitTaskResult(
@@ -375,11 +335,11 @@ class MultilingualTextTopicModelingService(ModelServiceBase):
             evaluation_policy=request.evaluation_policy,
             model_key=cls.key,
             params=params.model_dump(mode="json"),
-            model_artifact_path=str(model_path),
-            final_model_artifact_path=str(final_path),
-            holdout_artifact_path=str(evidence_path),
-            export_artifact_path=str(export_path),
-            report_artifact_path=str(report_path),
+            model_artifact_path=str(artifacts.model),
+            final_model_artifact_path=str(artifacts.final_model),
+            holdout_artifact_path=str(artifacts.evidence),
+            export_artifact_path=str(artifacts.export),
+            report_artifact_path=str(artifacts.report),
             training_scopes=TrainingScopeFacts(
                 evaluation_model="connected_group_train_split",
                 apply_model="all_eligible_rows",
@@ -518,23 +478,23 @@ class MultilingualTextSimilarityService(ModelServiceBase):
         analyzer.relevance_group_column = relevance_group_column
         evaluation = analyzer.evaluate(prepared)
         snapshot_digest = dataset_snapshot_digest(request.dataset_snapshot)
-        model_path, final_path, evidence_path, export_path, report_path = _discovery_paths(cls.key, task_dir)
-        joblib.dump(analyzer, model_path)
-        joblib.dump(analyzer, final_path)
-        _write_discovery_evidence(evidence_path, evaluation.facts, snapshot_digest)
-        _write_json_report(report_path, evaluation.facts)
-        _retrieval_export_frame(analyzer, evaluation.matches).to_csv(export_path, index=False)
+        artifacts = DiscoveryArtifacts.for_model(cls.key, task_dir)
+        artifacts.write(
+            model=analyzer, final_model=analyzer, facts=evaluation.facts,
+            snapshot_digest=snapshot_digest,
+        )
+        _retrieval_export_frame(analyzer, evaluation.matches).to_csv(artifacts.export, index=False)
         return FitTaskResult(
             task_id=request.task_id,
             evaluation_kind=request.evaluation_kind,
             evaluation_policy=request.evaluation_policy,
             model_key=cls.key,
             params=params.model_dump(mode="json"),
-            model_artifact_path=str(model_path),
-            final_model_artifact_path=str(final_path),
-            holdout_artifact_path=str(evidence_path),
-            export_artifact_path=str(export_path),
-            report_artifact_path=str(report_path),
+            model_artifact_path=str(artifacts.model),
+            final_model_artifact_path=str(artifacts.final_model),
+            holdout_artifact_path=str(artifacts.evidence),
+            export_artifact_path=str(artifacts.export),
+            report_artifact_path=str(artifacts.report),
             training_scopes=TrainingScopeFacts(evaluation_model="full_local_index", apply_model="full_local_index"),
             text_preparation_facts=evaluation.facts.preparation,
             text_preparation_specification=evaluation.facts.specification,

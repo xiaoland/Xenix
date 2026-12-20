@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import math
 import re
 from collections.abc import Sequence
@@ -16,8 +15,7 @@ from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.metrics.pairwise import cosine_similarity
 
 from ....exceptions import ValidationError
-from ..digests import sha256_json
-from ..text_preparation import PreparedTextCorpus
+from ..digests import sha256_json, sha256_text as _sha256
 from .facts import (
     _HOLDOUT_FRACTION,
     _RANDOM_STATE,
@@ -37,80 +35,6 @@ from .facts import (
 _URL_OR_EMAIL_RE = re.compile(r"(?i)(?:https?://|www\.|\b[^\s@]+@[^\s@]+\.[^\s@]+\b)")
 _LONG_NUMBER_RE = re.compile(r"\d{5,}")
 _OPAQUE_IDENTIFIER_RE = re.compile(r"(?i)^(?:[a-z]*\d[a-z\d_-]{5,}|[a-f\d]{12,}|\w+[_-]\w+[_-]\w+)$")
-
-
-def _subset_corpus(corpus: PreparedTextCorpus, positions: np.ndarray) -> PreparedTextCorpus:
-    return PreparedTextCorpus(
-        token_rows=[corpus.token_rows[int(position)] for position in positions],
-        prepared_texts=corpus.prepared_texts.iloc[positions].reset_index(drop=True),
-        normalized_texts=corpus.normalized_texts.iloc[positions].reset_index(drop=True),
-        exact_fingerprints=corpus.exact_fingerprints.iloc[positions].reset_index(drop=True),
-        template_fingerprints=corpus.template_fingerprints.iloc[positions].reset_index(drop=True),
-        token_sets=tuple(corpus.token_sets[int(position)] for position in positions),
-        quality_facts=corpus.quality_facts,
-    )
-
-
-class _UnionFind:
-    def __init__(self, size: int) -> None:
-        self.parent = list(range(size))
-
-    def find(self, value: int) -> int:
-        while self.parent[value] != value:
-            self.parent[value] = self.parent[self.parent[value]]
-            value = self.parent[value]
-        return value
-
-    def union(self, left: int, right: int) -> bool:
-        left_root, right_root = self.find(left), self.find(right)
-        if left_root == right_root:
-            return False
-        first, second = sorted((left_root, right_root))
-        self.parent[second] = first
-        return True
-
-
-def _connected_discovery_groups(
-    corpus: PreparedTextCorpus,
-    business_values: pd.Series,
-) -> tuple[pd.Series, int, int, int]:
-    union = _UnionFind(len(corpus.prepared_texts.index))
-    first_by_template: dict[str, int] = {}
-    for position, fingerprint in enumerate(corpus.template_fingerprints.astype(str).tolist()):
-        union.union(first_by_template.setdefault(fingerprint, position), position)
-    inverted: dict[str, list[int]] = {}
-    near_edges = 0
-    for position, tokens in enumerate(corpus.token_sets):
-        candidates: set[int] = set()
-        for token in tokens:
-            candidates.update(inverted.get(token, []))
-        for candidate in sorted(candidates):
-            if _jaccard(tokens, corpus.token_sets[candidate]) >= 0.8:
-                near_edges += int(union.union(candidate, position))
-        for token in tokens:
-            inverted.setdefault(token, []).append(position)
-    business_hashes: list[str] = []
-    first_by_business: dict[str, int] = {}
-    for position, value in enumerate(business_values.tolist()):
-        key = "" if pd.isna(value) else _sha256(str(value))
-        business_hashes.append(key)
-        if key:
-            union.union(first_by_business.setdefault(key, position), position)
-    roots = [union.find(position) for position in range(len(corpus.prepared_texts.index))]
-    root_payloads: dict[int, list[int]] = {}
-    for position, root in enumerate(roots):
-        root_payloads.setdefault(root, []).append(position)
-    root_keys = {
-        root: f"connected-{_digest_values([str(position) for position in members])[:24]}"
-        for root, members in root_payloads.items()
-    }
-    template_count = int(corpus.template_fingerprints.nunique(dropna=False))
-    return (
-        pd.Series([root_keys[root] for root in roots], dtype="string"),
-        template_count,
-        near_edges,
-        len({key for key in business_hashes if key}),
-    )
 
 
 def _topic_group_holdout(
@@ -396,15 +320,6 @@ def _row_normalize(values: np.ndarray) -> np.ndarray:
 
 def _as_text_series(values: pd.Series) -> pd.Series:
     return values.astype("string").fillna("").reset_index(drop=True)
-
-
-def _jaccard(left: frozenset[str], right: frozenset[str]) -> float:
-    union = left | right
-    return len(left & right) / len(union) if union else 1.0
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _json_digest(value: Any) -> str:
