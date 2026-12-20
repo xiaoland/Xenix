@@ -38,3 +38,14 @@ def test_two_calls_cannot_claim_the_same_provider_id(stream):
             list(parse_chat_stream(iter([{"choices": [{"delta": {"tool_calls": calls}}]}])))
         else:
             parse_chat_completion({"choices": [{"message": {"tool_calls": calls}}]})
+
+
+@pytest.mark.parametrize("change", [{"id": "b"}, {"function": {"name": "other"}}])
+def test_fragments_may_extend_arguments_but_not_change_tool_identity(change):
+    first = {"index": 0, "id": "a", "function": {"name": "inspect"}}
+    chunks = [
+        {"choices": [{"delta": {"tool_calls": [call]}}]}
+        for call in (first, {"index": 0, **change})
+    ]
+    with pytest.raises(ValidationError, match="changed"):
+        list(parse_chat_stream(iter(chunks)))

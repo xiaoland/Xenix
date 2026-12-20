@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from ...exceptions import ValidationError
@@ -45,7 +46,7 @@ def parse_chat_completion(raw: object) -> ProviderResponse:
         raise ValidationError("LLM provider response choice/message shape is invalid.")
     return _assistant_response(
         choice["message"],
-        usage_payload=normalize_usage_payload(raw.get("usage")),
+        usage_payload=_normalize_usage_payload(raw.get("usage")),
         raw_payload=raw,
     )
 
@@ -56,21 +57,21 @@ def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]
     reasoning_parts: list[str] = []
     refusal_parts: list[str] = []
     raw_chunks: list[dict[str, Any]] = []
-    tool_call_accumulator: dict[int, dict[str, Any]] = {}
+    tool_call_accumulator: dict[int, _PartialCall] = {}
     usage_payload: dict[str, Any] | None = None
     for chunk in chunks:
         if not isinstance(chunk, dict):
             raise ValidationError("LLM provider stream chunk must be an object.")
         raw_chunks.append(chunk)
-        chunk_usage = normalize_usage_payload(chunk.get("usage"))
+        chunk_usage = _normalize_usage_payload(chunk.get("usage"))
         if chunk_usage is not None:
             usage_payload = chunk_usage
         delta = _stream_delta(chunk)
         if delta is None:
             continue
-        content = optional_text(delta, "content")
-        reasoning = optional_text(delta, "reasoning_content")
-        refusal = optional_text(delta, "refusal")
+        content = _optional_text(delta, "content")
+        reasoning = _optional_text(delta, "reasoning_content")
+        refusal = _optional_text(delta, "refusal")
         if content:
             text_parts.append(content)
             # The LLMService buffers this event while a request may retry.
@@ -85,7 +86,7 @@ def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]
         if not isinstance(tool_call_deltas, list):
             raise ValidationError("LLM provider stream tool_calls must be an array.")
         if tool_call_deltas:
-            accumulate_tool_call_deltas(tool_call_accumulator, tool_call_deltas)
+            _accumulate_tool_call_deltas(tool_call_accumulator, tool_call_deltas)
             yield ProviderStreamEvent(tool_call_delta=True, raw_payload=chunk)
 
     text = "".join(text_parts)
@@ -95,7 +96,7 @@ def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]
         "content": text or None,
         "reasoning_content": reasoning or None,
         "refusal": refusal or None,
-        "tool_calls": stream_tool_calls(tool_call_accumulator),
+        "tool_calls": _stream_tool_calls(tool_call_accumulator),
     }
     yield ProviderStreamEvent(
         response=_assistant_response(
@@ -130,9 +131,9 @@ def _assistant_response(
     usage_payload: dict[str, Any] | None,
     raw_payload: dict[str, Any],
 ) -> ProviderResponse:
-    content = optional_text(message, "content")
-    reasoning = optional_text(message, "reasoning_content")
-    refusal = optional_text(message, "refusal")
+    content = _optional_text(message, "content")
+    reasoning = _optional_text(message, "reasoning_content")
+    refusal = _optional_text(message, "refusal")
     tool_calls: list[ProviderToolCall] = []
     output_items: list[ProviderOutputItem] = []
     if content or reasoning or refusal:
@@ -211,7 +212,7 @@ def _tool_call(call: dict[str, Any], call_id: str) -> ToolCallOutputItem:
     )
 
 
-def optional_text(value: dict[str, Any], key: str) -> str | None:
+def _optional_text(value: dict[str, Any], key: str) -> str | None:
     raw = value.get(key)
     if raw is None:
         return None
@@ -246,7 +247,7 @@ def _parse_arguments(raw_arguments: Any, tool_name: str) -> dict[str, Any] | Inv
     return dict(arguments)
 
 
-def normalize_usage_payload(raw_usage: Any) -> dict[str, Any] | None:
+def _normalize_usage_payload(raw_usage: Any) -> dict[str, Any] | None:
     if not isinstance(raw_usage, dict):
         return None
 
@@ -284,48 +285,53 @@ def _int_or_none(value: Any) -> int | None:
     return None
 
 
-def accumulate_tool_call_deltas(
-    accumulator: dict[int, dict[str, Any]],
-    tool_call_deltas: list[dict[str, Any]],
-) -> None:
+@dataclass
+class _PartialCall:
+    """IDs and names must remain stable. Only the arguments arrive in fragments."""
+
+    call_id: str = ""
+    name: str = ""
+    arguments: str = ""
+
+    def append(self, delta: dict[str, Any]) -> None:
+        self.call_id = _stable_field(self.call_id, delta.get("id"), "call ID", strip=True)
+        function = delta.get("function")
+        if function is None:
+            return
+        if not isinstance(function, dict):
+            raise ValidationError("LLM provider stream tool function must be an object.")
+        self.name = _stable_field(self.name, function.get("name"), "name")
+        arguments = function.get("arguments")
+        if arguments is not None:
+            if not isinstance(arguments, str):
+                raise ValidationError("LLM provider stream tool arguments must be text.")
+            self.arguments += arguments
+
+
+def _stable_field(current: str, value: object, label: str, *, strip: bool = False) -> str:
+    if value is None:
+        return current
+    if not isinstance(value, str):
+        raise ValidationError(f"LLM provider stream tool {label} must be a string.")
+    if strip:
+        value = value.strip()
+    if value and current and value != current:
+        raise ValidationError(f"LLM provider stream tool {label} changed.")
+    return value or current
+
+
+def _accumulate_tool_call_deltas(accumulator: dict[int, _PartialCall], tool_call_deltas: list[object]) -> None:
     for delta in tool_call_deltas:
         if not isinstance(delta, dict):
             raise ValidationError("LLM provider stream tool call delta must be an object.")
         index = delta.get("index")
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
             raise ValidationError("LLM provider stream tool call index is invalid.")
-        current = accumulator.setdefault(index, {"id": "", "name": "", "arguments": ""})
-        if "id" in delta and delta["id"] is not None:
-            call_id = delta["id"]
-            if not isinstance(call_id, str):
-                raise ValidationError("LLM provider stream tool call ID must be a string.")
-            call_id = call_id.strip()
-            if call_id and current["id"] and current["id"] != call_id:
-                raise ValidationError("LLM provider stream tool call ID changed.")
-            if call_id:
-                current["id"] = call_id
-        function = delta.get("function")
-        if function is None:
-            function = {}
-        if not isinstance(function, dict):
-            raise ValidationError("LLM provider stream tool function must be an object.")
-        if "name" in function and function["name"] is not None:
-            name = function["name"]
-            if not isinstance(name, str):
-                raise ValidationError("LLM provider stream tool name must be a string.")
-            if name and current["name"] and current["name"] != name:
-                raise ValidationError("LLM provider stream tool name changed.")
-            if name:
-                current["name"] = name
-        if "arguments" in function and function["arguments"] is not None:
-            arguments = function["arguments"]
-            if not isinstance(arguments, str):
-                raise ValidationError("LLM provider stream tool arguments must be text.")
-            current["arguments"] += arguments
+        accumulator.setdefault(index, _PartialCall()).append(delta)
 
 
-def stream_tool_calls(
-    accumulator: dict[int, dict[str, Any]],
+def _stream_tool_calls(
+    accumulator: dict[int, _PartialCall],
 ) -> list[dict[str, Any]]:
     """Assemble wire calls for the same parser used by complete responses."""
     indexes = sorted(accumulator)
@@ -334,11 +340,11 @@ def stream_tool_calls(
     return [
         {
             "index": index,
-            "id": accumulator[index]["id"],
+            "id": accumulator[index].call_id,
             "type": "function",
             "function": {
-                "name": accumulator[index]["name"],
-                "arguments": accumulator[index]["arguments"],
+                "name": accumulator[index].name,
+                "arguments": accumulator[index].arguments,
             },
         }
         for index in indexes

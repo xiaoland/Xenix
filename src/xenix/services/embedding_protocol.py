@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-from typing import Any
 
 from ..exceptions import ValidationError
 
@@ -13,7 +12,7 @@ class EmbeddingValidationError(ValidationError):
 
 
 def parse_embeddings_response(
-    payload: Any,
+    payload: object,
     *,
     expected_count: int,
     expected_dimensions: int | None,
