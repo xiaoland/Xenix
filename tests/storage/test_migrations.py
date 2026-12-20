@@ -44,7 +44,12 @@ from xenix.services.storage.knowledge_projection import (
     retrieval_content_fingerprint,
 )
 
-_NOW = "2026-07-01T00:00:00+00:00"
+from .migration_fixtures import (
+    FIXTURE_TIMESTAMP,
+    create_static_knowledge_database,
+    create_unsupported_database,
+    sqlite_user_version,
+)
 
 
 def test_v23_to_v24_adds_nullable_dataset_snapshot_without_inventing_history(
@@ -70,7 +75,7 @@ def test_v23_to_v24_adds_nullable_dataset_snapshot_without_inventing_history(
         connection.exec_driver_sql(
             "INSERT INTO dataset_column_binding VALUES "
             "('binding-legacy', 'dataset-1', '[]', NULL, NULL, NULL, 1, ?)",
-            (_NOW,),
+            (FIXTURE_TIMESTAMP,),
         )
         connection.exec_driver_sql("PRAGMA user_version=23")
 
@@ -117,7 +122,7 @@ def test_v24_to_v25_adds_nullable_public_artifact_reference(tmp_path: Path) -> N
         connection.exec_driver_sql(
             "INSERT INTO ml_task_artifact VALUES "
             "('task-artifact-1', 'task-1', 'evaluation_report', 'C:/report.json', 1, ?)",
-            (_NOW,),
+            (FIXTURE_TIMESTAMP,),
         )
         connection.exec_driver_sql("PRAGMA user_version=24")
 
@@ -162,7 +167,7 @@ def test_v25_to_v26_adds_dataset_derivation_tables(tmp_path: Path) -> None:
                 '{"sql":"SELECT 1"}',
                 "keep valid rows",
                 "tool-call-1",
-                _NOW,
+                FIXTURE_TIMESTAMP,
             ),
         )
         connection.exec_driver_sql(
@@ -216,7 +221,7 @@ def test_v26_to_v27_adds_job_table_and_backfills_domain_authorities(tmp_path: Pa
             "('ml-running', 'apply', 'running', ?, ?), "
             "('ml-done', 'evaluate', 'succeeded', ?, ?), "
             "('ml-failed', 'fit', 'failed', ?, ?)",
-            (_NOW, _NOW, _NOW, _NOW, _NOW, _NOW, _NOW, _NOW),
+            (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
         )
         connection.exec_driver_sql(
             "INSERT INTO knowledge_import (id, status, phase, created_at, updated_at) "
@@ -225,19 +230,19 @@ def test_v26_to_v27_adds_job_table_and_backfills_domain_authorities(tmp_path: Pa
             "('imp-reused', 'reused', 'completed', ?, ?), "
             "('imp-attention', 'needs_attention', 'parsing', ?, ?), "
             "('imp-cancelled', 'cancelled', 'parsing', ?, ?)",
-            (_NOW, _NOW, _NOW, _NOW, _NOW, _NOW, _NOW, _NOW, _NOW, _NOW),
+            (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
         )
         connection.exec_driver_sql(
             "INSERT INTO knowledge_derivation (id, status, phase, created_at, updated_at) "
             "VALUES ('der-queued', 'queued', 'queued', ?, ?), "
             "('der-ready', 'retrieval_ready', 'completed', ?, ?)",
-            (_NOW, _NOW, _NOW, _NOW),
+            (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
         )
         connection.exec_driver_sql(
             "INSERT INTO knowledge_index_task (id, status, phase, created_at, updated_at) "
             "VALUES ('idx-queued', 'queued', 'queued', ?, ?), "
             "('idx-failed', 'failed', 'indexing', ?, ?)",
-            (_NOW, _NOW, _NOW, _NOW),
+            (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
         )
         connection.exec_driver_sql("PRAGMA user_version=26")
 
@@ -268,161 +273,6 @@ def test_v26_to_v27_adds_job_table_and_backfills_domain_authorities(tmp_path: Pa
         assert jobs["der-ready"].status is JobStatus.SUCCEEDED
         assert jobs["idx-queued"].kind == "index_build"
         assert jobs["idx-failed"].status is JobStatus.FAILED
-
-
-def _create_unsupported_database(db_path: Path, version: int) -> None:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as connection:
-        connection.execute(f"PRAGMA user_version={version}")
-
-
-def _create_static_knowledge_database(db_path: Path, version: int) -> None:
-    """Materialize historical SQL without importing current models or migrations."""
-
-    if version not in {15, 16, 17, 18, 19, 20, 21}:
-        raise ValueError(version)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as connection:
-        connection.executescript(
-            (Path(__file__).with_name("fixtures") / "v15-conversation-baseline.sql").read_text(encoding="utf-8")
-        )
-        connection.execute(
-            "INSERT INTO conversation_thread VALUES (?, ?, ?, ?, ?, ?)",
-            ("thread-1", "Historical", "You are Xenix.", None, _NOW, _NOW),
-        )
-        connection.execute(
-            "INSERT INTO conversation_message "
-            "(id, thread_id, sequence_index, kind, content_payload, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            ("message-1", "thread-1", 0, "user", '{"text":"kept"}', _NOW),
-        )
-        connection.execute(
-            "INSERT INTO artifact VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                "artifact-1",
-                "FILE",
-                "规则.txt",
-                "C:/xenix/artifacts/knowledge/source.txt",
-                "text/plain",
-                None,
-                None,
-                '{"source":"historical"}',
-                1,
-                _NOW,
-            ),
-        )
-
-        if version >= 16:
-            _create_static_v16_knowledge_shape(connection)
-        if version >= 17:
-            connection.executescript(
-                (Path(__file__).with_name("fixtures") / "v17-knowledge-index.sql").read_text(encoding="utf-8")
-            )
-            connection.execute(
-                "UPDATE knowledge_document "
-                "SET source_sha256=?, source_format='txt', canonical_path=? "
-                "WHERE id='document-1'",
-                ("A" * 64, "objects/legacy/canonical.json.zst"),
-            )
-        if version >= 18:
-            connection.executescript(
-                (Path(__file__).with_name("fixtures") / "v18-vector-generation.sql").read_text(encoding="utf-8")
-            )
-            connection.execute(
-                "INSERT INTO knowledge_vector_generation VALUES "
-                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    "vector-generation-1",
-                    "global",
-                    "B" * 64,
-                    "C" * 64,
-                    "provider",
-                    "embedding-model",
-                    3,
-                    "cosine",
-                    "indexes/vector-generation-1",
-                    1,
-                    _NOW,
-                ),
-            )
-        if version >= 19:
-            connection.executescript(
-                (Path(__file__).with_name("fixtures") / "v19-retrieval-derivation.sql").read_text(encoding="utf-8")
-            )
-        if version >= 20:
-            connection.execute(
-                "UPDATE knowledge_import SET status='canonical_ready', phase='completed' "
-                "WHERE status='succeeded'"
-            )
-            connection.execute(
-                "CREATE UNIQUE INDEX uq_knowledge_import_planned_document_attempt "
-                "ON knowledge_import (planned_document_id, attempt_number)"
-            )
-        if version >= 21:
-            connection.executescript(
-                (Path(__file__).with_name("fixtures") / "v21-index-task.sql").read_text(encoding="utf-8")
-            )
-        connection.execute(f"PRAGMA user_version={version}")
-
-
-def _create_static_v16_knowledge_shape(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        (Path(__file__).with_name("fixtures") / "v16-knowledge-import.sql").read_text(encoding="utf-8")
-    )
-    connection.execute(
-        "INSERT INTO knowledge_document VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            "document-1",
-            "global",
-            "雨季规则",
-            "artifact-1",
-            "canonical-generation-1",
-            1,
-            _NOW,
-            _NOW,
-        ),
-    )
-    connection.execute(
-        "INSERT INTO knowledge_unit VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            "unit-1",
-            "document-1",
-            "canonical-generation-1",
-            0,
-            "雨具按三周需求备货。",
-            "雨具 三周 需求 备货",
-            '{"passage":1}',
-            _NOW,
-        ),
-    )
-    connection.execute(
-        "INSERT INTO knowledge_unit_fts VALUES (?, ?, ?)",
-        ("unit-1", "雨季规则", "雨具 三周 需求 备货"),
-    )
-    connection.execute(
-        "INSERT INTO knowledge_import VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            "import-1",
-            "global",
-            "规则.txt",
-            "txt",
-            "A" * 64,
-            "succeeded",
-            "document-1",
-            "artifact-1",
-            "objects/legacy/canonical.json.zst",
-            0,
-            None,
-            None,
-            _NOW,
-            _NOW,
-        ),
-    )
-
-
-def _sqlite_user_version(db_path: Path) -> int:
-    with sqlite3.connect(db_path) as connection:
-        return int(connection.execute("PRAGMA user_version").fetchone()[0])
 
 
 def _publish_current_retrieval(
@@ -573,7 +423,7 @@ def _assert_current_round_trip(context, *, suffix: str) -> None:
 def test_storage_bootstrap_rejects_unknown_schema_version(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
     paths = ensure_app_dirs(get_app_paths())
-    _create_unsupported_database(database_path(paths), 99)
+    create_unsupported_database(database_path(paths), 99)
 
     with pytest.raises(StorageBootstrapError):
         StorageBootstrapService().initialize(paths)
@@ -613,7 +463,7 @@ def test_static_supported_fixture_upgrades_with_orm_fts_and_fk_proof(
     version = 21
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / f"xenix-home-{version}"))
     paths = ensure_app_dirs(get_app_paths())
-    _create_static_knowledge_database(database_path(paths), version)
+    create_static_knowledge_database(database_path(paths), version)
 
     context = StorageBootstrapService().initialize(paths)
 
@@ -655,7 +505,7 @@ def test_v20_migration_deterministically_repairs_duplicate_import_attempt_number
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home-duplicate-attempts"))
     paths = ensure_app_dirs(get_app_paths())
     path = database_path(paths)
-    _create_static_knowledge_database(path, 19)
+    create_static_knowledge_database(path, 19)
     with sqlite3.connect(path) as connection:
         connection.execute(
             """
@@ -702,14 +552,14 @@ def test_supported_version_with_incomplete_source_shape_is_preserved(
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / f"xenix-home-{version}"))
     paths = ensure_app_dirs(get_app_paths())
     db_path = database_path(paths)
-    _create_static_knowledge_database(db_path, version)
+    create_static_knowledge_database(db_path, version)
     with sqlite3.connect(db_path) as connection:
         connection.execute(f"DROP TABLE {table_to_remove}")
 
     with pytest.raises(StorageBootstrapError):
         StorageBootstrapService().initialize(paths)
 
-    assert _sqlite_user_version(db_path) == version
+    assert sqlite_user_version(db_path) == version
 
 
 def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_path: Path) -> None:
@@ -726,10 +576,10 @@ def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_p
                 "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
             )
             connection.exec_driver_sql(
-                "INSERT INTO project VALUES (21, 'Agent Analysis', NULL, ?, ?)", (_NOW, _NOW),
+                "INSERT INTO project VALUES (21, 'Agent Analysis', NULL, ?, ?)", (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
             )
             connection.exec_driver_sql(
-                "INSERT INTO conversation_thread VALUES (42, 'History', 'Prompt', NULL, ?, ?)", (_NOW, _NOW),
+                "INSERT INTO conversation_thread VALUES (42, 'History', 'Prompt', NULL, ?, ?)", (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
             )
             connection.exec_driver_sql("PRAGMA user_version=29")
 
