@@ -82,8 +82,6 @@ class KnowledgeImportStorageMaintenance:
         trash_deleted = self._delete_recognized_trash()
         source_cas_quarantined = 0
         canonical_bundles_quarantined = 0
-        source_staging_quarantined = 0
-        canonical_staging_quarantined = 0
 
         for digest, path in self._iter_cas_directories(self._source_root):
             if path in source_references or not _is_recognized_source_cas(path, digest):
@@ -97,6 +95,23 @@ class KnowledgeImportStorageMaintenance:
             if self._quarantine(path, kind="canonical-cas", identity=digest):
                 canonical_bundles_quarantined += 1
 
+        source_staging_quarantined, canonical_staging_quarantined = self._quarantine_staging()
+
+        trash_deleted += self._delete_recognized_trash()
+        return KnowledgeImportStorageCleanupResult(
+            source_cas_quarantined=source_cas_quarantined,
+            canonical_bundles_quarantined=canonical_bundles_quarantined,
+            source_staging_quarantined=source_staging_quarantined,
+            canonical_staging_quarantined=canonical_staging_quarantined,
+            trash_deleted=trash_deleted,
+            trash_remaining=len(self._recognized_trash_entries()),
+        )
+
+    def _quarantine_staging(
+        self,
+    ) -> tuple[int, int]:
+        source_staging_quarantined = 0
+        canonical_staging_quarantined = 0
         for path in _safe_children(self._staging_root) or ():
             source_match = _SOURCE_STAGE_PATTERN.fullmatch(path.name)
             if source_match and _is_safe_regular_file(path):
@@ -116,16 +131,7 @@ class KnowledgeImportStorageMaintenance:
                     identity=canonical_match.group(1),
                 ):
                     canonical_staging_quarantined += 1
-
-        trash_deleted += self._delete_recognized_trash()
-        return KnowledgeImportStorageCleanupResult(
-            source_cas_quarantined=source_cas_quarantined,
-            canonical_bundles_quarantined=canonical_bundles_quarantined,
-            source_staging_quarantined=source_staging_quarantined,
-            canonical_staging_quarantined=canonical_staging_quarantined,
-            trash_deleted=trash_deleted,
-            trash_remaining=len(self._recognized_trash_entries()),
-        )
+        return source_staging_quarantined, canonical_staging_quarantined
 
     def _validated_source_references(
         self,

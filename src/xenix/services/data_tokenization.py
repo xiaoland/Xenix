@@ -12,7 +12,11 @@ import pandas as pd
 from ..config import AppPaths
 from ..exceptions import ValidationError
 from ..observability import record_counter, record_histogram, start_span
-from .data_tokenization_contracts import TOKEN_ROW_FIELDS, TokenizeDatasetInput, TokenizeDatasetResult
+from .data_tokenization_contracts import (
+    TOKEN_ROW_FIELDS,
+    TokenizeDatasetInput,
+    TokenizeDatasetResult,
+)
 from .dataset_inspection import detect_source_format
 from .ml.text_preparation import build_text_preparer
 from .storage.models import DatasetSourceFormat
@@ -61,63 +65,10 @@ class DataTokenizationService:
         """按 TokenizationReport 的行粒度生成独立 CSV，调用方负责登记。旧中文配置只支持单词且不接受自定义资源。"""
         started_at = perf_counter()
         with start_span("data.tokenize"):
-            source_path = Path(input_data.source_path).expanduser()
-            if not source_path.is_absolute():
-                raise ValidationError("Dataset source path must be absolute.")
-            if not source_path.exists() or not source_path.is_file():
-                raise ValidationError("Dataset source path must point to an existing file.")
-
-            source_format = detect_source_format(source_path)
-            if source_format is DatasetSourceFormat.UNKNOWN:
-                raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
-
             output_mode = input_data.output
             tokenizer_profile = input_data.tokenizer_profile
-            loaded = load_pandas_frame_with_schema(source_path, source_format)
-            frame = loaded.frame
-            if len(frame.columns) == 0:
-                raise ValidationError("Dataset file must contain at least one column.")
-            schema = loaded.schema
-
-            text_column = self._text_column(
-                frame,
-                schema,
-                input_data.text_column,
-                input_data.text_column_index,
-            )
-            id_columns = self._id_columns(
-                frame,
-                schema,
-                input_data.id_columns,
-                input_data.id_column_indexes,
-                text_column=text_column,
-            )
-            if output_mode == "token_rows":
-                for column in id_columns:
-                    if column in TOKEN_ROW_FIELDS:
-                        raise ValidationError(
-                            f"Identifier '{column}' conflicts with a generated token_rows column. "
-                            "Rename the source column or omit it from the identifiers."
-                        )
-            if tokenizer_profile == _TOKENIZER_PROFILE:
-                if (
-                    input_data.phrase_mode != "unigram"
-                    or input_data.custom_dictionary_resources
-                    or input_data.stopword_resources
-                ):
-                    raise ValidationError(
-                        "The legacy 'zh_business_v1' profile does not accept phrase mode or staged text resources."
-                    )
-                tokenized_rows = [self._tokenize_value(value) for value in frame[text_column].tolist()]
-                preparation_report: dict[str, object] = {}
-            else:
-                preparer = build_text_preparer(input_data)
-                prepared = preparer.prepare_series(frame[text_column])
-                tokenized_rows = prepared.token_rows
-                preparation_report = {
-                    "preparation_specification": preparer.specification.model_dump(mode="json"),
-                    "preparation_quality": prepared.quality_facts.model_dump(mode="json"),
-                }
+            frame, text_column, id_columns = self._load_columns(input_data)
+            tokenized_rows, preparation_report = self._prepare_tokens(input_data, frame[text_column])
 
             if output_mode == "token_text":
                 output_frame = self._token_text_frame(frame, tokenized_rows)
@@ -145,6 +96,70 @@ class DataTokenizationService:
             }
             self._record_operation(started_at)
             return TokenizeDatasetResult(output_path=str(output_path.resolve()), report=report)
+
+    def _load_columns(self, input_data: TokenizeDatasetInput) -> tuple[pd.DataFrame, str, list[str]]:
+        source_path = Path(input_data.source_path).expanduser()
+        if not source_path.is_absolute():
+            raise ValidationError("Dataset source path must be absolute.")
+        if not source_path.exists() or not source_path.is_file():
+            raise ValidationError("Dataset source path must point to an existing file.")
+
+        source_format = detect_source_format(source_path)
+        if source_format is DatasetSourceFormat.UNKNOWN:
+            raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
+        loaded = load_pandas_frame_with_schema(source_path, source_format)
+        frame = loaded.frame
+        if len(frame.columns) == 0:
+            raise ValidationError("Dataset file must contain at least one column.")
+        schema = loaded.schema
+
+        text_column = self._text_column(
+            frame,
+            schema,
+            input_data.text_column,
+            input_data.text_column_index,
+        )
+        id_columns = self._id_columns(
+            frame,
+            schema,
+            input_data.id_columns,
+            input_data.id_column_indexes,
+            text_column=text_column,
+        )
+        if input_data.output == "token_rows":
+            for column in id_columns:
+                if column in TOKEN_ROW_FIELDS:
+                    raise ValidationError(
+                        f"Identifier '{column}' conflicts with a generated token_rows column. "
+                        "Rename the source column or omit it from the identifiers."
+                    )
+        return frame, text_column, id_columns
+
+    def _prepare_tokens(
+        self,
+        input_data: TokenizeDatasetInput,
+        values: pd.Series,
+    ) -> tuple[list[list[str]], dict[str, object]]:
+        if input_data.tokenizer_profile == _TOKENIZER_PROFILE:
+            if (
+                input_data.phrase_mode != "unigram"
+                or input_data.custom_dictionary_resources
+                or input_data.stopword_resources
+            ):
+                raise ValidationError(
+                    "The legacy 'zh_business_v1' profile does not accept phrase mode or staged text resources."
+                )
+            tokenized_rows = [self._tokenize_value(value) for value in values.tolist()]
+            preparation_report: dict[str, object] = {}
+        else:
+            preparer = build_text_preparer(input_data)
+            prepared = preparer.prepare_series(values)
+            tokenized_rows = prepared.token_rows
+            preparation_report = {
+                "preparation_specification": preparer.specification.model_dump(mode="json"),
+                "preparation_quality": prepared.quality_facts.model_dump(mode="json"),
+            }
+        return tokenized_rows, preparation_report
 
     def _record_operation(self, started_at: float) -> None:
         attributes = {"data.operation": "data.tokenize", "status": "succeeded"}
@@ -191,10 +206,7 @@ class DataTokenizationService:
         if raw_columns is not None and raw_indexes is not None:
             raise ValidationError("data.tokenize must use either id_columns or id_column_indexes, not both.")
         if raw_indexes is not None:
-            normalized = [
-                self._column_at_index(schema, value, "id_column_indexes")
-                for value in raw_indexes
-            ]
+            normalized = [self._column_at_index(schema, value, "id_column_indexes") for value in raw_indexes]
         else:
             normalized = []
             for raw_column in raw_columns or []:

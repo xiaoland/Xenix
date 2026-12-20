@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 from sqlalchemy.orm import sessionmaker
@@ -87,28 +87,7 @@ class KnowledgeStorageMaintenance:
                 self._delete_metadata(row.id)
                 corrupt_deleted += 1
 
-            # A metadata row only protects its directory from orphan quarantine
-            # when its stored relative_path is self-consistent (indexes/<row.id>).
-            # A row whose path disagrees with its own id cannot be proven to own
-            # those bytes, so that directory stays eligible for quarantine.
-            referenced_paths = {
-                row.relative_path
-                for row in self._list_metadata()
-                if row.relative_path == f"indexes/{row.id}"
-            }
-            orphan_count = 0
-            for relative_path in self._vector_store.list_definite_generation_paths():
-                if relative_path in referenced_paths:
-                    continue
-                generation_id = relative_path.removeprefix("indexes/")
-                try:
-                    self._vector_store.quarantine_generation(
-                        relative_path,
-                        expected_generation_id=generation_id,
-                    )
-                except KnowledgeVectorStoreError:
-                    continue
-                orphan_count += 1
+            orphan_count = self._quarantine_orphans()
 
             stale_tokens = self._vector_store.quarantine_stale_vector_staging(
                 stale_before=self._clock() - self._stale_staging_seconds
@@ -130,6 +109,31 @@ class KnowledgeStorageMaintenance:
                 trash_deleted=trash_deleted,
                 trash_remaining=trash_remaining,
             )
+
+    def _quarantine_orphans(
+        self,
+    ) -> int:
+        # A metadata row only protects its directory from orphan quarantine
+        # when its stored relative_path is self-consistent (indexes/<row.id>).
+        # A row whose path disagrees with its own id cannot be proven to own
+        # those bytes, so that directory stays eligible for quarantine.
+        referenced_paths = {
+            row.relative_path for row in self._list_metadata() if row.relative_path == f"indexes/{row.id}"
+        }
+        orphan_count = 0
+        for relative_path in self._vector_store.list_definite_generation_paths():
+            if relative_path in referenced_paths:
+                continue
+            generation_id = relative_path.removeprefix("indexes/")
+            try:
+                self._vector_store.quarantine_generation(
+                    relative_path,
+                    expected_generation_id=generation_id,
+                )
+            except KnowledgeVectorStoreError:
+                continue
+            orphan_count += 1
+        return orphan_count
 
     def _list_metadata(self) -> list[KnowledgeVectorGenerationRow]:
         with self._session_factory() as session:
