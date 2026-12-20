@@ -5,6 +5,7 @@ import math
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from ...config import AppPaths
@@ -43,6 +44,10 @@ from .manifest import (
     validated_vector,
     write_manifest,
 )
+
+
+if TYPE_CHECKING:
+    from ..storage.models import KnowledgeVectorGenerationRow
 
 
 class LanceKnowledgeVectorStore:
@@ -148,67 +153,6 @@ class LanceKnowledgeVectorStore:
             raise KnowledgeVectorStoreError() from None
         return final.relative_to(self._knowledge_root).as_posix()
 
-    def generation_is_usable(
-        self,
-        relative_path: str,
-        *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_unit_ids: Sequence[int],
-        expected_count: int,
-        expected_dimensions: int,
-    ) -> bool:
-        with self.lifecycle():
-            return self._generation_is_usable(
-                relative_path,
-                expected_generation_id=expected_generation_id,
-                expected_corpus_fingerprint=expected_corpus_fingerprint,
-                expected_profile_fingerprint=expected_profile_fingerprint,
-                expected_unit_ids=expected_unit_ids,
-                expected_count=expected_count,
-                expected_dimensions=expected_dimensions,
-            )
-
-    def _generation_is_usable(
-        self,
-        relative_path: str,
-        *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_unit_ids: Sequence[int],
-        expected_count: int,
-        expected_dimensions: int,
-    ) -> bool:
-        try:
-            validate_generation_id(expected_generation_id)
-            expected_corpus_fingerprint = validated_fingerprint(expected_corpus_fingerprint)
-            expected_profile_fingerprint = validated_fingerprint(expected_profile_fingerprint)
-            expected_count = validated_positive_int(expected_count)
-            expected_dimensions = validated_positive_int(expected_dimensions)
-            unit_ids = validated_unit_ids(expected_unit_ids)
-            if len(unit_ids) != expected_count:
-                return False
-            expected_relative_path = f"indexes/{expected_generation_id}"
-            if relative_path != expected_relative_path:
-                return False
-            path = self._resolve_generation_path(relative_path)
-            return self._generation_matches(
-                path,
-                expected_manifest=manifest_payload(
-                    generation_id=expected_generation_id,
-                    corpus_fingerprint=expected_corpus_fingerprint,
-                    profile_fingerprint=expected_profile_fingerprint,
-                    dimensions=expected_dimensions,
-                    unit_ids=unit_ids,
-                ),
-                expected_unit_ids=unit_ids,
-            )
-        except Exception as exc:
-            report_exception(exc)
-            return False
-
     def search(
         self,
         relative_path: str,
@@ -216,6 +160,7 @@ class LanceKnowledgeVectorStore:
         query_vector: Sequence[float],
         limit: int,
     ) -> list[int]:
+        """按余弦距离从一个完整代际取前 limit 个单元 ID。文档归属和融合由检索服务处理。"""
         with self.lifecycle():
             return self._search(
                 relative_path,
@@ -269,21 +214,20 @@ class LanceKnowledgeVectorStore:
 
     def inspect_generation(
         self,
-        relative_path: str,
+        generation: KnowledgeVectorGenerationRow,
         *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_count: int,
-        expected_dimensions: int,
+        expected_unit_ids: Sequence[int] | None = None,
     ) -> KnowledgeVectorGenerationState:
-        """Inspect one metadata-bound projection without trusting its stored path."""
+        """维护时核对发布记录、清单与表。用于检索时还必须匹配当前语料的完整有序单元 ID。
 
+        不信任记录中的路径。UNSAFE 表示无法确认归属，维护任务不得据此移除目录。
+        """
+        if generation.distance_metric != "cosine":
+            return KnowledgeVectorGenerationState.CORRUPT
         with self.lifecycle():
             try:
                 path = self._strict_generation_path(
-                    relative_path,
-                    expected_generation_id=expected_generation_id,
+                    generation.relative_path, expected_generation_id=generation.id,
                 )
             except KnowledgeVectorStoreError:
                 return KnowledgeVectorGenerationState.UNSAFE
@@ -294,14 +238,7 @@ class LanceKnowledgeVectorStore:
             if not path.is_dir():
                 return KnowledgeVectorGenerationState.CORRUPT
             try:
-                matches = self._generation_matches_metadata(
-                    path,
-                    expected_generation_id=expected_generation_id,
-                    expected_corpus_fingerprint=expected_corpus_fingerprint,
-                    expected_profile_fingerprint=expected_profile_fingerprint,
-                    expected_count=expected_count,
-                    expected_dimensions=expected_dimensions,
-                )
+                matches = self._matches_publication(path, generation, expected_unit_ids)
             except Exception as exc:
                 report_exception(exc)
                 return KnowledgeVectorGenerationState.CORRUPT
@@ -520,35 +457,26 @@ class LanceKnowledgeVectorStore:
             expected_dimensions=int(expected_manifest["dimensions"]),
         ) == list(expected_unit_ids)
 
-    def _generation_matches_metadata(
+    def _matches_publication(
         self,
         path: Path,
-        *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_count: int,
-        expected_dimensions: int,
+        generation: KnowledgeVectorGenerationRow,
+        expected_unit_ids: Sequence[int] | None,
     ) -> bool:
-        validate_generation_id(expected_generation_id)
-        expected_corpus_fingerprint = validated_fingerprint(expected_corpus_fingerprint)
-        expected_profile_fingerprint = validated_fingerprint(expected_profile_fingerprint)
-        expected_count = validated_positive_int(expected_count)
-        expected_dimensions = validated_positive_int(expected_dimensions)
         manifest = read_manifest(path)
+        count = validated_positive_int(generation.unit_count)
+        dimensions = validated_positive_int(generation.dimensions)
         if (
-            manifest["generation_id"] != expected_generation_id
-            or manifest["corpus_fingerprint"] != expected_corpus_fingerprint
-            or manifest["profile_fingerprint"] != expected_profile_fingerprint
-            or manifest["unit_count"] != expected_count
-            or manifest["dimensions"] != expected_dimensions
+            manifest["generation_id"] != generation.id
+            or manifest["corpus_fingerprint"] != validated_fingerprint(generation.corpus_fingerprint)
+            or manifest["profile_fingerprint"] != validated_fingerprint(generation.profile_fingerprint)
+            or manifest["unit_count"] != count
+            or manifest["dimensions"] != dimensions
         ):
             return False
-        unit_ids = self._read_generation_unit_ids(
-            path,
-            expected_count=expected_count,
-            expected_dimensions=expected_dimensions,
-        )
+        unit_ids = self._read_generation_unit_ids(path, expected_count=count, expected_dimensions=dimensions)
+        if expected_unit_ids is not None and unit_ids != validated_unit_ids(expected_unit_ids):
+            return False
         return manifest["unit_ids_sha256"] == unit_ids_digest(unit_ids)
 
     def _read_generation_unit_ids(

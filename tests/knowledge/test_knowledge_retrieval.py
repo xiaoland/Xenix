@@ -137,3 +137,24 @@ def test_empty_semantic_matches_are_not_an_unavailable_index(storage) -> None:
     result = service.retrieve("雨具补货", mode="semantic")
     assert result.requested_mode == result.mode == "semantic"
     assert result.matches == []
+
+
+def test_document_scope_is_applied_after_the_global_vector_window(storage) -> None:
+    semantic = _SemanticSearch()
+    service = KnowledgeService(storage.session_factory, semantic_search=semantic)
+    wanted = seed_knowledge_text(service, title="included", text="summer inventory")
+    seed_knowledge_text(service, title="other", text="winter forecast")
+    first = service.lookup("winter")[0]
+    target = service.lookup("summer")[0]
+    semantic.unit_ids = [first.unit_id] * 20 + [target.unit_id]
+    result = service.retrieve("summer", mode="semantic", document_ids=[wanted.id], top_k=1)
+    assert result.matches == []
+    hybrid = service.retrieve("summer", mode="hybrid", document_ids=[wanted.id], top_k=1)
+    assert [item.unit_id for item in hybrid.matches] == [target.unit_id]
+    assert semantic.calls == [("summer", "global", 20)] * 2
+
+
+def test_hybrid_rank_uses_each_route_once_and_breaks_ties_by_id() -> None:
+    candidates = KnowledgeSemanticCandidates((4, 4, 9, 2), "corpus", "profile", 1)
+    assert candidates.rank(limit=2) == [4, 9]
+    assert candidates.rank(keyword_ids=[3, 9, 1], limit=3) == [9, 3, 4]

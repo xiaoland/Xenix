@@ -64,10 +64,20 @@ class KnowledgeRetrievalResult:
 
 @dataclass(frozen=True)
 class KnowledgeSemanticCandidates:
+    """同一整库代际中按相似度截断的候选，保留代际信息供取回原文后复核。"""
+
     unit_ids: tuple[int, ...]
     corpus_fingerprint: str
     profile_fingerprint: str
     generation_id: int
+
+    def rank(
+        self, *, keyword_ids: list[int] | None = None, limit: int,
+    ) -> list[int]:
+        """纯语义保留首次出现顺序。混合检索对两路名次做倒数排名融合，按最佳名次和 ID 破同分。"""
+        if keyword_ids is None:
+            return list(dict.fromkeys(self.unit_ids))[:limit]
+        return _reciprocal_rank_fusion(keyword_ids, list(self.unit_ids), limit=limit)
 
 
 class KnowledgeSemanticUnavailable(ValidationError):
@@ -107,6 +117,8 @@ class KnowledgeRetrievalUnavailable(ValidationError):
 
 
 class KnowledgeSemanticSearch(Protocol):
+    """只在一个库的当前代际中取前 limit 个单元，按相关度降序。不负责文档过滤或关键词融合。"""
+
     def is_configured(self) -> bool: ...
 
     def search(
@@ -197,6 +209,8 @@ class KnowledgeService:
     ) -> KnowledgeRetrievalResult:
         """auto 优先混合检索。语义服务未配置、暂不可用或索引过期时，仅 auto 回退到关键词。
 
+        关键词先按 document_ids 过滤。向量始终从整库取 20 至 32 个候选，混合模式由服务融合两路名次。
+        最终按文档和有效代际过滤后返回至多 top_k 条，不扩大候选范围补齐。空文档列表表示全库。
         显式 semantic 或 hybrid 此时抛 KnowledgeRetrievalUnavailable。完整性错误直接上报，空结果不触发回退。
         """
         normalized_query, filters = _validated_lookup(
@@ -256,25 +270,13 @@ class KnowledgeService:
         except KnowledgeSemanticUnavailable as exc:
             return unavailable_result(exc)
 
-        semantic_ids = list(semantic_candidates.unit_ids)
-
-        resolved_mode: RetrievalMode
-        if requested == "semantic":
-            ranked_ids = list(dict.fromkeys(semantic_ids))
-            resolved_mode = "semantic"
-        else:
+        resolved_mode: RetrievalMode = "semantic" if requested == "semantic" else "hybrid"
+        keyword_ids = None
+        if resolved_mode == "hybrid":
             keyword_ids = self._keyword_unit_ids(
-                normalized_query,
-                library_id=library_id,
-                document_ids=filters,
-                limit=candidate_k,
+                normalized_query, library_id=library_id, document_ids=filters, limit=candidate_k,
             )
-            ranked_ids = _reciprocal_rank_fusion(
-                keyword_ids,
-                semantic_ids,
-                limit=candidate_k,
-            )
-            resolved_mode = "hybrid"
+        ranked_ids = semantic_candidates.rank(keyword_ids=keyword_ids, limit=candidate_k)
 
         with self._session_factory() as session:
             matches = self._matches_for_unit_ids(

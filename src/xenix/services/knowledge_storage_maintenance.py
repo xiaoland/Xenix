@@ -61,7 +61,7 @@ class KnowledgeStorageMaintenance:
             retained = 0
 
             for row in rows:
-                state = self._inspect(row)
+                state = self._vector_store.inspect_generation(row)
                 if state is KnowledgeVectorGenerationState.USABLE:
                     healthy += 1
                     continue
@@ -139,18 +139,3 @@ class KnowledgeStorageMaintenance:
         with self._session_factory() as session:
             self._repository.delete_vector_generation(session, generation_id)
             session.commit()
-
-    def _inspect(
-        self,
-        row: KnowledgeVectorGenerationRow,
-    ) -> KnowledgeVectorGenerationState:
-        if row.distance_metric != "cosine":
-            return KnowledgeVectorGenerationState.CORRUPT
-        return self._vector_store.inspect_generation(
-            row.relative_path,
-            expected_generation_id=row.id,
-            expected_corpus_fingerprint=row.corpus_fingerprint,
-            expected_profile_fingerprint=row.profile_fingerprint,
-            expected_count=row.unit_count,
-            expected_dimensions=row.dimensions,
-        )

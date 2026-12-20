@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
@@ -23,6 +23,7 @@ from .knowledge_storage_maintenance import (
     KnowledgeStorageMaintenance,
 )
 from .knowledge_vector_store import (
+    KnowledgeVectorGenerationState,
     KnowledgeVectorRecord,
     KnowledgeVectorStoreError,
     LanceKnowledgeVectorStore,
@@ -109,9 +110,7 @@ class KnowledgeSemanticService:
             generation = self._usable_generation(
                 library_id=library_id,
                 profile_fingerprint=profile.profile_fingerprint,
-                corpus_fingerprint=current_fingerprint,
-                expected_unit_ids=identity.unit_ids,
-                expected_unit_count=unit_count,
+                identity=identity,
             )
         return KnowledgeSemanticIndexState(
             configured=profile is not None,
@@ -201,9 +200,7 @@ class KnowledgeSemanticService:
         generation = self._usable_generation(
             library_id=library_id,
             profile_fingerprint=operation.profile.profile_fingerprint,
-            corpus_fingerprint=identity.corpus_fingerprint,
-            expected_unit_ids=identity.unit_ids,
-            expected_unit_count=identity.unit_count,
+            identity=identity,
         )
         if generation is None:
             raise KnowledgeSemanticUnavailable()
@@ -267,9 +264,7 @@ class KnowledgeSemanticService:
             existing = self._usable_generation(
                 library_id=library_id,
                 profile_fingerprint=profile.profile_fingerprint,
-                corpus_fingerprint=current_fingerprint,
-                expected_unit_ids=identity.unit_ids,
-                expected_unit_count=identity.unit_count,
+                identity=identity,
             )
             if existing is not None:
                 with self._session_factory() as session:
@@ -356,34 +351,24 @@ class KnowledgeSemanticService:
         *,
         library_id: str,
         profile_fingerprint: str,
-        corpus_fingerprint: str,
-        expected_unit_ids: Sequence[int],
-        expected_unit_count: int,
+        identity: KnowledgeProjectionIdentity,
     ) -> KnowledgeVectorGenerationRow | None:
         with self._session_factory() as session:
             generations = self._repository.list_vector_generations(
                 session,
                 library_id=library_id,
                 profile_fingerprint=profile_fingerprint,
-                corpus_fingerprint=corpus_fingerprint,
+                corpus_fingerprint=identity.corpus_fingerprint,
             )
         for generation in generations:
             metadata_matches = (
-                generation.distance_metric == "cosine"
-                and generation.corpus_fingerprint_schema == CORPUS_FINGERPRINT_SCHEMA
-                and generation.unit_count == expected_unit_count
+                generation.corpus_fingerprint_schema == CORPUS_FINGERPRINT_SCHEMA
+                and generation.unit_count == identity.unit_count
             )
             if not metadata_matches:
                 continue
-            if self._vector_store.generation_is_usable(
-                generation.relative_path,
-                expected_generation_id=generation.id,
-                expected_corpus_fingerprint=corpus_fingerprint,
-                expected_profile_fingerprint=profile_fingerprint,
-                expected_unit_ids=expected_unit_ids,
-                expected_count=expected_unit_count,
-                expected_dimensions=generation.dimensions,
-            ):
+            state = self._vector_store.inspect_generation(generation, expected_unit_ids=identity.unit_ids)
+            if state is KnowledgeVectorGenerationState.USABLE:
                 return generation
         return None
 
