@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..data_tokenization_contracts import TextPreparationInput
 from ..storage.models import MLTaskType
-from .clustering_evidence import ClusteringEvaluationFacts
+from .clustering_contracts import ClusteringEvaluationFacts
 from .evaluation_policy import (
     EvaluationKind as EvaluationKind,
     EvaluationPolicySnapshot as EvaluationPolicySnapshot,
@@ -27,7 +27,7 @@ from .text_discovery import (
     TextTopicApplyFacts,
     TextTopicEvaluationFacts,
 )
-from .text_preparation import (
+from .text_contracts import (
     TextClassificationApplyFacts,
     TextClassificationEvaluationFacts,
     TextLeakageFacts,
