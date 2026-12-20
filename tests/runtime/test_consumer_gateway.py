@@ -90,6 +90,17 @@ def test_consumer_adapters_send_only_gateway_fields_and_use_distinct_ids():
             ask(chat)
 
 
+@pytest.mark.parametrize(("text", "expected"), [("", "Declined"), ("Summary", "Summary")])
+def test_consumer_chat_history_preserves_refusal_without_leaking_provider_fields(text, expected):
+    previous = ProviderMessage(role="assistant", content=text, provider_payload={"refusal": "Declined"})
+    with loopback() as backend:
+        backend.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        chat = ConsumerLLMService(logged_in(backend.url))
+        chat.complete(messages=[previous, ProviderMessage(role="user", content="Next")], tools=[])
+        assert backend.calls[0].data["messages"][0] == {"role": "assistant", "content": expected}
+        assert previous.provider_payload == {"refusal": "Declined"}
+
+
 @pytest.mark.parametrize("case", ["stream_error", "truncated", "no_usage", "no_finish", "duplicate"])
 def test_uncertain_result_is_queried_once_without_replaying_or_exposing_payload(monkeypatch, case):
     request_id = str(uuid4())

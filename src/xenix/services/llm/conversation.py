@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, nullcontext
 from typing import Protocol
 
@@ -327,56 +327,49 @@ class LLMConversationService:
         client_submission_id = input_data.client_submission_id.strip()
         if not client_submission_id:
             raise ValidationError("Client submission ID cannot be empty.")
-        with self._runtime.pending_lock:
-            with self._runtime.gate(input_data.thread_id):
-                control = self._runtime.control_locked(input_data.thread_id)
-                with self._runtime.sessions() as session:
-                    thread = self._runtime.repository.get_thread(session, input_data.thread_id)
-                    if thread is None:
-                        raise NotFoundError(f"Conversation Thread '{input_data.thread_id}' was not found.")
-                    messages = self._runtime.repository.list_messages(session, input_data.thread_id)
-                    duplicate = next(
-                        (row for row in messages if row.client_submission_id == client_submission_id),
-                        None,
-                    )
-                    if duplicate is None:
-                        validate_user_append_messages(
-                            messages,
-                            expected_frontier_id,
-                        )
-                        canonical_blocks = normalize_message_blocks(input_data.content_blocks)
-                        if any(isinstance(block, SourceAttachmentBlock) for block in canonical_blocks):
-                            raise ValidationError(
-                                "SourceAttachmentBlock is a legacy presentation block and cannot be written to a new User Message."
-                            )
-                        sequence_index = len(messages)
-                        if replacement := input_data.replacement:
-                            edit = replacement.prepare(messages, canonical_blocks)
-                            self._runtime.repository.delete_message_suffix(session, edit.removed)
-                            sequence_index = edit.sequence_index
-                            canonical_blocks = edit.content_blocks
-                        row = ConversationMessageRow(
-                            thread_id=input_data.thread_id,
-                            sequence_index=sequence_index,
-                            kind=ConversationMessageKind.USER,
-                            client_submission_id=client_submission_id,
-                            content_payload={"blocks": blocks_to_json(canonical_blocks)},
-                            created_at=_utc_now(),
-                        )
-                        self._runtime.repository.append_message(session, row)
-                        thread.updated_at = _utc_now()
-                        session.add(thread)
-                        with attachments.register_in(session) if attachments is not None else nullcontext():
-                            session.commit()
-                        # A new explicit User Message is the only re-entry
-                        # command.  It never automatically replays the paused
-                        # ToolResult frontier.
-                        if control.paused:
-                            control.paused = False
-                    return ConversationSnapshot(
-                        thread=thread,
-                        messages=self._runtime.repository.list_messages(session, input_data.thread_id),
-                    )
+        runtime = self._runtime
+        with runtime.pending_lock, runtime.gate(input_data.thread_id), runtime.sessions() as session:
+            control = runtime.control_locked(input_data.thread_id)
+            thread = self._runtime.repository.get_thread(session, input_data.thread_id)
+            if thread is None:
+                raise NotFoundError(f"Conversation Thread '{input_data.thread_id}' was not found.")
+            messages = self._runtime.repository.list_messages(session, input_data.thread_id)
+            if any(row.client_submission_id == client_submission_id for row in messages):
+                return ConversationSnapshot(thread=thread, messages=messages)
+            validate_user_append_messages(
+                messages,
+                expected_frontier_id,
+            )
+            canonical_blocks = normalize_message_blocks(input_data.content_blocks)
+            if any(isinstance(block, SourceAttachmentBlock) for block in canonical_blocks):
+                raise ValidationError(
+                    "SourceAttachmentBlock is a legacy presentation block and cannot be written to a new User Message."
+                )
+            sequence_index = len(messages)
+            if replacement := input_data.replacement:
+                edit = replacement.prepare(messages, canonical_blocks)
+                self._runtime.repository.delete_message_suffix(session, edit.removed)
+                sequence_index = edit.sequence_index
+                canonical_blocks = edit.content_blocks
+            row = ConversationMessageRow(
+                thread_id=input_data.thread_id,
+                sequence_index=sequence_index,
+                kind=ConversationMessageKind.USER,
+                client_submission_id=client_submission_id,
+                content_payload={"blocks": blocks_to_json(canonical_blocks)},
+                created_at=_utc_now(),
+            )
+            self._runtime.repository.append_message(session, row)
+            thread.updated_at = _utc_now()
+            session.add(thread)
+            with attachments.register_in(session) if attachments is not None else nullcontext():
+                session.commit()
+            # Only a committed new user message resumes the thread.
+            control.paused = False
+            return ConversationSnapshot(
+                thread=thread,
+                messages=self._runtime.repository.list_messages(session, input_data.thread_id),
+            )
 
     def begin_sampling(
         self,
@@ -420,30 +413,17 @@ class LLMConversationService:
             selected_model_key = fq_model_key or snapshot.thread.selected_fq_model_key
             messages = self._provider_messages(snapshot)
             tools = self._tool_registry.list_specs(effective_scope)
-            final_response: ProviderResponse | None = None
             if provider is not None:
                 self._exchanges.require_active(pending.pending_message_id)
                 final_response = provider.complete(messages, tools)
             else:
-                for event in self._runtime.require_llm_service().stream(
+                events = self._runtime.require_llm_service().stream(
                     fq_model_key=selected_model_key,
                     messages=messages,
                     tools=tools,
                     before_provider_request=lambda: self._exchanges.require_active(pending.pending_message_id),
-                ):
-                    if isinstance(event, LLMRetryEvent):
-                        yield ConversationLiveEvent(
-                            kind="retry", pending_message_id=pending.pending_message_id, retry=event
-                        )
-                    elif isinstance(event, ProviderStreamEvent):
-                        if event.is_tool_call_delta:
-                            yield ConversationLiveEvent(
-                                kind="tool_progress", pending_message_id=pending.pending_message_id
-                            )
-                        if event.response is not None:
-                            final_response = event.response
-            if final_response is None:
-                raise ValidationError("LLM stream completed without a normalized response.")
+                )
+                final_response = yield from _forward_progress(events, pending.pending_message_id)
             staged = self._exchanges.stage_response(
                 pending.pending_message_id,
                 final_response,
@@ -485,6 +465,25 @@ class LLMConversationService:
             tool_registry=self._tool_registry,
             context_messages_provider=self._context_messages_provider,
         )
+
+
+def _forward_progress(
+    events: Iterator[ProviderStreamEvent | LLMRetryEvent],
+    pending_message_id: int,
+) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
+    """Only progress is observable before the final response is staged."""
+    final_response: ProviderResponse | None = None
+    for event in events:
+        if isinstance(event, LLMRetryEvent):
+            yield ConversationLiveEvent(kind="retry", pending_message_id=pending_message_id, retry=event)
+            continue
+        if event.is_tool_call_delta:
+            yield ConversationLiveEvent(kind="tool_progress", pending_message_id=pending_message_id)
+        if event.response is not None:
+            final_response = event.response
+    if final_response is None:
+        raise ValidationError("LLM stream completed without a normalized response.")
+    return final_response
 
 
 __all__ = [

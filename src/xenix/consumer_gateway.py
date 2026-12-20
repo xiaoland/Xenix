@@ -7,7 +7,8 @@ from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
-from socket import SHUT_RDWR, close as close_socket, socket
+from socket import SHUT_RDWR, socket
+from socket import close as close_socket
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -27,7 +28,13 @@ from .services.embedding_service import (
     ManagedEmbeddingError,
     OpenAICompatibleEmbeddingService,
 )
-from .services.llm import LLMService, LLMSettings, OpenAICompatibleChatProvider, ProviderMessage, ThreadPausedError
+from .services.llm import (
+    LLMService,
+    LLMSettings,
+    OpenAICompatibleChatProvider,
+    ProviderMessage,
+    ThreadPausedError,
+)
 from .services.ml.worker_settings import MLWorkerSettings, MLWorkerSettingsService
 
 MODEL_NAME = "Xenix AI"
@@ -55,9 +62,14 @@ class ConsumerConversationSettings:
 
     def load(self) -> LLMSettings:
         return LLMSettings(
-            providers=[AIProviderConfig(
-                key="xenix-cloud", display_name=MODEL_NAME, base_url=self.session.api_url, models=["chat"],
-            )],
+            providers=[
+                AIProviderConfig(
+                    key="xenix-cloud",
+                    display_name=MODEL_NAME,
+                    base_url=self.session.api_url,
+                    models=["chat"],
+                )
+            ],
             default_fq_model_key="xenix-cloud/chat",
             retry_attempts=1,
         )
@@ -77,19 +89,27 @@ class ConsumerEmbeddingSettings:
             return EmbeddingSettings()
         # The compatibility ID is opaque. Avoid normalizing it as a display name.
         return EmbeddingSettings(
-            enabled=True, provider_key=f"xenix-cloud-{sha256(profile.encode()).hexdigest()}",
-            base_url=self.session.api_url, api_key=active.token, model="embedding", dimensions=dimensions,
+            enabled=True,
+            provider_key=f"xenix-cloud-{sha256(profile.encode()).hexdigest()}",
+            base_url=self.session.api_url,
+            api_key=active.token,
+            model="embedding",
+            dimensions=dimensions,
         )
 
 
 def _message(code: str) -> str:
     return {
         "session_invalid": QCoreApplication.translate("ConsumerAI", "Sign in from Account to use Xenix AI."),
-        "insufficient_credits": QCoreApplication.translate("ConsumerAI", "Not enough credits. Open Account to check your balance or buy credits."),
+        "insufficient_credits": QCoreApplication.translate(
+            "ConsumerAI", "Not enough credits. Open Account to check your balance or buy credits."
+        ),
         "offline": QCoreApplication.translate("ConsumerAI", "Check your connection and try again."),
         "rate_limited": QCoreApplication.translate("ConsumerAI", "Too many requests. Try again shortly."),
         "request_too_large": QCoreApplication.translate("ConsumerAI", "The request is too large. Try less content."),
-        "interrupted": QCoreApplication.translate("ConsumerAI", "Xenix AI was interrupted. Check Usage in Account before trying again."),
+        "interrupted": QCoreApplication.translate(
+            "ConsumerAI", "Xenix AI was interrupted. Check Usage in Account before trying again."
+        ),
     }.get(code, QCoreApplication.translate("ConsumerAI", "Xenix AI is unavailable. Try again later."))
 
 
@@ -129,7 +149,11 @@ class _Gateway:
 
     @contextmanager
     def _open(
-        self, operation: api.Request[Any] | api.EventStream[Any], *, timeout: int, turn: ConsumerTurn | None = None,
+        self,
+        operation: api.Request[Any] | api.EventStream[Any],
+        *,
+        timeout: int,
+        turn: ConsumerTurn | None = None,
     ) -> Iterator[HTTPResponse]:
         connection = HTTPSConnection if self.origin.scheme == "https" else HTTPConnection
         client = connection(self.origin.netloc, timeout=timeout)
@@ -139,12 +163,17 @@ class _Gateway:
                 turn.connection = client.sock
                 if turn.stopped:
                     raise ThreadPausedError(turn.thread_id)
-            client.request(operation.method, self.origin.path + operation.path, operation.body, {
-                **operation.headers,
-                "Content-Type": "application/json",
-                "Accept": operation.accept,
-                "Authorization": "Bearer " + self.token,
-            })
+            client.request(
+                operation.method,
+                self.origin.path + operation.path,
+                operation.body,
+                {
+                    **operation.headers,
+                    "Content-Type": "application/json",
+                    "Accept": operation.accept,
+                    "Authorization": "Bearer " + self.token,
+                },
+            )
             with client.getresponse() as response:
                 yield response
         finally:
@@ -165,7 +194,11 @@ class _Gateway:
 
     @contextmanager
     def attempt(
-        self, operation: api.Request[Any] | api.EventStream[Any], request_id: str, *, embedding: bool = False,
+        self,
+        operation: api.Request[Any] | api.EventStream[Any],
+        request_id: str,
+        *,
+        embedding: bool = False,
     ) -> Iterator[HTTPResponse]:
         failure = ManagedEmbeddingError if embedding else ValidationError
         turn = None if embedding else _turn.get()
@@ -173,9 +206,7 @@ class _Gateway:
             if turn.stopped:
                 raise ThreadPausedError(turn.thread_id)
             turn.request_id = request_id
-        active = self.session.active
-        if active is None or self.token != active.token:
-            raise failure(_message("session_invalid"), error_code="session_invalid")
+        self._require_session(failure)
         code = "interrupted"
         try:
             with self._open(operation, timeout=120, turn=turn) as response:
@@ -184,28 +215,45 @@ class _Gateway:
                 elif response.getheader("X-Request-ID") == request_id:
                     yield response
                     if not (turn and turn.stopped):
-                        if not self.session.active or self.session.active.token != self.token:
-                            raise failure(_message("session_invalid"), error_code="session_invalid")
+                        self._require_session(failure)
                         return
         except _NETWORK_ERRORS:
             code = "offline"
         except ValueError:
             code = "interrupted"
 
+        code, details = self._resolve_failure(code, request_id)
+        if turn and turn.stopped:
+            raise ThreadPausedError(turn.thread_id)
+        raise failure(f"{_message(code)}\n{request_id}", error_code=code, error_details=details, retryable=False)
+
+    def _require_session(self, failure: type[ValidationError]) -> None:
+        active = self.session.active
+        if active is None or self.token != active.token:
+            raise failure(_message("session_invalid"), error_code="session_invalid")
+
+    def _resolve_failure(self, code: str, request_id: str) -> tuple[str, dict[str, Any]]:
         details: dict[str, Any] = {"request_id": request_id}
         if code == "session_invalid":
             self.session.invalidated.emit(self.token)
-        elif self.session.active and self.session.active.token == self.token and code in {
-            "request_already_accepted", "offline", "interrupted", "model_failed", "service_unavailable",
-        }:
+        elif (
+            self.session.active
+            and self.session.active.token == self.token
+            and code
+            in {
+                "request_already_accepted",
+                "offline",
+                "interrupted",
+                "model_failed",
+                "service_unavailable",
+            }
+        ):
             # Never replay a possibly billed POST. Even a settled request cannot recover the answer.
             result = self._lookup(request_id)
             if result is not None:
                 code = "interrupted"
                 details.update(state=result.state, charged=result.charged)
-        if turn and turn.stopped:
-            raise ThreadPausedError(turn.thread_id)
-        raise failure(f"{_message(code)}\n{request_id}", error_code=code, error_details=details, retryable=False)
+        return code, details
 
 
 class ConsumerLLMService(LLMService):
@@ -214,7 +262,9 @@ class ConsumerLLMService(LLMService):
         self.session = session
 
     def _build_provider_from_settings(
-        self, settings: LLMSettings, fq_model_key: str | None = None,
+        self,
+        settings: LLMSettings,
+        fq_model_key: str | None = None,
     ) -> OpenAICompatibleChatProvider:
         active = self.session.active
         if active is None:
@@ -247,37 +297,47 @@ class _ConsumerChat(OpenAICompatibleChatProvider):
         request_id = str(uuid4())
         operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request(payload))
         with self._gateway.attempt(operation, request_id) as response:
+            yield from _metered_chunks(response)
+
+
+def _event_data(response: HTTPResponse) -> Iterator[bytes]:
+    """Reassemble multi-line SSE frames before interpreting gateway data."""
+    event = b""
+    data = []
+    for line in response:
+        line = line.rstrip(b"\r\n")
+        if line.startswith(b"event:"):
+            event = line[6:].strip()
+        elif line.startswith(b"data:"):
+            data.append(line[5:].lstrip())
+        elif not line and data:
+            if event == b"error":
+                raise ValueError("Interrupted stream")
+            yield b"\n".join(data)
+            data.clear()
             event = b""
-            data = []
-            finished = False
-            metered = False
-            for line in response:
-                line = line.rstrip(b"\r\n")
-                if line.startswith(b"event:"):
-                    event = line[6:].strip()
-                elif line.startswith(b"data:"):
-                    data.append(line[5:].lstrip())
-                elif not line and data:
-                    frame = b"\n".join(data)
-                    if event == b"error":
-                        raise ValueError("Interrupted stream")
-                    if frame == b"[DONE]":
-                        if not (finished and metered):
-                            raise ValueError("Incomplete gateway response")
-                        return
-                    chunk = models.ChatChunk.model_validate_json(frame, strict=True)
-                    if chunk.choices:
-                        if finished or chunk.usage:
-                            raise ValueError("Invalid choice after completion")
-                        finished = chunk.choices[0].finish_reason is not None
-                    if chunk.usage:
-                        if not finished or metered:
-                            raise ValueError("Unexpected usage frame")
-                        metered = True
-                    yield chunk.model_dump(exclude_none=True)
-                    data.clear()
-                    event = b""
-            raise ValueError("Missing stream terminator")
+
+
+def _metered_chunks(response: HTTPResponse) -> Iterator[dict[str, Any]]:
+    """Accept completion followed by exactly one usage frame and the terminator."""
+    finished = False
+    metered = False
+    for frame in _event_data(response):
+        if frame == b"[DONE]":
+            if not (finished and metered):
+                raise ValueError("Incomplete gateway response")
+            return
+        chunk = models.ChatChunk.model_validate_json(frame, strict=True)
+        if chunk.choices:
+            if finished or chunk.usage:
+                raise ValueError("Invalid choice after completion")
+            finished = chunk.choices[0].finish_reason is not None
+        if chunk.usage:
+            if not finished or metered:
+                raise ValueError("Unexpected usage frame")
+            metered = True
+        yield chunk.model_dump(exclude_none=True)
+    raise ValueError("Missing stream terminator")
 
 
 class ConsumerEmbeddingService(OpenAICompatibleEmbeddingService):
@@ -286,7 +346,11 @@ class ConsumerEmbeddingService(OpenAICompatibleEmbeddingService):
         self.session = settings.session
 
     def _embed_batch(
-        self, settings: EmbeddingSettings, texts: list[str], *, expected_dimensions: int | None,
+        self,
+        settings: EmbeddingSettings,
+        texts: list[str],
+        *,
+        expected_dimensions: int | None,
     ) -> list[tuple[float, ...]]:
         request_id = str(uuid4())
         operation = api.embeddings(x_request_id=request_id, body={"model": "embedding", "input": texts})
@@ -294,5 +358,7 @@ class ConsumerEmbeddingService(OpenAICompatibleEmbeddingService):
         with gateway.attempt(operation, request_id, embedding=True) as response:
             result = operation.parse(response.status, response.read(32 * 1024 * 1024 + 1))
             return parse_embeddings_response(
-                result.model_dump(), expected_count=len(texts), expected_dimensions=expected_dimensions,
+                result.model_dump(),
+                expected_count=len(texts),
+                expected_dimensions=expected_dimensions,
             )
