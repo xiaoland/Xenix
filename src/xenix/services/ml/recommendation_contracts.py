@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from ...exceptions import ValidationError
 
 
 EVALUATION_PROTOCOL = "recommendation_ranking.v1"
@@ -112,3 +115,12 @@ class RecommendationEvaluationContext(_Fact):
     split: RecommendationSplitFacts
     preparation: RecommendationPreparationFacts
     holdout_interactions: list[RecommendationHoldoutInteraction] = Field(min_length=1)
+
+
+def required_recommendation_role(role_bindings: list[dict[str, Any]], role: str) -> str:
+    for binding in role_bindings:
+        if binding.get("role") == role and isinstance(binding.get("columns"), list):
+            columns = [str(column) for column in binding["columns"]]
+            if len(columns) == 1:
+                return columns[0]
+    raise ValidationError(f"Recommendation model requires exactly one '{role}' column.")
