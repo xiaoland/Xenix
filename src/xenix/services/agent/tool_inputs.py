@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
+from ..analysis_graph.contracts import GraphSpec
 from ..analysis_profile import (
     DEFAULT_CORRELATION_COLUMN_LIMIT,
     DEFAULT_NUMERIC_SUMMARY_LIMIT,
@@ -40,71 +41,9 @@ class DataIntegrateInput(AgentToolInput):
     name: OptionalString | None = None
 
 
-class WordCloudSpec(AgentToolInput):
-    title: str | None = None
-    word_field: str | None = Field(
-        default=None,
-        description="Term column; defaults to word.",
-    )
-    count_field: str | None = Field(
-        default=None,
-        description="Positive frequency column; defaults to count.",
-    )
-    top_n: Annotated[int, Field(ge=20, le=80)] | None = Field(
-        default=None,
-        description="Number of top terms; defaults to 80.",
-    )
-    width: Annotated[int, Field(ge=200, le=1600)] | None = Field(
-        default=None,
-        description="Width in pixels.",
-    )
-    height: Annotated[int, Field(ge=160, le=1200)] | None = Field(
-        default=None,
-        description="Height in pixels.",
-    )
-    prefer_horizontal: Annotated[float, Field(ge=0.8, le=1.0)] | None = Field(
-        default=None,
-        description="Horizontal term fraction; defaults to 0.85.",
-    )
-    font_size_range: Annotated[list[float], Field(min_length=2, max_length=2)] | None = Field(
-        default=None,
-        description="[min, max] font size; defaults to [12, 56], or [10, 42] for dense clouds.",
-    )
-    color_mode: Literal["rank_tier", "field"] | None = Field(
-        default=None,
-        description="rank_tier colors by frequency; field colors by an existing category column.",
-    )
-    color_field: str | None = Field(
-        default=None,
-        description="Category column required for field coloring.",
-    )
-    palette: list[str] | None = Field(
-        default=None,
-        description="Colors for rank tiers or categories.",
-    )
-
-
-class AnalysisGraphInput(AgentToolInput):
+class AnalysisGraphInput(GraphSpec, AgentToolInput):
     explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_id: PositiveInt
-    spec: dict[str, Any] | None = Field(
-        default=None,
-        description=(
-            "Vega-Lite JSON. Xenix supplies data; omit data and datasets."
-        ),
-    )
-    wordcloud_spec: WordCloudSpec | None = Field(
-        default=None,
-        description=(
-            "Word cloud from term-frequency columns, not raw sentences. Use exactly one of spec or wordcloud_spec."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def _exactly_one_graph_mode(self) -> AnalysisGraphInput:
-        if (self.spec is None) == (self.wordcloud_spec is None):
-            raise ValueError("analysis.graph requires exactly one of spec or wordcloud_spec.")
-        return self
 
 
 class AnalysisProfileInput(AgentToolInput):

@@ -15,13 +15,12 @@ from ...config import AppPaths
 from ...exceptions import ValidationError
 from .contracts import (
     MAX_COLUMNS_IN_ERROR,
-    MAX_HEIGHT,
     MAX_OUTPUT_BYTES,
     MAX_SPEC_BYTES,
-    MAX_WIDTH,
-    MIN_HEIGHT,
-    MIN_WIDTH,
     GraphDatasetResult,
+    WordCloudOptions,
+    WordCloudParameters,
+    WordCloudSpec,
     _PreparedWordcloud,
     spec_json,
 )
@@ -30,15 +29,11 @@ from .svg import SVG_NS, SVG_STYLE_TAGS, serialize_svg, write_svg_output
 _WORDCLOUD_DEFAULT_WIDTH = 720
 _WORDCLOUD_DEFAULT_HEIGHT = 420
 _WORDCLOUD_DEFAULT_TOP_N = 80
-_WORDCLOUD_MIN_TOP_N = 20
-_WORDCLOUD_MAX_TOP_N = 80
 _WORDCLOUD_MIN_RECOMMENDED_TERMS = 20
 _WORDCLOUD_DENSE_TERM_THRESHOLD = 40
 _WORDCLOUD_DEFAULT_FONT_SIZE_RANGE = (12, 56)
 _WORDCLOUD_DENSE_FONT_SIZE_RANGE = (10, 42)
 _WORDCLOUD_DEFAULT_PREFER_HORIZONTAL = 0.85
-_WORDCLOUD_MIN_PREFER_HORIZONTAL = 0.8
-_WORDCLOUD_MAX_PREFER_HORIZONTAL = 1.0
 _WORDCLOUD_DEFAULT_RANK_TIER_PALETTE = ["#1f4e79", "#4f7cac", "#b8c5d6"]
 _WORDCLOUD_DEFAULT_SEMANTIC_PALETTE = ["#1f4e79", "#c06c4e", "#6e8b3d", "#2f7d65", "#8f5f3f", "#5078a0"]
 _WORDCLOUD_MAX_PALETTE_SIZE = 8
@@ -52,7 +47,6 @@ _WORDCLOUD_TITLE_Y = 26
 _WORDCLOUD_TITLE_FONT_SIZE = 18
 _WORDCLOUD_WORD_FIELD = "word"
 _WORDCLOUD_COUNT_FIELD = "count"
-_WORDCLOUD_COLOR_MODES = {"rank_tier", "field"}
 _WORDCLOUD_UNSPECIFIED_GROUP = "unspecified"
 _WORDCLOUD_REPAIR_HINTS = [
     "Use data.query or data.transform first to produce a chart-ready frequency table, usually with exact columns `word` and `count`.",
@@ -62,20 +56,14 @@ _WORDCLOUD_REPAIR_HINTS = [
 _CJK_RE = re.compile(r"[\u3400-\u9fff]")
 
 
-def validate_wordcloud_spec_object(value: dict[str, Any] | None) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ValidationError("analysis.graph wordcloud_spec must be an object.")
-    return value
-
-
 def graph_wordcloud_dataset(
     paths: AppPaths,
     *,
-    user_spec: dict[str, Any],
+    user_spec: WordCloudSpec,
     frame: pd.DataFrame,
     dataset_name: str,
 ) -> GraphDatasetResult:
-    serialized = spec_json(user_spec, field_name="wordcloud_spec")
+    serialized = spec_json(user_spec.model_dump(exclude_none=True), field_name="wordcloud_spec")
     if len(serialized.encode("utf-8")) > MAX_SPEC_BYTES:
         raise ValidationError(f"analysis.graph wordcloud_spec cannot exceed {MAX_SPEC_BYTES} bytes.")
 
@@ -89,24 +77,28 @@ def graph_wordcloud_dataset(
 
     font_path = _resolve_wordcloud_font_path(prepared.contains_cjk)
     output_path = write_svg_output(paths, svg=svg, dataset_name=dataset_name, suffix="wordcloud")
+    options: WordCloudOptions = {
+        "top_n": prepared.top_n,
+        "prefer_horizontal": prepared.prefer_horizontal,
+        "font_size_range": [prepared.min_font_size, prepared.max_font_size],
+        "color_mode": prepared.color_mode,
+        "color_field": prepared.color_field,
+    }
+    parameters: WordCloudParameters = {
+        **options,
+        "width": prepared.width,
+        "height": prepared.height,
+        "referenced_fields": prepared.referenced_fields,
+        "random_state": _WORDCLOUD_RANDOM_STATE,
+        "margin": _WORDCLOUD_MARGIN,
+        "background_color": _WORDCLOUD_BACKGROUND_COLOR,
+        "collocations": False,
+        "normalize_plurals": False,
+        "font": font_path.name if font_path is not None else None,
+        "colors": prepared.color_by_word,
+    }
     return GraphDatasetResult(
-        effective_parameters={
-            "width": prepared.width,
-            "height": prepared.height,
-            "top_n": prepared.top_n,
-            "prefer_horizontal": prepared.prefer_horizontal,
-            "font_size_range": [prepared.min_font_size, prepared.max_font_size],
-            "color_mode": prepared.color_mode,
-            "color_field": prepared.color_field,
-            "referenced_fields": prepared.referenced_fields,
-            "random_state": _WORDCLOUD_RANDOM_STATE,
-            "margin": _WORDCLOUD_MARGIN,
-            "background_color": _WORDCLOUD_BACKGROUND_COLOR,
-            "collocations": False,
-            "normalize_plurals": False,
-            "font": font_path.name if font_path is not None else None,
-            "colors": prepared.color_by_word,
-        },
+        effective_parameters=parameters,
         output_path=str(output_path.resolve()),
         graph_metadata={
             "renderer": "wordcloud",
@@ -121,86 +113,25 @@ def graph_wordcloud_dataset(
             "generated_fields": [],
             "warnings": prepared.warnings,
             "output_bytes": output_bytes,
-            "wordcloud_options": {
-                "top_n": prepared.top_n,
-                "prefer_horizontal": prepared.prefer_horizontal,
-                "font_size_range": [prepared.min_font_size, prepared.max_font_size],
-                "color_mode": prepared.color_mode,
-                "color_field": prepared.color_field,
-            },
+            "wordcloud_options": options,
         },
     )
 
 
 def _prepare_wordcloud_request(
-    user_spec: dict[str, Any],
+    user_spec: WordCloudSpec,
     frame: pd.DataFrame,
     dataset_name: str,
 ) -> _PreparedWordcloud:
-    unsupported_keys = sorted(
-        set(user_spec)
-        - {
-            "title",
-            "word_field",
-            "count_field",
-            "top_n",
-            "width",
-            "height",
-            "prefer_horizontal",
-            "font_size_range",
-            "color_mode",
-            "color_field",
-            "palette",
-        }
-    )
-    if unsupported_keys:
-        raise ValidationError(
-            "analysis.graph wordcloud_spec does not accept: " + ", ".join(unsupported_keys)
-        )
-    title = _optional_title(user_spec.get("title"), dataset_name)
-    word_field = _field_name_option(
-        user_spec.get("word_field"),
-        field_name="analysis.graph wordcloud_spec.word_field",
-        default=_WORDCLOUD_WORD_FIELD,
-    )
-    count_field = _field_name_option(
-        user_spec.get("count_field"),
-        field_name="analysis.graph wordcloud_spec.count_field",
-        default=_WORDCLOUD_COUNT_FIELD,
-    )
-    top_n = _integer_option(
-        user_spec.get("top_n"),
-        field_name="analysis.graph wordcloud_spec.top_n",
-        minimum=_WORDCLOUD_MIN_TOP_N,
-        maximum=_WORDCLOUD_MAX_TOP_N,
-        default=_WORDCLOUD_DEFAULT_TOP_N,
-    )
-    width = _integer_option(
-        user_spec.get("width"),
-        field_name="analysis.graph wordcloud_spec.width",
-        minimum=MIN_WIDTH,
-        maximum=MAX_WIDTH,
-        default=_WORDCLOUD_DEFAULT_WIDTH,
-    )
-    height = _integer_option(
-        user_spec.get("height"),
-        field_name="analysis.graph wordcloud_spec.height",
-        minimum=MIN_HEIGHT,
-        maximum=MAX_HEIGHT,
-        default=_WORDCLOUD_DEFAULT_HEIGHT,
-    )
-    prefer_horizontal = _float_option(
-        user_spec.get("prefer_horizontal"),
-        field_name="analysis.graph wordcloud_spec.prefer_horizontal",
-        minimum=_WORDCLOUD_MIN_PREFER_HORIZONTAL,
-        maximum=_WORDCLOUD_MAX_PREFER_HORIZONTAL,
-        default=_WORDCLOUD_DEFAULT_PREFER_HORIZONTAL,
-    )
-    color_mode = _wordcloud_color_mode(user_spec.get("color_mode"))
-    color_field = _optional_field_name(
-        user_spec.get("color_field"),
-        field_name="analysis.graph wordcloud_spec.color_field",
-    )
+    title = (user_spec.title or "").strip() or dataset_name
+    word_field = user_spec.word_field or _WORDCLOUD_WORD_FIELD
+    count_field = user_spec.count_field or _WORDCLOUD_COUNT_FIELD
+    top_n = user_spec.top_n or _WORDCLOUD_DEFAULT_TOP_N
+    width = user_spec.width or _WORDCLOUD_DEFAULT_WIDTH
+    height = user_spec.height or _WORDCLOUD_DEFAULT_HEIGHT
+    prefer_horizontal = user_spec.prefer_horizontal or _WORDCLOUD_DEFAULT_PREFER_HORIZONTAL
+    color_mode = user_spec.color_mode or "rank_tier"
+    color_field = user_spec.color_field
     if color_mode == "field" and color_field is None:
         _raise_wordcloud_error(
             "analysis.graph wordcloud_spec.color_mode='field' requires color_field.",
@@ -231,11 +162,11 @@ def _prepare_wordcloud_request(
     words = prepared_frame[word_field].tolist()
     contains_cjk = any(_contains_cjk(word) for word in words)
     font_size_range = _font_size_range_option(
-        user_spec.get("font_size_range"),
+        user_spec.font_size_range,
         words=words,
     )
     palette, palette_warnings = _wordcloud_palette(
-        raw_palette=user_spec.get("palette"),
+        raw_palette=user_spec.palette,
         color_mode=color_mode,
         category_count=int(prepared_frame[color_field].nunique()) if color_field is not None else 0,
     )
@@ -583,7 +514,7 @@ def _wordcloud_color_tier(*, index: int, term_count: int) -> str:
 
 def _wordcloud_palette(
     *,
-    raw_palette: Any,
+    raw_palette: list[str] | None,
     color_mode: str,
     category_count: int,
 ) -> tuple[list[str], list[str]]:
@@ -595,9 +526,9 @@ def _wordcloud_palette(
             else list(_WORDCLOUD_DEFAULT_SEMANTIC_PALETTE)
         )
     else:
-        if not isinstance(raw_palette, list) or not raw_palette:
+        if not raw_palette:
             raise ValidationError("analysis.graph wordcloud_spec.palette must be a non-empty color list.")
-        palette = [str(value).strip() for value in raw_palette if str(value).strip()]
+        palette = [value.strip() for value in raw_palette if value.strip()]
         if not palette:
             raise ValidationError("analysis.graph wordcloud_spec.palette must contain non-empty color strings.")
         if len(palette) > _WORDCLOUD_MAX_PALETTE_SIZE:
@@ -664,92 +595,15 @@ def _contains_cjk(value: str) -> bool:
     return bool(_CJK_RE.search(value))
 
 
-def _optional_title(value: Any, default: str) -> str:
-    if value is None:
-        return default
-    if not isinstance(value, str):
-        raise ValidationError("analysis.graph wordcloud_spec.title must be a string.")
-    return value.strip() or default
-
-
-def _field_name_option(value: Any, *, field_name: str, default: str) -> str:
-    if value is None:
-        return default
-    if not isinstance(value, str) or not value.strip():
-        raise ValidationError(f"{field_name} must be a non-empty string.")
-    return value.strip()
-
-
-def _optional_field_name(value: Any, *, field_name: str) -> str | None:
-    if value is None:
-        return None
-    if not isinstance(value, str) or not value.strip():
-        raise ValidationError(f"{field_name} must be a non-empty string when provided.")
-    return value.strip()
-
-
-def _integer_option(
-    value: Any,
-    *,
-    field_name: str,
-    minimum: int,
-    maximum: int,
-    default: int,
-) -> int:
-    if value is None:
-        return default
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or int(value) != value:
-        raise ValidationError(f"{field_name} must be an integer between {minimum} and {maximum}.")
-    integer = int(value)
-    if integer < minimum or integer > maximum:
-        raise ValidationError(f"{field_name} must be between {minimum} and {maximum}.")
-    return integer
-
-
-def _float_option(
-    value: Any,
-    *,
-    field_name: str,
-    minimum: float,
-    maximum: float,
-    default: float,
-) -> float:
-    if value is None:
-        return default
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        raise ValidationError(f"{field_name} must be a number between {minimum} and {maximum}.")
-    numeric = float(value)
-    if numeric < minimum or numeric > maximum:
-        raise ValidationError(f"{field_name} must be between {minimum} and {maximum}.")
-    return numeric
-
-
-def _font_size_range_option(value: Any, *, words: list[str]) -> tuple[int, int]:
+def _font_size_range_option(value: list[float] | None, *, words: list[str]) -> tuple[int, int]:
     if value is None:
         return _default_wordcloud_font_size_range(words)
-    if not isinstance(value, list) or len(value) != 2:
-        raise ValidationError("analysis.graph wordcloud_spec.font_size_range must be [min, max].")
     low, high = value
-    if not isinstance(low, (int, float)) or not isinstance(high, (int, float)):
-        raise ValidationError("analysis.graph wordcloud_spec.font_size_range must contain two numbers.")
-    if isinstance(low, bool) or isinstance(high, bool):
-        raise ValidationError("analysis.graph wordcloud_spec.font_size_range must contain two numbers.")
     low_int = int(low)
     high_int = int(high)
     if not (1 <= low_int < high_int <= 200):
         raise ValidationError("analysis.graph wordcloud_spec.font_size_range must satisfy 1 <= min < max <= 200.")
     return low_int, high_int
-
-
-def _wordcloud_color_mode(value: Any) -> str:
-    if value is None:
-        return "rank_tier"
-    if not isinstance(value, str):
-        raise ValidationError("analysis.graph wordcloud_spec.color_mode must be 'rank_tier' or 'field'.")
-    normalized = value.strip()
-    if normalized not in _WORDCLOUD_COLOR_MODES:
-        raise ValidationError("analysis.graph wordcloud_spec.color_mode must be 'rank_tier' or 'field'.")
-    return normalized
 
 
 def _default_wordcloud_font_size_range(words: list[str]) -> tuple[int, int]:

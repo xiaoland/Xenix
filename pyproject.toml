@@ -192,6 +192,7 @@ files = [
     "src/xenix/services/agent/tool_presentations.py",
     "src/xenix/services/agent/tools.py",
     "src/xenix/services/analysis_graph/__init__.py",
+    "src/xenix/services/analysis_graph/contracts.py",
     "src/xenix/services/analysis_graph/svg.py",
     "src/xenix/services/audit_contracts.py",
     "src/xenix/services/audit_service.py",

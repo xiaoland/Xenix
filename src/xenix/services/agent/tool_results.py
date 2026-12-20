@@ -5,6 +5,9 @@ TableResult 的字符串是 XTT 原文，结构化回退见 DatasetReceipt 和 Q
 
 from typing import Any, Literal, NotRequired, TypedDict
 
+from ..analysis_graph.contracts import VegaLiteMetadata, WordCloudMetadata
+
+
 type TableResult[Payload] = str | Payload
 
 
@@ -49,7 +52,7 @@ class GraphResult(TypedDict):
 
     dataset_id: int
     artifact_id: int
-    graph: dict[str, Any]
+    graph: VegaLiteMetadata | WordCloudMetadata
 
 
 class FeatureSelection(TypedDict):

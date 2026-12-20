@@ -178,3 +178,24 @@ def test_integrations_are_independent_and_failed_export_disposes_only_its_own_ta
     with pytest.raises(OSError, match="export failed"):
         worker.publish(request.model_copy(update={"output_path": second}), app_paths)
     assert {row.id for row in datasets.list_datasets()} == {original.id, published.dataset_id}
+
+
+def test_graph_and_tool_share_mode_and_wordcloud_validation() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from xenix.services.analysis_graph.contracts import GraphSpec
+
+    for invalid in (
+        {}, {"spec": {"mark": "line"}, "wordcloud_spec": {}},
+        {"wordcloud_spec": {"top_n": 81}}, {"wordcloud_spec": {"width": True}},
+        {"wordcloud_spec": {"word_field": "   "}}, {"wordcloud_spec": {"other": 1}},
+    ):
+        with pytest.raises(ValidationError):
+            GraphSpec.model_validate(invalid)
+        with pytest.raises(ValidationError):
+            GraphDatasetInput(source_path="terms.csv", dataset_name="terms", **invalid)
+    spec = GraphSpec.model_validate({"wordcloud_spec": {"word_field": " term "}})
+    bound = spec.for_dataset(source_path="terms.csv", dataset_name="terms")
+    assert bound.wordcloud_spec is spec.wordcloud_spec
+    assert bound.wordcloud_spec.word_field == "term"

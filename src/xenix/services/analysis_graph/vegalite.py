@@ -36,14 +36,6 @@ _DATUM_FIELD_RE = re.compile(r"\bdatum(?:\[['\"]([^'\"]+)['\"]\]|\.([A-Za-z_][A-
 _STATIC_WARNING_KEYS = {"params"}
 
 
-def validate_spec_object(value: dict[str, Any] | None) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ValidationError("analysis.graph spec must be a Vega-Lite object.")
-    if not value:
-        raise ValidationError("analysis.graph spec cannot be empty.")
-    return value
-
-
 def graph_vegalite_dataset(
     paths: AppPaths,
     *,
