@@ -12,8 +12,12 @@ from xenix.services.ml.contracts import (
     DatasetSnapshotFact,
     EvaluateModelPayload,
     EvaluateTaskRequest,
+    EvaluateTaskResult,
     EvaluationVerdict,
     FitTaskRequest,
+    FitTaskResult,
+    HyperparameterTuningPayload,
+    HyperparameterTuningTaskRequest,
     ManualTrainingPayload,
 )
 from xenix.services.ml.evaluation import (
@@ -22,9 +26,11 @@ from xenix.services.ml.evaluation import (
     build_metric_snapshot,
     get_default_policy,
 )
-from xenix.services.ml.preparation import build_group_aware_cv, prepare_supervised_split
+from xenix.services.ml.preparation import build_group_aware_cv, prepare_supervised_split, read_evaluation_context
 from xenix.services.ml.registry import list_model_catalog
+from xenix.services.ml.models.base.supervised import NumericAndCategoricalModelService
 from xenix.services.ml.models.classification import LogisticRegressionService
+from xenix.services.ml.models.classification_semisupervised import LabelSpreadingClassificationService
 from xenix.services.ml.types import ColumnRoleKind, EvaluationKind
 
 pytestmark = pytest.mark.slow
@@ -198,7 +204,7 @@ def test_same_holdout_dummy_baseline_produces_typed_comparison_and_digests() -> 
     assert len(baseline.details["prediction_digest"]) == 64
 
 
-def test_grouped_tabular_fit_and_evaluate_preserve_typed_facts(tmp_path: Path) -> None:
+def _grouped_training_source(tmp_path: Path) -> FitTaskRequest:
     source = tmp_path / "grouped.csv"
     frame = pd.DataFrame(
         {
@@ -210,11 +216,15 @@ def test_grouped_tabular_fit_and_evaluate_preserve_typed_facts(tmp_path: Path) -
     )
     frame.to_csv(source, index=False)
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
-    request = _request(
+    return _request(
         grouped=True,
         source_sha256=source_sha256,
         dataset_source_path=str(source),
     )
+
+
+def test_grouped_tabular_fit_and_evaluate_preserve_typed_facts(tmp_path: Path) -> None:
+    request = _grouped_training_source(tmp_path)
     task_dir = tmp_path / "task"
 
     fit_result = LogisticRegressionService.fit(request, task_dir)
@@ -226,7 +236,21 @@ def test_grouped_tabular_fit_and_evaluate_preserve_typed_facts(tmp_path: Path) -
     assert fit_result.preparation_facts.fit_row_count == fit_result.split_facts.train_row_count
     assert fit_result.final_model_artifact_path != fit_result.model_artifact_path
 
-    evaluation = LogisticRegressionService.evaluate(
+    evaluation = _evaluate(LogisticRegressionService, request, fit_result, task_dir)
+    assert evaluation.split_facts == fit_result.split_facts
+    assert evaluation.preparation_facts == fit_result.preparation_facts
+    assert evaluation.comparison.primary_metric_name == "f1_weighted"
+    assert len(evaluation.evaluation.details["prediction_digest"]) == 64
+    assert len(evaluation.baseline_evaluation.details["prediction_digest"]) == 64
+
+
+def _evaluate(
+    service: type[NumericAndCategoricalModelService],
+    request: FitTaskRequest,
+    fit_result: FitTaskResult,
+    task_dir: Path,
+) -> EvaluateTaskResult:
+    return service.evaluate(
         EvaluateTaskRequest(
             task_id=104,
             project_id=request.project_id,
@@ -238,7 +262,7 @@ def test_grouped_tabular_fit_and_evaluate_preserve_typed_facts(tmp_path: Path) -
             dataset_snapshot=request.dataset_snapshot,
             evaluate_model=EvaluateModelPayload(
                 trained_model_id=105,
-                model_key=LogisticRegressionService.key,
+                model_key=service.key,
                 trained_model_artifact_path=fit_result.model_artifact_path,
                 holdout_artifact_path=fit_result.holdout_artifact_path or "",
             ),
@@ -246,8 +270,56 @@ def test_grouped_tabular_fit_and_evaluate_preserve_typed_facts(tmp_path: Path) -
         task_dir,
     )
 
-    assert evaluation.split_facts == fit_result.split_facts
-    assert evaluation.preparation_facts == fit_result.preparation_facts
+
+def test_tuning_delivers_separate_models_and_a_ranked_source_report(tmp_path: Path) -> None:
+    request = _grouped_training_source(tmp_path)
+    tuning = HyperparameterTuningTaskRequest(
+        **request.model_dump(exclude={"manual_training"}),
+        hyperparameter_tuning=HyperparameterTuningPayload(
+            model_key=LogisticRegressionService.key,
+            param_grid={"C": [1.0], "max_iter": [2000]},
+        ),
+    )
+    result = LogisticRegressionService.tune(tuning, tmp_path / "tuned")
+    assert result.tuning_summary.best_params == result.best_params
+    assert result.tuning_summary.cv_summary["candidate_count"] == 1
+    assert Path(result.final_model_artifact_path).is_file()
+    assert Path(result.model_artifact_path).is_file()
+    assert result.final_model_artifact_path != result.model_artifact_path
+    drivers = pd.read_csv(result.export_artifact_path)
+    assert drivers["feature"].tolist() == ["region", "amount"]
+    assert drivers["rank"].tolist() == [1, 2]
+    assert drivers["importance"].sum() == pytest.approx(1.0)
+    assert result.result_summary["top_key_drivers"][0]["feature"] == "region"
+
+
+def test_partial_targets_keep_unlabeled_holdout_groups_out_of_training_and_baseline(tmp_path: Path) -> None:
+    source = tmp_path / "partial.csv"
+    frame = pd.DataFrame({
+        "amount": [float(i) for i in range(36)],
+        "region": ["north", "south", "north"] * 12,
+        "converted": ["no", "yes", None] * 12,
+        "account_id": [f"account-{i // 3}" for i in range(36)],
+    })
+    frame.to_csv(source, index=False)
+    request = _request(
+        grouped=True, dataset_source_path=str(source), source_sha256=hashlib.sha256(source.read_bytes()).hexdigest()
+    )
+    request.train_role_bindings[1]["role"] = "partial_target"
+    request.manual_training.model_key = LabelSpreadingClassificationService.key
+
+    result = LabelSpreadingClassificationService.fit(request, tmp_path / "partial")
+    holdout = pd.read_pickle(result.holdout_artifact_path)
+    baseline, facts, preparation = read_evaluation_context(holdout)
+    assert baseline.notna().all() and holdout["converted"].notna().all()
+    assert result.result_summary["partial_target_column"] == "converted"
+    assert len(baseline) == 2 * facts.train_group_count
+    assert result.result_summary["unlabeled_training_rows"] == facts.train_group_count
+    assert facts.train_row_count == preparation.fit_row_count == 3 * facts.train_group_count
+    assert facts.train_group_count + facts.holdout_group_count == 12
+    assert len(holdout) == 2 * facts.holdout_group_count
+    assert facts.group_overlap_count == 0
+    evaluation = _evaluate(LabelSpreadingClassificationService, request, result, tmp_path / "partial")
+    assert evaluation.split_facts == facts
+    assert evaluation.preparation_facts == preparation
     assert evaluation.comparison.primary_metric_name == "f1_weighted"
-    assert len(evaluation.evaluation.details["prediction_digest"]) == 64
-    assert len(evaluation.baseline_evaluation.details["prediction_digest"]) == 64
