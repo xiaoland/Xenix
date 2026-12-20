@@ -20,12 +20,12 @@ from .consumer_api import inputs, models
 from .consumer_api import operations as api
 from .exceptions import ValidationError
 from .services.ai_providers import AIProviderConfig
+from .services.embedding_protocol import parse_embeddings_response
 from .services.embedding_service import (
     MAX_EMBEDDING_DIMENSIONS,
     EmbeddingSettings,
     ManagedEmbeddingError,
     OpenAICompatibleEmbeddingService,
-    _parse_embeddings_response,
 )
 from .services.llm import LLMService, LLMSettings, OpenAICompatibleChatProvider, ProviderMessage, ThreadPausedError
 from .services.ml.worker_settings import MLWorkerSettings, MLWorkerSettingsService
@@ -293,6 +293,6 @@ class ConsumerEmbeddingService(OpenAICompatibleEmbeddingService):
         gateway = _Gateway(self.session, settings.api_key)
         with gateway.attempt(operation, request_id, embedding=True) as response:
             result = operation.parse(response.status, response.read(32 * 1024 * 1024 + 1))
-            return _parse_embeddings_response(
+            return parse_embeddings_response(
                 result.model_dump(), expected_count=len(texts), expected_dimensions=expected_dimensions,
             )
