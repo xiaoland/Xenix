@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from ._knowledge_schema import require_knowledge_source_shape
 
@@ -224,7 +224,7 @@ def migrate_v22_to_v23(engine: Engine) -> int:
     return 23
 
 
-def _create_v16_knowledge_schema(connection) -> None:
+def _create_v16_knowledge_schema(connection: Connection) -> None:
     """Create the fixed historical v16 Knowledge shape without current metadata."""
 
     connection.exec_driver_sql(
@@ -306,7 +306,7 @@ def _create_v16_knowledge_schema(connection) -> None:
     )
 
 
-def _add_retrieval_state(connection) -> None:
+def _add_retrieval_state(connection: Connection) -> None:
     connection.exec_driver_sql("ALTER TABLE knowledge_document ADD COLUMN retrieval_generation_id VARCHAR")
     connection.exec_driver_sql(
         "ALTER TABLE knowledge_document ADD COLUMN retrieval_status VARCHAR NOT NULL DEFAULT 'pending'"
@@ -333,7 +333,7 @@ def _add_retrieval_state(connection) -> None:
     )
 
 
-def _backfill_import_attempts(connection) -> None:
+def _backfill_import_attempts(connection: Connection) -> None:
     import_columns = (
         ("phase", "VARCHAR NOT NULL DEFAULT 'queued'"),
         ("attempt_number", "INTEGER NOT NULL DEFAULT 1"),
@@ -374,7 +374,7 @@ def _backfill_import_attempts(connection) -> None:
     )
 
 
-def _create_canonical_generations(connection) -> None:
+def _create_canonical_generations(connection: Connection) -> None:
     connection.exec_driver_sql(
         """
         CREATE TABLE knowledge_canonical_generation (
@@ -418,7 +418,7 @@ def _create_canonical_generations(connection) -> None:
         )
 
 
-def _create_derivations(connection) -> None:
+def _create_derivations(connection: Connection) -> None:
     connection.exec_driver_sql(
         """
         CREATE TABLE knowledge_derivation (

@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine, Row
 
 from ....exceptions import ValidationError
 from ._helpers import _json_object, _table_columns, _table_names
 
 
-def _require_legacy_shape(connection) -> None:
+def _require_legacy_shape(connection: Connection) -> None:
     required = {
         "agent_thread": {"id", "title", "system_prompt", "selected_fq_model_key", "created_at", "updated_at"},
         "agent_turn": {
@@ -129,7 +130,7 @@ def _provider_field(payload: object, key: str) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _install_message_constraints(connection) -> None:
+def _install_message_constraints(connection: Connection) -> None:
     connection.exec_driver_sql(
         """
         CREATE TRIGGER conversation_message_tool_result_guard
@@ -177,7 +178,13 @@ def _install_message_constraints(connection) -> None:
         connection.exec_driver_sql(index_sql)
 
 
-def _copy_thread_messages(connection, thread_id, messages, tool_rows, result_rows) -> None:
+def _copy_thread_messages(
+    connection: Connection,
+    thread_id: str,
+    messages: list[Row[Any]],
+    tool_rows: dict[str, Row[Any]],
+    result_rows: dict[str, Row[Any]],
+) -> None:
     target_sequence = 0
     cut_until_user = False
     for row in messages:
@@ -268,7 +275,7 @@ def _copy_thread_messages(connection, thread_id, messages, tool_rows, result_row
         cut_until_user = False
 
 
-def _create_v15_tables(connection) -> None:
+def _create_v15_tables(connection: Connection) -> None:
     connection.exec_driver_sql(
         """
         CREATE TABLE conversation_thread (
@@ -363,7 +370,7 @@ def _ensure_v15_triggers(engine: Engine) -> None:
         )
 
 
-def _copy_v14_rows(connection) -> None:
+def _copy_v14_rows(connection: Connection) -> None:
     """Rebuild conversation_message rows from legacy agent_message / agent_tool_call.
 
     A tool_call is carried over only when its agent_tool_call and its matching
@@ -406,7 +413,7 @@ def _copy_v14_rows(connection) -> None:
             "FROM agent_message WHERE kind IN ('tool_call_result','TOOL_CALL_RESULT')"
         ).all()
     }
-    messages_by_thread: dict[str, list[tuple]] = {}
+    messages_by_thread: dict[str, list[Row[Any]]] = {}
     for row in connection.exec_driver_sql(
         "SELECT id, thread_id, turn_id, sequence_index, kind, content_blocks, provider_payload, status, created_at "
         "FROM agent_message ORDER BY thread_id, sequence_index, id"

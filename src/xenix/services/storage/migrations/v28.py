@@ -14,10 +14,10 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, overload
 
 import zstandard
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 _TABLES = (
     "project",
@@ -76,6 +76,10 @@ class _References:
         self.paths: dict[str, str] = {}
         self.digests: dict[str, str] = {}
 
+    @overload
+    def identity(self, value: str) -> int: ...
+    @overload
+    def identity(self, value: None) -> None: ...
     def identity(self, value: str | None) -> int | None:
         if value is None:
             return None
@@ -113,7 +117,9 @@ class _References:
         return _TOKEN.sub(lambda match: str(self.ids.get(match[0], match[0])), value)
 
 
-def _collect_identities(connection, tables, rows, refs) -> dict[str, set[str]]:
+def _collect_identities(
+    connection: Connection, tables: list[str], rows: dict[str, list[dict[str, Any]]], refs: _References
+) -> dict[str, set[str]]:
     identity_columns: dict[str, set[str]] = {}
     for table in tables:
         columns = connection.exec_driver_sql(f'PRAGMA table_info("{table}")').all()
@@ -126,7 +132,14 @@ def _collect_identities(connection, tables, rows, refs) -> dict[str, set[str]]:
     return identity_columns
 
 
-def _copy_table(connection, table, definition, rows, identities, refs) -> None:
+def _copy_table(
+    connection: Connection,
+    table: str,
+    definition: str,
+    rows: list[dict[str, Any]],
+    identities: set[str],
+    refs: _References,
+) -> None:
     temporary = f"integer_{table}"
     sql = re.sub(r'CREATE TABLE\s+(?:"[^"]+"|\w+)', f'CREATE TABLE "{temporary}"', definition, count=1, flags=re.I)
     for column in identities:
@@ -281,7 +294,7 @@ def _copy_managed_files(runtime: Path, rows: dict[str, list[dict[str, Any]]], re
 def _rewrite_text_model(path: Path, refs: _References) -> None:
     # Only copied Xenix text analyzers retain Dataset references in the model.
     # Vocabulary, learned weights and historical preparation digests stay intact.
-    import joblib
+    import joblib  # type: ignore[import-untyped]
 
     analyzer = joblib.load(path)
     preparer = getattr(analyzer, "preparer", None)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from ._helpers import _table_columns, _table_names
 
@@ -132,7 +132,7 @@ def migrate_v26_to_v27(engine: Engine) -> int:
     return 27
 
 
-def _backfill_jobs(connection) -> None:
+def _backfill_jobs(connection: Connection) -> None:
     tables = {
         str(row[0]) for row in connection.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'").all()
     }

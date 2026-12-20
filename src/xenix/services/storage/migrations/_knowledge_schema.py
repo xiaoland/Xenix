@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from sqlalchemy.engine import Connection
+
 from ....exceptions import ValidationError
 from ._helpers import _table_columns, _table_names
 
@@ -137,7 +139,7 @@ _ADDITIONS: dict[int, dict[str, list[str]]] = {
 }
 
 
-def require_knowledge_source_shape(connection, version: int) -> None:
+def require_knowledge_source_shape(connection: Connection, version: int) -> None:
     """Reject incomplete databases before advancing a deployed Knowledge edge."""
 
     required: dict[str, set[str]] = {}

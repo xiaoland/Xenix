@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from uuid import uuid4
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from .. import models
 
 
-def _create_provider_history(connection) -> None:
+def _create_provider_history(connection: Connection) -> None:
     connection.exec_driver_sql(
         """
         CREATE TABLE IF NOT EXISTS agent_provider_request (
@@ -54,7 +54,7 @@ def _create_provider_history(connection) -> None:
     )
 
 
-def _backfill_provider_history(connection) -> None:
+def _backfill_provider_history(connection: Connection) -> None:
     thread_rows = connection.exec_driver_sql(
         """
         SELECT id, system_prompt, created_at

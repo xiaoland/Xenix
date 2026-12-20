@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from ._helpers import (
     _evaluation_kind_for_problem_kind,
@@ -233,7 +233,7 @@ def migrate_v9_to_v10(engine: Engine) -> int:
     return 10
 
 
-def _rebuild_trained_models(connection) -> None:
+def _rebuild_trained_models(connection: Connection) -> None:
     rows = connection.exec_driver_sql(
         """
         SELECT
@@ -312,7 +312,7 @@ def _rebuild_trained_models(connection) -> None:
     )
 
 
-def _migrate_column_selection(connection) -> None:
+def _migrate_column_selection(connection: Connection) -> None:
     rows = connection.exec_driver_sql(
         """
         SELECT id, dataset_id, feature_columns, target_columns, created_at
@@ -372,7 +372,7 @@ def _migrate_column_selection(connection) -> None:
     connection.exec_driver_sql("DROP TABLE dataset_column_selection")
 
 
-def _convert_inspection_tasks(connection, table_names) -> None:
+def _convert_inspection_tasks(connection: Connection, table_names: set[str]) -> None:
     inspect_task_ids = [
         str(row[0])
         for row in connection.exec_driver_sql(

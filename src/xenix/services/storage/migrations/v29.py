@@ -2,10 +2,10 @@
 
 import json
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 
-def _backfill_task_origins(connection, tables) -> None:
+def _backfill_task_origins(connection: Connection, tables: set[str]) -> None:
     candidates: dict[int, set[tuple[int, int]]] = {}
     rows = connection.exec_driver_sql(
         "SELECT c.id, c.thread_id, r.value_payload FROM conversation_message c "
