@@ -330,6 +330,7 @@ files = [
     "src/xenix/services/storage/models.py",
     "src/xenix/services/storage/row_defaults.py",
     "src/xenix/services/storage/repositories/__init__.py",
+    "src/xenix/services/storage/repositories/artifacts.py",
     "src/xenix/services/storage/repositories/column_bindings.py",
     "src/xenix/services/storage/repositories/knowledge_tasks.py",
     "src/xenix/services/update_backup.py",
