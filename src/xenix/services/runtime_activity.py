@@ -56,6 +56,7 @@ class ApplicationActivityCoordinator:
             )
 
     def begin_update(self) -> None:
+        """无活动工作时原子关闭准入，忙碌或已关闭则抛 UpdateAdmissionError。"""
         with self._lock:
             if not self._accepting_work:
                 raise UpdateAdmissionError("An update handoff is already in progress.")
@@ -65,6 +66,7 @@ class ApplicationActivityCoordinator:
             self._accepting_work = False
 
     def cancel_update(self) -> None:
+        """只用于安装器接手前的交接失败，恢复接受新工作。"""
         with self._lock:
             self._accepting_work = True
 
