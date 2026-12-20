@@ -117,206 +117,9 @@ function overlayModel(value: unknown, model: Operation) {
 export function createGateway(db: Database, config: Config, clock: Clock) {
   const routes = new Hono<Env>()
 
-  async function terminal(request: AIRequest, usage: Usage | undefined, interrupted: boolean, failure: Failure) {
-    if (usage && !await recordUsage(db, request, usage, interrupted, clock)) return
-    return finish(db, request, clock, failure)
-  }
-
-  function stream(
-    upstream: ReadableStream<Uint8Array>, request: AIRequest, client: AbortSignal,
-    transport: ReturnType<typeof transportSignal>,
-  ) {
-    const channel = new TransformStream<Uint8Array>()
-    const writer = channel.writable.getWriter()
-    const encoder = new TextEncoder()
-    let connected = !client.aborted
-    const disconnect = () => {
-      connected = false
-      void writer.abort().catch(() => undefined)
-    }
-    client.addEventListener('abort', disconnect, { once: true })
-    if (!connected) disconnect()
-    // A reader that stops consuming must not stall the wallet past the processing window.
-    transport.signal.addEventListener('abort', disconnect, { once: true })
-    const send = (text: string) => {
-      if (!connected) return Promise.resolve(false)
-      return writer.write(encoder.encode(text)).then(() => connected, () => {
-        connected = false
-        return false
-      })
-    }
-    const sendError = (code: 'model_failed' | 'service_unavailable') =>
-      send(`event: error\ndata: ${JSON.stringify(errorBody(code, request.requestId))}\n\n`)
-
-    async function transfer() {
-      let forwarded = false
-      let finishedChoice = false
-      let done = false
-      let usage: Usage | undefined
-      let usageFrame: z.infer<typeof chatChunk> | undefined
-      let failure: Failure = 'missing_usage'
-      try {
-        for await (const data of sseData(upstream)) {
-          if (data === '[DONE]') {
-            done = true
-            break
-          }
-          const decodedFrame: unknown = JSON.parse(data)
-          const frame = chatChunk.safeParse(overlayModel(decodedFrame, 'chat'))
-          if (!frame.success) {
-            // Model error bodies stay inside the upstream transport.
-            const claimsUsage = typeof decodedFrame === 'object' && decodedFrame !== null
-              && 'usage' in decodedFrame && decodedFrame.usage !== null
-            if (claimsUsage) usage = undefined
-            failure = claimsUsage ? 'invalid_usage' : 'model_failed'
-            break
-          }
-          const choice = frame.data.choices[0]
-          if (frame.data.usage) {
-            const parsedUsage = tokenUsage(frame.data.usage)
-            if (usage || choice || !validUsage(request, parsedUsage)) {
-              usage = undefined
-              failure = 'invalid_usage'
-              break
-            }
-            usage = parsedUsage
-            usageFrame = frame.data
-            continue
-          }
-          if (choice) {
-            if (usage || finishedChoice) {
-              usage = undefined
-              failure = 'invalid_usage'
-              break
-            }
-            finishedChoice = choice.finish_reason !== null
-          }
-          const sent = await send(`data: ${JSON.stringify(frame.data)}\n\n`)
-          if (sent && choice && usableOutput(choice.delta)) forwarded = true
-        }
-      } catch {
-        failure = 'model_failed'
-      }
-
-      const completed = done && finishedChoice && connected
-      const eligible = completed || forwarded
-      const result = await terminal(request, eligible ? usage : undefined, !completed, failure)
-      if (completed && usage && result?.state === 'settled' && result.outcome === 'completed') {
-        if (await send(`data: ${JSON.stringify(usageFrame)}\n\n`)) await send('data: [DONE]\n\n')
-      } else {
-        await sendError('model_failed')
-      }
-    }
-    // On a database fault the reservation remains durable for recovery; output cannot be marked successful.
-    void transfer().catch(() => sendError('service_unavailable')).finally(async () => {
-      client.removeEventListener('abort', disconnect)
-      transport.signal.removeEventListener('abort', disconnect)
-      transport.close()
-      await writer.close().catch(() => undefined)
-    })
-    return channel.readable
-  }
-
-  async function proxy(
-    c: Context<Env>, operation: Operation,
-  ) {
-    const id = requestId.safeParse(c.req.header('X-Request-ID'))
-    if (!id.success) return fail(c, 'invalid_request')
-    c.header('X-Request-ID', id.data)
-    const account = c.get('account')
-    const statusUrl = `/v1/ai/requests/${id.data}`
-    const model = upstreamModel(config, operation)
-    const parsed = operation === 'chat' ? await body(c, chatRequest) : await body(c, embeddingRequest)
-    if (!parsed.success) return fail(c, 'invalid_request')
-    if (!model) {
-      if (await acceptedRequest(db, account.id, id.data)) return fail(c, 'request_already_accepted', { statusUrl })
-      return fail(c, 'model_unavailable')
-    }
-    const payload = parsed.data
-    const upstream = { ...payload, model }
-    const chat = 'messages' in payload ? payload : undefined
-    const wantsStream = chat?.stream === true
-    const outputLimit = chat ? chat.max_tokens ?? chat.max_completion_tokens ?? config.AI_MAX_OUTPUT_TOKENS : 0
-    if (outputLimit > config.AI_MAX_OUTPUT_TOKENS) return fail(c, 'request_too_large')
-    // Byte-based upper bound for text tokenization, plus framing overhead for message/embedding items.
-    const items = chat ? chat.messages.length + (chat.tools?.length ?? 0)
-      : 'input' in payload && Array.isArray(payload.input) ? payload.input.length : 1
-    const inputLimit = Buffer.byteLength(JSON.stringify(payload)) + 32 + items * 16
-    if (inputLimit > config.AI_MAX_INPUT_TOKENS) return fail(c, 'request_too_large')
-    if (chat) {
-      Object.assign(upstream, { stream: wantsStream })
-      delete (upstream as Partial<typeof chat>).max_tokens
-      delete (upstream as Partial<typeof chat>).max_completion_tokens
-      delete (upstream as Partial<typeof chat>).stream_options
-      Object.assign(upstream, { [config.AI_OUTPUT_PARAMETER]: outputLimit })
-      if (wantsStream) Object.assign(upstream, { stream_options: { include_usage: true } })
-    }
-    const client = c.req.raw.signal
-    const admission = await reserve(db, {
-      accountId: account.id, sessionId: account.sessionId, requestId: id.data, operation, inputLimit, outputLimit,
-      leaseMs: config.AI_TIMEOUT_MS + 5000, concurrency: config.AI_MAX_CONCURRENT,
-    }, clock)
-    if (admission.replay) return fail(c, 'request_already_accepted', { statusUrl })
-    if (admission.error) return fail(c, admission.error)
-    const request = admission.request
-    const transport = transportSignal(client, Math.max(0, request.deadline.getTime() - clock().getTime() - 5000),
-      config.AI_DISCONNECT_GRACE_MS)
-    const path = operation === 'chat' ? '/chat/completions' : '/embeddings'
-    const response = client.aborted ? undefined : await fetch(`${config.MODEL_API_URL!.replace(/\/+$/, '')}${path}`, {
-      method: 'POST', redirect: 'error', signal: transport.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.MODEL_API_KEY}` },
-      body: JSON.stringify(upstream),
-    }).catch(() => undefined)
-    if (!response?.ok || !response.body) {
-      transport.close()
-      await response?.body?.cancel().catch(() => undefined)
-      await terminal(request, undefined, true, 'model_failed')
-      return fail(c, 'model_failed')
-    }
-    if (wantsStream) {
-      if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('text/event-stream')) {
-        transport.close()
-        await response.body.cancel().catch(() => undefined)
-        await terminal(request, undefined, true, 'model_failed')
-        return fail(c, 'model_failed')
-      }
-      return c.body(stream(response.body, request, client, transport), 200, {
-        'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no',
-      })
-    }
-
-    const raw = await jsonResponse(response.body).catch(() => undefined)
-    transport.close()
-    const value = overlayModel(raw, operation)
-    const output = operation === 'chat' ? chatResponse.safeParse(value) : embeddingResponse.safeParse(value)
-    if (!output.success || client.aborted) {
-      const usage = typeof raw === 'object' && raw !== null && 'usage' in raw ? raw.usage : undefined
-      const usageSchema = operation === 'chat' ? modelUsage : embeddingUsage
-      const reason = raw && usage == null ? 'missing_usage'
-        : usage != null && !usageSchema.safeParse(usage).success ? 'invalid_usage' : 'model_failed'
-      await terminal(request, undefined, true, reason)
-      return fail(c, 'model_failed')
-    }
-    const result = output.data
-    if ('data' in result && (
-      result.data.length !== ('input' in payload && Array.isArray(payload.input) ? payload.input.length : 1)
-      || new Set(result.data.map((item) => item.index)).size !== result.data.length
-      || result.data.some((item) => item.index >= result.data.length || item.embedding.length !== config.EMBEDDING_DIMENSIONS)
-    )) {
-      await terminal(request, undefined, true, 'model_failed')
-      return fail(c, 'model_failed')
-    }
-    const usage = tokenUsage(result.usage)
-    if (!validUsage(request, usage)) {
-      await terminal(request, undefined, true, 'invalid_usage')
-      return fail(c, 'model_failed')
-    }
-    const finished = await terminal(request, usage, false, 'model_failed')
-    return finished?.state === 'settled' ? c.json(result) : fail(c, 'model_failed')
-  }
-
-  routes.post('/chat/completions', (c) => proxy(c, 'chat'))
-  routes.post('/embeddings', (c) => proxy(c, 'embedding'))
+  const gateway = { db, config, clock }
+  routes.post('/chat/completions', (c) => proxy(c, gateway, 'chat'))
+  routes.post('/embeddings', (c) => proxy(c, gateway, 'embedding'))
   routes.get('/ai/requests/:requestId', async (c) => {
     const id = requestId.safeParse(c.req.param('requestId'))
     if (!id.success) return fail(c, 'not_found')
@@ -326,4 +129,237 @@ export function createGateway(db: Database, config: Config, clock: Clock) {
   })
 
   return routes
+}
+
+type Gateway = { db: Database; config: Config; clock: Clock }
+type ModelInput = z.output<typeof chatRequest> | z.output<typeof embeddingRequest>
+type Transport = ReturnType<typeof transportSignal>
+
+function planUpstream(config: Config, model: string, payload: ModelInput) {
+  const upstream = { ...payload, model }
+  const chat = 'messages' in payload ? payload : undefined
+  const wantsStream = chat?.stream === true
+  const outputLimit = chat ? chat.max_tokens ?? chat.max_completion_tokens ?? config.AI_MAX_OUTPUT_TOKENS : 0
+  if (outputLimit > config.AI_MAX_OUTPUT_TOKENS) return
+  // Byte-based upper bound for text tokenization, plus framing overhead for message/embedding items.
+  const count = 'input' in payload && Array.isArray(payload.input) ? payload.input.length : 1
+  const items = chat ? chat.messages.length + (chat.tools?.length ?? 0) : count
+  const inputLimit = Buffer.byteLength(JSON.stringify(payload)) + 32 + items * 16
+  if (inputLimit > config.AI_MAX_INPUT_TOKENS) return
+  if (chat) {
+    Object.assign(upstream, { stream: wantsStream })
+    delete (upstream as Partial<typeof chat>).max_tokens
+    delete (upstream as Partial<typeof chat>).max_completion_tokens
+    delete (upstream as Partial<typeof chat>).stream_options
+    Object.assign(upstream, { [config.AI_OUTPUT_PARAMETER]: outputLimit })
+    if (wantsStream) Object.assign(upstream, { stream_options: { include_usage: true } })
+  }
+  return { upstream, wantsStream, inputLimit, outputLimit, embeddingCount: count }
+}
+
+function isEventStream(response: Response) {
+  return response.headers.get('Content-Type')?.toLowerCase().startsWith('text/event-stream')
+}
+
+async function fetchUpstream(config: Config, operation: Operation, upstream: NonNullable<ReturnType<typeof planUpstream>>['upstream'], client: AbortSignal, transport: Transport) {
+  const path = operation === 'chat' ? '/chat/completions' : '/embeddings'
+  return client.aborted ? undefined : fetch(`${config.MODEL_API_URL!.replace(/\/+$/, '')}${path}`, {
+    method: 'POST', redirect: 'error', signal: transport.signal,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.MODEL_API_KEY}` },
+    body: JSON.stringify(upstream),
+  }).catch(() => undefined)
+}
+
+async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
+  const { db, config, clock } = gateway
+  const id = requestId.safeParse(c.req.header('X-Request-ID'))
+  if (!id.success) return fail(c, 'invalid_request')
+  c.header('X-Request-ID', id.data)
+  const account = c.get('account')
+  const statusUrl = `/v1/ai/requests/${id.data}`
+  const model = upstreamModel(config, operation)
+  const parsed = operation === 'chat' ? await body(c, chatRequest) : await body(c, embeddingRequest)
+  if (!parsed.success) return fail(c, 'invalid_request')
+  if (!model) {
+    if (await acceptedRequest(db, account.id, id.data)) return fail(c, 'request_already_accepted', { statusUrl })
+    return fail(c, 'model_unavailable')
+  }
+  const payload = parsed.data
+  const plan = planUpstream(config, model, payload)
+  if (!plan) return fail(c, 'request_too_large')
+  const { upstream, wantsStream, inputLimit, outputLimit, embeddingCount } = plan
+  const client = c.req.raw.signal
+  const admission = await reserve(db, {
+    accountId: account.id, sessionId: account.sessionId, requestId: id.data, operation, inputLimit, outputLimit,
+    leaseMs: config.AI_TIMEOUT_MS + 5000, concurrency: config.AI_MAX_CONCURRENT,
+  }, clock)
+  if (admission.replay) return fail(c, 'request_already_accepted', { statusUrl })
+  if (admission.error) return fail(c, admission.error)
+  const request = admission.request
+  const transport = transportSignal(client, Math.max(0, request.deadline.getTime() - clock().getTime() - 5000),
+    config.AI_DISCONNECT_GRACE_MS)
+  const response = await fetchUpstream(config, operation, upstream, client, transport)
+  if (!response?.ok || !response.body || (wantsStream && !isEventStream(response))) {
+    transport.close()
+    await response?.body?.cancel().catch(() => undefined)
+    await terminal(gateway, request, undefined, true, 'model_failed')
+    return fail(c, 'model_failed')
+  }
+  if (wantsStream) {
+    return c.body(stream(gateway, response.body, request, client, transport), 200, {
+      'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no',
+    })
+  }
+
+  const raw = await jsonResponse(response.body).catch(() => undefined)
+  transport.close()
+  return settleJsonResponse(c, gateway, request, { raw, client, embeddingCount, operation })
+}
+
+
+async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: AIRequest,
+  { raw, client, embeddingCount, operation }: { raw: unknown; client: AbortSignal; embeddingCount: number; operation: Operation },
+) {
+  const value = overlayModel(raw, operation)
+  const output = operation === 'chat' ? chatResponse.safeParse(value) : embeddingResponse.safeParse(value)
+  if (!output.success || client.aborted) {
+    await terminal(gateway, request, undefined, true, invalidJsonReason(raw, operation))
+    return fail(c, 'model_failed')
+  }
+  const result = output.data
+  if ('data' in result && !validEmbeddings(result.data, embeddingCount, gateway.config.EMBEDDING_DIMENSIONS)) {
+    await terminal(gateway, request, undefined, true, 'model_failed')
+    return fail(c, 'model_failed')
+  }
+  const usage = tokenUsage(result.usage)
+  if (!validUsage(request, usage)) {
+    await terminal(gateway, request, undefined, true, 'invalid_usage')
+    return fail(c, 'model_failed')
+  }
+  const finished = await terminal(gateway, request, usage, false, 'model_failed')
+  return finished?.state === 'settled' ? c.json(result) : fail(c, 'model_failed')
+}
+
+function usageField(raw: unknown) {
+  return typeof raw === 'object' && raw !== null && 'usage' in raw ? raw.usage : undefined
+}
+
+function invalidJsonReason(raw: unknown, operation: Operation): Failure {
+  const usage = usageField(raw)
+  const usageSchema = operation === 'chat' ? modelUsage : embeddingUsage
+  if (raw && usage == null) return 'missing_usage'
+  if (usage != null && !usageSchema.safeParse(usage).success) return 'invalid_usage'
+  return 'model_failed'
+}
+
+function validEmbeddings(items: z.output<typeof embeddingResponse>['data'], count: number, dimensions?: number) {
+  return items.length === count && new Set(items.map((item) => item.index)).size === items.length
+    && !items.some((item) => item.index >= items.length || item.embedding.length !== dimensions)
+}
+
+async function terminal({ db, clock }: Gateway, request: AIRequest, usage: Usage | undefined, interrupted: boolean, failure: Failure) {
+  if (usage && !await recordUsage(db, request, usage, interrupted, clock)) return
+  return finish(db, request, clock, failure)
+}
+
+
+type ChatFrame = z.output<typeof chatChunk>
+type ChatProgress = { usage?: Usage; finishedChoice: boolean }
+
+function parseFrame(data: string, request: AIRequest, { usage, finishedChoice }: ChatProgress) {
+  const decoded: unknown = JSON.parse(data)
+  const frame = chatChunk.safeParse(overlayModel(decoded, 'chat'))
+  if (!frame.success) {
+    const claimsUsage = typeof decoded === 'object' && decoded !== null && 'usage' in decoded && decoded.usage !== null
+    return { kind: 'failure', failure: claimsUsage ? 'invalid_usage' : 'model_failed' } as const
+  }
+  const choice = frame.data.choices[0]
+  if (frame.data.usage) {
+    const parsedUsage = tokenUsage(frame.data.usage)
+    if (usage || choice || !validUsage(request, parsedUsage)) return { kind: 'failure', failure: 'invalid_usage' } as const
+    return { kind: 'usage', usage: parsedUsage, frame: frame.data } as const
+  }
+  if (choice && (usage || finishedChoice)) return { kind: 'failure', failure: 'invalid_usage' } as const
+  return { kind: 'output', choice, frame: frame.data } as const
+}
+
+async function relayChat(upstream: ReadableStream<Uint8Array>, request: AIRequest, send: (text: string) => Promise<boolean>) {
+  let forwarded = false
+  let finishedChoice = false
+  let done = false
+  let usage: Usage | undefined
+  let usageFrame: ChatFrame | undefined
+  let failure: Failure = 'missing_usage'
+  try {
+    for await (const data of sseData(upstream)) {
+      if (data === '[DONE]') {
+        done = true
+        break
+      }
+      const frame = parseFrame(data, request, { usage, finishedChoice })
+      if (frame.kind === 'failure') {
+        if (frame.failure === 'invalid_usage') usage = undefined
+        failure = frame.failure
+        break
+      }
+      if (frame.kind === 'usage') {
+        usage = frame.usage
+        usageFrame = frame.frame
+        continue
+      }
+      if (frame.choice) finishedChoice = frame.choice.finish_reason !== null
+      const sent = await send(`data: ${JSON.stringify(frame.frame)}\n\n`)
+      if (sent && frame.choice && usableOutput(frame.choice.delta)) forwarded = true
+    }
+  } catch {
+    failure = 'model_failed'
+  }
+  return { forwarded, finishedChoice, done, usage, usageFrame, failure }
+}
+
+function stream(
+  gateway: Gateway, upstream: ReadableStream<Uint8Array>, request: AIRequest, client: AbortSignal,
+  transport: Transport,
+) {
+  const channel = new TransformStream<Uint8Array>()
+  const writer = channel.writable.getWriter()
+  const encoder = new TextEncoder()
+  let connected = !client.aborted
+  const disconnect = () => {
+    connected = false
+    void writer.abort().catch(() => undefined)
+  }
+  client.addEventListener('abort', disconnect, { once: true })
+  if (!connected) disconnect()
+  // A reader that stops consuming must not stall the wallet past the processing window.
+  transport.signal.addEventListener('abort', disconnect, { once: true })
+  const send = (text: string) => {
+    if (!connected) return Promise.resolve(false)
+    return writer.write(encoder.encode(text)).then(() => connected, () => {
+      connected = false
+      return false
+    })
+  }
+  const sendError = (code: 'model_failed' | 'service_unavailable') =>
+    send(`event: error\ndata: ${JSON.stringify(errorBody(code, request.requestId))}\n\n`)
+
+  async function transfer() {
+    const result = await relayChat(upstream, request, send)
+    const completed = result.done && result.finishedChoice && connected
+    const usage = completed || result.forwarded ? result.usage : undefined
+    const settled = await terminal(gateway, request, usage, !completed, result.failure)
+    if (completed && usage && settled?.state === 'settled' && settled.outcome === 'completed') {
+      if (await send(`data: ${JSON.stringify(result.usageFrame)}\n\n`)) await send('data: [DONE]\n\n')
+    } else {
+      await sendError('model_failed')
+    }
+  }
+  // On a database fault the reservation remains durable for recovery; output cannot be marked successful.
+  void transfer().catch(() => sendError('service_unavailable')).finally(async () => {
+    client.removeEventListener('abort', disconnect)
+    transport.signal.removeEventListener('abort', disconnect)
+    transport.close()
+    await writer.close().catch(() => undefined)
+  })
+  return channel.readable
 }

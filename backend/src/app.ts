@@ -62,12 +62,7 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
     if (auth.controls) app.route('/__dev/auth', auth.controls)
   }
   commerceRoutes(app, commerce, config, wechat)
-  app.post('/v1/billing/webhook', async (c) => {
-    if (!billing) return fail(c, 'service_unavailable')
-    const event = await billing.provider.verifyNotification(Buffer.from(await c.req.arrayBuffer()), c.req.raw.headers)
-    if (event) await commerce.accept(billing.provider, event)
-    return c.json({ received: true })
-  })
+  billingWebhook(app, billing, commerce)
 
   // /v1 下的私有路由共享同一个会话检查，支付通知在上方独立验签。
   const authenticated = new Hono<Env>()
@@ -75,6 +70,24 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
   authenticated.route('/', auth.privateRoutes)
   authenticated.route('/', createGateway(db, config, clock))
   authenticated.route('/', accountQueries(db, config, clock, Boolean(billing)))
+  billingAccountRoutes(authenticated, billing, db, clock)
+  app.route('/v1', authenticated)
+  return Object.assign(app, { commerce })
+}
+
+
+type LegacyBilling = ReturnType<typeof createBilling>
+
+function billingWebhook(app: Hono<Env>, billing: LegacyBilling, commerce: Commerce) {
+  app.post('/v1/billing/webhook', async (c) => {
+    if (!billing) return fail(c, 'service_unavailable')
+    const event = await billing.provider.verifyNotification(Buffer.from(await c.req.arrayBuffer()), c.req.raw.headers)
+    if (event) await commerce.accept(billing.provider, event)
+    return c.json({ received: true })
+  })
+}
+
+function billingAccountRoutes(authenticated: Hono<Env>, billing: LegacyBilling, db: Database, clock: Clock) {
   authenticated.post('/billing/checkout', async (c) => {
     if (!billing) return fail(c, 'billing_unavailable')
     const input = await body(c, checkoutRequest)
@@ -88,6 +101,4 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
     const url = await billing?.portal(c.get('account').id)
     return url ? c.json({ url }) : fail(c, 'not_found')
   })
-  app.route('/v1', authenticated)
-  return Object.assign(app, { commerce })
 }

@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } fr
 import { lockAccount, lockActiveSession, type Account } from './accounts'
 import type { Database, Transaction } from './db'
 import { BusinessError } from './http'
-import type { Channel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote } from './payments'
+import type { Channel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote, PaymentFact, RefundFact } from './payments'
 import { creditLots, discrepancies, orders, paymentEvents, planPeriods, products, quotes, refunds } from './schema'
 import type { Clock } from './clock'
 import { grantCredits, moveCredits } from './wallet'
@@ -102,13 +102,20 @@ export async function freezeRefund(tx: Transaction, id: string, clock: Clock) {
   return refundView(refund!)
 }
 
-async function discrepancy(tx: Transaction, scope: Scope, kind: string, reference: string, now: Date, fact?: Fact) {
-  const { channel, merchant } = scope
-  await tx.insert(discrepancies).values({ channel, merchant, kind, reference, status: 'open', createdAt: now, fact })
-    .onConflictDoUpdate({
-      target: [discrepancies.channel, discrepancies.merchant, discrepancies.kind, discrepancies.reference],
-      set: { status: 'open' },
-    })
+function discrepanciesFor(tx: Transaction, { channel, merchant }: Scope, now: Date) {
+  return async function openIssue(kind: string, reference: string, fact?: Fact) {
+    await tx.insert(discrepancies).values({ channel, merchant, kind, reference, status: 'open', createdAt: now, fact })
+      .onConflictDoUpdate({
+        target: [discrepancies.channel, discrepancies.merchant, discrepancies.kind, discrepancies.reference],
+        set: { status: 'open' },
+      })
+    return false
+  }
+}
+
+function matchesOrder(order: Order | undefined, scope: Scope, fact: PaymentFact | RefundFact): order is Order {
+  return Boolean(order && order.channel === scope.channel && order.merchant === scope.merchant
+    && order.quote.amount === fact.amount && order.quote.currency === fact.currency)
 }
 
 async function claimExternalId(tx: Transaction, order: Order, externalId: string, refundId?: string) {
@@ -123,41 +130,42 @@ async function claimExternalId(tx: Transaction, order: Order, externalId: string
 
 // Called for verified callbacks, merchant lookups and bill rows. Never infer a terminal outcome from a timeout.
 async function applyFact(tx: Transaction, scope: Scope, fact: Fact, now: Date, expected?: { orderId: string; refundId?: string }) {
-  if (fact.kind === 'external_refund') {
-    await discrepancy(tx, scope, 'external_refund', fact.providerRefundId, now, fact)
-    return false
-  }
-  const reference = fact.kind === 'refund' ? fact.refundId : fact.orderId
-  const issue = async (kind: string) => {
-    await discrepancy(tx, scope, kind, reference, now, fact)
-    return false
-  }
+  const recordIssue = discrepanciesFor(tx, scope, now)
+  if (fact.kind === 'external_refund') return recordIssue('external_refund', fact.providerRefundId, fact)
+  const refundId = fact.kind === 'refund' ? fact.refundId : undefined
+  const issue = (kind: string) => recordIssue(kind, refundId ?? fact.orderId, fact)
   if (expected && (expected.orderId !== fact.orderId ||
-    expected.refundId !== (fact.kind === 'refund' ? fact.refundId : undefined))) return issue('reference_mismatch')
+    expected.refundId !== refundId)) return issue('reference_mismatch')
   const [match] = await tx.select({ accountId: orders.accountId }).from(orders).where(byId(fact.orderId))
   if (!match) return issue('unknown_order')
   await lockAccount(tx, match.accountId)
   const [order] = await tx.select().from(orders).where(byId(fact.orderId))
-  if (!order || order.channel !== scope.channel || order.merchant !== scope.merchant
-      || order.quote.amount !== fact.amount || order.quote.currency !== fact.currency) return issue('payment_mismatch')
-  if (fact.kind === 'payment') {
-    const open = order.status === 'pending_payment' || order.status === 'closing'
-    if (fact.status === 'paid') {
-      if (order.transactionId === fact.transactionId) return true
-      if (!open || !await claimExternalId(tx, order, fact.transactionId)) return issue('payment_conflict')
-      await tx.update(orders).set({
-        status: 'paid', transactionId: fact.transactionId, paidAt: now, action: null, nextCheck: now,
-      }).where(byId(order.id))
-    } else if (fact.status === 'closed') {
-      if (order.transactionId) return issue('close_after_payment')
-      if (open) await tx.update(orders).set({ status: 'closed', action: null }).where(byId(order.id))
-    } else if (order.status === 'pending_payment') {
-      if (order.providerId && order.providerId !== fact.providerId) return issue('provider_id_mismatch')
-      await tx.update(orders).set({ providerId: fact.providerId, action: fact.action ?? order.action }).where(byId(order.id))
-    }
-    return true
-  }
+  if (!matchesOrder(order, scope, fact)) return issue('payment_mismatch')
+  const state = { order, now, issue }
+  return fact.kind === 'payment' ? applyPayment(tx, state, fact) : applyRefund(tx, state, fact)
+}
 
+type OrderUpdate = { order: Order; now: Date; issue: (kind: string) => Promise<boolean> }
+
+async function applyPayment(tx: Transaction, { order, now, issue }: OrderUpdate, fact: PaymentFact) {
+  const open = order.status === 'pending_payment' || order.status === 'closing'
+  if (fact.status === 'paid') {
+    if (order.transactionId === fact.transactionId) return true
+    if (!open || !await claimExternalId(tx, order, fact.transactionId)) return issue('payment_conflict')
+    await tx.update(orders).set({
+      status: 'paid', transactionId: fact.transactionId, paidAt: now, action: null, nextCheck: now,
+    }).where(byId(order.id))
+  } else if (fact.status === 'closed') {
+    if (order.transactionId) return issue('close_after_payment')
+    if (open) await tx.update(orders).set({ status: 'closed', action: null }).where(byId(order.id))
+  } else if (order.status === 'pending_payment') {
+    if (order.providerId && order.providerId !== fact.providerId) return issue('provider_id_mismatch')
+    await tx.update(orders).set({ providerId: fact.providerId, action: fact.action ?? order.action }).where(byId(order.id))
+  }
+  return true
+}
+
+async function applyRefund(tx: Transaction, { order, now, issue }: OrderUpdate, fact: RefundFact) {
   const [record] = await tx.select().from(refunds).where(eq(refunds.id, fact.refundId))
   if (!record || record.orderId !== order.id || order.transactionId !== fact.transactionId
       || record.amount !== fact.amount || record.currency !== fact.currency
@@ -168,18 +176,22 @@ async function applyFact(tx: Transaction, scope: Scope, fact: Fact, now: Date, e
   }
   if (fact.status === 'abnormal' || order.status !== 'refund_pending'
       || !await claimExternalId(tx, order, fact.providerRefundId, record.id)) return issue('refund_conflict')
-  if (fact.status !== 'pending') {
-    const [lot] = await tx.select().from(creditLots).where(orderLot(order.id))
-    if (!lot || lot.accountId !== order.accountId || lot.frozen !== order.quote.credits) return issue('frozen_mismatch')
-    const success = fact.status === 'succeeded'
-    await moveCredits(tx, lot, success ? 'refund_revoke' : 'refund_release', record.id, now)
-    if (order.family) await tx.update(planPeriods).set({ status: success ? 'revoked' : 'granted' })
-      .where(eq(planPeriods.orderId, order.id))
-    await tx.update(orders).set({ status: success ? 'refunded' : 'fulfilled' }).where(byId(order.id))
+  if (fact.status !== 'pending' && !await settleRefund(tx, { order, now, issue }, record.id, fact.status === 'succeeded')) {
+    return false
   }
   await tx.update(refunds).set({
     providerRefundId: fact.providerRefundId, status: fact.status, finishedAt: fact.status === 'pending' ? null : now,
   }).where(eq(refunds.id, record.id))
+  return true
+}
+
+async function settleRefund(tx: Transaction, { order, now, issue }: OrderUpdate, refundId: string, success: boolean) {
+  const [lot] = await tx.select().from(creditLots).where(orderLot(order.id))
+  if (!lot || lot.accountId !== order.accountId || lot.frozen !== order.quote.credits) return issue('frozen_mismatch')
+  await moveCredits(tx, lot, success ? 'refund_revoke' : 'refund_release', refundId, now)
+  if (order.family) await tx.update(planPeriods).set({ status: success ? 'revoked' : 'granted' })
+    .where(eq(planPeriods.orderId, order.id))
+  await tx.update(orders).set({ status: success ? 'refunded' : 'fulfilled' }).where(byId(order.id))
   return true
 }
 
@@ -245,7 +257,9 @@ export class Commerce {
       if (!inserted) {
         const [existing] = await tx.select().from(paymentEvents).where(and(eq(paymentEvents.channel, channel),
           eq(paymentEvents.merchant, merchant), eq(paymentEvents.eventId, eventId)))
-        if (!isDeepStrictEqual(existing!.fact, fact)) await discrepancy(tx, provider, 'event_conflict', eventId, this.clock(), fact)
+        if (!isDeepStrictEqual(existing!.fact, fact)) {
+          await discrepanciesFor(tx, provider, this.clock())('event_conflict', eventId, fact)
+        }
       }
     })
   }
@@ -334,41 +348,41 @@ export async function reconcile(tx: Transaction, provider: PaymentProvider, date
   const start = new Date(date)
   const end = new Date(start.getTime() + day)
   const seen = new Set<string>()
+  const issue = discrepanciesFor(tx, provider, now)
   for (const fact of facts) {
     if (fact.kind === 'external_refund') {
-      await discrepancy(tx, provider, 'external_refund', fact.providerRefundId, now, fact)
+      await issue('external_refund', fact.providerRefundId, fact)
       continue
     }
     const reference = fact.kind === 'payment' ? fact.orderId : fact.refundId
     seen.add(fact.kind + reference)
-    const [row] = await tx.select().from(orders).where(byId(fact.orderId))
-    if (!row || row.channel !== channel || row.merchant !== merchant
-        || row.quote.amount !== fact.amount || row.quote.currency !== fact.currency) {
-      await discrepancy(tx, provider, 'bill_mismatch', reference, now, fact)
+    const [order] = await tx.select().from(orders).where(byId(fact.orderId))
+    if (!matchesOrder(order, provider, fact)) {
+      await issue('bill_mismatch', reference, fact)
       continue
     }
-    if (fact.kind === 'payment') {
-      if (fact.status !== 'paid' || row.transactionId !== fact.transactionId || !await delivered(tx, row)) {
-        await discrepancy(tx, provider, 'payment_delivery', reference, now, fact)
-      }
-    } else {
-      const [record] = await tx.select().from(refunds).where(eq(refunds.id, fact.refundId))
-      if (!record || record.orderId !== row.id || row.transactionId !== fact.transactionId
-          || record.providerRefundId !== fact.providerRefundId || record.status !== fact.status
-          || !await delivered(tx, row)) await discrepancy(tx, provider, 'refund_delivery', reference, now, fact)
-    }
+    if (!await billDelivered(tx, order, fact)) await issue(fact.kind + '_delivery', reference, fact)
   }
   // Also check the reverse direction. Local recognition may occur on a different day from the bill.
   const paid = await tx.select().from(orders).where(and(eq(orders.channel, channel), eq(orders.merchant, merchant),
     gte(orders.paidAt, start), lt(orders.paidAt, end)))
   for (const row of paid) {
-    if (!seen.has('payment' + row.id)) await discrepancy(tx, provider, 'missing_payment_bill', row.id, now)
+    if (!seen.has('payment' + row.id)) await issue('missing_payment_bill', row.id)
   }
   const returned = await tx.select().from(refunds).where(and(eq(refunds.channel, channel), eq(refunds.merchant, merchant),
     eq(refunds.status, 'succeeded'), gte(refunds.finishedAt, start), lt(refunds.finishedAt, end)))
   for (const row of returned) {
-    if (!seen.has('refund' + row.id)) await discrepancy(tx, provider, 'missing_refund_bill', row.id, now)
+    if (!seen.has('refund' + row.id)) await issue('missing_refund_bill', row.id)
   }
+}
+
+async function billDelivered(tx: Transaction, order: Order, fact: PaymentFact | RefundFact) {
+  if (fact.kind === 'payment') {
+    return fact.status === 'paid' && order.transactionId === fact.transactionId && await delivered(tx, order)
+  }
+  const [record] = await tx.select().from(refunds).where(eq(refunds.id, fact.refundId))
+  return record && record.orderId === order.id && order.transactionId === fact.transactionId
+    && record.providerRefundId === fact.providerRefundId && record.status === fact.status && await delivered(tx, order)
 }
 
 // Only replay a verified bill against the original references. Contradictory terminal facts require review.

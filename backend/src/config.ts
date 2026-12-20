@@ -6,7 +6,7 @@ const httpUrl = z.url({ protocol: /^https?$/ })
 const provider = z.enum(['disabled', 'double']).default('disabled')
 export const loopback = (host: string) => ['127.0.0.1', '::1', 'localhost', '[::1]'].includes(host)
 
-const configSchema = z.object({
+const envSchema = z.object({
   DATABASE_URL: z.url(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   HOST: z.string().default('127.0.0.1'),
@@ -40,12 +40,12 @@ const configSchema = z.object({
   STRIPE_SUBSCRIPTION_PRICE: z.string().startsWith('price_').optional(),
   STRIPE_SUBSCRIPTION_CREDITS: integer(1, 1_000_000).default(1000),
   BILLING_RETURN_URL: httpUrl.optional(),
-}).superRefine((config, ctx) => {
-  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
-  if (Boolean(config.ADMIN_TOKEN) !== Boolean(config.ADMIN_ACTOR)) issue('ADMIN_ACTOR', 'Configure operator and token together')
-  if (config.WECHAT_PAY_PROVIDER === 'double' && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {
-    issue('WECHAT_PAY_PROVIDER', 'Payment doubles require development or test mode and a loopback listener')
-  }
+})
+
+export type Config = z.infer<typeof envSchema>
+type ConfigIssue = (path: string, message: string) => void
+
+function validateModels(config: Config, issue: ConfigIssue) {
   if (config.CHAT_MODEL || config.EMBEDDING_MODEL) {
     for (const key of ['MODEL_API_URL', 'MODEL_API_KEY'] as const) {
       if (!config[key]) issue(key, 'Required for the model gateway')
@@ -53,6 +53,9 @@ const configSchema = z.object({
   }
   if (config.EMBEDDING_MODEL && !config.EMBEDDING_DIMENSIONS) issue('EMBEDDING_DIMENSIONS', 'Required for embeddings')
   if (config.EMBEDDING_MODEL && !config.EMBEDDING_PROFILE) issue('EMBEDDING_PROFILE', 'Required for embeddings')
+}
+
+function validateBilling(config: Config, issue: ConfigIssue) {
   const stripeKeys = [
     'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_TOPUP_PRICE',
     'STRIPE_SUBSCRIPTION_PRICE', 'BILLING_RETURN_URL',
@@ -60,9 +63,9 @@ const configSchema = z.object({
   if (stripeKeys.some((key) => config[key])) {
     for (const key of stripeKeys) if (!config[key]) issue(key, 'Required for billing')
   }
-  if (!loopback(config.HOST) && !config.SIGNUP_INVITE_CODE) {
-    issue('SIGNUP_INVITE_CODE', 'Required on a non-loopback server')
-  }
+}
+
+function validateLogin(config: Config, issue: ConfigIssue) {
   const double = [config.EMAIL_PROVIDER, config.SMS_PROVIDER, config.WECHAT_LOGIN_PROVIDER].includes('double')
   if (double && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {
     issue('NODE_ENV', 'Login doubles require development or test mode and a loopback listener')
@@ -71,9 +74,21 @@ const configSchema = z.object({
   if (double && config.AUTH_PUBLIC_ORIGIN && !loopback(new URL(config.AUTH_PUBLIC_ORIGIN).hostname)) {
     issue('AUTH_PUBLIC_ORIGIN', 'Login doubles require a loopback origin')
   }
-})
+}
 
-export type Config = z.infer<typeof configSchema>
+const configSchema = envSchema.superRefine((config, ctx) => {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+  if (Boolean(config.ADMIN_TOKEN) !== Boolean(config.ADMIN_ACTOR)) issue('ADMIN_ACTOR', 'Configure operator and token together')
+  if (config.WECHAT_PAY_PROVIDER === 'double' && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {
+    issue('WECHAT_PAY_PROVIDER', 'Payment doubles require development or test mode and a loopback listener')
+  }
+  validateModels(config, issue)
+  validateBilling(config, issue)
+  if (!loopback(config.HOST) && !config.SIGNUP_INVITE_CODE) {
+    issue('SIGNUP_INVITE_CODE', 'Required on a non-loopback server')
+  }
+  validateLogin(config, issue)
+})
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = configSchema.safeParse(env)

@@ -23,29 +23,19 @@ function decodeCursor(cursor: string) {
 
 type ModelAvailability = Pick<Config, 'CHAT_MODEL' | 'EMBEDDING_MODEL' | 'EMBEDDING_DIMENSIONS' | 'EMBEDDING_PROFILE'>
 
+function usagePosition(cursor?: string) {
+  if (cursor === undefined) return undefined
+  const [date, id, extra] = decodeCursor(cursor).split('~')
+  const before = cursorDate.safeParse(date)
+  const last = cursorId.safeParse(id)
+  if (!before.success || !last.success || extra !== undefined) return null
+  return { at: new Date(before.data), id: last.data }
+}
+
 /** 仅挂在已认证路由下。账号来自会话，流水按账本编号、用量按完成时间和请求编号翻页。 */
 export function accountQueries(db: Database, config: ModelAvailability, clock: Clock, billingEnabled: boolean) {
   const routes = new Hono<Env>()
-  routes.get('/me', async (c) => {
-    const { id } = c.get('account')
-    const now = clock()
-    const [email, balance, chatRate, embeddingRate, paymentProfiles, planPeriods] = await Promise.all([
-      verifiedEmail(db, id), walletBalance(db, id, now),
-      config.CHAT_MODEL ? currentRate(db, 'chat', now) : undefined,
-      config.EMBEDDING_MODEL ? currentRate(db, 'embedding', now) : undefined,
-      db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.accountId, id)),
-      planSummary(db, id, now),
-    ])
-    return c.json({
-      id, email: email ?? null, credits: balance.available,
-      subscription: paymentProfiles.find(({ status }) => ['active', 'trialing'].includes(status))?.status ?? null,
-      billing: billingEnabled, billingPortal: billingEnabled && paymentProfiles.length > 0,
-      entitlements: { byok: false }, planPeriods,
-      chat: Boolean(chatRate),
-      embeddingDimensions: embeddingRate ? config.EMBEDDING_DIMENSIONS! : null,
-      embeddingProfile: embeddingRate ? config.EMBEDDING_PROFILE! : null,
-    } satisfies z.output<typeof meResponse>)
-  })
+  profileRoute(routes, db, config, clock, billingEnabled)
   routes.get('/wallet', async (c) => {
     const balance = await walletBalance(db, c.get('account').id, clock())
     return c.json(balance satisfies z.output<typeof walletResponse>)
@@ -74,14 +64,12 @@ export function accountQueries(db: Database, config: ModelAvailability, clock: C
     const query = pageQuery.safeParse(c.req.query())
     if (!query.success) return fail(c, 'invalid_cursor')
     const { cursor, limit = 50 } = query.data
-    const [date, id, extra] = cursor === undefined ? [] : decodeCursor(cursor).split('~')
-    const before = cursorDate.safeParse(date)
-    const last = cursorId.safeParse(id)
-    if (cursor !== undefined && (!before.success || !last.success || extra !== undefined)) return fail(c, 'invalid_cursor')
-    const at = before.success ? new Date(before.data) : undefined
+    const position = usagePosition(cursor)
+    if (position === null) return fail(c, 'invalid_cursor')
     const rows = await db.select().from(aiRequests).where(and(
       eq(aiRequests.accountId, c.get('account').id), isNotNull(aiRequests.finishedAt),
-      at && last.success ? or(lt(aiRequests.finishedAt, at), and(eq(aiRequests.finishedAt, at), lt(aiRequests.id, last.data))) : undefined,
+      position ? or(lt(aiRequests.finishedAt, position.at),
+        and(eq(aiRequests.finishedAt, position.at), lt(aiRequests.id, position.id))) : undefined,
     )).orderBy(desc(aiRequests.finishedAt), desc(aiRequests.id)).limit(limit + 1)
     return c.json({
       items: rows.slice(0, limit).map(requestSummary),
@@ -89,4 +77,28 @@ export function accountQueries(db: Database, config: ModelAvailability, clock: C
     } satisfies z.output<typeof usageResponse>)
   })
   return routes
+}
+
+
+function profileRoute(routes: Hono<Env>, db: Database, config: ModelAvailability, clock: Clock, billingEnabled: boolean) {
+  routes.get('/me', async (c) => {
+    const { id } = c.get('account')
+    const now = clock()
+    const [email, balance, chatRate, embeddingRate, paymentProfiles, planPeriods] = await Promise.all([
+      verifiedEmail(db, id), walletBalance(db, id, now),
+      config.CHAT_MODEL ? currentRate(db, 'chat', now) : undefined,
+      config.EMBEDDING_MODEL ? currentRate(db, 'embedding', now) : undefined,
+      db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.accountId, id)),
+      planSummary(db, id, now),
+    ])
+    return c.json({
+      id, email: email ?? null, credits: balance.available,
+      subscription: paymentProfiles.find(({ status }) => ['active', 'trialing'].includes(status))?.status ?? null,
+      billing: billingEnabled, billingPortal: billingEnabled && paymentProfiles.length > 0,
+      entitlements: { byok: false }, planPeriods,
+      chat: Boolean(chatRate),
+      embeddingDimensions: embeddingRate ? config.EMBEDDING_DIMENSIONS! : null,
+      embeddingProfile: embeddingRate ? config.EMBEDDING_PROFILE! : null,
+    } satisfies z.output<typeof meResponse>)
+  })
 }
