@@ -91,80 +91,11 @@ class OpenAICompatibleChatProvider:
             tools,
             stream=True,
         )
-        text_parts: list[str] = []
-        reasoning_parts: list[str] = []
-        refusal_parts: list[str] = []
-        raw_chunks: list[dict[str, Any]] = []
-        tool_call_accumulator: dict[int, dict[str, Any]] = {}
-        seen_choice = False
-        usage_payload: dict[str, Any] | None = None
-        for chunk in self._post_stream(payload):
-            if not isinstance(chunk, dict):
-                raise ValidationError("LLM provider stream chunk must be an object.")
-            raw_chunks.append(chunk)
-            chunk_usage = openai_codec.normalize_usage_payload(chunk.get("usage"))
-            if chunk_usage is not None:
-                usage_payload = chunk_usage
-            choices = chunk.get("choices")
-            if choices is None:
-                choices = []
-            if not isinstance(choices, list):
-                raise ValidationError("LLM provider stream choices must be an array.")
-            if not choices:
-                # OpenAI's include_usage terminal chunk has no choices.  It is
-                # valid only after at least one selected choice was observed.
-                if not seen_choice:
-                    continue
-                continue
-            if len(choices) != 1:
-                raise ValidationError("LLM provider stream must contain exactly one choice.")
-            choice = choices[0]
-            if not isinstance(choice, dict):
-                raise ValidationError("LLM provider stream choice must be an object.")
-            seen_choice = True
-            delta = choice.get("delta")
-            if not isinstance(delta, dict):
-                raise ValidationError("LLM provider stream delta must be an object.")
-            content = openai_codec.optional_text(delta, "content")
-            reasoning = openai_codec.optional_text(delta, "reasoning_content")
-            refusal = openai_codec.optional_text(delta, "refusal")
-            if content:
-                text_parts.append(content)
-                # The LLMService buffers this event while a request may retry.
-                yield ProviderStreamEvent(delta_text=content, raw_payload=chunk)
-            if reasoning:
-                reasoning_parts.append(reasoning)
-            if refusal:
-                refusal_parts.append(refusal)
-            tool_call_deltas = delta.get("tool_calls")
-            if tool_call_deltas is None:
-                tool_call_deltas = []
-            if not isinstance(tool_call_deltas, list):
-                raise ValidationError("LLM provider stream tool_calls must be an array.")
-            if tool_call_deltas:
-                openai_codec.accumulate_tool_call_deltas(tool_call_accumulator, tool_call_deltas)
-                yield ProviderStreamEvent(tool_call_delta=True, raw_payload=chunk)
+        yield from openai_codec.parse_chat_stream(self._post_stream(payload))
 
-        text = "".join(text_parts)
-        reasoning = "".join(reasoning_parts)
-        refusal = "".join(refusal_parts)
-        raw_message: dict[str, Any] = {
-            "content": text or None,
-            "reasoning_content": reasoning or None,
-            "refusal": refusal or None,
-            "tool_calls": openai_codec.stream_tool_calls(tool_call_accumulator),
-        }
-        normalized = openai_codec.parse_chat_completion(
-            {"choices": [{"message": raw_message}]},
-        )
-        yield ProviderStreamEvent(
-            response=normalized.model_copy(
-                update={
-                    "usage_payload": usage_payload,
-                    "raw_payload": {"chunks": raw_chunks},
-                }
-            )
-        )
+    def _build_messages(self, rows: list[ProviderMessage]) -> list[dict[str, Any]]:
+        """Gateway adapters may specialize the wire representation of assistant refusals."""
+        return openai_codec.build_messages(rows)
 
     def _build_payload(
         self,
@@ -175,7 +106,7 @@ class OpenAICompatibleChatProvider:
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self._model,
-            "messages": openai_codec.build_messages(messages),
+            "messages": self._build_messages(messages),
         }
         if tools:
             payload["tools"] = [

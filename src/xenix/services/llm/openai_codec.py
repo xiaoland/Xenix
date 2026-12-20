@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any
 
 from ...exceptions import ValidationError
@@ -15,6 +16,7 @@ from .messages import (
 from .provider_protocol import (
     ProviderMessage,
     ProviderResponse,
+    ProviderStreamEvent,
     ProviderToolCall,
 )
 from .tool_protocol import (
@@ -41,64 +43,109 @@ def parse_chat_completion(raw: object) -> ProviderResponse:
     choice = choices[0]
     if not isinstance(choice, dict) or not isinstance(choice.get("message"), dict):
         raise ValidationError("LLM provider response choice/message shape is invalid.")
-    message = choice["message"]
+    return _assistant_response(
+        choice["message"],
+        usage_payload=normalize_usage_payload(raw.get("usage")),
+        raw_payload=raw,
+    )
+
+
+def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]:
+    """Emit incremental text/call signals and one final response with the original chunks."""
+    text_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    refusal_parts: list[str] = []
+    raw_chunks: list[dict[str, Any]] = []
+    tool_call_accumulator: dict[int, dict[str, Any]] = {}
+    usage_payload: dict[str, Any] | None = None
+    for chunk in chunks:
+        if not isinstance(chunk, dict):
+            raise ValidationError("LLM provider stream chunk must be an object.")
+        raw_chunks.append(chunk)
+        chunk_usage = normalize_usage_payload(chunk.get("usage"))
+        if chunk_usage is not None:
+            usage_payload = chunk_usage
+        delta = _stream_delta(chunk)
+        if delta is None:
+            continue
+        content = optional_text(delta, "content")
+        reasoning = optional_text(delta, "reasoning_content")
+        refusal = optional_text(delta, "refusal")
+        if content:
+            text_parts.append(content)
+            # The LLMService buffers this event while a request may retry.
+            yield ProviderStreamEvent(delta_text=content, raw_payload=chunk)
+        if reasoning:
+            reasoning_parts.append(reasoning)
+        if refusal:
+            refusal_parts.append(refusal)
+        tool_call_deltas = delta.get("tool_calls")
+        if tool_call_deltas is None:
+            tool_call_deltas = []
+        if not isinstance(tool_call_deltas, list):
+            raise ValidationError("LLM provider stream tool_calls must be an array.")
+        if tool_call_deltas:
+            accumulate_tool_call_deltas(tool_call_accumulator, tool_call_deltas)
+            yield ProviderStreamEvent(tool_call_delta=True, raw_payload=chunk)
+
+    text = "".join(text_parts)
+    reasoning = "".join(reasoning_parts)
+    refusal = "".join(refusal_parts)
+    raw_message: dict[str, Any] = {
+        "content": text or None,
+        "reasoning_content": reasoning or None,
+        "refusal": refusal or None,
+        "tool_calls": stream_tool_calls(tool_call_accumulator),
+    }
+    yield ProviderStreamEvent(
+        response=_assistant_response(
+            raw_message,
+            usage_payload=usage_payload,
+            raw_payload={"chunks": raw_chunks},
+        )
+    )
+
+
+def _stream_delta(chunk: dict[str, Any]) -> dict[str, Any] | None:
+    choices = chunk.get("choices")
+    if choices is None or choices == []:
+        # Some providers report usage in a terminal chunk without choices.
+        return None
+    if not isinstance(choices, list):
+        raise ValidationError("LLM provider stream choices must be an array.")
+    if len(choices) != 1:
+        raise ValidationError("LLM provider stream must contain exactly one choice.")
+    choice = choices[0]
+    if not isinstance(choice, dict):
+        raise ValidationError("LLM provider stream choice must be an object.")
+    delta = choice.get("delta")
+    if not isinstance(delta, dict):
+        raise ValidationError("LLM provider stream delta must be an object.")
+    return delta
+
+
+def _assistant_response(
+    message: dict[str, Any],
+    *,
+    usage_payload: dict[str, Any] | None,
+    raw_payload: dict[str, Any],
+) -> ProviderResponse:
     content = optional_text(message, "content")
     reasoning = optional_text(message, "reasoning_content")
     refusal = optional_text(message, "refusal")
-    raw_tool_calls = message.get("tool_calls")
-    if raw_tool_calls is None:
-        raw_tool_calls = []
-    if not isinstance(raw_tool_calls, list):
-        raise ValidationError("LLM provider tool_calls must be an array.")
-    if len(raw_tool_calls) > MAX_TOOL_CALLS:
-        raise ValidationError(
-            f"LLM provider returned more than {MAX_TOOL_CALLS} tool calls.",
-            error_code="llm_tool_call_limit_exceeded",
-        )
-    seen_ids: set[str] = set()
     tool_calls: list[ProviderToolCall] = []
     output_items: list[ProviderOutputItem] = []
     if content or reasoning or refusal:
         output_items.append(AssistantOutputItem(text=content, reasoning=reasoning, refusal=refusal))
-    for call in raw_tool_calls:
-        if not isinstance(call, dict):
-            raise ValidationError("LLM provider tool call must be an object.")
-        call_id = call.get("id")
-        if not isinstance(call_id, str) or not call_id.strip():
-            raise ValidationError("LLM provider tool call ID cannot be blank.")
-        call_id = call_id.strip()
-        if call_id in seen_ids:
-            raise ValidationError(f"LLM provider tool call ID '{call_id}' is duplicated.")
-        seen_ids.add(call_id)
-        function = call.get("function")
-        if not isinstance(function, dict):
-            raise ValidationError("LLM provider tool call function must be an object.")
-        provider_name = function.get("name")
-        if not isinstance(provider_name, str) or not provider_name.strip():
-            raise ValidationError("LLM provider tool name cannot be blank.")
-        provider_name = provider_name.strip()
-        raw_arguments = function.get("arguments", "{}")
-        arguments = _parse_arguments(raw_arguments, provider_name)
-        stream_index = call.get("index")
-        if stream_index is not None and (
-            isinstance(stream_index, bool) or not isinstance(stream_index, int) or stream_index < 0
-        ):
-            raise ValidationError("LLM provider tool call index is invalid.")
-        tool_call = ProviderToolCall(
-            provider_call_id=call_id,
-            tool_name=provider_name,
-            provider_name=provider_name,
-            arguments=arguments,
-            stream_index=stream_index,
-        )
-        tool_calls.append(tool_call)
-        output_items.append(
-            ToolCallOutputItem(
-                provider_call_id=call_id,
-                tool_name=provider_name,
-                provider_name=provider_name,
-                arguments=arguments,
-                stream_index=stream_index,
+    for call in _tool_call_items(message.get("tool_calls")):
+        output_items.append(call)
+        tool_calls.append(
+            ProviderToolCall(
+                provider_call_id=call.provider_call_id,
+                tool_name=call.tool_name,
+                provider_name=call.provider_name,
+                arguments=call.arguments,
+                stream_index=call.stream_index,
             )
         )
     if not output_items:
@@ -110,9 +157,57 @@ def parse_chat_completion(raw: object) -> ProviderResponse:
     return ProviderResponse(
         assistant_content_blocks=content_blocks,
         tool_calls=tool_calls,
-        usage_payload=normalize_usage_payload(raw.get("usage")),
-        raw_payload=raw,
+        usage_payload=usage_payload,
+        raw_payload=raw_payload,
         output_items=output_items,
+    )
+
+
+def _tool_call_items(raw_tool_calls: object) -> Iterator[ToolCallOutputItem]:
+    if raw_tool_calls is None:
+        return
+    if not isinstance(raw_tool_calls, list):
+        raise ValidationError("LLM provider tool_calls must be an array.")
+    if len(raw_tool_calls) > MAX_TOOL_CALLS:
+        raise ValidationError(
+            f"LLM provider returned more than {MAX_TOOL_CALLS} tool calls.",
+            error_code="llm_tool_call_limit_exceeded",
+        )
+    seen_ids: set[str] = set()
+    for call in raw_tool_calls:
+        if not isinstance(call, dict):
+            raise ValidationError("LLM provider tool call must be an object.")
+        call_id = call.get("id")
+        if not isinstance(call_id, str) or not call_id.strip():
+            raise ValidationError("LLM provider tool call ID cannot be blank.")
+        call_id = call_id.strip()
+        if call_id in seen_ids:
+            raise ValidationError(f"LLM provider tool call ID '{call_id}' is duplicated.")
+        seen_ids.add(call_id)
+        yield _tool_call(call, call_id)
+
+
+def _tool_call(call: dict[str, Any], call_id: str) -> ToolCallOutputItem:
+    function = call.get("function")
+    if not isinstance(function, dict):
+        raise ValidationError("LLM provider tool call function must be an object.")
+    provider_name = function.get("name")
+    if not isinstance(provider_name, str) or not provider_name.strip():
+        raise ValidationError("LLM provider tool name cannot be blank.")
+    provider_name = provider_name.strip()
+    raw_arguments = function.get("arguments", "{}")
+    arguments = _parse_arguments(raw_arguments, provider_name)
+    stream_index = call.get("index")
+    if stream_index is not None and (
+        isinstance(stream_index, bool) or not isinstance(stream_index, int) or stream_index < 0
+    ):
+        raise ValidationError("LLM provider tool call index is invalid.")
+    return ToolCallOutputItem(
+        provider_call_id=call_id,
+        tool_name=provider_name,
+        provider_name=provider_name,
+        arguments=arguments,
+        stream_index=stream_index,
     )
 
 
