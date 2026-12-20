@@ -284,6 +284,33 @@ class HeadedBenchmarkCell:
         fq_model_key = str(getattr(submission, "fq_model_key", "") or "")
         self._select_model(fq_model_key)
 
+        self._attach_sources(submission)
+        view = self.window._thread_detail_view  # noqa: SLF001
+        self._control("chat.composer.editor").setPlainText(str(getattr(submission, "text", "") or ""))
+        self._send_and_observe(measurements, case, services)
+
+        snapshot = measurements.snapshot
+        messages = list(getattr(snapshot, "messages", ())) if snapshot is not None else []
+        terminal = messages[-1] if messages else None
+        terminal_id = getattr(terminal, "id", None)
+        rendered = bool(
+            terminal_id
+            and terminal_id in view.timeline.message_bubbles_by_id
+            and view.timeline.message_bubbles_by_id[terminal_id].isVisible()
+        )
+        self._checks.append(
+            OutcomeCheck(
+                "headed_terminal_assistant_rendered",
+                rendered,
+                (
+                    "terminal_assistant_visible_in_chat"
+                    if rendered
+                    else "terminal_assistant_not_visible_in_chat"
+                ),
+            )
+        )
+
+    def _attach_sources(self, submission: Any) -> None:
         attachments = tuple(
             Path(item.file_path).expanduser().resolve(strict=True)
             for item in getattr(submission, "source_attachments", ())
@@ -310,8 +337,10 @@ class HeadedBenchmarkCell:
                 )
             )
 
-        view = self.window._thread_detail_view  # noqa: SLF001
-        self._control("chat.composer.editor").setPlainText(str(getattr(submission, "text", "") or ""))
+    def _send_and_observe(
+        self, measurements: Any, case: BenchmarkCase, services: BenchmarkCaseServices,
+    ) -> None:
+        """Observe only this submission and detach both listeners even on timeout."""
         harness_failure: list[object] = []
 
         def observe(event: Any) -> None:
@@ -337,36 +366,13 @@ class HeadedBenchmarkCell:
                     else "headed_subject_turn_failed"
                 )
             self.wait_until(
-                lambda: (
-                    self.window.conversation_idle
-                ),
+                lambda: self.window.conversation_idle,
                 timeout=10.0,
                 error_code="headed_ui_did_not_settle",
             )
         finally:
             self.window._chat_workspace.harness_stream_event.disconnect(observe)  # noqa: SLF001
             self.window._chat_workspace.harness_failed.disconnect(record_failure)  # noqa: SLF001
-
-        snapshot = measurements.snapshot
-        messages = list(getattr(snapshot, "messages", ())) if snapshot is not None else []
-        terminal = messages[-1] if messages else None
-        terminal_id = getattr(terminal, "id", None)
-        rendered = bool(
-            terminal_id
-            and terminal_id in view.timeline.message_bubbles_by_id
-            and view.timeline.message_bubbles_by_id[terminal_id].isVisible()
-        )
-        self._checks.append(
-            OutcomeCheck(
-                "headed_terminal_assistant_rendered",
-                rendered,
-                (
-                    "terminal_assistant_visible_in_chat"
-                    if rendered
-                    else "terminal_assistant_not_visible_in_chat"
-                ),
-            )
-        )
 
     def integrity_checks(self) -> tuple[OutcomeCheck, ...]:
         return tuple(self._checks)
