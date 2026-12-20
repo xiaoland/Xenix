@@ -21,7 +21,7 @@ from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
 from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET, ConsumerAccountButton, ConsumerAccountDialog
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
-from xenix.ui.settings import SettingsDialog, SettingsTab
+from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 
 
 class MemoryCredentials:
@@ -366,8 +366,15 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
         path.write_text("invalid settings")
     assert [worker.id for worker in workers.load().workers] == ["local"]
     dialog = SettingsDialog(
-        app_paths, app_paths.logs / "xenix.log", app_paths.state / "xenix.db",
-        TranslationManager(qapp, app_paths), ai, workers, managed_models=True,
+        SettingsEnvironment(
+            app_paths,
+            app_paths.logs / "xenix.log",
+            app_paths.state / "xenix.db",
+            TranslationManager(qapp, app_paths),
+        ),
+        ai,
+        workers,
+        SettingsCapabilities(managed_models=True),
     )
     qtbot.addWidget(dialog)
     dialog.show()

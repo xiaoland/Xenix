@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
@@ -18,22 +19,18 @@ from PySide6.QtWidgets import (
 )
 
 from ..resources import package_resource_path
-from ..services.agent.contracts import ChatModels, ChatSession
-from ..services.dataset_contracts import DatasetAttachmentInput, DatasetBrowser
-from ..services.artifact_service import ArtifactReader
-from ..services.audit_service import AuditQueryService
-from ..services.link_router import LinkRouter
+from ..services.dataset_contracts import DatasetAttachmentInput
 from ..services.project_workspace import ProjectWorkspaceService
 from .analysis_search import AnalysisSearch, SearchEntry
-from .chat_workspace import ChatWorkspace
+from .chat_workspace import ChatWorkspace, ConversationServices
 from .chatbot import ThreadDetailView
 from .conversation.execution import SubmissionExecutor
+from .conversation_source_files import open_source_file
 from .conversation.shortcuts import ConversationShortcuts
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_text
 from .history import HistoryPanel, HistoryPort
 from .icons import icon
 from .inspector_slide import InspectorSlide
-from .job_center import JobCenterView
 from .layout_debug import dump_layout_if_enabled
 from .motion import PageStack
 from .project_workspace import ProjectWorkspacePage
@@ -42,6 +39,48 @@ from .settings.contracts import SettingsTab
 from .windows.auxiliary import AuxiliaryWindowCoordinator
 from .workbench_inspector import WorkbenchInspector
 
+
+@dataclass(frozen=True, kw_only=True)
+class WorkbenchWindows:
+    inspector: Callable[[QWidget], WorkbenchInspector]
+    auxiliary: Callable[[QWidget], AuxiliaryWindowCoordinator]
+
+
+@dataclass(frozen=True)
+class WorkbenchAccount:
+    button: QPushButton
+    admit_chat: Callable[[QWidget], bool]
+
+
+def _workbench_header(
+    root: QWidget, title: QLabel, find_button: QPushButton, account_button: QPushButton | None,
+) -> QWidget:
+    header = QWidget(root)
+    header.setObjectName("mainHeader")
+    apply_theme(header, background=COLORS.chrome)
+    header_layout = QGridLayout(header)
+    header_layout.setObjectName("mainHeaderLayout")
+    header_layout.setContentsMargins(
+        GEOMETRY.panel_padding, 7, GEOMETRY.panel_padding, 7,
+    )
+    header_layout.setSpacing(GEOMETRY.control_gap)
+    mark = QLabel(header)
+    mark.setPixmap(QIcon(str(package_resource_path("app-icon.svg"))).pixmap(QSize(21, 21), root.devicePixelRatioF()))
+    style_text(title, "wordmark")
+    brand = QHBoxLayout()
+    brand.addWidget(mark)
+    brand.addWidget(title)
+    brand.addStretch(1)
+    header_layout.setColumnStretch(0, 1)
+    header_layout.setColumnStretch(2, 1)
+    style_button(find_button, "field", compact=True, align_left=True)
+    find_button.setFixedSize(286, 31)
+    header_layout.addLayout(brand, 0, 0)
+    header_layout.addWidget(find_button, 0, 1)
+    if account_button is not None:
+        style_button(account_button, "quiet", compact=True)
+        header_layout.addWidget(account_button, 0, 2, Qt.AlignmentFlag.AlignRight)
+    return header
 
 class MainWindow(QMainWindow):
     """Application shell: window chrome, main-area layout, navigation, child lifecycle.
@@ -57,32 +96,24 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         *,
-        agent_harness_service: ChatSession,
-        llm_service: ChatModels,
-        artifact_service: ArtifactReader,
-        link_router: LinkRouter,
-        current_locale: Callable[[], str],
+        conversation: ConversationServices,
         history_port: HistoryPort,
         project_workspace: ProjectWorkspaceService,
-        audit: AuditQueryService,
-        datasets: DatasetBrowser,
-        jobs_factory: Callable[[QWidget], JobCenterView],
-        auxiliary_factory: Callable[[QWidget], AuxiliaryWindowCoordinator],
+        windows: WorkbenchWindows,
         conversation_executor: SubmissionExecutor | None = None,
         shortcut_settings_path: Path | None = None,
-        account_button: QPushButton | None = None,
-        admit_chat: Callable[[QWidget], bool] | None = None,
+        account: WorkbenchAccount | None = None,
     ) -> None:
         super().__init__()
         self._projects = project_workspace
         self._project_names: dict[int, str] = {}
         self._overview_project: int | None = None
         self._shortcut_settings_path = shortcut_settings_path
-        self._auxiliary_windows = auxiliary_factory(self)
+        self._auxiliary_windows = windows.auxiliary(self)
         self._auxiliary_windows.settings_saved.connect(self._reload_agent_provider)
 
         self._title_label = QLabel(parent=self)
-        self._account_button = account_button
+        self._account_button = account.button if account is not None else None
         self._find_button = QPushButton(parent=self)
         self._find_button.setIcon(icon("ph.magnifying-glass"))
         self._find_button.clicked.connect(self._find_analysis)
@@ -107,9 +138,9 @@ class MainWindow(QMainWindow):
             ),
             parent=self,
         )
-        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if account_button is not None else None)
+        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if account is not None else None)
         self._project_page = ProjectWorkspacePage(project_workspace, self)
-        self._inspector = WorkbenchInspector(audit, artifact_service, datasets, jobs_factory, self)
+        self._inspector = windows.inspector(self)
         self._inspector.hide()
         self._inspect_button = QPushButton(self)
         self._inspect_button.setIcon(icon("ph.layout"))
@@ -126,18 +157,23 @@ class MainWindow(QMainWindow):
         style_button(self._project_context, "quiet", compact=True, align_left=True)
         identify(self._project_context, "workbench.conversation.project")
         self._chat_workspace = ChatWorkspace(
-            agent_harness_service=agent_harness_service,
-            llm_service=llm_service,
-            artifact_service=artifact_service,
-            link_router=link_router,
-            current_locale=current_locale,
+            services=conversation,
             history_panel=self._history_panel,
             thread_detail_view=self._thread_detail_view,
             conversation_executor=conversation_executor,
-            admit_chat=(lambda: admit_chat(self)) if admit_chat else None,
+            admit_chat=(lambda: account.admit_chat(self)) if account else None,
             parent=self,
         )
 
+        self._connect_feature_navigation()
+        self._assign_semantic_identities()
+        self.resize(1200, 780)
+        self._setup_ui()
+        self.retranslate_ui()
+        self._chat_workspace.sync_model_options()
+        self._reload_conversation_shortcuts()
+
+    def _connect_feature_navigation(self) -> None:
         self._chat_workspace.conversation_changed.connect(self._sync_inspector_thread)
         self._chat_workspace.conversation_selected.connect(self._show_conversation)
         self._chat_workspace.artifact_preview_requested.connect(self._inspect_artifact)
@@ -159,17 +195,11 @@ class MainWindow(QMainWindow):
         self._thread_detail_view.composer.data_requested.connect(self._choose_data)
         self._inspector.close_requested.connect(self._close_inspector)
         self._inspector.open_file_requested.connect(self._chat_workspace.open_artifact)
-        self._inspector.source_file_requested.connect(self._chat_workspace.open_source_file)
+        self._inspector.source_file_requested.connect(open_source_file)
         self._inspector.dataset_selected.connect(self._attach_data)
         self._inspector.task_requested.connect(self._show_background_task)
         self._inspector.task_results_requested.connect(self._show_task_results)
         self._inspector.thread_requested.connect(self._chat_workspace.open_thread)
-        self._assign_semantic_identities()
-        self.resize(1200, 780)
-        self._setup_ui()
-        self.retranslate_ui()
-        self._chat_workspace.sync_model_options()
-        self._reload_conversation_shortcuts()
 
     # Public delegations (Widget Lab and headed harness) ---------------------
 
@@ -198,32 +228,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        header = QWidget(root)
-        header.setObjectName("mainHeader")
-        apply_theme(header, background=COLORS.chrome)
-        header_layout = QGridLayout(header)
-        header_layout.setObjectName("mainHeaderLayout")
-        header_layout.setContentsMargins(
-            GEOMETRY.panel_padding, 7, GEOMETRY.panel_padding, 7,
-        )
-        header_layout.setSpacing(GEOMETRY.control_gap)
-        mark = QLabel(header)
-        mark.setPixmap(QIcon(str(package_resource_path("app-icon.svg"))).pixmap(QSize(21, 21), self.devicePixelRatioF()))
-        style_text(self._title_label, "wordmark")
-        brand = QHBoxLayout()
-        brand.addWidget(mark)
-        brand.addWidget(self._title_label)
-        brand.addStretch(1)
-        header_layout.setColumnStretch(0, 1)
-        header_layout.setColumnStretch(2, 1)
-        style_button(self._find_button, "field", compact=True, align_left=True)
-        self._find_button.setFixedSize(286, 31)
-        header_layout.addLayout(brand, 0, 0)
-        header_layout.addWidget(self._find_button, 0, 1)
-        if self._account_button is not None:
-            style_button(self._account_button, "quiet", compact=True)
-            header_layout.addWidget(self._account_button, 0, 2, Qt.AlignmentFlag.AlignRight)
-        layout.addWidget(header)
+        layout.addWidget(_workbench_header(root, self._title_label, self._find_button, self._account_button))
 
         content_splitter = QSplitter(Qt.Orientation.Horizontal, root)
         content_splitter.setObjectName("workbenchSidebarSplitter")

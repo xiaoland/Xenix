@@ -1,371 +1,33 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
-from types import SimpleNamespace
-from typing import Callable
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
-from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication, QFrame, QLineEdit, QListWidget, QPushButton, QSplitterHandle, QToolButton
+from PySide6.QtCore import QEvent, QTimer, Qt
+from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
 from pytestqt.qtbot import QtBot
 
-from tests.ui.pytest_plugin import UiArtifactRegistry
 from xenix.exceptions import ValidationError
 from xenix.services.agent import (
-    AgentHarnessStreamEvent,
     AttachmentImportEvent,
     LiveChatEvent,
-    TurnSnapshot,
     AttachmentImportProgress,
     AttachmentImportStatus,
-    SubmitUserTurnInput,
 )
 from xenix.ui.chatbot import ComposerAttachmentStatus
-from xenix.ui import chat_workspace
+from xenix.ui import conversation_messages
 from xenix.services.agent.chatbot_events import (
-    ChatbotEvent,
-    ChatbotEventAuthor,
-    ChatbotEventKind,
     ChatbotEventStatus,
     build_thinking_chatbot_event,
 )
 from xenix.services.agent.contracts import MessageDraft, MessageDraftAttachment
 from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
-from xenix.services.project_workspace import ProjectWorkspaceService
-from xenix.ui.main_window import MainWindow
 from xenix.ui.conversation.message_editor import UserMessageEditor
 from xenix.ui.conversation.shortcuts import ConversationShortcuts
-from xenix.ui.history import HarnessHistoryAdapter
 from xenix.ui.job_center import JobCenterView
-from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
 
 
-@dataclass
-class _RecordedSubmission:
-    submission: SubmitUserTurnInput
-    on_event: Callable[[AgentHarnessStreamEvent], None]
-    on_failure: Callable[[str, Exception], None]
-
-
-class _ControlledExecutor:
-    def __init__(self) -> None:
-        self.submissions: list[_RecordedSubmission] = []
-        self.shutdown_calls = 0
-
-    def start(self, submission, *, stream, on_event, on_failure) -> None:
-        self.submissions.append(_RecordedSubmission(submission, on_event, on_failure))
-
-    def shutdown(self) -> None:
-        self.shutdown_calls += 1
-
-
-class _Harness:
-    def __init__(self) -> None:
-        self.threads = [_thread(102, "Thread A"), _thread(101, "Thread B")]
-        self.snapshots = {
-            thread.id: _snapshot(thread.id, thread.title, [_text_event(thread.id + 1000, "stable")])
-            for thread in self.threads
-        }
-        self.pause_thread = Mock()
-        self.get_thread_snapshot = Mock(side_effect=lambda thread_id: self.snapshots[thread_id])
-        self.project_chatbot_events = Mock(side_effect=lambda snapshot: list(snapshot.events))
-        self.set_thread_model = Mock(side_effect=self._apply_thread_model)
-
-    def _apply_thread_model(self, thread_id: int, fq_model_key: str):
-        snapshot = self.snapshots[thread_id]
-        snapshot.thread.selected_fq_model_key = fq_model_key
-        return snapshot
-
-    def list_threads(self):
-        return self.threads
-
-
-def _thread(thread_id: int, title: str) -> SimpleNamespace:
-    return SimpleNamespace(id=thread_id, title=title, project_id=None, selected_fq_model_key=None)
-
-
-def _snapshot(thread_id: int, title: str, events: list[ChatbotEvent] | None = None) -> SimpleNamespace:
-    return SimpleNamespace(thread=_thread(thread_id, title), messages=[], events=events or [])
-
-
-def _text_event(event_id: int, text: str) -> ChatbotEvent:
-    return ChatbotEvent(
-        id=str(event_id),
-        kind=ChatbotEventKind.TEXT,
-        author=ChatbotEventAuthor.ASSISTANT,
-        status=ChatbotEventStatus.COMPLETED,
-        text=text,
-        content_blocks=[{"type": "text", "text": text}],
-        source_message_ids=[event_id],
-    )
-
-
-def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None, audit=None):
-    executor = _ControlledExecutor()
-    harness = _Harness()
-    llm = llm_service or SimpleNamespace(model_options=lambda: [], default_fq_model_key=lambda: None)
-    projects = Mock(spec=ProjectWorkspaceService)
-    projects.list_projects.return_value = []
-    window = MainWindow(
-        current_locale=lambda: "en_US",
-        agent_harness_service=harness,
-        llm_service=llm,
-        artifact_service=SimpleNamespace(resolve_uri=lambda _uri: None),
-        link_router=Mock(),
-        history_port=HarnessHistoryAdapter(harness),
-        project_workspace=projects,
-        audit=audit or Mock(list_outputs=Mock(return_value=[])),
-        datasets=Mock(list_workspace_datasets=Mock(return_value=[])),
-        jobs_factory=lambda owner: JobCenterView(Mock(list_jobs=Mock(return_value=[])), parent=owner),
-        auxiliary_factory=lambda owner: AuxiliaryWindowCoordinator(
-            owner, settings_factory=Mock(), knowledge_factory=None,
-        ),
-        conversation_executor=executor,
-    )
-    qtbot.addWidget(window)
-    ui_artifacts.register(window, name="main-window-conversation")
-    window.show()
-    window._history_panel.open_thread(102)
-    return window, harness, executor
-
-
-def _submit(view, text: str, attachment: Path | None = None) -> None:
-    paths: list[str] = []
-    if attachment is not None:
-        attachment.write_text("a,b\n1,2\n", encoding="utf-8")
-        view.composer.add_local_files([str(attachment)])
-        paths = [str(attachment.resolve())]
-    view.composer.editor.setPlainText(text)
-    view.message_submitted.emit(text, paths, "")
-
-
-def _turn_snapshot(*, snapshot, client_submission_id: str, is_final: bool = False) -> TurnSnapshot:
-    return TurnSnapshot(
-        client_submission_id=client_submission_id, snapshot=snapshot,
-        chatbot_events=snapshot.events, is_final=is_final,
-    )
-
-
-def _snapshot_event(recorded, *, final: bool) -> AgentHarnessStreamEvent:
-    return _turn_snapshot(
-        client_submission_id=recorded.submission.client_submission_id,
-        snapshot=_snapshot(102, "Thread A"), is_final=final,
-    )
-
-
-@pytest.mark.parametrize("focus_list", [False, True])
-def test_analysis_search_opens_in_place_and_supports_keyboard_navigation(
-    qtbot, ui_artifacts, tmp_path, focus_list, qtlog,
-) -> None:
-    from tests.support.ui_queries import find_control
-
-    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    editor = window._thread_detail_view.composer.editor
-    button = find_control(window, "workbench.search", QPushButton)
-    dropdown = find_control(window, "workbench.search.dropdown", QFrame)
-    query = find_control(window, "workbench.search.query", QLineEdit)
-    listing = find_control(window, "workbench.search.results", QListWidget)
-    window.activateWindow()
-    qtbot.waitUntil(window.isActiveWindow)
-    editor.setFocus()
-
-    qtbot.keyClick(editor, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
-    assert dropdown.isVisible() and dropdown.window() is window
-    assert query.hasFocus()
-    assert dropdown.mapToGlobal(dropdown.rect().topLeft()).y() > button.mapToGlobal(button.rect().bottomLeft()).y()
-    qtbot.keyClick(query, Qt.Key.Key_Escape)
-    assert editor.hasFocus()
-    qtbot.waitUntil(dropdown.isHidden)
-
-    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
-    query.setText("thread")
-    assert listing.count() == 2
-    if focus_list:
-        qtbot.keyClick(query, Qt.Key.Key_Tab)
-        assert listing.hasFocus()
-    control = listing if focus_list else query
-    qtbot.keyClick(control, Qt.Key.Key_Down)
-    assert listing.currentItem().text() == "Thread B"
-    qtbot.keyClick(control, Qt.Key.Key_Return)
-    assert window.conversation_thread_id == 101
-    qtbot.waitUntil(dropdown.isHidden)
-    assert not any("editor that does not belong" in record.message for record in qtlog.records)
-
-    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
-    assert dropdown.isVisible()
-    qtbot.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton)
-    qtbot.waitUntil(dropdown.isHidden)
-
-
-def test_search_retargets_from_visible_edge_without_moving_the_field(qtbot, ui_artifacts, tmp_path, monkeypatch):
-    from xenix.ui import motion
-    from xenix.ui.analysis_search import SearchEntry
-
-    window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    window.activateWindow()
-    qtbot.waitUntil(window.isActiveWindow)
-    editor = window._thread_detail_view.composer.editor
-    editor.setFocus()
-    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
-    search = window._search
-    field, listing, slide = search._query, search._listing, search._expand
-    entries = [SearchEntry("thread", i, f"Sales {i}") for i in range(10)]
-    entries.insert(0, SearchEntry("project", 1, "Orders"))
-    search.reveal(entries)
-    assert field.hasFocus()
-    slide.setCurrentTime(slide.duration() // 3)
-    top = field.mapTo(window, QPoint())
-    full = slide.endValue().height()
-    assert 0 < search.height() < full
-    slide.setCurrentTime(slide.duration())
-    qtbot.keyClick(field, Qt.Key.Key_Up)
-    assert listing.currentRow() == 10
-    field.setText("sales")
-    assert listing.currentRow() == 9 and listing.currentItem().text() == "Sales 9"
-    field.setText("sales 9")
-    assert listing.count() == 1 and listing.currentRow() == 0
-    assert search.height() == full
-    slide.setCurrentTime(slide.duration() // 4)
-    shrinking = search.height()
-    assert slide.endValue().height() < shrinking < full
-    field.setText("sales 8")
-    assert listing.item(0).text() == "Sales 8"
-    assert field.hasFocus() and field.mapTo(window, QPoint()) == top
-    fade = search._rows._fade
-    fade.setCurrentTime(fade.duration() // 3)
-    midway = listing.viewport().grab().toImage()
-    field.setText("  SALES 8 ")
-    assert fade.currentTime() == fade.duration() // 3
-    fade.setCurrentTime(fade.duration())
-    assert listing.viewport().grab().toImage() != midway
-    field.setText("nothing")
-    assert search._empty.isVisible() and not listing.count()
-    qtbot.keyClick(field, Qt.Key.Key_Return)
-    assert field.hasFocus() and search.isVisible()
-    field.clear()
-    assert search.height() == shrinking and listing.count() == len(entries)
-    slide.setCurrentTime(slide.duration() // 2)
-    expanded = search.height()
-    assert shrinking < expanded < full and field.mapTo(window, QPoint()) == top
-    qtbot.keyClick(field, Qt.Key.Key_Escape)
-    assert editor.hasFocus() and search.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-    slide.setCurrentTime(slide.duration() // 2)
-    closing = search.height()
-    assert 0 < closing < expanded
-    qtbot.keyClick(editor, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
-    assert field.hasFocus() and search.height() == closing
-    assert not search.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-    qtbot.waitUntil(lambda: search.height() == slide.endValue().height())
-    qtbot.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton)
-    assert editor.hasFocus()
-    qtbot.waitUntil(search.isHidden)
-
-
-def test_search_reduced_motion_and_window_hide(qtbot, ui_artifacts, tmp_path):
-    window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    search = window._search
-    search.setStyleSheet(search.styleSheet() + "* { widget-animation-duration: 0; }")
-    window._find_button.click()
-    full = search.height()
-    search._query.setText("thread b")
-    assert 0 < search.height() < full
-    assert search._rows._progress == 1.0
-    window._find_button.click()
-    assert search.isHidden()
-    window._find_button.click()
-    window.hide()
-    window.show()
-    assert search.isHidden()
-
-
-@pytest.mark.parametrize("opener", ["_inspect_button", "_tasks_button"])
-def test_inspector_slides_both_ways_and_reverses_in_place(
-    qtbot, ui_artifacts, tmp_path, monkeypatch, opener,
-) -> None:
-    from xenix.ui import motion
-
-    window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
-    button = getattr(window, opener)
-    slide = window._inspector_slide._slide
-    available = window._workbench.width()
-    button.click()
-    full = window._inspector.width()
-    slide.setCurrentTime(slide.duration() // 4)
-    opening = window._splitter.sizes()[1]
-    assert 0 < opening < full and window._workbench.width() < available
-    assert window._inspector.width() == full
-    button.click()
-    assert not button.isChecked() and not window._inspector.isVisible()
-    assert abs(window._splitter.sizes()[1] - opening) <= 1
-    slide.setCurrentTime(slide.duration() // 4)
-    closing = window._splitter.sizes()[1]
-    assert 0 < closing < opening
-    button.click()
-    assert abs(window._splitter.sizes()[1] - closing) <= 1
-    assert window._inspector.width() == full
-    qtbot.waitUntil(lambda: window._splitter.sizes()[1] == full)
-    window._inspector._close.click()
-    slide.setCurrentTime(slide.duration() // 4)
-    assert 0 < window._splitter.sizes()[1] < full
-    qtbot.waitUntil(lambda: window._workbench.width() == available)
-    assert window._inspector_slide.isHidden() and not button.isChecked()
-
-
-def test_inspector_with_animation_disabled_moves_in_one_step(qtbot, ui_artifacts, tmp_path) -> None:
-    window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    window._splitter.setStyleSheet("QSplitter { widget-animation-duration: 0; }")
-    window._inspect_button.click()
-    assert window._splitter.sizes()[1] == window._inspector.width() > 0
-    window._inspect_button.click()
-    assert window._splitter.sizes()[1] == 0 and window._inspector_slide.isHidden()
-
-
-def test_inspector_remembers_width_when_reopened(qtbot, ui_artifacts, tmp_path) -> None:
-    window, _, _ = _window(qtbot, ui_artifacts, tmp_path)
-    # Keep the requested wide layout even on a 1024px Windows test desktop.
-    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-    window.resize(1220, 730)
-    window._inspect_button.click()
-    qtbot.waitUntil(lambda: window._splitter.sizes()[1] == window._inspector.width())
-    window._splitter.setSizes([600, 420])
-    width = window._inspector.width()
-    assert width > 350
-    window._inspector._close.click()
-    qtbot.waitUntil(lambda: window._splitter.sizes()[1] == 0)
-    window._inspect_button.click()
-    qtbot.waitUntil(lambda: abs(window._splitter.sizes()[1] - width) <= 1)
-    assert abs(window._inspector.width() - width) <= 1
-
-
-def test_fullscreen_sidebar_drag_resizes_the_sidebar_independently(qtbot, ui_artifacts, tmp_path) -> None:
-    from tests.support.ui_queries import find_control
-
-    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    window._history_panel.open_thread(101)
-    sidebar = find_control(window, "main.history.panel", QFrame)
-    handle = find_control(window, "workbench.sidebar.resize", QSplitterHandle)
-    inspector = find_control(window, "workbench.inspect", QPushButton)
-    window.showFullScreen()
-    qtbot.waitUntil(lambda: window.isFullScreen() and handle.isVisible())
-    initial = sidebar.width()
-    start = handle.rect().center()
-    end = start + QPoint(68, 0)
-    qtbot.mousePress(handle, Qt.MouseButton.LeftButton, pos=start)
-    QApplication.sendEvent(handle, QMouseEvent(
-        QEvent.Type.MouseMove, QPointF(end), QPointF(handle.mapToGlobal(end)),
-        Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-    ))
-    qtbot.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=handle.rect().center())
-    adjusted = sidebar.width()
-    assert adjusted > initial
-    inspector.click()
-    assert window._inspector.isVisible() and sidebar.width() == adjusted
-    inspector.click()
-    assert sidebar.width() == adjusted
+from .main_window_fixture import _window, _text_event, _snapshot, _submit, _turn_snapshot, _snapshot_event
 
 
 def test_composer_queues_and_prioritizes_steering_at_the_next_boundary(qtbot, ui_artifacts, tmp_path) -> None:
@@ -497,7 +159,7 @@ def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_p
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     harness.message_draft = Mock(return_value=MessageDraft("Original", following, ()))
     confirm = Mock(return_value=True)
-    monkeypatch.setattr(chat_workspace, "confirm_action", confirm)
+    monkeypatch.setattr(conversation_messages, "confirm_action", confirm)
     view = window._thread_detail_view
     window._history_panel.open_thread(102)
     view.timeline.add_message("You", [], message_id=42, actions=True)

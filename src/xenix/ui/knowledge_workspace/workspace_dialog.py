@@ -6,19 +6,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QDialog,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
-    QMenu,
-    QMessageBox,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
 )
 
@@ -27,8 +21,8 @@ from ...services.knowledge_formats import (
     SUPPORTED_KNOWLEDGE_SUFFIXES,
     knowledge_file_dialog_filter,
 )
-from ..design import apply_theme, style_button, style_menu, style_table, style_text
-from ..dialogs import show_message, style_message_box
+from ..design import apply_theme, style_button, style_text
+from ..dialogs import show_message
 from ._tasks import (
     WORKSPACE_ACTIVE_POLL_INTERVAL_MS,
     _DocumentRemovalTask,
@@ -37,6 +31,8 @@ from ._tasks import (
     _KnowledgeFileDropAdapter,
     _StatusLoadTask,
 )
+from .document_table import KnowledgeDocumentTable, confirm_document_removal
+from .workspace_status import workspace_status_text
 from .task_queue_dialog import KnowledgeTaskQueueDialog
 
 if TYPE_CHECKING:
@@ -94,19 +90,8 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._drop_adapter = _KnowledgeFileDropAdapter(self)
         self._drop_adapter.files_dropped.connect(self._submit_import_paths)
 
-        self._documents = QTableWidget(0, 4, self)
-        style_table(self._documents)
-        self._documents.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self._documents.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self._documents.setSelectionMode(QAbstractItemView.SingleSelection)
-        self._documents.verticalHeader().setVisible(False)
-        self._documents.setContextMenuPolicy(Qt.CustomContextMenu)
-        self._documents.customContextMenuRequested.connect(
-            self._show_document_context_menu
-        )
-        self._documents.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for column in (1, 2, 3):
-            self._documents.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        self._documents = KnowledgeDocumentTable(self)
+        self._documents.customContextMenuRequested.connect(self._show_document_context_menu)
         self._empty_state = QLabel(self)
         self._empty_state.setAlignment(Qt.AlignCenter)
         style_text(self._empty_state, "body")
@@ -326,29 +311,7 @@ class KnowledgeWorkspaceDialog(QDialog):
 
     def _render_document_state(self) -> None:
         documents = self._last_documents.items if self._last_documents is not None else ()
-        selected_document_id = self._selected_document_id()
-        self._documents.setRowCount(len(documents))
-        selected_row = -1
-        for row_index, document in enumerate(documents):
-            values = (
-                document.title,
-                document.source_format.upper(),
-                (
-                    self.tr("Removing…")
-                    if document.document_id == self._removing_document_id
-                    else self._translated_content_state(document.content_state)
-                ),
-                document.updated_at.astimezone().strftime("%Y-%m-%d %H:%M"),
-            )
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                if column == 0:
-                    item.setData(Qt.UserRole, document)
-                self._documents.setItem(row_index, column, item)
-            if document.document_id == selected_document_id:
-                selected_row = row_index
-        if selected_row >= 0:
-            self._documents.selectRow(selected_row)
+        self._documents.show_documents(documents, removing_id=self._removing_document_id)
 
         has_stale_documents = bool(documents)
         show_documents = (
@@ -395,90 +358,17 @@ class KnowledgeWorkspaceDialog(QDialog):
             self._footer_status.setText(self.tr("Loading Knowledge status…"))
             self._refresh_timer.stop()
             return
-        index = status.indexes
-        keyword = self._translated_index_state(index.keyword_state) if index else self.tr("Unavailable")
-        vector = self._translated_index_state(index.text_vector_state) if index else self.tr("Unavailable")
-        ocr = self._translated_ocr_state(str(status.ocr.state))
-        self._footer_status.setText(
-            self.tr("OCR: %1, Keyword: %2, Text vectors: %3")
-            .replace("%1", ocr)
-            .replace("%2", keyword)
-            .replace("%3", vector)
-        )
+        self._footer_status.setText(workspace_status_text(status))
         if status.has_active_work and self._active:
             self._refresh_timer.start()
         else:
             self._refresh_timer.stop()
 
-    def _selected_document_id(self) -> str | None:
-        document = self._selected_document()
-        return document.document_id if document is not None else None
-
-    def _selected_document(self) -> KnowledgeDocumentSummary | None:
-        row = self._documents.currentRow()
-        return self._document_at_row(row)
-
-    def _document_at_row(self, row: int) -> KnowledgeDocumentSummary | None:
-        if row < 0:
-            return None
-        item = self._documents.item(row, 0)
-        document = item.data(Qt.UserRole) if item is not None else None
-        return document if document is not None else None
-
-    def _show_document_context_menu(self, position) -> None:
-        item = self._documents.itemAt(position)
-        if item is None or self._document_lifecycle is None:
+    def _show_document_context_menu(self, position: QPoint) -> None:
+        if self._document_lifecycle is None:
             return
-        document = self._document_at_row(item.row())
-        if document is None:
-            return
-        self._documents.selectRow(item.row())
-        menu = QMenu(self)
-        style_menu(menu)
-        delete_action = menu.addAction(self.tr("Delete"))
-        delete_action.setEnabled(self._removal_task is None)
-        selected_action = self._exec_document_context_menu(
-            menu,
-            self._documents.viewport().mapToGlobal(position)
-        )
-        if selected_action is delete_action:
-            self._confirm_document_removal(document)
-
-    @staticmethod
-    def _exec_document_context_menu(menu: QMenu, global_position):
-        return menu.exec(global_position)
-
-    def _confirm_document_removal(
-        self,
-        document: KnowledgeDocumentSummary,
-    ) -> None:
-        if self._removal_task is not None:
-            return
-        message = QMessageBox(self)
-        message.setIcon(QMessageBox.Warning)
-        message.setWindowTitle(self.tr("Delete document"))
-        message.setText(
-            self.tr('Delete “%1” from the Knowledge Library?').replace(
-                "%1",
-                document.title,
-            )
-        )
-        message.setInformativeText(
-            self.tr(
-                "Xenix will remove its imported copy, search data, and related "
-                "task entries. The original file will remain unchanged. "
-                "This action cannot be undone."
-            )
-        )
-        delete_button = message.addButton(
-            self.tr("Delete"),
-            QMessageBox.DestructiveRole,
-        )
-        cancel_button = message.addButton(QMessageBox.Cancel)
-        message.setDefaultButton(cancel_button)
-        style_message_box(message)
-        message.exec()
-        if message.clickedButton() is delete_button:
+        document = self._documents.document_to_delete(position, can_delete=self._removal_task is None)
+        if document is not None and self._removal_task is None and confirm_document_removal(self, document.title):
             self._start_document_removal(document)
 
     def _start_document_removal(
@@ -535,33 +425,6 @@ class KnowledgeWorkspaceDialog(QDialog):
         self.refresh_documents()
         if self._queue_dialog is not None and self._queue_dialog.isVisible():
             self._queue_dialog.refresh()
-
-    def _translated_ocr_state(self, state: str) -> str:
-        return {
-            "ready": self.tr("Ready"),
-            "checking": self.tr("Checking"),
-            "not_installed": self.tr("Not installed"),
-            "repair_required": self.tr("Repair required"),
-            "installing": self.tr("Installing"),
-            "failed": self.tr("Needs attention"),
-        }.get(state, self.tr("Unavailable"))
-
-    def _translated_index_state(self, state: str) -> str:
-        return {
-            "ready": self.tr("Ready"),
-            "building": self.tr("Building"),
-            "needs_rebuild": self.tr("Needs rebuild"),
-            "unavailable": self.tr("Unavailable"),
-            "needs_attention": self.tr("Needs attention"),
-        }.get(state, self.tr("Unknown status"))
-
-    def _translated_content_state(self, state: str) -> str:
-        return {
-            "ready": self.tr("Searchable"),
-            "processing": self.tr("Preparing search content"),
-            "no_searchable_text": self.tr("No searchable text"),
-            "needs_attention": self.tr("Needs attention"),
-        }.get(state, self.tr("Unknown status"))
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Knowledge Workspace"))

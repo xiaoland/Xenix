@@ -34,6 +34,27 @@ class SyntheticAudit:
     def __init__(self, variant="model-explained"):
         self.variant = variant
         self.fail = False
+        self.details = self._base_evidence()
+        if variant == "awaiting-interpretation":
+            self.details["model:105"].explanations = []
+        if variant == "history-incomplete":
+            detail = self.details["model:105"]
+            detail.summary.rationale = None
+            detail.summary.thread_available = False
+            detail.summary.thread_title = None
+            detail.explanations = []
+            detail.effective_parameters = None
+            detail.files[0].available = False
+        if variant == "wide-en":
+            detail = self.details["model:105"]
+            detail.summary.title = "Regional demand forecast"
+            detail.summary.rationale = "Start with an interpretable baseline and a fixed holdout for fair comparison."
+            detail.explanations[
+                0
+            ].text = "Average error on 20 held-out records is 12.4 units. Check high-error regions and recent promotions before using this forecast for purchasing. This does not establish future seasonal accuracy."
+
+    @staticmethod
+    def _base_evidence() -> dict[str, AuditDetail]:
         model = AuditSummary(
             reference=AuditReference(kind="model", id=105),
             title="区域需求预测（线性回归）",
@@ -65,7 +86,7 @@ class SyntheticAudit:
             thread_available=True,
             rationale="比较各区域销量趋势，帮助发现补货节奏的差异。",
         )
-        self.details = {
+        return {
             "model:105": AuditDetail(
                 summary=model,
                 submitted_parameters={"test_size": 0.2},
@@ -118,23 +139,6 @@ class SyntheticAudit:
                 files=[AuditFile(artifact_id=110, title="趋势图.svg", available=True)],
             ),
         }
-        if variant == "awaiting-interpretation":
-            self.details["model:105"].explanations = []
-        if variant == "history-incomplete":
-            detail = self.details["model:105"]
-            detail.summary.rationale = None
-            detail.summary.thread_available = False
-            detail.summary.thread_title = None
-            detail.explanations = []
-            detail.effective_parameters = None
-            detail.files[0].available = False
-        if variant == "wide-en":
-            detail = self.details["model:105"]
-            detail.summary.title = "Regional demand forecast"
-            detail.summary.rationale = "Start with an interpretable baseline and a fixed holdout for fair comparison."
-            detail.explanations[
-                0
-            ].text = "Average error on 20 held-out records is 12.4 units. Check high-error regions and recent promotions before using this forecast for purchasing. This does not establish future seasonal accuracy."
 
     def list_outputs(self, scope, *, category="", search="", limit=50, task_id=None, membership=None):
         if self.fail:

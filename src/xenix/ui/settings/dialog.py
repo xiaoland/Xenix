@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
@@ -28,7 +29,6 @@ from ...services.ai_settings import AISettings, AISettingsService
 from ...services.knowledge_indexes import KnowledgeIndexRequests
 from ...services.ml.worker_settings import MLWorkerSettingsService
 from ...services.paddle_ocr import PaddleOcrDeploymentPort
-from ...services.update_service import UpdateService
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
 from ..design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs, style_text
@@ -47,6 +47,25 @@ from .provider import ProviderSettingsEditor
 from .shortcuts import ShortcutSettingsEditor
 
 
+@dataclass(frozen=True)
+class SettingsEnvironment:
+    paths: AppPaths
+    log_path: Path
+    db_path: Path
+    translation_manager: TranslationManager
+
+
+@dataclass(frozen=True, kw_only=True)
+class SettingsCapabilities:
+    software_updates: bool = False
+    managed_models: bool = False
+    ocr_deployment: PaddleOcrDeploymentPort | None = None
+    knowledge_index: KnowledgeIndexRequests | None = None
+
+
+_DEFAULT_CAPABILITIES = SettingsCapabilities()
+
+
 class SettingsDialog(QDialog):
     agent_settings_saved = Signal()
     embedding_settings_saved = Signal()
@@ -55,30 +74,22 @@ class SettingsDialog(QDialog):
 
     def __init__(
         self,
-        paths: AppPaths,
-        log_path: Path,
-        db_path: Path,
-        translation_manager: TranslationManager,
+        environment: SettingsEnvironment,
         ai_settings_service: AISettingsService,
         ml_worker_settings_service: MLWorkerSettingsService,
-        update_service: UpdateService | None = None,
-        paddle_ocr_deployment: PaddleOcrDeploymentPort | None = None,
-        knowledge_index_service: KnowledgeIndexRequests | None = None,
+        capabilities: SettingsCapabilities = _DEFAULT_CAPABILITIES,
         parent: QWidget | None = None,
-        *,
-        managed_models: bool = False,
     ) -> None:
         super().__init__(parent)
         apply_theme(self)
-        self._paths = paths
-        self._log_path = log_path
-        self._db_path = db_path
-        self._translation_manager = translation_manager
+        self._environment = environment
+        self._translation_manager = environment.translation_manager
+        managed_models = capabilities.managed_models
         self._ai_settings_service = ai_settings_service
         self._managed_models = managed_models
-        self._software_updates_available = update_service is not None
+        self._software_updates_available = capabilities.software_updates
         self._update_operation_active = False
-        self._knowledge_index_service = knowledge_index_service
+        self._knowledge_index_service = capabilities.knowledge_index
         self._about_dialog: AboutDialog | None = None
         self._shutdown = False
 
@@ -91,10 +102,10 @@ class SettingsDialog(QDialog):
 
         self._tabs = QTabWidget()
         style_tabs(self._tabs)
-        self._shortcut_path = paths.config / SHORTCUT_SETTINGS_FILE
+        self._shortcut_path = environment.paths.config / SHORTCUT_SETTINGS_FILE
         self._saved_shortcuts = ConversationShortcuts.load(self._shortcut_path)
         self._shortcut_settings = ShortcutSettingsEditor(self._saved_shortcuts)
-        self._index_status = KnowledgeIndexStatus(knowledge_index_service, managed_models=managed_models)
+        self._index_status = KnowledgeIndexStatus(capabilities.knowledge_index, managed_models=managed_models)
         self._feedback_timer = QTimer(self, singleShot=True, interval=1800)
         self._feedback_timer.timeout.connect(self._clear_feedback)
 
@@ -103,7 +114,7 @@ class SettingsDialog(QDialog):
             self._provider_editor = ProviderSettingsEditor(self._saved_settings.providers, parent=self)
             self._conversation_settings = ConversationSettingsEditor()
             self._embedding_settings = EmbeddingSettings()
-            self._ocr_settings = OcrSettings(paddle_ocr_deployment)
+            self._ocr_settings = OcrSettings(capabilities.ocr_deployment)
             self._ml_workers = MLWorkers(ml_worker_settings_service)
             self._refresh_model_choices(self._saved_settings.providers)
             self._conversation_settings.load_settings(self._saved_settings.conversation)
@@ -335,9 +346,9 @@ class SettingsDialog(QDialog):
     def _open_about_dialog(self) -> None:
         if self._about_dialog is None:
             self._about_dialog = AboutDialog(
-                paths=self._paths,
-                log_path=self._log_path,
-                db_path=self._db_path,
+                paths=self._environment.paths,
+                log_path=self._environment.log_path,
+                db_path=self._environment.db_path,
                 software_updates_available=self._software_updates_available,
                 parent=self,
             )
@@ -370,15 +381,7 @@ class SettingsDialog(QDialog):
             self._shortcut_settings.steer_editor.setFocus()
             return
         if self._managed_models:
-            if shortcuts != self._saved_shortcuts:
-                try:
-                    shortcuts.save(self._shortcut_path)
-                except OSError as exc:
-                    show_message("warning", self, self.tr("Settings"), str(exc))
-                    return
-                self._saved_shortcuts = shortcuts
-                self.agent_settings_saved.emit()
-                self._show_saved()
+            self._save_managed_shortcuts(shortcuts)
             return
         knowledge = self._embedding_settings.current_settings()
         if knowledge.enabled and not knowledge.fq_model_key:
@@ -431,6 +434,18 @@ class SettingsDialog(QDialog):
                 report_exception(exc)
         if change.vector_profile_changed:
             self._index_status.refresh()
+        self._show_saved()
+
+    def _save_managed_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
+        if shortcuts == self._saved_shortcuts:
+            return
+        try:
+            shortcuts.save(self._shortcut_path)
+        except OSError as exc:
+            show_message("warning", self, self.tr("Settings"), str(exc))
+            return
+        self._saved_shortcuts = shortcuts
+        self.agent_settings_saved.emit()
         self._show_saved()
 
     def _confirm_embedding_compatibility_change(self) -> str:

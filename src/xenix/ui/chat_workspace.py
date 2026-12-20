@@ -9,18 +9,14 @@ model-picker sync, and the stream/error/service-link marshaling.
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from PySide6.QtCore import QCoreApplication, QObject, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import QDialog, QProgressDialog
+from PySide6.QtCore import QCoreApplication, QObject, QUrl, Signal
 
 from ..exceptions import XenixError, report_exception
 from ..services.agent.contracts import (
@@ -38,14 +34,9 @@ from ..services.agent.source_attachments import SourceAttachmentInput
 from ..services.dataset_contracts import DatasetAttachmentInput
 from ..services.artifact_service import ArtifactReader
 from ..services.link_router import LinkRouter
-from ..services.llm import ConversationSnapshot
-from ..services.llm.conversation_models import UserMessageReplacement
 from .chatbot import ComposerAttachmentStatus, ThreadDetailView
-from .dialogs import confirm_action, style_progress_dialog
-from .conversation.clipboard import message_clipboard
 from .conversation.execution import SubmissionExecutor, ThreadedSubmissionExecutor
 from .conversation.inputs import ConversationInputs, DraftAttachment, Submission, ThreadInput
-from .conversation.message_editor import UserMessageEditor
 from .conversation.queue_panel import QueuedMessage
 from .conversation.turn_controller import (
     FailureRecovery,
@@ -53,24 +44,15 @@ from .conversation.turn_controller import (
     TurnAction,
     TurnUpdate,
 )
+from .conversation_source_files import open_source_file, register_source_attachment
+from .conversation_links import ConversationLinks
+from .conversation_messages import ConversationMessages
+from .conversation_model_selection import ConversationModelSelection
 from .history import HistoryPanel
 from .motion import reveal
 
 if TYPE_CHECKING:
     from ..consumer_gateway import ConsumerTurn
-
-
-@dataclass(frozen=True)
-class _ServiceLinkActivationSucceeded:
-    activation_id: str
-    uri: str
-
-
-@dataclass(frozen=True)
-class _ServiceLinkActivationFailed:
-    activation_id: str
-    uri: str
-    message: str
 
 
 def _dataset_key(dataset_id: int) -> str:
@@ -85,24 +67,27 @@ def _submission_stream(
         yield from session.submit_user_turn_stream(submission, should_steer=should_steer)
 
 
+@dataclass(frozen=True, kw_only=True)
+class ConversationServices:
+    session: ChatSession
+    models: ChatModels
+    artifacts: ArtifactReader
+    link_router: LinkRouter
+    current_locale: Callable[[], str]
+
+
 class ChatWorkspace(QObject):
     """Own conversation orchestration; never the window shell or widget layout."""
 
     harness_stream_event = Signal(object)
     harness_failed = Signal(object)
     _harness_failure_received = Signal(str, object)
-    _service_link_activation_succeeded = Signal(object)
-    _service_link_activation_failed = Signal(object)
     artifact_preview_requested = Signal(str)
 
     def __init__(
         self,
         *,
-        agent_harness_service: ChatSession,
-        llm_service: ChatModels,
-        artifact_service: ArtifactReader,
-        link_router: LinkRouter,
-        current_locale: Callable[[], str],
+        services: ConversationServices,
         history_panel: HistoryPanel,
         thread_detail_view: ThreadDetailView,
         conversation_executor: SubmissionExecutor | None = None,
@@ -110,19 +95,18 @@ class ChatWorkspace(QObject):
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
-        self._agent_harness_service = agent_harness_service
-        self._llm_service = llm_service
+        self._agent_harness_service = services.session
         self._admit_chat = admit_chat
-        self._artifact_service = artifact_service
-        self._link_router = link_router
-        self._current_locale = current_locale
+        self._artifact_service = services.artifacts
+        self._current_locale = services.current_locale
         self._history_panel = history_panel
         self._thread_detail_view = thread_detail_view
         self._inputs = ConversationInputs()
         self._closed = False
         self._conversation_executor = conversation_executor or ThreadedSubmissionExecutor()
-        self._service_link_progress_dialog: QProgressDialog | None = None
-        self._active_service_link_activation_ids: set[str] = set()
+        self._links = ConversationLinks(services.link_router, thread_detail_view)
+        self._messages = ConversationMessages(services.session, thread_detail_view, services.current_locale)
+        self._models = ConversationModelSelection(services.session, services.models, thread_detail_view)
 
         self._thread_detail_view.set_artifact_resolver(self._artifact_service.resolve_uri)
         self._thread_detail_view.message_submitted.connect(self._submit_chat_message)
@@ -136,7 +120,7 @@ class ChatWorkspace(QObject):
         self._thread_detail_view.attachment_removed.connect(self._discard_composer_attachment)
         self._thread_detail_view.model_selected.connect(self._update_thread_model)
         self._thread_detail_view.service_link_activated.connect(self._open_conversation_link)
-        self._thread_detail_view.source_file_activated.connect(self.open_source_file)
+        self._thread_detail_view.source_file_activated.connect(open_source_file)
         self._thread_detail_view.stop_requested.connect(self._request_harness_stop)
         self._history_panel.thread_open_requested.connect(self._open_history_thread)
         self._history_panel.new_thread_requested.connect(self.start_analysis)
@@ -144,8 +128,6 @@ class ChatWorkspace(QObject):
         self._history_panel.thread_deleted.connect(self._on_history_thread_deleted)
         self._harness_failure_received.connect(self._render_harness_error)
         self.harness_stream_event.connect(self._render_harness_stream_event)
-        self._service_link_activation_succeeded.connect(self._finish_service_link_activation)
-        self._service_link_activation_failed.connect(self._fail_service_link_activation)
 
     # Public shell surface ---------------------------------------------------
 
@@ -177,24 +159,13 @@ class ChatWorkspace(QObject):
         self._history_panel.refresh(selected_thread_id)
 
     def sync_model_options(self) -> None:
-        options = [(option.fq_model_key, option.label) for option in self._llm_service.model_options()]
-        selected: str | None = None
-        if self.conversation_thread_id is not None and self.conversation_idle:
-            try:
-                selected = self._agent_harness_service.get_thread_snapshot(
-                    self.conversation_thread_id
-                ).thread.selected_fq_model_key
-            except Exception as exc:
-                report_exception(exc)
-                selected = None
-        else:
-            selected = self._thread_detail_view.selected_fq_model_key() or None
-        if not any(key == selected for key, _ in options):
-            selected = self._llm_service.default_fq_model_key()
-        self._thread_detail_view.set_model_options(options, selected_fq_model_key=selected)
+        self._models.refresh(self.conversation_thread_id, self.conversation_idle)
+
+    def _update_thread_model(self, model_key: str) -> None:
+        self._models.select(self.conversation_thread_id, self.conversation_idle, model_key)
 
     def retranslate_ui(self) -> None:
-        self._retranslate_service_link_progress()
+        self._links.retranslate_ui()
 
     def pause_hosted_chats(self) -> None:
         for lane in self._inputs.threads.values():
@@ -210,32 +181,7 @@ class ChatWorkspace(QObject):
             self.pause_hosted_chats()
         self._inputs.shutdown()
         self._conversation_executor.shutdown()
-        self._active_service_link_activation_ids.clear()
-        self._close_service_link_progress_if_idle()
-
-    # Model picker -----------------------------------------------------------
-
-    def _sync_thread_model_picker(self, snapshot: ConversationSnapshot) -> None:
-        if not self._thread_detail_view.set_selected_fq_model_key(snapshot.thread.selected_fq_model_key):
-            self._thread_detail_view.set_selected_fq_model_key(self._llm_service.default_fq_model_key())
-
-    def _update_thread_model(self, fq_model_key: str) -> None:
-        if self.conversation_thread_id is None or not self.conversation_idle:
-            return
-        try:
-            snapshot = self._agent_harness_service.set_thread_model(self.conversation_thread_id, fq_model_key)
-        except Exception as exc:
-            if not isinstance(exc, XenixError):
-                report_exception(exc)
-            self._thread_detail_view.show_operation_error(str(exc))
-            try:
-                current = self._agent_harness_service.get_thread_snapshot(self.conversation_thread_id)
-            except Exception:
-                self.sync_model_options()
-            else:
-                self._sync_thread_model_picker(current)
-            return
-        self._sync_thread_model_picker(snapshot)
+        self._links.shutdown()
 
     # Submission and source attachments --------------------------------------
 
@@ -283,34 +229,7 @@ class ChatWorkspace(QObject):
 
     def _register_source_attachments(self, file_paths: list[str]) -> None:
         for file_path in file_paths:
-            self._register_source_attachment(file_path)
-
-    def _register_source_attachment(self, file_path: str) -> None:
-        source_path = Path(file_path).expanduser().resolve()
-        normalized_path = str(source_path)
-        if normalized_path in self._lane.draft_records:
-            return
-        self._thread_detail_view.set_attachment_status(
-            normalized_path,
-            ComposerAttachmentStatus.PENDING,
-        )
-        try:
-            attachment = self._source_attachment_input(normalized_path)
-        except Exception as exc:
-            if not isinstance(exc, XenixError):
-                report_exception(exc)
-            self._thread_detail_view.set_attachment_status(
-                normalized_path,
-                ComposerAttachmentStatus.FAILED,
-                error=str(exc),
-            )
-            self._thread_detail_view.show_operation_error(str(exc))
-            return
-        self._lane.draft_records[normalized_path] = attachment
-        self._thread_detail_view.set_attachment_status(
-            normalized_path,
-            ComposerAttachmentStatus.READY,
-        )
+            register_source_attachment(self._thread_detail_view, self._lane.draft_records, file_path)
 
     def _start_submission(self, lane: ThreadInput, entry: Submission) -> None:
         submission_id = entry.input.client_submission_id
@@ -352,13 +271,16 @@ class ChatWorkspace(QObject):
                 # occupied until its freshly observed suffix is confirmed.
                 lane.active = entry
                 try:
-                    accepted = self._prepare_edit(lane, entry)
+                    accepted = self._messages.confirm_edit(lane.controller.thread_id, entry, self._edit_confirmation_text)
                 finally:
                     lane.active = None
                 if not accepted:
                     continue
             self._start_submission(lane, entry)
             return
+
+    def _edit_confirmation_text(self, count: int) -> str:
+        return self.tr("Saving will remove %n later conversation record(s) and send the edited message.", "", count)
 
     def _render_queue(self) -> None:
         self._thread_detail_view.message_queue.set_messages(tuple(
@@ -407,80 +329,16 @@ class ChatWorkspace(QObject):
         self._thread_detail_view.acknowledge_composer_submission()
 
     def _copy_message(self, message_id: int) -> None:
-        thread_id = self.conversation_thread_id
-        if thread_id is None:
-            return
-        try:
-            draft = self._agent_harness_service.message_draft(thread_id, message_id)
-        except XenixError as exc:
-            self._thread_detail_view.show_operation_error(str(exc))
-            return
-        QGuiApplication.clipboard().setMimeData(message_clipboard(draft.text, draft.paths))
-        bubble = self._thread_detail_view.timeline.message_bubbles_by_id.get(message_id)
-        if bubble is not None:
-            bubble.confirm_copy()
-        if any(attachment.path is None for attachment in draft.attachments):
-            self._thread_detail_view.show_operation_status(self.tr("Some attachment paths are unavailable."))
+        self._messages.copy(self.conversation_thread_id, message_id)
 
     def _edit_message(self, message_id: int) -> None:
         if self._admit_chat and not self._admit_chat():
             return
         lane = self._lane
-        thread_id = lane.controller.thread_id
-        if thread_id is None:
-            return
-        try:
-            draft = self._agent_harness_service.message_draft(thread_id, message_id)
-        except XenixError as exc:
-            self._thread_detail_view.show_operation_error(str(exc))
-            return
-        editor = UserMessageEditor(draft, self._thread_detail_view)
-        if editor.exec() != QDialog.DialogCode.Accepted:
-            return
-        dataset_ids, paths = editor.attachments()
-        try:
-            entry = Submission(SubmitUserTurnInput(
-                thread_id=thread_id,
-                text=editor.editor.toPlainText().strip(),
-                source_attachments=[self._source_attachment_input(path) for path in paths],
-                fq_model_key=self._thread_detail_view.selected_fq_model_key() or None,
-                interface_locale=self._current_locale(),
-                client_submission_id=uuid4().hex,
-                replacement=UserMessageReplacement(message_id=message_id, retained_dataset_ids=dataset_ids),
-            ))
-        except (OSError, ValueError) as exc:
-            self._thread_detail_view.show_operation_error(str(exc))
-            return
-        self._thread_detail_view.clear_operation_notification()
-        lane.set_paused(False)
-        self._enqueue(lane, entry)
-
-    def _prepare_edit(self, lane: ThreadInput, entry: Submission) -> bool:
-        thread_id = lane.controller.thread_id
-        replacement = entry.input.replacement
-        assert thread_id is not None and replacement is not None
-        try:
-            draft = self._agent_harness_service.message_draft(thread_id, replacement.message_id)
-        except XenixError as exc:
-            self._thread_detail_view.show_operation_error(str(exc))
-            return False
-        following = draft.following_ids
-        if following and not confirm_action(
-            self._thread_detail_view,
-            self.tr("Replace this message?"),
-            self.tr("Saving will remove %n later conversation record(s) and send the edited message.", "", len(following)),
-            destructive=True,
-            cancel_button=True,
-        ):
-            return False
-        entry.input.replacement = replacement.model_copy(update={"confirmed_following_ids": following})
-        return True
-
-    def _source_attachment_input(self, file_path: str) -> SourceAttachmentInput:
-        source_path = Path(file_path).expanduser().resolve(strict=True)
-        if not source_path.is_file():
-            raise ValueError(QCoreApplication.translate("MainWindow", "The selected source path is not a file."))
-        return SourceAttachmentInput(file_path=str(source_path))
+        entry = self._messages.edit(lane.controller.thread_id, message_id)
+        if entry is not None:
+            lane.set_paused(False)
+            self._enqueue(lane, entry)
 
     def attach_dataset(self, dataset: DatasetAttachmentInput) -> None:
         composer = self._thread_detail_view.composer
@@ -491,17 +349,6 @@ class ChatWorkspace(QObject):
 
     def _discard_composer_attachment(self, file_path: str) -> None:
         self._lane.draft_records.pop(file_path, None)
-
-    @staticmethod
-    def open_source_file(file_path: str) -> None:
-        """Open an ephemeral Chatbot source target without treating it as an Artifact."""
-
-        try:
-            source_path = Path(file_path).expanduser().resolve(strict=True)
-        except OSError, RuntimeError:
-            return
-        if source_path.is_file():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(source_path)))
 
     # Stream and error rendering ---------------------------------------------
 
@@ -603,84 +450,7 @@ class ChatWorkspace(QObject):
         if QUrl(uri).scheme() == "artifact":
             self.artifact_preview_requested.emit(uri)
         else:
-            self._open_service_link(uri)
-
-    def _open_service_link(self, uri: str) -> None:
-        activation_id = uuid4().hex
-        thread_id = self.conversation_thread_id
-        self._active_service_link_activation_ids.add(activation_id)
-        self._show_service_link_progress()
-
-        def run_activation() -> None:
-            try:
-                self._link_router.activate(uri, thread_id=thread_id)
-            except Exception as exc:
-                if not isinstance(exc, XenixError):
-                    report_exception(exc)
-                self._service_link_activation_failed.emit(
-                    _ServiceLinkActivationFailed(
-                        activation_id=activation_id,
-                        uri=uri,
-                        message=str(exc),
-                    )
-                )
-                return
-            self._service_link_activation_succeeded.emit(
-                _ServiceLinkActivationSucceeded(
-                    activation_id=activation_id,
-                    uri=uri,
-                )
-            )
-
-        threading.Thread(target=run_activation, name="xenix-service-link-activation", daemon=True).start()
-
-    def _show_service_link_progress(self) -> None:
-        if self._service_link_progress_dialog is not None:
-            return
-        dialog = QProgressDialog(
-            QCoreApplication.translate("MainWindow", "Opening link..."),
-            "",
-            0,
-            0,
-            self._thread_detail_view,
-        )
-        dialog.setObjectName("serviceLinkProgressDialog")
-        dialog.setWindowModality(Qt.WindowModality.NonModal)
-        dialog.setMinimumDuration(0)
-        dialog.setCancelButton(None)
-        style_progress_dialog(dialog)
-        self._service_link_progress_dialog = dialog
-        self._retranslate_service_link_progress()
-        dialog.show()
-
-    def _retranslate_service_link_progress(self) -> None:
-        if self._service_link_progress_dialog is None:
-            return
-        self._service_link_progress_dialog.setLabelText(QCoreApplication.translate("MainWindow", "Opening link..."))
-        self._service_link_progress_dialog.setWindowTitle(QCoreApplication.translate("MainWindow", "Open Link"))
-
-    def _close_service_link_progress_if_idle(self) -> None:
-        if self._active_service_link_activation_ids or self._service_link_progress_dialog is None:
-            return
-        dialog = self._service_link_progress_dialog
-        self._service_link_progress_dialog = None
-        dialog.close()
-        dialog.deleteLater()
-
-    def _finish_service_link_activation(self, result: object) -> None:
-        if not isinstance(result, _ServiceLinkActivationSucceeded):
-            return
-        self._active_service_link_activation_ids.discard(result.activation_id)
-        self._close_service_link_progress_if_idle()
-
-    def _fail_service_link_activation(self, result: object) -> None:
-        if not isinstance(result, _ServiceLinkActivationFailed):
-            return
-        if result.activation_id not in self._active_service_link_activation_ids:
-            return
-        self._active_service_link_activation_ids.discard(result.activation_id)
-        self._close_service_link_progress_if_idle()
-        self._thread_detail_view.show_operation_error(result.message)
+            self._links.activate(uri, self.conversation_thread_id)
 
     # Tool actions and stop --------------------------------------------------
 
@@ -693,7 +463,7 @@ class ChatWorkspace(QObject):
             self.refresh_history(selected_thread_id=thread_id)
 
     def open_artifact(self, uri: str) -> None:
-        self._open_service_link(uri)
+        self._links.activate(uri, self.conversation_thread_id)
 
     def _request_harness_stop(self) -> None:
         disposition = self._lane.controller.stop_disposition()
@@ -747,7 +517,7 @@ class ChatWorkspace(QObject):
         snapshot = self._agent_harness_service.get_thread_snapshot(thread_id)
         self._select_conversation_thread(thread_id, project_id=snapshot.thread.project_id)
         self._thread_detail_view.set_draft_view(False)
-        self._sync_thread_model_picker(snapshot)
+        self._models.from_snapshot(snapshot)
         self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
         if switching:
             reveal(self._thread_detail_view.timeline)
@@ -775,7 +545,7 @@ class ChatWorkspace(QObject):
             composer.editor.toPlainText(), tuple(composer.attachment_states.values()), composer.selected_fq_model_key(),
         )
         composer.restore_draft(lane.draft_text, lane.draft_states)
-        composer.set_selected_fq_model_key(lane.draft_model or self._llm_service.default_fq_model_key())
+        self._models.restore_draft(lane.draft_model)
 
     def _on_history_thread_project_changed(self, thread_id: int, project_id: int | None) -> None:
         lane = self._inputs.threads.get(thread_id)

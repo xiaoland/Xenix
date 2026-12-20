@@ -103,36 +103,36 @@ def test_explanation_evidence_back_and_missing_file(qtbot):
         qtbot.waitUntil(lambda: dialog._list.rowCount() == 1)
         cell = dialog._list.visualItemRect(dialog._list.item(0, 0)).center()
         qtbot.mouseClick(dialog._list.viewport(), Qt.MouseButton.LeftButton, pos=cell)
-        qtbot.waitUntil(lambda: dialog._detail is not None)
-        assert "平均偏差约 12 件" in dialog._explanation.text()
-        assert not dialog._evidence.isVisible()
-        dialog._evidence_toggle.click()
-        assert dialog._evidence.isVisible()
-        assert ">合并后的区域销量</a>" in dialog._evidence.text()
+        qtbot.waitUntil(lambda: dialog._detail_page.detail is not None)
+        assert "平均偏差约 12 件" in dialog._detail_page._explanation.text()
+        assert not dialog._detail_page._evidence.isVisible()
+        dialog._detail_page._evidence_toggle.click()
+        assert dialog._detail_page._evidence.isVisible()
+        assert ">合并后的区域销量</a>" in dialog._detail_page._evidence.text()
         qtbot.waitUntil(lambda: dialog._detail_page.verticalScrollBar().maximum() > 0)
-        assert dialog._evidence.height() >= dialog._evidence.heightForWidth(dialog._evidence.width())
-        qtbot.waitUntil(lambda: dialog._raw.y() >= dialog._evidence.y() + dialog._evidence.height())
-        assert "test_size" not in dialog._explanation.text()
-        assert dialog._context.isHidden()
-        assert dialog._files.isHidden() and dialog._open.isEnabled()
-        original = dialog._detail.summary.reference
-        dialog._activate(QUrl("audit:dataset:102"))
-        qtbot.waitUntil(lambda: dialog._detail is not None and dialog._detail.summary.reference.kind == "dataset")
+        assert dialog._detail_page._evidence.height() >= dialog._detail_page._evidence.heightForWidth(dialog._detail_page._evidence.width())
+        qtbot.waitUntil(lambda: dialog._detail_page._raw.y() >= dialog._detail_page._evidence.y() + dialog._detail_page._evidence.height())
+        assert "test_size" not in dialog._detail_page._explanation.text()
+        assert dialog._detail_page._context.isHidden()
+        assert dialog._detail_page._files.isHidden() and dialog._detail_page._open.isEnabled()
+        original = dialog._detail_page.detail.summary.reference
+        dialog._detail_page._activate(QUrl("audit:dataset:102"))
+        qtbot.waitUntil(lambda: dialog._detail_page.detail is not None and dialog._detail_page.detail.summary.reference.kind == "dataset")
         assert dialog._back.isVisible()
-        assert dialog._context.isVisible() and "Earlier analysis" in dialog._context.text()
+        assert dialog._detail_page._context.isVisible() and "Earlier analysis" in dialog._detail_page._context.text()
         with qtbot.waitSignal(dialog.thread_requested, check_params_cb=lambda thread_id: thread_id == 202):
-            dialog._context.linkActivated.emit("origin")
+            dialog._detail_page._context.linkActivated.emit("origin")
         dialog._back.click()
-        qtbot.waitUntil(lambda: dialog._detail is not None and dialog._detail.summary.reference == original)
-        assert dialog._evidence.isVisible()
+        qtbot.waitUntil(lambda: dialog._detail_page.detail is not None and dialog._detail_page.detail.summary.reference == original)
+        assert dialog._detail_page._evidence.isVisible()
         service.details["model:105"].files[0].available = False
         dialog.refresh()
-        qtbot.waitUntil(lambda: not dialog._open.isEnabled())
-        assert dialog._open.text() == dialog.tr("File unavailable")
+        qtbot.waitUntil(lambda: not dialog._detail_page._open.isEnabled())
+        assert dialog._detail_page._open.text() == dialog.tr("File unavailable")
         dialog.set_scope(CatalogScope.EMPTY)
         assert dialog._list.rowCount() == 0
-        assert not dialog._open.isEnabled()
-        assert dialog._explanation.text() == ""
+        assert not dialog._detail_page._open.isEnabled()
+        assert dialog._detail_page._explanation.text() == ""
         assert dialog._catalog_state.text() == dialog.tr("Open a conversation to see its results.")
         assert dialog._search.isHidden() and dialog._refresh.isHidden()
         dialog.set_scope(ThreadScope(201))
@@ -152,13 +152,13 @@ def test_single_task_result_opens_directly_and_can_return_to_tasks(qapp, qtbot):
     assert jobs._source.isHidden()
     jobs._outputs_button.click()
     assert not jobs.isVisible()
-    qtbot.waitUntil(lambda: results._detail is not None)
-    assert results._detail.summary.reference == AuditReference(kind="model", id=105)
+    qtbot.waitUntil(lambda: results._detail_page.detail is not None)
+    assert results._detail_page.detail.summary.reference == AuditReference(kind="model", id=105)
     opened = []
     results.artifact_requested.connect(opened.append)
-    results._open.click()
+    results._detail_page._open.click()
     assert opened == ["artifact://111"]
-    results._job.click()
+    results._detail_page._job.click()
     assert jobs.isVisible() and jobs.window() is inspector
     assert jobs._search.text() == "ml:103"
     qtbot.waitUntil(jobs._back.isVisible)
@@ -209,7 +209,7 @@ def test_results_catalog_preserves_task_and_reference_filters(qtbot, variant):
     if variant == "multiple-results":
         view.focus_task(103)
         qtbot.waitUntil(lambda: view._list.rowCount() == 2)
-        assert view._list.isVisible() and view._detail is None and view._clear_task.isVisible()
+        assert view._list.isVisible() and view._detail_page.detail is None and view._clear_task.isVisible()
         assert {item.reference.key for item in view._items} == {"artifact:110", "model:105"}
     else:
         qtbot.waitUntil(lambda: view._list.rowCount() == 1)
@@ -228,10 +228,10 @@ def test_failed_partial_output_and_read_retry_remain_distinct(qtbot, monkeypatch
     try:
         dialog.show()
         dialog.focus_reference(AuditReference(kind="model", id=105))
-        qtbot.waitUntil(lambda: dialog._detail is not None)
-        assert dialog.tr("Failed") in dialog._state.text()
-        assert dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._state.text()
-        assert dialog._open.isEnabled()
+        qtbot.waitUntil(lambda: dialog._detail_page.detail is not None)
+        assert dialog.tr("Failed") in dialog._detail_page._state.text()
+        assert dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._detail_page._state.text()
+        assert dialog._detail_page._open.isEnabled()
         service.fail = True
         dialog._back.click()
         dialog.refresh()
@@ -241,7 +241,7 @@ def test_failed_partial_output_and_read_retry_remain_distinct(qtbot, monkeypatch
         dialog._refresh.click()
         qtbot.waitUntil(dialog._timer.isActive)
         dialog.focus_reference(AuditReference(kind="model", id=105))
-        qtbot.waitUntil(lambda: dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._state.text())
+        qtbot.waitUntil(lambda: dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._detail_page._state.text())
     finally:
         dialog.shutdown()
 

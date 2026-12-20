@@ -4,24 +4,21 @@ from html import escape
 from typing import TYPE_CHECKING, Protocol
 import logging
 
-from PySide6.QtCore import QEvent, QObject, QRunnable, QSignalBlocker, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
     QSizePolicy,
-    QTableWidget,
-    QTableWidgetItem,
     QWidget,
     QTextBrowser,
 )
 
 from ..exceptions import report_exception
-from ..services.audit_contracts import CatalogScope, JobScope, ThreadScope
+from ..services.audit_contracts import CatalogScope, ThreadScope
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
@@ -35,12 +32,13 @@ from .design import (
     style_input,
     style_panel,
     style_scrollbar,
-    style_table,
     style_text,
 )
 from .icons import icon
-from .ocr_deployment_tasks import ocr_error_text, ocr_phase_text
 from .semantic_identity import identify
+from .job_catalog_read import JobCatalogRead, JobCatalogRequest
+from .job_catalog_table import JobCatalogTable
+from .job_presentation import job_description, job_status
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobActions
 from ..services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
@@ -55,46 +53,6 @@ class MLTaskReader(Protocol):
 
 JOB_POLL_INTERVAL_MS = 2_000
 JOB_PAGE_SIZE = 50
-
-
-class _JobLoadSignals(QObject):
-    finished = Signal(int, object)
-
-
-class _JobLoad(QRunnable):
-    def __init__(
-        self,
-        service: JobQueryService,
-        generation: int,
-        domain: JobDomain | None,
-        status: JobStatus | None,
-        search: str,
-        limit: int,
-        scope: JobScope,
-    ) -> None:
-        super().__init__()
-        self._service = service
-        self._generation = generation
-        self._domain = domain
-        self._status = status
-        self._search = search
-        self._limit = limit
-        self._scope = scope
-        self.signals = _JobLoadSignals()
-
-    def run(self) -> None:
-        try:
-            result: object = self._service.list_jobs(
-                domain=self._domain,
-                status=self._status,
-                search=self._search,
-                limit=self._limit,
-                scope=self._scope,
-            )
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Background read failed")
-            result = exc
-        self.signals.finished.emit(self._generation, result)
 
 
 class JobCenterView(QWidget):
@@ -131,54 +89,18 @@ class JobCenterView(QWidget):
         self._thread_pool = QThreadPool(self)
         self._generation = 0
         self._limit = JOB_PAGE_SIZE
-        self._load: _JobLoad | None = None
+        self._load: JobCatalogRead | None = None
         self._load_pending = False
         self._active = False
         self._shutdown = False
 
-        self._domain_filter = Picker(self)
-        self._domain_filter.currentIndexChanged.connect(self._filters_changed)
-        self._status_filter = Picker(self)
-        self._status_filter.currentIndexChanged.connect(self._filters_changed)
-        for combo in (self._domain_filter, self._status_filter):
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self._search = QLineEdit(self)
-        style_input(self._search)
-        self._search.setClearButtonEnabled(True)
-        self._search.textChanged.connect(self._filters_changed)
+        self._build_catalog()
+        self._build_pages()
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(JOB_POLL_INTERVAL_MS)
+        self._refresh_timer.timeout.connect(self.refresh)
 
-        self._table = identify(QTableWidget(0, 1, self), "jobs.list")
-        style_table(self._table, transient_scrollbar=True)
-        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._table.verticalHeader().setVisible(False)
-        self._table.verticalHeader().setDefaultSectionSize(GEOMETRY.inspector_record_height)
-        self._table.horizontalHeader().hide()
-        self._table.horizontalHeader().setStretchLastSection(True)
-        self._table.itemClicked.connect(self._open_details)
-        self._table.itemActivated.connect(self._open_details)
-
-        self._summary = QLabel(self)
-        self._summary.setWordWrap(True)
-        style_text(self._summary, "caption")
-        self._rows = CatalogRows(self._table, self._summary)
-        self._cancel_button = QPushButton(self)
-        self._cancel_button.clicked.connect(self._cancel_selected_job)
-        self._retry_button = QPushButton(self)
-        self._retry_button.clicked.connect(self._retry_selected_job)
-        self._retry = AsyncRead(self)
-        self._retry.loaded.connect(self._retry_finished)
-        self._refresh_button = QPushButton(self)
-        self._refresh_button.clicked.connect(self.refresh)
-        self._back = QPushButton(self)
-        self._back.setIcon(icon("ph.arrow-left"))
-        self._back.clicked.connect(self._show_catalog)
-        self._load_more_button = QPushButton(self)
-        self._load_more_button.clicked.connect(self._load_more)
-        self._load_more_button.setVisible(False)
-        self._table.itemSelectionChanged.connect(self._update_action_buttons)
+    def _build_pages(self) -> None:
         self._detail = QTextBrowser(self)
         self._default_detail_height = self._detail.maximumHeight()
         style_panel(self._detail)
@@ -235,9 +157,42 @@ class JobCenterView(QWidget):
         layout.addWidget(self._view, 1)
         self.retranslate_ui()
 
-        self._refresh_timer = QTimer(self)
-        self._refresh_timer.setInterval(JOB_POLL_INTERVAL_MS)
-        self._refresh_timer.timeout.connect(self.refresh)
+    def _build_catalog(self) -> None:
+        self._domain_filter = Picker(self)
+        self._domain_filter.currentIndexChanged.connect(self._filters_changed)
+        self._status_filter = Picker(self)
+        self._status_filter.currentIndexChanged.connect(self._filters_changed)
+        for combo in (self._domain_filter, self._status_filter):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._search = QLineEdit(self)
+        style_input(self._search)
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(self._filters_changed)
+
+        self._table = JobCatalogTable(self)
+        self._table.itemClicked.connect(self._open_details)
+        self._table.itemActivated.connect(self._open_details)
+
+        self._summary = QLabel(self)
+        self._summary.setWordWrap(True)
+        style_text(self._summary, "caption")
+        self._rows = CatalogRows(self._table, self._summary)
+        self._cancel_button = QPushButton(self)
+        self._cancel_button.clicked.connect(self._cancel_selected_job)
+        self._retry_button = QPushButton(self)
+        self._retry_button.clicked.connect(self._retry_selected_job)
+        self._retry = AsyncRead(self)
+        self._retry.loaded.connect(self._retry_finished)
+        self._refresh_button = QPushButton(self)
+        self._refresh_button.clicked.connect(self.refresh)
+        self._back = QPushButton(self)
+        self._back.setIcon(icon("ph.arrow-left"))
+        self._back.clicked.connect(self._show_catalog)
+        self._load_more_button = QPushButton(self)
+        self._load_more_button.clicked.connect(self._load_more)
+        self._load_more_button.setVisible(False)
+        self._table.itemSelectionChanged.connect(self._update_action_buttons)
 
     def refresh(self) -> None:
         if self._shutdown or not self._active:
@@ -245,15 +200,14 @@ class JobCenterView(QWidget):
         if self._load is not None:
             self._load_pending = True
             return
-        load = _JobLoad(
-            self._service,
-            self._generation,
-            self._domain_filter.currentData(),
-            self._status_filter.currentData(),
-            self._search.text(),
-            self._limit + 1,
-            CatalogScope.ALL if self._thread_id is None else ThreadScope(self._thread_id),
+        request = JobCatalogRequest(
+            domain=self._domain_filter.currentData(),
+            status=self._status_filter.currentData(),
+            search=self._search.text(),
+            limit=self._limit + 1,
+            scope=CatalogScope.ALL if self._thread_id is None else ThreadScope(self._thread_id),
         )
+        load = JobCatalogRead(self._service, self._generation, request)
         load.signals.finished.connect(self._on_loaded)
         self._load = load
         self._thread_pool.start(load)
@@ -305,40 +259,13 @@ class JobCenterView(QWidget):
         jobs = jobs[: self._limit]
         filtering = self._rows.end_filter()
         previous_count = self._table.rowCount()
-        changed: set[int] = set()
         selected = self._focus_reference or self._selected_reference()
-        scrollbar = self._table.verticalScrollBar()
-        scroll_position = scrollbar.value()
-        self._table.blockSignals(True)
-        self._table.setRowCount(len(jobs))
-        self._table.setVisible(bool(jobs))
-        selected_row = -1
-        for row_index, job in enumerate(jobs):
-            if filtering:
-                previous = self._table.item(row_index, 0)
-                if previous is None or previous.data(Qt.ItemDataRole.UserRole).reference != job.reference:
-                    changed.add(row_index)
-            kind = self._translated_kind(job.kind)
-            status = self._translated_status(job.status)
-            progress = ocr_phase_text(job.phase) if job.active else None
-            item = QTableWidgetItem(f"{job.target}\n{kind}  {progress or status}")
-            item.setData(Qt.ItemDataRole.UserRole, job)
-            item.setToolTip(job.target)
-            self._table.setItem(row_index, 0, item)
-            if job.reference == selected:
-                selected_row = row_index
-        if selected_row >= 0:
-            self._table.selectRow(selected_row)
-        elif jobs:
-            self._table.selectRow(0)
-        if not filtering:
-            scrollbar.setValue(scroll_position)
-        self._table.blockSignals(False)
-        if self._focus_reference is not None and selected_row >= 0:
+        update = self._table.replace_jobs(jobs, selected, filtering=filtering)
+        if self._focus_reference is not None and update.kept_selection:
             self._focus_reference = None
             self._open_details()
         elif self._view.currentWidget() is self._detail_page:
-            if selected_row >= 0:
+            if update.kept_selection:
                 self._show_details()
             else:
                 self._show_catalog()
@@ -358,17 +285,12 @@ class JobCenterView(QWidget):
         self._load_more_button.setVisible(has_more)
         if filtering:
             if jobs:
-                self._rows.show_changes(changed)
+                self._rows.show_changes(update.changed_rows)
             elif previous_count:
                 reveal(self._summary)
 
     def _selected_job(self) -> JobItem | None:
-        if not self._table.isEnabled():
-            return None
-        row = self._table.currentRow()
-        item = self._table.item(row, 0) if row >= 0 else None
-        value = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        return value if isinstance(value, JobItem) else None
+        return self._table.selected_job()
 
     def _selected_reference(self) -> str | None:
         job = self._selected_job()
@@ -461,26 +383,7 @@ class JobCenterView(QWidget):
         )
         self._logs.setVisible(not ocr)
         self._detail.setMaximumHeight(self._default_detail_height if ocr else 175)
-        details = self.tr("Reference: %1\nDomain: %2\nType: %3\nTarget: %4\nStatus: %5\nPhase: %6\nUpdated: %7")
-        values = (
-            job.reference,
-            self._translated_domain(job.domain),
-            self._translated_kind(job.kind),
-            job.target,
-            self._translated_status(job.status),
-            ocr_phase_text(job.phase) or job.phase.replace("_", " "),
-            job.updated_at.astimezone().strftime("%Y-%m-%d %H:%M:%S"),
-        )
-        for index, value in enumerate(values, 1):
-            details = details.replace(f"%{index}", value)
-        error = ocr_error_text(job.error_code) or job.error_summary
-        if error:
-            details = self.tr("\nError: %1").replace("%1", error).strip() + "\n" + details
-        if job.started_at:
-            details += self.tr("\nStarted: {time}").format(time=job.started_at.astimezone().strftime("%Y-%m-%d %H:%M:%S"))
-        if job.finished_at:
-            details += self.tr("\nFinished: {time}").format(time=job.finished_at.astimezone().strftime("%Y-%m-%d %H:%M:%S"))
-        self._detail.setPlainText(details)
+        self._detail.setPlainText(job_description(job))
         self._details_read.invalidate()
         if job.domain is JobDomain.ML and self._ml_service is not None:
             task_id = job.raw_reference
@@ -542,33 +445,6 @@ class JobCenterView(QWidget):
         if self._outputs_button.isEnabled() and job is not None and thread_id is not None:
             self.output_requested.emit(job.raw_reference, thread_id)
 
-    def _translated_domain(self, domain: JobDomain) -> str:
-        return {
-            JobDomain.KNOWLEDGE: self.tr("Knowledge"),
-            JobDomain.ML: self.tr("Machine learning"),
-        }[domain]
-
-    def _translated_status(self, status: JobStatus) -> str:
-        return {
-            JobStatus.QUEUED: self.tr("Queued"),
-            JobStatus.RUNNING: self.tr("Running"),
-            JobStatus.SUCCEEDED: self.tr("Succeeded"),
-            JobStatus.FAILED: self.tr("Failed"),
-            JobStatus.CANCELLED: self.tr("Cancelled"),
-        }[status]
-
-    def _translated_kind(self, kind: str) -> str:
-        return {
-            "import": self.tr("Import"),
-            "ocr_preparation": self.tr("Prepare OCR"),
-            "content_preparation": self.tr("Content preparation"),
-            "index_build": self.tr("Index build"),
-            "fit": self.tr("Model training"),
-            "hyperparameter_tuning": self.tr("Parameter tuning"),
-            "evaluate": self.tr("Evaluation"),
-            "apply": self.tr("Apply model"),
-        }.get(kind, kind.replace("_", " "))
-
     def retranslate_ui(self) -> None:
         selected_domain = self._domain_filter.currentData()
         selected_status = self._status_filter.currentData()
@@ -581,7 +457,7 @@ class JobCenterView(QWidget):
         self._status_filter.clear()
         self._status_filter.addItem(self.tr("All statuses"), None)
         for status in JobStatus:
-            self._status_filter.addItem(self._translated_status(status), status)
+            self._status_filter.addItem(job_status(status), status)
         self._restore_filter(self._domain_filter, selected_domain)
         self._restore_filter(self._status_filter, selected_status)
         domain_blocker.unblock()

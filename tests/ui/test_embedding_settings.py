@@ -24,7 +24,7 @@ from xenix.services.knowledge_semantic_service import KnowledgeSemanticService
 from xenix.services.llm import LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
 from xenix.services.ml.worker_settings import MLWorkerSettingsService
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
-from xenix.ui.settings import SettingsDialog, SettingsTab
+from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 from tests.support.ui_queries import find_control
 
 
@@ -69,8 +69,15 @@ def test_conversation_settings_and_shortcuts_save_with_unavailable_knowledge_sto
     monkeypatch.setattr("xenix.ui.settings.dialog.report_exception", errors)
     monkeypatch.setattr("xenix.ui.settings.index_status.report_exception", errors)
     dialog = SettingsDialog(
-        paths, paths.logs / "xenix.log", paths.state / "xenix.db", TranslationManager(qapp, paths),
-        settings, MLWorkerSettingsService(paths), knowledge_index_service=indexes,
+        SettingsEnvironment(
+            paths,
+            paths.logs / "xenix.log",
+            paths.state / "xenix.db",
+            TranslationManager(qapp, paths),
+        ),
+        settings,
+        MLWorkerSettingsService(paths),
+        SettingsCapabilities(knowledge_index=indexes),
     )
     qtbot.addWidget(dialog)
     agent_saved = QSignalSpy(dialog.agent_settings_saved)
@@ -119,8 +126,15 @@ def test_first_embedding_selection_uses_existing_content_and_remembers_compatibl
     settings.save(AISettings(providers=[LLMProviderConfig(embedding_models=[default_model])]))
     indexes = Indexes()
     dialog = SettingsDialog(
-        paths, paths.logs / "xenix.log", paths.state / "xenix.db", TranslationManager(qapp, paths),
-        settings, MLWorkerSettingsService(paths), knowledge_index_service=indexes,
+        SettingsEnvironment(
+            paths,
+            paths.logs / "xenix.log",
+            paths.state / "xenix.db",
+            TranslationManager(qapp, paths),
+        ),
+        settings,
+        MLWorkerSettingsService(paths),
+        SettingsCapabilities(knowledge_index=indexes),
     )
     qtbot.addWidget(dialog)
     confirm = Mock(return_value="later")
@@ -184,14 +198,7 @@ def test_first_embedding_selection_uses_existing_content_and_remembers_compatibl
         dialog.shutdown()
 
 
-def test_embedding_model_change_requires_user_confirmation_before_rebuild(
-    monkeypatch,
-    tmp_path: Path,
-    qapp: QApplication,
-    qtbot: QtBot,
-) -> None:
-    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
-    paths = ensure_app_dirs(get_app_paths())
+def _legacy_settings(paths) -> tuple[LLMProviderConfig, EmbeddingSettingsService, EmbeddingSettings]:
     chat_provider = LLMProviderConfig(
         key="openai",
         base_url="https://chat.example.test",
@@ -215,6 +222,18 @@ def test_embedding_model_change_requires_user_confirmation_before_rebuild(
     )
     legacy_embeddings = EmbeddingSettingsService(paths)
     legacy_embeddings.save(embedding)
+    return chat_provider, legacy_embeddings, embedding
+
+
+def test_embedding_model_change_requires_user_confirmation_before_rebuild(
+    monkeypatch,
+    tmp_path: Path,
+    qapp: QApplication,
+    qtbot: QtBot,
+) -> None:
+    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
+    paths = ensure_app_dirs(get_app_paths())
+    chat_provider, legacy_embeddings, embedding = _legacy_settings(paths)
     settings = AISettingsService(paths)
     llm = LLMService(AIConversationSettingsSource(settings))
     embeddings = AIEmbeddingSettingsSource(settings)
@@ -224,13 +243,15 @@ def test_embedding_model_change_requires_user_confirmation_before_rebuild(
     assert embedding_profile_from_settings(embeddings.load()).profile_fingerprint == before
     indexes = Indexes()
     dialog = SettingsDialog(
-        paths,
-        paths.logs / "xenix.log",
-        paths.state / "xenix.db",
-        TranslationManager(qapp, paths),
+        SettingsEnvironment(
+            paths,
+            paths.logs / "xenix.log",
+            paths.state / "xenix.db",
+            TranslationManager(qapp, paths),
+        ),
         settings,
         MLWorkerSettingsService(paths),
-        knowledge_index_service=indexes,
+        SettingsCapabilities(knowledge_index=indexes),
     )
     qtbot.addWidget(dialog)
 

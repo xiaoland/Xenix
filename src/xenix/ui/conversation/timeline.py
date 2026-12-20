@@ -296,33 +296,8 @@ class ChatTimeline(QWidget):
             self.apply_chatbot_event(event, auto_scroll=auto_scroll)
 
     def apply_chatbot_event(self, event: ChatbotEvent, *, auto_scroll: bool = True) -> None:
-        if event.kind is ChatbotEventKind.ACTIVITY:
-            if event.status is ChatbotEventStatus.IN_PROGRESS:
-                if self._thinking_bubble is not None:
-                    for event_id, widget in list(self._event_widgets_by_id.items()):
-                        if widget is self._thinking_bubble:
-                            self._event_widgets_by_id.pop(event_id, None)
-                    self._thinking_bubble.set_blocks(self._activity_blocks(event))
-                    self._event_widgets_by_id[event.id] = self._thinking_bubble
-                    if auto_scroll:
-                        self._scroll_to_latest()
-                    return
-                self.add_activity_event(event, auto_scroll=auto_scroll)
-                return
-            self._remove_event_widget(event.id)
-            return
-        if event.kind is ChatbotEventKind.THINKING:
-            if event.status is ChatbotEventStatus.IN_PROGRESS:
-                existing = self._event_widgets_by_id.get(event.id)
-                if isinstance(existing, ChatMessageBubble):
-                    existing.set_blocks(self._activity_blocks(event))
-                    self._thinking_bubble = existing
-                    if auto_scroll:
-                        self._scroll_to_latest()
-                    return
-                self.add_thinking_event(event, auto_scroll=auto_scroll)
-                return
-            self._remove_event_widget(event.id)
+        if event.kind in {ChatbotEventKind.ACTIVITY, ChatbotEventKind.THINKING}:
+            self._apply_activity_event(event, auto_scroll=auto_scroll)
             return
         if event.kind is ChatbotEventKind.CONNECTION and event.status is ChatbotEventStatus.COMPLETED:
             self._remove_event_widget(event.id)
@@ -336,19 +311,38 @@ class ChatTimeline(QWidget):
                     self._remove_event_widget(source_id)
             return
         existing = self._event_widgets_by_id.get(event.id)
-        if existing is not None:
-            if isinstance(existing, ToolCallItem):
-                existing.set_event(event)
-            elif isinstance(existing, ConnectionRetryItem):
-                existing.set_event(event)
-            elif isinstance(existing, UsageOverviewItem):
-                existing.set_event(event)
-            elif isinstance(existing, ChatMessageBubble):
-                existing.set_blocks(display_blocks)
-            if auto_scroll:
-                self._scroll_to_latest()
+        if existing is None:
+            self.add_event(event, auto_scroll=auto_scroll)
             return
-        self.add_event(event, auto_scroll=auto_scroll)
+        if isinstance(existing, (ToolCallItem, ConnectionRetryItem, UsageOverviewItem)):
+            existing.set_event(event)
+        elif isinstance(existing, ChatMessageBubble):
+            existing.set_blocks(display_blocks)
+        if auto_scroll:
+            self._scroll_to_latest()
+
+    def _apply_activity_event(self, event: ChatbotEvent, *, auto_scroll: bool) -> None:
+        if event.status is not ChatbotEventStatus.IN_PROGRESS:
+            self._remove_event_widget(event.id)
+            return
+        if event.kind is ChatbotEventKind.ACTIVITY:
+            bubble = self._thinking_bubble
+            if bubble is None:
+                self.add_activity_event(event, auto_scroll=auto_scroll)
+                return
+            for event_id, widget in list(self._event_widgets_by_id.items()):
+                if widget is bubble:
+                    self._event_widgets_by_id.pop(event_id, None)
+            self._event_widgets_by_id[event.id] = bubble
+        else:
+            bubble = self._event_widgets_by_id.get(event.id)
+            if not isinstance(bubble, ChatMessageBubble):
+                self.add_thinking_event(event, auto_scroll=auto_scroll)
+                return
+            self._thinking_bubble = bubble
+        bubble.set_blocks(self._activity_blocks(event))
+        if auto_scroll:
+            self._scroll_to_latest()
 
     def _remove_event_widget(self, event_id: str) -> None:
         widget = self._event_widgets_by_id.pop(event_id, None)

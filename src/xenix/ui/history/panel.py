@@ -1,11 +1,7 @@
 from __future__ import annotations
 
 import logging
-import threading
-import weakref
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QFocusEvent, QIcon, QResizeEvent
@@ -17,77 +13,21 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
-    QProgressDialog,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
-from shiboken6 import isValid
 
 from ..design import COLORS, GEOMETRY, apply_theme, style_button, style_list, style_menu, style_text
-from ..dialogs import confirm_action, prompt_text, show_message, style_progress_dialog
+from ..dialogs import confirm_action, prompt_text, show_message
 from ..icons import EDIT_OUTLINE_ICON, icon, plus_icon
 from ..semantic_identity import identify, identify_repeated_item
-
-if TYPE_CHECKING:
-    from ...services.agent.harness_service import AgentHarnessService
-
-
-@dataclass(frozen=True)
-class HistoryThreadSummary:
-    id: int
-    title: str | None
-    project_id: int | None = None
+from .contracts import HistoryPort, HistoryThreadSummary
+from .title_generation import TitleExecutor, TitleGeneration
 
 
-class HistoryPort(Protocol):
-    def list_threads(self) -> Sequence[HistoryThreadSummary]: ...
-
-    def rename_thread(self, thread_id: int, title: str | None) -> HistoryThreadSummary: ...
-
-    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None: ...
-
-    def delete_thread(self, thread_id: int) -> None: ...
-
-    def has_title_provider(self) -> bool: ...
-
-    def generate_thread_title(self, thread_id: int) -> str: ...
-
-
-TitleExecutor = Callable[
-    [int, Callable[[str], None], Callable[[Exception], None]], None
-]
 _PROJECT_ROLE = Qt.ItemDataRole.UserRole + 1
-
-
-class HarnessHistoryAdapter:
-    """Production adapter keeping Agent Harness outside the widget contract."""
-
-    def __init__(self, service: AgentHarnessService) -> None:
-        self._service = service
-
-    def list_threads(self) -> Sequence[HistoryThreadSummary]:
-        return tuple(
-            HistoryThreadSummary(id=thread.id, title=thread.title, project_id=thread.project_id)
-            for thread in self._service.list_threads()
-        )
-
-    def rename_thread(self, thread_id: int, title: str | None) -> HistoryThreadSummary:
-        snapshot = self._service.rename_thread(thread_id, title)
-        return HistoryThreadSummary(id=snapshot.thread.id, title=snapshot.thread.title, project_id=snapshot.thread.project_id)
-
-    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
-        self._service.move_thread_to_project(thread_id, project_id)
-
-    def delete_thread(self, thread_id: int) -> None:
-        self._service.delete_thread(thread_id)
-
-    def has_title_provider(self) -> bool:
-        return self._service.has_thread_title_provider()
-
-    def generate_thread_title(self, thread_id: int) -> str:
-        return self._service.generate_thread_title(thread_id)
 
 
 class _HistoryThreadRow(QWidget):
@@ -174,8 +114,6 @@ class HistoryPanel(QFrame):
     threads_changed = Signal()
     thread_project_changed = Signal(object, object)
     thread_deleted = Signal(object)
-    _title_succeeded = Signal(int, str, str)
-    _title_failed = Signal(int, str, str)
 
     def __init__(
         self,
@@ -188,16 +126,15 @@ class HistoryPanel(QFrame):
         super().__init__(parent)
         self._port = port
         self._is_thread_running = is_thread_running
-        self._title_executor = title_executor or self._run_title_in_thread
         self._threads: dict[int, HistoryThreadSummary] = {}
         self._projects: dict[int, str] = {}
         self._projects_active = False
         self._active_project: int | None = None
         self._selected_thread_id: int | None = None
         self._shutdown = False
-        self._generation = 0
-        self._active_title: tuple[int, int] | None = None
-        self._title_progress: QProgressDialog | None = None
+        self._title_generation = TitleGeneration(
+            self, port, title_executor, lambda thread_id: thread_id in self._threads, self.refresh,
+        )
 
         self.setObjectName("historySidebar")
         apply_theme(self, background=COLORS.sidebar)
@@ -245,8 +182,6 @@ class HistoryPanel(QFrame):
         self.setMaximumWidth(GEOMETRY.sidebar_max_width)
         self.retranslate_ui()
 
-        self._title_succeeded.connect(self._finish_title)
-        self._title_failed.connect(self._fail_title)
 
     @property
     def selected_thread_id(self) -> int | None:
@@ -286,8 +221,8 @@ class HistoryPanel(QFrame):
         requested = selected_thread_id if selected_thread_id is not None else self._selected_thread_id
         summaries = tuple(self._port.list_threads())
         self._threads = {summary.id: summary for summary in summaries}
-        if self._active_title is not None and self._active_title[1] not in self._threads:
-            self._invalidate_title()
+        if self._title_generation.active and self._title_generation.thread_id not in self._threads:
+            self._title_generation.invalidate()
         self._selected_thread_id = requested if requested in self._threads else None
         self._render_threads()
         self.threads_changed.emit()
@@ -377,7 +312,7 @@ class HistoryPanel(QFrame):
         if self._shutdown:
             return
         self._shutdown = True
-        self._invalidate_title()
+        self._title_generation.invalidate()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -446,7 +381,7 @@ class HistoryPanel(QFrame):
         if chosen is rename:
             self._rename(thread_id)
         elif chosen is generate:
-            self._start_title(thread_id)
+            self._title_generation.start(thread_id)
         elif chosen is not None and chosen in destinations:
             self._move_thread(thread_id, destinations[chosen])
         elif chosen is copy_id:
@@ -526,135 +461,12 @@ class HistoryPanel(QFrame):
                 str(exc),
             )
             return
-        if self._active_title is not None and self._active_title[1] == thread_id:
-            self._invalidate_title()
+        if self._title_generation.active and self._title_generation.thread_id == thread_id:
+            self._title_generation.invalidate()
         was_selected = self._selected_thread_id == thread_id
         self._threads.pop(thread_id, None)
         self.refresh(None if was_selected else self._selected_thread_id)
         self.thread_deleted.emit(thread_id)
-
-    def _start_title(self, thread_id: int) -> None:
-        if self._shutdown or thread_id not in self._threads or self._active_title is not None:
-            return
-        if not self._port.has_title_provider():
-            show_message(
-                "info",
-                self, QCoreApplication.translate("MainWindow", "Generate Thread Title"),
-                QCoreApplication.translate("MainWindow", "Thread title model is not configured."),
-            )
-            return
-        self._generation += 1
-        generation = self._generation
-        self._active_title = (generation, thread_id)
-        self._show_title_progress()
-        panel_ref = weakref.ref(self)
-
-        def succeeded(title: str) -> None:
-            panel = panel_ref()
-            if panel is None:
-                return
-            try:
-                if isValid(panel):
-                    panel._title_succeeded.emit(generation, thread_id, title)
-            except RuntimeError:
-                return
-
-        def failed(error: Exception) -> None:
-            panel = panel_ref()
-            if panel is None:
-                return
-            try:
-                if isValid(panel):
-                    panel._title_failed.emit(generation, thread_id, str(error))
-            except RuntimeError:
-                return
-
-        try:
-            self._title_executor(thread_id, succeeded, failed)
-        except Exception as exc:
-            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            self._close_title_progress()
-            self._active_title = None
-            show_message(
-                "warning",
-                self, QCoreApplication.translate("MainWindow", "Generate Thread Title"), str(exc)
-            )
-
-    def _run_title_in_thread(
-        self, thread_id: int, succeeded: Callable[[str], None], failed: Callable[[Exception], None]
-    ) -> None:
-        def run() -> None:
-            try:
-                succeeded(self._port.generate_thread_title(thread_id))
-            except Exception as exc:
-                failed(exc)
-        threading.Thread(target=run, name="xenix-thread-title-generation", daemon=True).start()
-
-    def _finish_title(self, generation: int, thread_id: int, proposal: str) -> None:
-        if not self._accept_title_result(generation, thread_id):
-            return
-        self._close_title_progress()
-        title, accepted = prompt_text(
-            self, QCoreApplication.translate("MainWindow", "Apply Generated Title"),
-            QCoreApplication.translate("MainWindow", "Thread name"), text=proposal,
-        )
-        if not accepted:
-            if self._active_title == (generation, thread_id):
-                self._active_title = None
-            return
-        if not self._accept_title_result(generation, thread_id):
-            return
-        self._active_title = None
-        try:
-            renamed = self._port.rename_thread(thread_id, title.strip() or None)
-        except Exception as exc:
-            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            show_message(
-                "warning",
-                self, QCoreApplication.translate("MainWindow", "Generate Thread Title"), str(exc)
-            )
-            return
-        self.refresh(renamed.id)
-
-    def _fail_title(self, generation: int, thread_id: int, message: str) -> None:
-        if not self._accept_title_result(generation, thread_id):
-            return
-        self._close_title_progress()
-        self._active_title = None
-        show_message(
-                "warning",
-            self, QCoreApplication.translate("MainWindow", "Generate Thread Title"), message
-        )
-
-    def _accept_title_result(self, generation: int, thread_id: int) -> bool:
-        return not self._shutdown and self._active_title == (generation, thread_id) and thread_id in self._threads
-
-    def _invalidate_title(self) -> None:
-        self._generation += 1
-        self._active_title = None
-        self._close_title_progress()
-
-    def _show_title_progress(self) -> None:
-        self._close_title_progress()
-        dialog = QProgressDialog(
-            QCoreApplication.translate("MainWindow", "Generating thread title..."), "", 0, 0, self
-        )
-        dialog.setObjectName("threadTitleProgressDialog")
-        dialog.setWindowTitle(QCoreApplication.translate("MainWindow", "Generate Thread Title"))
-        dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        dialog.setMinimumDuration(0)
-        dialog.setCancelButton(None)
-        style_progress_dialog(dialog)
-        self._title_progress = dialog
-        dialog.show()
-
-    def _close_title_progress(self) -> None:
-        if self._title_progress is None:
-            return
-        dialog = self._title_progress
-        self._title_progress = None
-        dialog.close()
-        dialog.deleteLater()
 
     def _select_item(self, thread_id: int) -> None:
         for index in range(self._list.count()):
