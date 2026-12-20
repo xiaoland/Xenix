@@ -12,7 +12,7 @@ import pandas as pd
 from ..config import AppPaths
 from ..exceptions import ValidationError
 from ..observability import record_counter, record_histogram, start_span
-from .data_tokenization_contracts import TokenizeDatasetInput, TokenizeDatasetResult
+from .data_tokenization_contracts import TOKEN_ROW_FIELDS, TokenizeDatasetInput, TokenizeDatasetResult
 from .dataset_inspection import detect_source_format
 from .ml.text_preparation import build_text_preparer
 from .storage.models import DatasetSourceFormat
@@ -92,6 +92,13 @@ class DataTokenizationService:
                 input_data.id_column_indexes,
                 text_column=text_column,
             )
+            if output_mode == "token_rows":
+                for column in id_columns:
+                    if column in TOKEN_ROW_FIELDS:
+                        raise ValidationError(
+                            f"Identifier '{column}' conflicts with a generated token_rows column. "
+                            "Rename the source column or omit it from the identifiers."
+                        )
             if tokenizer_profile == _TOKENIZER_PROFILE:
                 if (
                     input_data.phrase_mode != "unigram"

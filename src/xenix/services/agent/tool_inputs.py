@@ -21,6 +21,7 @@ from ..analysis_profile import (
     MAX_PROFILE_FIELD_LIMIT,
 )
 from ..cleaning.contracts import CleanOperation
+from ..data_tokenization_contracts import TOKEN_OUTPUT_DESCRIPTION, TokenOutput
 from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS, LookupMode
 from ..audit_contracts import ExecutionRationale
 
@@ -102,10 +103,7 @@ class DataTokenizeInput(AgentToolInput):
         default=None,
         description="Zero-based source-column positions for identifiers.",
     )
-    output: Literal["token_text", "token_rows"] = Field(
-        default="token_text",
-        description="token_text appends segmented text to source rows; token_rows emits one token per row.",
-    )
+    output: TokenOutput = Field(default="token_text", description=TOKEN_OUTPUT_DESCRIPTION)
     tokenizer_profile: Literal["zh_business_v1", "multilingual_business_v1"] = Field(
         default="zh_business_v1",
         description="Chinese or multilingual preparation; only multilingual supports phrases and resource Datasets.",

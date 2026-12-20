@@ -184,3 +184,18 @@ def test_agent_query_matrices_share_column_indexes_and_keep_nulls(app_paths, tmp
     assert {name: index for name, _, index in columns["data"]} == rows["_schema"] == {"label": 0, "id": 1}
     assert rows["data"] == [[None, 1]]
     assert result["truncated"] and result["returned_row_count"] == 1 and result["total_row_count"] == 2
+
+
+def test_duplicate_sql_aliases_are_addressed_by_the_returned_names(app_paths, tmp_path):
+    from xenix.services.agent.tool_results import query_table
+
+    source = tmp_path / "one.parquet"
+    pd.DataFrame({"id": [1]}).to_parquet(source)
+    preview = DataQueryTransformService(app_paths).query(DataQueryInput(
+        bindings=[_binding(source)], sql="SELECT 1 AS amount, 2 AS amount FROM input",
+    ))
+    result = query_table(preview)
+    names = [column["name"] for column in preview.columns]
+    assert len(set(names)) == 2
+    rows = result["rows"]
+    assert [rows["data"][0][rows["_schema"][name]] for name in names] == [1, 2]

@@ -62,7 +62,8 @@ class QueryMatrix(TypedDict):
 class QueryTable(TypedDict):
     """data.query 的结构化回退。columns 每行依次是 name、type 和从零开始的 index。
 
-    rows 使用这些 name 和 index 寻址，保留空值和预览顺序。截断时 total_row_count 仍表示完整行数。
+    rows 使用返回的 name 和 index 寻址，保留空值和预览顺序。SQL 中的重名列由引擎消歧，
+    调用方按 columns 中的实际名称读取，固定名称应显式指定唯一别名。截断时 total_row_count 仍表示完整行数。
     """
 
     columns: QueryMatrix

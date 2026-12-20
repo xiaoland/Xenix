@@ -9,6 +9,13 @@ ColumnIndex = Annotated[int, Field(strict=True, ge=0)]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 TokenizerProfile = Literal["zh_business_v1", "multilingual_business_v1"]
 PhraseMode = Literal["unigram", "unigram_bigram"]
+TokenOutput = Literal["token_text", "token_rows"]
+TOKEN_ROW_FIELDS = ("source_row_number", "token_index", "token")
+TOKEN_OUTPUT_DESCRIPTION = (
+    "token_text writes space-separated words and counts to token_text and token_count, replacing those output "
+    "columns if present. token_rows emits one row per word. Identifier columns cannot use its generated names "
+    + ", ".join(TOKEN_ROW_FIELDS) + "."
+)
 
 
 class StagedTextResourceInput(BaseModel):
@@ -64,7 +71,7 @@ class TokenizeDatasetInput(TextPreparationInput):
     name: str
     text_column: str | None = None
     text_column_index: ColumnIndex | None = None
-    output: Literal["token_text", "token_rows"] = "token_text"
+    output: TokenOutput = Field(default="token_text", description=TOKEN_OUTPUT_DESCRIPTION)
     tokenizer_profile: TokenizerProfile = "zh_business_v1"
     id_columns: list[str] | None = None
     id_column_indexes: list[ColumnIndex] | None = None
@@ -73,14 +80,16 @@ class TokenizeDatasetInput(TextPreparationInput):
 class TokenizationReport(TypedDict):
     """token_text 模式保留源行，在 token_text 列写入以空格分隔的词，在 token_count 列写入该行词数。
 
+    输出 CSV 中同名的 token_text 和 token_count 列会被替换，源文件不变。
     token_rows 模式跳过无词行，按 source_row_number、所选 id_columns、token_index、token 输出。
+    按列名或索引选取的标识列均不能与 TOKEN_ROW_FIELDS 中的生成列同名。
     源行号和行内词序均从 1 开始。tokenized_row_count 统计有词的源行，output_row_count 统计 CSV 数据行。
     多语言配置还记录实际使用的准备规格和质量指标。
     """
 
     text_column: str
     id_columns: list[str]
-    output: Literal["token_text", "token_rows"]
+    output: TokenOutput
     tokenizer_profile: TokenizerProfile
     source_row_count: int
     output_row_count: int
