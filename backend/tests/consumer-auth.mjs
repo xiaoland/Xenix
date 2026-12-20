@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { chat, emailInput, invite, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
+
+
+export async function legacyMigration({ call, db, sql, legacy, challenge, outbox, verify, wallet, clock, logins }) {
+  await call('/healthz', { status: 503, code: 'service_unavailable', ...sample('health', 'unavailable') })
+  await call('/v1/catalog', { status: 503, code: 'service_unavailable', sample: ['GET /v1/catalog', 'unavailable'] })
+  await migrate(db, { migrationsFolder: 'drizzle' })
+  await migrate(db, { migrationsFolder: 'drizzle' })
+  await call('/healthz', sample('health', 'ok'))
+  assert.equal((await sql('select status from accounts where id = $1', [legacy.accountId])).rows[0].status, 'legacy_pending')
+  assert.equal((await sql('select count(*)::int as count from identities')).rows[0].count, 0)
+  assert.equal((await sql('select "sourceRef" from credit_lots')).rows[0].sourceRef, 'legacy-opening:0000:' + legacy.accountId)
+  await call('/v1/me', { token: legacy.token, status: 401, code: 'session_invalid', ...sample('me', 'revoked') })
+  const { challengeId } = await challenge(emailInput(legacy.email))
+  const { code } = await outbox(challengeId)
+  await verify(challengeId, { code }, { status: 409, code: 'identity_conflict', ...sample('verify', 'legacy_claim_required') })
+  await verify(challengeId, { code, legacyPassword: 'incorrect-password' }, { status: 401, code: 'invalid_proof' })
+  logins.legacySession = await verify(challengeId, { code, legacyPassword: legacy.password })
+  assert.equal(logins.legacySession.accountId, legacy.accountId)
+  assert.equal((await wallet(logins.legacySession.token)).buckets.opening, 17)
+  const { items } = await call('/v1/wallet/entries', { token: logins.legacySession.token })
+  assert.deepEqual(items.filter(({ action }) => action === 'legacy').map(({ amount, reference }) => [reference, amount]).sort(), [
+    ['model:legacy-request', -3], ['stripe:checkout:cs_old', 20],
+  ])
+  assert.equal(items.find(({ action }) => action === 'opening').amount, 17)
+  assert.equal((await sql('select "passwordHash" from accounts where id = $1', [legacy.accountId])).rows[0].passwordHash, null)
+  await sql(`insert into credit_grant_policies (plan, version, "effectiveAt", credits, "expiresAfterSeconds")
+    values ('signup', 1, $1, 60, 86400)`, [clock()])
+  await sql(`insert into model_rates (model, operation, version, "effectiveAt", "inputPerMillion", "outputPerMillion")
+    values ('chat', 'chat', 1, $1, 1, 1000000), ('embedding', 'embedding', 1, $1, 1000, 0)`, [clock()])
+}
+
+export async function deliveryAndInvitations({ challenge, outbox, verify, call, advance, logins }) {
+  await challenge({}, { status: 400, code: 'invalid_request', ...sample('challenge', 'invalid') })
+  const initial = await challenge(emailInput(' Alice@example.com ', 'login', invite), sample('challenge', 'email'))
+  const entry = await outbox(initial.challengeId, sample('outbox', 'delivered'))
+  const wrong = entry.code === '000000' ? '999999' : '000000'
+  await verify(initial.challengeId, { code: wrong }, { status: 401, code: 'invalid_proof', ...sample('verify', 'wrong_code') })
+  await challenge(emailInput('alice@example.com', 'login', invite), {
+    status: 429, code: 'rate_limited', ...sample('challenge', 'retry_wait'),
+  })
+  const delivery = (result, options = {}) => call('/__dev/auth/delivery/email', {
+    method: 'POST', body: { result }, status: 204, ...options,
+  })
+  await delivery('timeout', sample('delivery', 'configured'))
+  advance(30_000)
+  await challenge(emailInput('alice@example.com'), { status: 503, code: 'delivery_unavailable', ...sample('challenge', 'delivery_unavailable') })
+  assert.equal((await outbox(initial.challengeId)).code, entry.code)
+  await delivery('accepted')
+  advance(30_000)
+  const latest = await challenge(emailInput('alice@example.com', 'login', invite))
+  await verify(initial.challengeId, { code: entry.code }, { status: 410, code: 'challenge_expired', ...sample('verify', 'expired') })
+  logins.signedIn = await verify(latest.challengeId, { code: (await outbox(latest.challengeId)).code }, sample('verify', 'signed_in'))
+  const me = await call('/v1/me', { token: logins.signedIn.token, ...sample('me', 'ok') })
+  assert.equal(me.email, 'alice@example.com')
+  assert.equal(me.credits, 60)
+  assert.equal(me.embeddingProfile, 'fixture-vectors-v1')
+  assert.equal(me.entitlements.byok, false)
+  await outbox(uuidFixture, { status: 404, code: 'not_found', ...sample('outbox', 'missing') })
+  await delivery('bad', { status: 400, code: 'invalid_request', ...sample('delivery', 'invalid') })
+
+  const sms = { purpose: 'login', identity: { kind: 'sms', phone: '13812345678' }, inviteCode: invite }
+  const phone = await challenge(sms, sample('challenge', 'sms'))
+  const phoneCode = (await outbox(phone.challengeId)).code
+  const wrongCode = phoneCode === '123456' ? '654321' : '123456'
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await verify(phone.challengeId, { code: wrongCode }, { status: 401, code: 'invalid_proof' })
+  }
+  await verify(phone.challengeId, { code: wrongCode }, { status: 429, code: 'rate_limited' })
+  await verify(phone.challengeId, { code: phoneCode }, { status: 429, code: 'rate_limited' })
+  advance(31_000)
+  const fresh = await challenge(sms)
+  const phoneSession = await verify(fresh.challengeId, { code: (await outbox(fresh.challengeId)).code })
+  assert.equal((await call('/v1/me', { token: phoneSession.token })).email, null)
+  const noInvite = await challenge(emailInput('needs-invite@example.com'))
+  await verify(noInvite.challengeId, { code: (await outbox(noInvite.challengeId)).code }, {
+    status: 403, code: 'signup_restricted', ...sample('verify', 'signup_restricted'),
+  })
+}
+
+export async function wechatCallback({ challenge, call, verify, advance, logins }) {
+  const wechatInput = { purpose: 'login', identity: { kind: 'wechat' }, inviteCode: invite }
+  const begin = (options) => challenge(wechatInput, options)
+  const pathOf = (url) => { const parsed = new URL(url); return parsed.pathname + parsed.search }
+  const authorization = '/__dev/auth/wechat/authorize'
+  async function decide(login, result, options = {}) {
+    const state = new URL(login.authorizationUrl).searchParams.get('state')
+    const { callbackUrl } = await call(authorization, { method: 'POST',
+      body: { state, result, ...(result === 'approved' ? { subject: 'fake_wechat_user' } : {}) }, ...options })
+    return pathOf(callbackUrl)
+  }
+  const login = await begin(sample('challenge', 'wechat'))
+  await call(pathOf(login.authorizationUrl), sample('wechatGet', 'ready'))
+  await call(authorization + '?state=' + tokenFixture, { status: 404, code: 'not_found', ...sample('wechatGet', 'unknown_state') })
+  await call(authorization, { method: 'POST', body: { state: tokenFixture, result: 'denied' },
+    status: 404, code: 'not_found', ...sample('wechatPost', 'unknown_state') })
+  await verify(login.challengeId, { claimToken: login.claimToken }, { status: 202, ...sample('verify', 'wechat_pending') })
+  const fakeCallback = '/v1/auth/wechat/callback?state=' + tokenFixture + '&code=fake'
+  await call(fakeCallback, { status: 400, code: 'invalid_callback', ...sample('callback', 'invalid') })
+  const unavailable = await decide(login, 'unavailable')
+  await call(unavailable, { status: 503, code: 'identity_provider_unavailable', ...sample('callback', 'unavailable') })
+  const callback = await decide(login, 'approved', sample('wechatPost', 'approved'))
+  const html = await call(callback, sample('callback', 'approved'))
+  assert.doesNotMatch(html, /token|fake_wechat_user/)
+  await call(callback, { status: 400, code: 'invalid_callback' })
+  logins.wechatSession = await verify(login.challengeId, { claimToken: login.claimToken })
+  assert.equal(logins.wechatSession.status, 'signed_in')
+  await verify(login.challengeId, { claimToken: login.claimToken }, { status: 410, code: 'challenge_expired' })
+
+  for (const rejection of ['denied', 'cancelled']) {
+    advance(31_000)
+    const other = await begin()
+    await call(await decide(other, rejection))
+    assert.equal((await verify(other.challengeId, { claimToken: other.claimToken })).status, rejection)
+  }
+  advance(31_000)
+  const expired = await begin()
+  const expiredUrl = await decide(expired, 'approved')
+  advance(300_001)
+  await call(expiredUrl, { status: 410, code: 'challenge_expired' })
+  await verify(expired.challengeId, { claimToken: expired.claimToken }, { status: 410, code: 'challenge_expired' })
+}
+
+export async function identityAndSessions({ advance, call, challenge, outbox, verify, login, prove, logins }) {
+  advance(15 * 60_000)
+  const token = logins.signedIn.token
+  const sessionPath = '/v1/auth/sessions'
+  const identityPath = '/v1/me/identities'
+  const emailId = (await call(identityPath, { token, ...sample('identityList', 'ok') })).identities[0].id
+  await call(identityPath, { status: 401, code: 'session_invalid', ...sample('identityList', 'unauthorized') })
+  const binding = { purpose: 'bind', identity: { kind: 'sms', phone: '+8613912345678' } }
+  const bind = await challenge(binding, { token, ...sample('challenge', 'bind') })
+  const bindCode = (await outbox(bind.challengeId)).code
+  await verify(bind.challengeId, { code: bindCode }, { token: logins.wechatSession.token, status: 401, code: 'session_invalid' })
+  const bound = await verify(bind.challengeId, { code: bindCode }, { token, ...sample('verify', 'bound') })
+  assert.equal(bound.identity.label, '+86***5678')
+  assert.equal((await call(identityPath, { token })).identities.length, 2)
+
+  advance(31_000)
+  const own = await challenge(binding, { token })
+  assert.equal((await verify(own.challengeId, { code: (await outbox(own.challengeId)).code }, { token })).identity.id, bound.identity.id)
+  advance(31_000)
+  const foreign = await challenge(binding, { token: logins.wechatSession.token })
+  await verify(foreign.challengeId, { code: (await outbox(foreign.challengeId)).code }, { token: logins.wechatSession.token, status: 409,
+    code: 'identity_conflict', ...sample('verify', 'identity_conflict') })
+
+  const another = await login('alice@example.com')
+  const sessions = await call(sessionPath, { token, ...sample('sessions', 'ok') })
+  const otherSession = sessions.sessions.find((session) => !session.current)
+  assert.ok(otherSession)
+  await call(sessionPath, { status: 401, code: 'session_invalid', ...sample('sessions', 'unauthorized') })
+  const otherPath = sessionPath + '/' + otherSession.id
+  await call(otherPath, { method: 'DELETE', token, status: 403, code: 'reauth_required', ...sample('otherSession', 'proof_required') })
+  advance(31_000)
+  const reauth = await challenge({ purpose: 'reauth', identityId: emailId,
+    scope: { action: 'revoke_session', targetId: otherSession.id } }, { token, ...sample('challenge', 'reauth') })
+  const proof = (await verify(reauth.challengeId, { code: (await outbox(reauth.challengeId)).code }, { token,
+    ...sample('verify', 'proof') })).proof
+  await call(identityPath + '/' + bound.identity.id, { method: 'DELETE', token, proof, status: 403,
+    code: 'reauth_required', ...sample('unlink', 'wrong_scope') })
+  await call(otherPath, { method: 'DELETE', token, proof, status: 204, ...sample('otherSession', 'revoked') })
+  await call(otherPath, { method: 'DELETE', token, proof, status: 403, code: 'reauth_required' })
+  await call('/v1/chat/completions', { method: 'POST', body: chat, id: randomUUID(), token: another.token,
+    status: 401, code: 'session_invalid', ...sample('chat', 'session_revoked') })
+
+  advance(31_000)
+  const unlink = await prove(token, emailId, { action: 'unlink_identity', targetId: bound.identity.id })
+  await call(identityPath + '/' + bound.identity.id, { method: 'DELETE', token, proof: unlink, status: 204, ...sample('unlink', 'unlinked') })
+  advance(31_000)
+  const last = await prove(token, emailId, { action: 'unlink_identity', targetId: emailId })
+  await call(identityPath + '/' + emailId, { method: 'DELETE', token, proof: last, status: 409, code: 'last_identity',
+    ...sample('unlink', 'last_identity') })
+
+  const current = await login('signout@example.com')
+  await call('/v1/auth/session', { method: 'DELETE', token: current.token, status: 204, ...sample('signout', 'revoked') })
+  await call('/v1/auth/session', { method: 'DELETE', token: current.token, status: 401, code: 'session_invalid',
+    ...sample('signout', 'already_revoked') })
+  const all = await login('all-sessions@example.com')
+  const allId = (await call(identityPath, { token: all.token })).identities[0].id
+  await call(sessionPath, { method: 'DELETE', token: all.token, status: 403, code: 'reauth_required', ...sample('allSessions', 'proof_required') })
+  advance(31_000)
+  const allAgain = await login('all-sessions@example.com')
+  advance(31_000)
+  const allProof = await prove(all.token, allId, { action: 'revoke_all_sessions' })
+  await call(sessionPath, { method: 'DELETE', token: all.token, proof: allProof, status: 204, ...sample('allSessions', 'revoked') })
+  await call('/v1/me', { token: allAgain.token, status: 401, code: 'session_invalid' })
+}
+
+export async function revocationDuringAdmission({ login, sql, fetchApi, clock }) {
+  const { accountId, token } = await login('waiting@example.com')
+  const id = randomUUID()
+  await sql('begin')
+  let response
+  try {
+    await sql('select id from accounts where id = $1 for update', [accountId])
+    response = fetchApi('/v1/chat/completions', { method: 'POST', body: chat, id, token })
+    // Only revoke once the HTTP request has passed bearer authentication and reached the lock.
+    const deadline = Date.now() + 5000
+    while (!(await sql('select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))')).rowCount) {
+      assert.ok(Date.now() < deadline, 'request did not wait for the account lock')
+      await delay(10)
+    }
+    await sql('update sessions set "revokedAt" = $1 where "accountId" = $2', [clock(), accountId])
+    await sql('commit')
+  } catch (error) {
+    await sql('rollback')
+    throw error
+  }
+  const result = await response
+  assert.equal(result.status, 401)
+  assert.equal((await result.json()).error.code, 'session_invalid')
+  assert.equal((await sql('select 1 from ai_requests where "requestId" = $1', [id])).rowCount, 0)
+}
