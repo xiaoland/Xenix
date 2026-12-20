@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from inspect import Parameter, Signature
 from typing import Any, Literal
 
 import numpy as np
@@ -19,7 +20,19 @@ from sklearn.svm import LinearSVC, SVC
 from sklearn.tree import DecisionTreeClassifier
 
 from ...storage.models import ProblemKind
-from .base import EncodedSemiSupervisedClassifier, NumericAndCategoricalModelService, SemiSupervisedClassificationModelService
+from .base import NumericAndCategoricalModelService
+# Persisted analyzers and callers still resolve these names through this module.
+from .classification_semisupervised import (
+    LabelPropagationClassificationService as LabelPropagationClassificationService,
+    LabelPropagationClassifier as LabelPropagationClassifier,
+    LabelPropagationParams as LabelPropagationParams,
+    LabelSpreadingClassificationService as LabelSpreadingClassificationService,
+    LabelSpreadingClassifier as LabelSpreadingClassifier,
+    LabelSpreadingParams as LabelSpreadingParams,
+    SelfTrainingClassificationParams as SelfTrainingClassificationParams,
+    SelfTrainingClassificationService as SelfTrainingClassificationService,
+    SelfTrainingLogisticClassifier as SelfTrainingLogisticClassifier,
+)
 
 
 class LogisticRegressionParams(BaseModel):
@@ -243,56 +256,40 @@ class MultinomialNBClassificationParamGrid(BaseModel):
     fit_prior: list[bool] = Field(default=[True, False], min_length=1)
 
 
-class LabelPropagationParams(BaseModel):
-    kernel: Literal["rbf", "knn"] = Field(default="rbf")
-    gamma: float = Field(default=20.0, gt=0.0)
-    n_neighbors: int = Field(default=7, ge=1, le=100)
-    max_iter: int = Field(default=1000, ge=10, le=10000)
-    tol: float = Field(default=0.001, gt=0.0)
-
-
-class LabelSpreadingParams(BaseModel):
-    kernel: Literal["rbf", "knn"] = Field(default="rbf")
-    gamma: float = Field(default=20.0, gt=0.0)
-    n_neighbors: int = Field(default=7, ge=1, le=100)
-    alpha: float = Field(default=0.2, gt=0.0, lt=1.0)
-    max_iter: int = Field(default=1000, ge=10, le=10000)
-    tol: float = Field(default=0.001, gt=0.0)
-
-
-class SelfTrainingClassificationParams(BaseModel):
-    threshold: float = Field(default=0.75, gt=0.0, lt=1.0)
-    criterion: Literal["threshold", "k_best"] = Field(default="threshold")
-    k_best: int = Field(default=10, ge=1, le=10000)
-    max_iter: int = Field(default=10, ge=1, le=1000)
-    c: float = Field(default=1.0, gt=0.0, alias="C", serialization_alias="C")
-    estimator_max_iter: int = Field(default=2000, ge=100, le=10000)
+_XGB_CLASSIFIER_DEFAULTS = dict(
+    n_estimators=200,
+    learning_rate=0.1,
+    max_depth=3,
+    min_child_weight=1.0,
+    subsample=1.0,
+    colsample_bytree=1.0,
+    reg_lambda=1.0,
+    eval_metric="logloss",
+    random_state=42,
+    n_jobs=1,
+)
+_XGB_CLASSIFIER_PARAMETERS = Signature(
+    Parameter(name, Parameter.POSITIONAL_OR_KEYWORD, default=default)
+    for name, default in _XGB_CLASSIFIER_DEFAULTS.items()
+)
 
 
 class LabelEncodedXGBClassifier(BaseEstimator, ClassifierMixin):
-    def __init__(
-        self,
-        n_estimators: int = 200,
-        learning_rate: float = 0.1,
-        max_depth: int = 3,
-        min_child_weight: float = 1.0,
-        subsample: float = 1.0,
-        colsample_bytree: float = 1.0,
-        reg_lambda: float = 1.0,
-        eval_metric: str = "logloss",
-        random_state: int = 42,
-        n_jobs: int = 1,
-    ) -> None:
-        self.n_estimators = n_estimators
-        self.learning_rate = learning_rate
-        self.max_depth = max_depth
-        self.min_child_weight = min_child_weight
-        self.subsample = subsample
-        self.colsample_bytree = colsample_bytree
-        self.reg_lambda = reg_lambda
-        self.eval_metric = eval_metric
-        self.random_state = random_state
-        self.n_jobs = n_jobs
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        # Retain the positional and keyword constructor contract and sklearn's flat parameter surface.
+        bound = _XGB_CLASSIFIER_PARAMETERS.bind(*args, **kwargs)
+        bound.apply_defaults()
+        for name, value in bound.arguments.items():
+            setattr(self, name, value)
+
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
+        params: dict[str, Any] = {}
+        for name in sorted(_XGB_CLASSIFIER_DEFAULTS):
+            value = getattr(self, name)
+            if deep and hasattr(value, "get_params") and not isinstance(value, type):
+                params.update((f"{name}__{key}", nested) for key, nested in value.get_params().items())
+            params[name] = value
+        return params
 
     def fit(self, X: Any, y: Any) -> "LabelEncodedXGBClassifier":
         from xgboost import XGBClassifier
@@ -300,18 +297,7 @@ class LabelEncodedXGBClassifier(BaseEstimator, ClassifierMixin):
         self.label_encoder_ = LabelEncoder()
         encoded_y = self.label_encoder_.fit_transform(y)
         self.classes_ = self.label_encoder_.classes_
-        self.estimator_ = XGBClassifier(
-            n_estimators=self.n_estimators,
-            learning_rate=self.learning_rate,
-            max_depth=self.max_depth,
-            min_child_weight=self.min_child_weight,
-            subsample=self.subsample,
-            colsample_bytree=self.colsample_bytree,
-            reg_lambda=self.reg_lambda,
-            eval_metric=self.eval_metric,
-            random_state=self.random_state,
-            n_jobs=self.n_jobs,
-        )
+        self.estimator_ = XGBClassifier(**self.get_params(deep=False))
         self.estimator_.fit(X, encoded_y)
         return self
 
@@ -325,104 +311,6 @@ class LabelEncodedXGBClassifier(BaseEstimator, ClassifierMixin):
     @property
     def feature_importances_(self) -> np.ndarray:
         return np.asarray(self.estimator_.feature_importances_, dtype=float)
-
-
-class LabelPropagationClassifier(EncodedSemiSupervisedClassifier):
-    def __init__(
-        self,
-        kernel: str = "rbf",
-        gamma: float = 20.0,
-        n_neighbors: int = 7,
-        max_iter: int = 1000,
-        tol: float = 0.001,
-        n_jobs: int | None = 1,
-    ) -> None:
-        self.kernel = kernel
-        self.gamma = gamma
-        self.n_neighbors = n_neighbors
-        self.max_iter = max_iter
-        self.tol = tol
-        self.n_jobs = n_jobs
-
-    def _build_semisupervised_estimator(self) -> Any:
-        from sklearn.semi_supervised import LabelPropagation
-
-        return LabelPropagation(
-            kernel=self.kernel,
-            gamma=self.gamma,
-            n_neighbors=self.n_neighbors,
-            max_iter=self.max_iter,
-            tol=self.tol,
-            n_jobs=self.n_jobs,
-        )
-
-
-class LabelSpreadingClassifier(EncodedSemiSupervisedClassifier):
-    def __init__(
-        self,
-        kernel: str = "rbf",
-        gamma: float = 20.0,
-        n_neighbors: int = 7,
-        alpha: float = 0.2,
-        max_iter: int = 1000,
-        tol: float = 0.001,
-        n_jobs: int | None = 1,
-    ) -> None:
-        self.kernel = kernel
-        self.gamma = gamma
-        self.n_neighbors = n_neighbors
-        self.alpha = alpha
-        self.max_iter = max_iter
-        self.tol = tol
-        self.n_jobs = n_jobs
-
-    def _build_semisupervised_estimator(self) -> Any:
-        from sklearn.semi_supervised import LabelSpreading
-
-        return LabelSpreading(
-            kernel=self.kernel,
-            gamma=self.gamma,
-            n_neighbors=self.n_neighbors,
-            alpha=self.alpha,
-            max_iter=self.max_iter,
-            tol=self.tol,
-            n_jobs=self.n_jobs,
-        )
-
-
-class SelfTrainingLogisticClassifier(EncodedSemiSupervisedClassifier):
-    def __init__(
-        self,
-        threshold: float = 0.75,
-        criterion: str = "threshold",
-        k_best: int = 10,
-        max_iter: int = 10,
-        C: float = 1.0,
-        estimator_max_iter: int = 2000,
-    ) -> None:
-        self.threshold = threshold
-        self.criterion = criterion
-        self.k_best = k_best
-        self.max_iter = max_iter
-        self.C = C
-        self.estimator_max_iter = estimator_max_iter
-
-    def _build_semisupervised_estimator(self) -> Any:
-        from sklearn.semi_supervised import SelfTrainingClassifier
-
-        estimator = LogisticRegression(
-            C=self.C,
-            max_iter=self.estimator_max_iter,
-            random_state=42,
-            solver="lbfgs",
-        )
-        return SelfTrainingClassifier(
-            estimator=estimator,
-            threshold=self.threshold,
-            criterion=self.criterion,
-            k_best=self.k_best,
-            max_iter=self.max_iter,
-        )
 
 
 class LogisticRegressionService(NumericAndCategoricalModelService):
@@ -762,49 +650,3 @@ class MultinomialNBClassificationService(NumericAndCategoricalModelService):
                 ("categorical", categorical_transformer, cls._categorical_selector),
             ],
         )
-
-
-class LabelPropagationClassificationService(SemiSupervisedClassificationModelService):
-    key = "classification.label_propagation"
-    display_name = "Label Propagation Classifier"
-    problem_kind = ProblemKind.CLASSIFICATION
-    guidance = "Uses unlabeled rows to propagate labels across similar examples; useful when only part of the table is labeled."
-    recommendation_tier = 85
-    params_model = LabelPropagationParams
-    param_grid_model = None
-
-    @classmethod
-    def _build_estimator(cls, **estimator_kwargs: object) -> LabelPropagationClassifier:
-        kwargs = dict(estimator_kwargs)
-        kwargs.setdefault("n_jobs", 1)
-        return LabelPropagationClassifier(**kwargs)
-
-
-class LabelSpreadingClassificationService(SemiSupervisedClassificationModelService):
-    key = "classification.label_spreading"
-    display_name = "Label Spreading Classifier"
-    problem_kind = ProblemKind.CLASSIFICATION
-    guidance = "Smooths labels across similar rows while using unlabeled examples as supporting evidence."
-    recommendation_tier = 86
-    params_model = LabelSpreadingParams
-    param_grid_model = None
-
-    @classmethod
-    def _build_estimator(cls, **estimator_kwargs: object) -> LabelSpreadingClassifier:
-        kwargs = dict(estimator_kwargs)
-        kwargs.setdefault("n_jobs", 1)
-        return LabelSpreadingClassifier(**kwargs)
-
-
-class SelfTrainingClassificationService(SemiSupervisedClassificationModelService):
-    key = "classification.self_training"
-    display_name = "Self-Training Classifier"
-    problem_kind = ProblemKind.CLASSIFICATION
-    guidance = "Starts from labeled rows, then cautiously adds high-confidence unlabeled rows to improve coverage."
-    recommendation_tier = 87
-    params_model = SelfTrainingClassificationParams
-    param_grid_model = None
-
-    @classmethod
-    def _build_estimator(cls, **estimator_kwargs: object) -> SelfTrainingLogisticClassifier:
-        return SelfTrainingLogisticClassifier(**estimator_kwargs)

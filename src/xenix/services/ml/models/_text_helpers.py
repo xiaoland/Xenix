@@ -18,13 +18,10 @@ from ..contracts import (
     EvaluateTaskRequest,
     FitTaskRequest,
     HyperparameterTuningTaskRequest,
-    PreparationFacts,
-    SplitFacts,
 )
 from ..dataset_loader import load_dataset
 from ..preparation import (
     PreparedSupervisedSplit,
-    attach_evaluation_context,
     prepare_supervised_split,
 )
 from ..text_discovery import (
@@ -36,7 +33,6 @@ from ..text_discovery import (
 from ..text_preparation import (
     PreparedTextClassificationData,
     TextLeakageFacts,
-    TextPreparationQualityFacts,
     TextPreparer,
     TextVectorizationFacts,
     prepare_text_classification_data,
@@ -44,9 +40,6 @@ from ..text_preparation import (
 
 if TYPE_CHECKING:
     from .text_analysis import MultilingualTextClassificationParams, _TextDiscoveryParams
-
-
-_TEXT_EVALUATION_CONTEXT_KEY = "xenix.text_classification_context.v1"
 
 
 def _single_role_column(role_bindings: list[dict[str, Any]], role: str) -> str:
@@ -118,85 +111,6 @@ def _multilingual_artifact_paths(model_key: str, task_dir: Path) -> tuple[Path, 
         model_dir / f"{stem}-final.joblib",
         input_dir / "multilingual_text_holdout.pkl",
     )
-
-
-def _save_multilingual_holdout(
-    texts: pd.Series,
-    labels: pd.Series,
-    training_labels: pd.Series,
-    *,
-    text_column: str,
-    target_column: str,
-    split_facts: SplitFacts,
-    preparation_facts: PreparationFacts,
-    text_preparation_facts: TextPreparationQualityFacts,
-    text_leakage_facts: TextLeakageFacts,
-    text_vectorization_facts: TextVectorizationFacts,
-    path: Path,
-) -> None:
-    holdout = pd.DataFrame({text_column: texts.tolist(), target_column: labels.tolist()})
-    attach_evaluation_context(
-        holdout,
-        training_target=training_labels,
-        split_facts=split_facts,
-        preparation_facts=preparation_facts,
-    )
-    holdout.attrs[_TEXT_EVALUATION_CONTEXT_KEY] = {
-        "text_preparation_facts": text_preparation_facts.model_dump(mode="json"),
-        "text_leakage_facts": text_leakage_facts.model_dump(mode="json"),
-        "text_vectorization_facts": text_vectorization_facts.model_dump(mode="json"),
-    }
-    holdout.to_pickle(path)
-
-
-def _read_multilingual_holdout_context(
-    holdout: pd.DataFrame,
-) -> tuple[TextPreparationQualityFacts, TextLeakageFacts, TextVectorizationFacts]:
-    payload = holdout.attrs.get(_TEXT_EVALUATION_CONTEXT_KEY)
-    if not isinstance(payload, dict):
-        raise ValidationError(
-            "The holdout artifact predates retained multilingual text evidence; retrain before evaluation."
-        )
-    return (
-        TextPreparationQualityFacts.model_validate(payload.get("text_preparation_facts")),
-        TextLeakageFacts.model_validate(payload.get("text_leakage_facts")),
-        TextVectorizationFacts.model_validate(payload.get("text_vectorization_facts")),
-    )
-
-
-def _verify_recomputed_text_context(
-    holdout: pd.DataFrame,
-    recomputed_texts: pd.Series,
-    recomputed_labels: pd.Series,
-    *,
-    text_column: str,
-    target_column: str,
-    stored_split: SplitFacts,
-    recomputed_split: SplitFacts,
-    stored_text_facts: tuple[TextPreparationQualityFacts, TextLeakageFacts, TextVectorizationFacts],
-    recomputed_preparation: TextPreparationQualityFacts,
-    recomputed_leakage: TextLeakageFacts,
-    recomputed_fit_vectorization: TextVectorizationFacts,
-) -> None:
-    if stored_split.model_dump(mode="json") != recomputed_split.model_dump(mode="json"):
-        raise ValidationError("Recomputed text split facts do not match the private FIT evidence.")
-    stored_preparation, stored_leakage, stored_vectorization = stored_text_facts
-    if (
-        stored_preparation != recomputed_preparation
-        or stored_leakage != recomputed_leakage
-        or stored_vectorization != recomputed_fit_vectorization
-    ):
-        raise ValidationError(
-            "Recomputed text preparation, leakage, or train-only vocabulary facts do not match the private FIT evidence."
-        )
-    if text_column not in holdout.columns or target_column not in holdout.columns:
-        raise ValidationError("The private text holdout artifact is missing its raw text or target column.")
-    stored_texts = _as_text_series(holdout[text_column])
-    expected_texts = _as_text_series(recomputed_texts)
-    if stored_texts.tolist() != expected_texts.tolist():
-        raise ValidationError("Recomputed text holdout membership does not match the private FIT evidence.")
-    if holdout[target_column].tolist() != recomputed_labels.tolist():
-        raise ValidationError("Recomputed text holdout targets do not match the private FIT evidence.")
 
 
 def _require_zero_text_leakage(facts: TextLeakageFacts) -> None:
@@ -275,27 +189,6 @@ def _text_train_test_split(
     groups: pd.Series | None = None,
 ) -> PreparedSupervisedSplit:
     return prepare_supervised_split(texts, labels, request, groups=groups)
-
-
-def _save_text_holdout(
-    texts: pd.Series,
-    labels: pd.Series,
-    training_labels: pd.Series,
-    *,
-    text_column: str,
-    target_column: str,
-    split_facts: SplitFacts,
-    preparation_facts: PreparationFacts,
-    path: Path,
-) -> None:
-    holdout = pd.DataFrame({text_column: texts.tolist(), target_column: labels.tolist()})
-    attach_evaluation_context(
-        holdout,
-        training_target=training_labels,
-        split_facts=split_facts,
-        preparation_facts=preparation_facts,
-    )
-    holdout.to_pickle(path)
 
 
 def _serialize_search_best_params(best_params: dict[str, Any]) -> dict[str, Any]:

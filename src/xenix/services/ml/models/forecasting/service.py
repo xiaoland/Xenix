@@ -22,6 +22,7 @@ from ...contracts import (
     TrainingScopeFacts,
 )
 from ...dataset_loader import load_dataset
+from ...digests import sha256_json
 from ...evaluation import build_evaluation_comparison
 from ...forecast_preparation import (
     PreparedForecastPanel,
@@ -51,7 +52,6 @@ from .contracts import (
     SeasonalNaiveForecastParams,
 )
 from .engine import (
-    _digest_json,
     _minimum_outer_training,
     _sarima_order_policy,
     apply_future_forecast,
@@ -385,4 +385,4 @@ def _validate_service_budget_admission(
 
 
 def _dataset_snapshot_digest(snapshot: dict[str, Any]) -> str:
-    return snapshot.get("sampling_fingerprint") or _digest_json(snapshot)
+    return snapshot.get("sampling_fingerprint") or sha256_json(snapshot)

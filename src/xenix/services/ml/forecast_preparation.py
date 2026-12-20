@@ -95,6 +95,59 @@ def prepare_forecast_panel(
 ) -> PreparedForecastPanel:
     """Validate and order a complete regular panel without repairing it."""
 
+    working = _normalized_panel(dataframe, time_column, target_column, group_column)
+    grouped_frames, reference_times = _aligned_groups(working, time_column, group_column)
+    resolved_frequency, calendar_anchor = _resolve_frequency(reference_times, options.frequency)
+    prepared_groups = tuple(
+        PreparedForecastSeries(
+            group_index=index,
+            group_value=group_value,
+            times=pd.DatetimeIndex(group_frame[time_column]),
+            values=group_frame[target_column].to_numpy(dtype=float, copy=True),
+        )
+        for index, (group_value, group_frame) in enumerate(grouped_frames, start=1)
+    )
+    observation_count = int(sum(len(group.values) for group in prepared_groups))
+    preparation_digest = _digest_json(
+        {
+            "policy_key": FORECAST_PREPARATION_POLICY,
+            "time_column": time_column,
+            "target_column": target_column,
+            "group_column": group_column,
+            "frequency": resolved_frequency,
+            "calendar_anchor": calendar_anchor,
+            "seasonal_period": options.seasonal_period,
+            "group_count": len(prepared_groups),
+            "groups": [_canonical_group_key(group.group_value) for group in prepared_groups],
+            "timestamps": [timestamp.isoformat() for timestamp in reference_times],
+        }
+    )
+    preparation_facts = ForecastPreparationFacts(
+        time_column=time_column,
+        target_column=target_column,
+        group_column=group_column,
+        frequency=resolved_frequency,
+        seasonal_period=options.seasonal_period,
+        group_count=len(prepared_groups),
+        observation_count=observation_count,
+        duplicate_key_count=0,
+        missing_period_count=0,
+        non_finite_target_count=0,
+        preparation_digest=preparation_digest,
+    )
+    return PreparedForecastPanel(
+        time_column=time_column,
+        target_column=target_column,
+        group_column=group_column,
+        frequency=resolved_frequency,
+        calendar_anchor=calendar_anchor,
+        groups=prepared_groups,
+        preparation_facts=preparation_facts,
+        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
+    )
+
+
+def _normalized_panel(dataframe: pd.DataFrame, time_column: str, target_column: str, group_column: str | None) -> pd.DataFrame:
     selected_columns = [time_column, target_column]
     if group_column is not None:
         selected_columns.append(group_column)
@@ -150,6 +203,12 @@ def prepare_forecast_panel(
             error_details={"duplicate_key_count": duplicate_key_count},
         )
 
+    return working
+
+
+def _aligned_groups(
+    working: pd.DataFrame, time_column: str, group_column: str | None,
+) -> tuple[list[tuple[Any | None, pd.DataFrame]], pd.DatetimeIndex]:
     grouped_frames = _ordered_group_frames(working, group_column=group_column, time_column=time_column)
     if len(grouped_frames) > MAX_FORECAST_GROUPS:
         raise ValidationError(
@@ -174,54 +233,7 @@ def prepare_forecast_panel(
                 error_code="forecast_unaligned_groups",
             )
 
-    resolved_frequency, calendar_anchor = _resolve_frequency(reference_times, options.frequency)
-    prepared_groups = tuple(
-        PreparedForecastSeries(
-            group_index=index,
-            group_value=group_value,
-            times=pd.DatetimeIndex(group_frame[time_column]),
-            values=group_frame[target_column].to_numpy(dtype=float, copy=True),
-        )
-        for index, (group_value, group_frame) in enumerate(grouped_frames, start=1)
-    )
-    observation_count = int(sum(len(group.values) for group in prepared_groups))
-    preparation_digest = _digest_json(
-        {
-            "policy_key": FORECAST_PREPARATION_POLICY,
-            "time_column": time_column,
-            "target_column": target_column,
-            "group_column": group_column,
-            "frequency": resolved_frequency,
-            "calendar_anchor": calendar_anchor,
-            "seasonal_period": options.seasonal_period,
-            "group_count": len(prepared_groups),
-            "groups": [_canonical_group_key(group.group_value) for group in prepared_groups],
-            "timestamps": [timestamp.isoformat() for timestamp in reference_times],
-        }
-    )
-    preparation_facts = ForecastPreparationFacts(
-        time_column=time_column,
-        target_column=target_column,
-        group_column=group_column,
-        frequency=resolved_frequency,
-        seasonal_period=options.seasonal_period,
-        group_count=len(prepared_groups),
-        observation_count=observation_count,
-        duplicate_key_count=0,
-        missing_period_count=0,
-        non_finite_target_count=0,
-        preparation_digest=preparation_digest,
-    )
-    return PreparedForecastPanel(
-        time_column=time_column,
-        target_column=target_column,
-        group_column=group_column,
-        frequency=resolved_frequency,
-        calendar_anchor=calendar_anchor,
-        groups=prepared_groups,
-        preparation_facts=preparation_facts,
-        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
-    )
+    return grouped_frames, reference_times
 
 
 def build_rolling_folds(

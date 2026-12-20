@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 import numpy as np
 import pandas as pd
@@ -177,6 +178,23 @@ def label_map_facts(mapping: dict[int, int]) -> ClusterLabelMapFacts:
     return ClusterLabelMapFacts(entries=entries, digest=_digest([entry.model_dump() for entry in entries]))
 
 
+class _ClusteringPolicyOptions(TypedDict, total=False):
+    stability_seeds: Sequence[int]
+    stability_sample_fraction: float
+    null_seeds: Sequence[int]
+    minimum_segment_proportion: float
+    max_profile_features: int
+
+
+@dataclass(frozen=True)
+class _ClusteringPolicy:
+    stability_seeds: Sequence[int] = STABILITY_SEEDS
+    stability_sample_fraction: float = 0.8
+    null_seeds: Sequence[int] = NULL_SEEDS
+    minimum_segment_proportion: float = 0.05
+    max_profile_features: int = 20
+
+
 def build_clustering_evidence(
     *,
     raw_features: pd.DataFrame,
@@ -184,14 +202,11 @@ def build_clustering_evidence(
     display_labels: Sequence[int] | np.ndarray,
     label_mapping: dict[int, int],
     estimator_factory: Callable[[int], Any],
-    stability_seeds: Sequence[int] = STABILITY_SEEDS,
-    stability_sample_fraction: float = 0.8,
-    null_seeds: Sequence[int] = NULL_SEEDS,
-    minimum_segment_proportion: float = 0.05,
-    max_profile_features: int = 20,
+    **policy_options: Unpack[_ClusteringPolicyOptions],
 ) -> ClusteringEvaluationFacts:
     """Recompute bounded clustering trust evidence from assignments and features."""
 
+    policy = _ClusteringPolicy(**policy_options)
     labels = np.asarray(display_labels, dtype=np.int64)
     matrix = _as_dense_finite_matrix(transformed_features)
     if len(raw_features) != len(labels) or matrix.shape[0] != len(labels):
@@ -201,18 +216,18 @@ def build_clustering_evidence(
     stability = compute_stability(
         matrix,
         estimator_factory,
-        seeds=stability_seeds,
-        sample_fraction=stability_sample_fraction,
+        seeds=policy.stability_seeds,
+        sample_fraction=policy.stability_sample_fraction,
     )
-    null_baseline = compute_null_baseline(matrix, labels, quality, seeds=null_seeds)
+    null_baseline = compute_null_baseline(matrix, labels, quality, seeds=policy.null_seeds)
     sizes = compute_cluster_sizes(
         labels,
-        minimum_segment_proportion=minimum_segment_proportion,
+        minimum_segment_proportion=policy.minimum_segment_proportion,
     )
     profiles, limitations = compute_original_scale_profiles(
         raw_features,
         labels,
-        max_features=max_profile_features,
+        max_features=policy.max_profile_features,
     )
     limitations.append(
         "Stability refits the model on five 80% subsamples in the retained prepared "
@@ -302,28 +317,7 @@ def compute_stability(
             }
         )
 
-    agreements: list[float] = []
-    for left_index in range(len(runs)):
-        left_rows, left_labels = runs[left_index]
-        for right_index in range(left_index + 1, len(runs)):
-            right_rows, right_labels = runs[right_index]
-            common, left_positions, right_positions = np.intersect1d(
-                left_rows,
-                right_rows,
-                assume_unique=True,
-                return_indices=True,
-            )
-            if len(common) < 2:
-                continue
-            agreements.append(
-                float(
-                    adjusted_rand_score(
-                        left_labels[left_positions],
-                        right_labels[right_positions],
-                    )
-                )
-            )
-
+    agreements = _stability_agreements(runs)
     digest = _digest(
         {
             "protocol": STABILITY_PROTOCOL,
@@ -352,6 +346,31 @@ def compute_stability(
         minimum_adjusted_rand_index=float(np.min(agreements)),
         digest=digest,
     )
+
+
+def _stability_agreements(runs: list[tuple[np.ndarray, np.ndarray]]) -> list[float]:
+    agreements: list[float] = []
+    for left_index in range(len(runs)):
+        left_rows, left_labels = runs[left_index]
+        for right_index in range(left_index + 1, len(runs)):
+            right_rows, right_labels = runs[right_index]
+            common, left_positions, right_positions = np.intersect1d(
+                left_rows,
+                right_rows,
+                assume_unique=True,
+                return_indices=True,
+            )
+            if len(common) < 2:
+                continue
+            agreements.append(
+                float(
+                    adjusted_rand_score(
+                        left_labels[left_positions],
+                        right_labels[right_positions],
+                    )
+                )
+            )
+    return agreements
 
 
 def compute_null_baseline(
@@ -453,52 +472,7 @@ def compute_original_scale_profiles(
     profiles: list[ClusterProfileFact] = []
     for cluster_id in sorted(int(value) for value in np.unique(labels)):
         cluster_frame = raw_features.loc[labels == cluster_id, selected_columns]
-        numeric: list[NumericClusterProfileFact] = []
-        categorical: list[CategoricalClusterProfileFact] = []
-        for column in selected_columns:
-            series = cluster_frame[column]
-            missing_count = int(series.isna().sum())
-            non_missing = series.dropna()
-            if pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(
-                series.dtype
-            ):
-                numeric.append(
-                    NumericClusterProfileFact(
-                        feature=str(column),
-                        non_missing_count=int(len(non_missing)),
-                        missing_count=missing_count,
-                        median=_optional_float(non_missing.median()),
-                        q1=_optional_float(non_missing.quantile(0.25)),
-                        q3=_optional_float(non_missing.quantile(0.75)),
-                    )
-                )
-            else:
-                value_counts = non_missing.astype(str).value_counts(dropna=False)
-                value_suppressed = column in suppressed_categorical_features
-                top_value = (
-                    None
-                    if value_suppressed or value_counts.empty
-                    else str(value_counts.index[0])
-                )
-                top_share = None
-                if not value_suppressed and len(non_missing):
-                    top_share = float(value_counts.iloc[0] / len(non_missing))
-                categorical.append(
-                    CategoricalClusterProfileFact(
-                        feature=str(column),
-                        non_missing_count=int(len(non_missing)),
-                        missing_count=missing_count,
-                        distinct_count=int(non_missing.nunique()),
-                        top_value=top_value,
-                        top_value_share=top_share,
-                        value_suppressed=value_suppressed,
-                        suppression_reason=(
-                            ProfileValueSuppressionReason.HIGH_CARDINALITY_IDENTIFIER_LIKE
-                            if value_suppressed
-                            else None
-                        ),
-                    )
-                )
+        numeric, categorical = _profile_features(cluster_frame, suppressed_categorical_features)
         profiles.append(
             ClusterProfileFact(
                 cluster_id=cluster_id,
@@ -508,6 +482,58 @@ def compute_original_scale_profiles(
             )
         )
     return profiles, limitations
+
+
+def _profile_features(
+    cluster_frame: pd.DataFrame, suppressed_categorical_features: set[str],
+) -> tuple[list[NumericClusterProfileFact], list[CategoricalClusterProfileFact]]:
+    numeric: list[NumericClusterProfileFact] = []
+    categorical: list[CategoricalClusterProfileFact] = []
+    for column in cluster_frame.columns:
+        series = cluster_frame[column]
+        missing_count = int(series.isna().sum())
+        non_missing = series.dropna()
+        if pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(
+            series.dtype
+        ):
+            numeric.append(
+                NumericClusterProfileFact(
+                    feature=str(column),
+                    non_missing_count=int(len(non_missing)),
+                    missing_count=missing_count,
+                    median=_optional_float(non_missing.median()),
+                    q1=_optional_float(non_missing.quantile(0.25)),
+                    q3=_optional_float(non_missing.quantile(0.75)),
+                )
+            )
+        else:
+            value_counts = non_missing.astype(str).value_counts(dropna=False)
+            value_suppressed = column in suppressed_categorical_features
+            top_value = (
+                None
+                if value_suppressed or value_counts.empty
+                else str(value_counts.index[0])
+            )
+            top_share = None
+            if not value_suppressed and len(non_missing):
+                top_share = float(value_counts.iloc[0] / len(non_missing))
+            categorical.append(
+                CategoricalClusterProfileFact(
+                    feature=str(column),
+                    non_missing_count=int(len(non_missing)),
+                    missing_count=missing_count,
+                    distinct_count=int(non_missing.nunique()),
+                    top_value=top_value,
+                    top_value_share=top_share,
+                    value_suppressed=value_suppressed,
+                    suppression_reason=(
+                        ProfileValueSuppressionReason.HIGH_CARDINALITY_IDENTIFIER_LIKE
+                        if value_suppressed
+                        else None
+                    ),
+                )
+            )
+    return numeric, categorical
 
 
 def _is_identifier_like_categorical(series: pd.Series) -> bool:
