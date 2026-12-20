@@ -93,7 +93,33 @@ class PaddleOcrDeploymentService:
     def bundle_source(self) -> PaddleOcrBundleSource | None:
         return self._bundle_source
 
+    def workspace_status(self) -> PaddleOcrStatus:
+        """自部署仅在校验凭据过期时执行核验。自动模式的核验归后台任务。"""
+        status = self.status_snapshot()
+        if status.state is PaddleOcrState.CHECKING and not self.automatic:
+            return self.verify_active()
+        return status
+
+    def prepare_for_import(
+        self, *, progress: Callable[[str], None], checkpoint: Callable[[], None],
+    ) -> PaddleOcrStatus:
+        """导入缺少组件或初始化失败时执行。即使凭据未过期也先复验可用版本，再决定是否安装。
+
+        进度由任务层记录，checkpoint 可中断传输和自检。仅刷新校验凭据请调用 verify_active。
+        """
+        progress("checking_bundle")
+        status = self.status_snapshot()
+        if status.state in {PaddleOcrState.CHECKING, PaddleOcrState.READY}:
+            progress("verifying_bundle")
+            status = self.verify_active(checkpoint=checkpoint)
+        if status.state is PaddleOcrState.READY:
+            progress("ready")
+            return status
+        checkpoint()
+        return self.install(progress, checkpoint=checkpoint)
+
     def status_snapshot(self) -> PaddleOcrStatus:
+        """读取当前版本和校验凭据，不执行自检或安装。"""
         with self._state_lock:
             transient = self._transient_status
         if transient is not None:
@@ -237,6 +263,7 @@ class PaddleOcrDeploymentService:
             self._clear_transient_if(PaddleOcrState.INSTALLING)
 
     def verify_active(self, *, checkpoint: Callable[[], None] | None = None) -> PaddleOcrStatus:
+        """核对文件并自检，成功更新凭据，不下载。返回缺失或需修复状态，取消则向调用方抛出。"""
         self._set_transient(PaddleOcrStatus(PaddleOcrState.CHECKING, "verifying"))
         try:
             runtime = self._resolve_active_runtime(verify_all_files=True)

@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -68,7 +69,7 @@ class Canonicalizer:
         identity: CanonicalIdentity,
         pipeline: dict[str, Any],
         warnings: list[str],
-        projections: list[dict[str, Any]] | None = None,
+        projections: Sequence[Mapping[str, Any]] | None = None,
     ) -> CanonicalMaterial:
         try:
             exported = document.export_to_dict()

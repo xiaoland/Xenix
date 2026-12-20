@@ -9,7 +9,7 @@ from .knowledge_indexes import IndexTrigger, KnowledgeIndexOverview, KnowledgeIn
 from .knowledge_index_service import KnowledgeIndexService
 from .knowledge_service import KnowledgeDocumentSummary, KnowledgeService
 from .knowledge_task_query import KnowledgeTaskItem, KnowledgeTaskQueryService
-from .paddle_ocr import PaddleOcrDeploymentService, PaddleOcrState, PaddleOcrStatus
+from .paddle_ocr import PaddleOcrDeploymentPort, PaddleOcrState, PaddleOcrStatus
 
 if TYPE_CHECKING:
     from .knowledge_derivation_service import KnowledgeDerivationService
@@ -77,7 +77,7 @@ class KnowledgeWorkspaceService:
         knowledge_service: KnowledgeService | None,
         task_query: KnowledgeTaskQueryService,
         index_service: KnowledgeIndexService | None,
-        ocr_deployment: PaddleOcrDeploymentService | None,
+        ocr_deployment: PaddleOcrDeploymentPort | None,
     ) -> None:
         self._knowledge = knowledge_service
         self._tasks = task_query
@@ -113,9 +113,7 @@ class KnowledgeWorkspaceService:
         if self._ocr is None:
             ocr = PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "service_unavailable")
         else:
-            ocr = self._ocr.status_snapshot()
-            if ocr.state is PaddleOcrState.CHECKING and not self._ocr.automatic:
-                ocr = self._ocr.verify_active()
+            ocr = self._ocr.workspace_status()
         indexes = self._indexes.status(library_id=library_id) if self._indexes else None
         return KnowledgeWorkspaceStatus(
             has_active_work=has_active_work or bool(indexes and indexes.active_task_id),

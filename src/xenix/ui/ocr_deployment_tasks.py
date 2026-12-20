@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from typing import Protocol
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Signal
 
 from ..exceptions import ValidationError, report_exception
 from ..services.paddle_ocr import (
+    PaddleOcrDeploymentPort,
     PaddleOcrState,
     PaddleOcrStatus,
 )
@@ -53,12 +52,6 @@ def ocr_error_text(code: str | None) -> str | None:
     }.get(code)
 
 
-class PaddleOcrDeploymentPort(Protocol):
-    def status_snapshot(self) -> PaddleOcrStatus: ...
-    def verify_active(self) -> PaddleOcrStatus: ...
-    def install(self, progress: Callable[[str], None] | None = None) -> PaddleOcrStatus: ...
-
-
 class OcrStatusSignals(QObject):
     finished = Signal(int, object)
 
@@ -73,9 +66,7 @@ class OcrStatusTask(QRunnable):
 
     def run(self) -> None:
         try:
-            status = self._deployment.status_snapshot()
-            if status.state is PaddleOcrState.CHECKING:
-                status = self._deployment.verify_active()
+            status = self._deployment.workspace_status()
         except Exception as exc:
             report_exception(exc)
             status = PaddleOcrStatus(
@@ -115,4 +106,4 @@ class OcrInstallTask(QRunnable):
         self.signals.finished.emit(self._generation, status)
 
 
-__all__ = ["OcrInstallTask", "OcrStatusTask", "PaddleOcrDeploymentPort"]
+__all__ = ["OcrInstallTask", "OcrStatusTask"]

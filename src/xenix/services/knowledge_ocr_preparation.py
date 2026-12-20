@@ -26,7 +26,11 @@ OCR_ERRORS = {
 
 
 class KnowledgeOcrPreparation:
-    """The scheduler owns the job. The active bundle is the durable result."""
+    """所有导入共享一项准备任务。等待会释放执行槽，取消单个导入不影响其他等待者。
+
+    调度器在准备结束时唤醒仍在等待的导入。准备成功后重跑解析一次，失败或取消则保留源文件，
+    由用户重试。只有启动复验失败且已有导入在等时才自动转为修复。
+    """
 
     domain = JobDomain.KNOWLEDGE
     kind = "ocr_preparation"
@@ -48,8 +52,7 @@ class KnowledgeOcrPreparation:
         self._admission = threading.Lock()
 
     def require(self, import_id: int | None = None) -> JobDependency:
-        # Serialize a Job Center retry with a new scan. Imports admitted before
-        # a fast failure share that failure even if routing finished later.
+        """加入活动任务，或为新导入创建任务。结束前已受理的导入共享该次准备结果，包括快速失败。"""
         with self._admission, self._sessions() as session:
             if self._scheduler.stopping:
                 raise JobInterrupted
@@ -69,6 +72,7 @@ class KnowledgeOcrPreparation:
             return JobDependency(reference)
 
     def result(self, dependency: JobDependency, import_id: int) -> JobOutcome | JobDependency:
+        """返回尚需等待的依赖或本次最终结果。启动复验失败时，等待者改为共享一次按需准备。"""
         with self._sessions() as session:
             job = session.exec(select(JobRow).where(
                 JobRow.domain == self.domain, JobRow.kind == self.kind, JobRow.reference == dependency.reference,
@@ -82,6 +86,7 @@ class KnowledgeOcrPreparation:
             return JobOutcome(job.status, job.error_summary)
 
     def recover(self, session: Session, jobs: list[JobRow]) -> list[int]:
+        """重启后以原编号重排未完成任务。没有在途任务时只复验现有组件，不主动下载。"""
         if not jobs and self._deployment.status_snapshot().state is PaddleOcrState.CHECKING:
             # Only an existing generation with stale/missing verification
             # needs startup work. Never fetch a component on startup alone.
@@ -118,18 +123,7 @@ class KnowledgeOcrPreparation:
                         return JobOutcome(JobStatus.FAILED, "knowledge_ocr_bundle_integrity_failed")
                     report("ready")
                     return JobOutcome(JobStatus.SUCCEEDED)
-                report("checking_bundle")
-                status = self._deployment.status_snapshot()
-                # A fresh receipt normally bypasses this job. If the import
-                # still could not initialize, rehash and test before reuse.
-                if status.state in {PaddleOcrState.CHECKING, PaddleOcrState.READY}:
-                    report("verifying_bundle")
-                    status = self._deployment.verify_active(checkpoint=checkpoint)
-                if status.state is not PaddleOcrState.READY:
-                    checkpoint()
-                    self._deployment.install(report, checkpoint=checkpoint)
-                else:
-                    report("ready")
+                self._deployment.prepare_for_import(progress=report, checkpoint=checkpoint)
                 return JobOutcome(JobStatus.SUCCEEDED)
             except ValidationError as exc:
                 code = exc.error_code
@@ -154,6 +148,7 @@ class KnowledgeOcrPreparation:
                 self._cancelled.add(job.reference)
 
     def retryable_imports(self, dependency: JobDependency, *, import_id: int | None = None) -> list[int]:
+        """批量重试只选本次准备导致失败且尚无后继的可重试导入。指定单项时也允许重试主动取消的导入。"""
         statement = (
             select(KnowledgeImportRow.id)
             .join(JobRow, col(JobRow.reference) == col(KnowledgeImportRow.id))

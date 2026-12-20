@@ -4,10 +4,12 @@ from ...exceptions import ValidationError
 from ..knowledge_formats import KNOWLEDGE_FORMAT_REGISTRY, KnowledgeFormatRegistry
 from ..knowledge_pdf import PdfPageTextState, probe_pdf_pages
 from .contracts import (
+    MergeStrategy,
     NormalizedSource,
     ParsePlan,
     ParsePlanUnit,
     ParserRouteProvider,
+    TextProjection,
     provider_map,
 )
 
@@ -22,7 +24,7 @@ class _TextRouteProvider:
             "txt",
             "txt",
             (ParsePlanUnit("document", "xenix-text", "decoded_text"),),
-            "document",
+            MergeStrategy.DOCUMENT,
             ocr_ready=ocr_ready,
         )
 
@@ -41,7 +43,7 @@ class _AnyDocRouteProvider:
                     "validated_local_document",
                 ),
             ),
-            "document",
+            MergeStrategy.DOCUMENT,
             ocr_ready=ocr_ready,
         )
 
@@ -54,24 +56,27 @@ class _PdfRouteProvider:
         for evidence in probe_pdf_pages(normalized.path):
             payload = evidence.to_payload()
             if evidence.text_state is PdfPageTextState.CREDIBLE:
-                route_id = "pdfium-native-text"
+                route_id = TextProjection.NATIVE
                 reason = "native_text_credible"
             elif ocr_ready:
                 route_id = (
-                    "paddleocr-page"
+                    TextProjection.PAGE
                     if evidence.text_state is PdfPageTextState.ABSENT
-                    else "paddleocr-hybrid-page"
+                    else TextProjection.HYBRID
                 )
                 reason = f"native_text_{evidence.text_state.value}"
             else:
-                route_id = "text-projection-unavailable"
+                route_id = TextProjection.UNAVAILABLE
                 reason = f"ocr_unavailable_for_{evidence.text_state.value}_text"
-            units.append(ParsePlanUnit("page", route_id, reason, evidence.page, payload))
+            units.append(ParsePlanUnit(
+                "page", route_id.value, reason, evidence.page, payload,
+                include_native_text=evidence.text_state is not PdfPageTextState.ABSENT,
+            ))
         return ParsePlan(
             "pdf",
             "pdf",
             tuple(units),
-            "docling-document-plus-page-projections",
+            MergeStrategy.APPEND_PDF_PAGES,
             policy_version=3,
             ocr_ready=ocr_ready,
         )
@@ -85,7 +90,7 @@ class _ImageRouteProvider:
         units.append(
             ParsePlanUnit(
                 "image",
-                "paddleocr-image" if ocr_ready else "text-projection-unavailable",
+                TextProjection.IMAGE.value if ocr_ready else TextProjection.UNAVAILABLE.value,
                 "ocr_ready" if ocr_ready else "ocr_unavailable",
             )
         )
@@ -93,7 +98,7 @@ class _ImageRouteProvider:
             normalized.source_format,
             "image",
             tuple(units),
-            "image-with-optional-text-projection",
+            MergeStrategy.PRESERVE_IMAGE,
             ocr_ready=ocr_ready,
         )
 
@@ -121,6 +126,7 @@ class ParserRouter:
         )
 
     def route(self, normalized: NormalizedSource, *, ocr_ready: bool) -> ParsePlan:
+        """按格式与页面证据选路。自动导入先假设 OCR 可用，仅当计划需要识别时才请求准备组件。"""
         capability = self._registry.capability_for_format(normalized.source_format)
         if capability is None or capability.parser_format != normalized.parser_format:
             raise ValidationError("No Knowledge parser route is registered for this format.")

@@ -27,7 +27,7 @@ from ...services.ai_providers import AIModelKind, AIProviderConfig, model_option
 from ...services.ai_settings import AISettings, AISettingsService
 from ...services.knowledge_indexes import KnowledgeIndexRequests
 from ...services.ml.worker_settings import MLWorkerSettingsService
-from ...services.paddle_ocr import PaddleOcrDeploymentService
+from ...services.paddle_ocr import PaddleOcrDeploymentPort
 from ...services.update_service import UpdateService
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
@@ -62,7 +62,7 @@ class SettingsDialog(QDialog):
         ai_settings_service: AISettingsService,
         ml_worker_settings_service: MLWorkerSettingsService,
         update_service: UpdateService | None = None,
-        paddle_ocr_deployment: PaddleOcrDeploymentService | None = None,
+        paddle_ocr_deployment: PaddleOcrDeploymentPort | None = None,
         knowledge_index_service: KnowledgeIndexRequests | None = None,
         parent: QWidget | None = None,
         *,

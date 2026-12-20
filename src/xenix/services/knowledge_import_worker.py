@@ -253,12 +253,12 @@ class InlineKnowledgeImportWorkerRunner:
         paths: AppPaths,
         *,
         normalizer: FormatNormalizer | None = None,
-        ocr_service: object | None = None,
+        ocr_service: PaddleOcrService | None = None,
         store: KnowledgeContentStore | None = None,
     ) -> None:
         self._paths = paths
         self._normalizer = normalizer or FormatNormalizer()
-        self._parser = ParseExecutor(ocr_service)  # type: ignore[arg-type]
+        self._parser = ParseExecutor(ocr_service)
         self._store = store or KnowledgeContentStore(paths)
 
     def run(

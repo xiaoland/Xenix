@@ -704,6 +704,7 @@ class KnowledgeImportService:
         self._cancel_import(import_id)
 
     def recover_pending(self) -> list[int]:
+        """仅恢复排队或执行中的导入，包括等待 OCR 的导入。源快照失效则要求重选，终态须显式重试。"""
         pending: list[int] = []
         with self._session_factory() as session:
             rows = self._knowledge_repo.list_imports_by_status(

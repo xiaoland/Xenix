@@ -11,8 +11,8 @@ from typing import Any
 
 from ...exceptions import ValidationError
 from ..knowledge_formats import KNOWLEDGE_FORMAT_REGISTRY, KnowledgeFormatRegistry
-from ..knowledge_pdf import PdfPageTextState, parse_native_pdf
-from ..paddle_ocr import NATIVE_OCR_PROTOCOL_VERSION, PaddleOcrService
+from ..knowledge_pdf import parse_native_pdf
+from ..paddle_ocr import NATIVE_OCR_PROTOCOL_VERSION, PaddleOcrService, PaddleOcrSession
 from .contracts import (
     MAX_ANYDOC_BLOCKS,
     MAX_ANYDOC_MARKDOWN_BYTES,
@@ -88,71 +88,20 @@ class _PdfParserProvider:
     package_distribution = "pypdfium2"
 
     def parse(self, context: ParserExecutionContext) -> ParsedContent:
-        document = parse_native_pdf(
-            context.normalized.path,
-            text_pages={
-                unit.page
-                for unit in context.plan.units
-                if unit.page is not None
-                and unit.evidence.get("text_state") != PdfPageTextState.ABSENT
-            },
-        )
-        ocr_pages = [
-            unit.page - 1
-            for unit in context.plan.units
-            if unit.route_id in {"paddleocr-page", "paddleocr-hybrid-page"}
-            and unit.page
-        ]
-        unavailable_pages = [
-            unit.page
-            for unit in context.plan.units
-            if unit.route_id == "text-projection-unavailable" and unit.page
-        ]
-        projection_count = len(ocr_pages) + len(unavailable_pages)
-        warnings: list[str] = []
-        projections: list[dict[str, Any]] = []
-        succeeded_count = 0
-        payload_hashes: tuple[tuple[int, str], ...] = ()
-        if ocr_pages:
-            page_result = _append_paddle_ocr_pages(
-                document,
-                pdf_path=context.normalized.path,
-                page_indexes=ocr_pages,
-                work_dir=context.work_dir,
-                ocr_service=context.ocr_executor,
-            )
-            succeeded_count = len(page_result.succeeded_pages)
-            unavailable_pages.extend(page_result.unavailable_pages)
-            payload_hashes = page_result.payload_hashes
-            if page_result.succeeded_pages:
-                projections.append(
-                    {
-                        "kind": "ocr_text",
-                        "status": "ready",
-                        "pages": list(page_result.succeeded_pages),
-                        "items": page_result.item_count,
-                    }
-                )
-        unavailable_pages = sorted(set(unavailable_pages))
-        if unavailable_pages:
-            warnings.append("ocr_projection_unavailable")
-            projections.append(
-                {
-                    "kind": "ocr_text",
-                    "status": "unavailable",
-                    "pages": unavailable_pages,
-                }
-            )
-        return ParsedContent(
+        document = parse_native_pdf(context.normalized.path, text_pages=context.plan.native_text_pages)
+        ocr_pages = context.plan.ocr_page_indexes
+        if not ocr_pages:
+            return ParsedContent(document, ocr=OcrBatchResult(unavailable_pages=tuple(context.plan.unavailable_pages)))
+        assert context.ocr_executor is not None
+        ocr = _append_paddle_ocr_pages(
             document,
-            warnings=tuple(warnings),
-            projections=tuple(projections),
-            ocr_projection_count=projection_count,
-            ocr_attempted_count=len(ocr_pages),
-            ocr_succeeded_count=succeeded_count,
-            ocr_unavailable_count=len(unavailable_pages),
-            ocr_payload_hashes=payload_hashes,
+            pdf_path=context.normalized.path,
+            page_indexes=ocr_pages,
+            unavailable_pages=context.plan.unavailable_pages,
+            work_dir=context.work_dir,
+            ocr_service=context.ocr_executor,
         )
+        return ParsedContent(document, ocr=ocr)
 
 
 class _ImageParserProvider:
@@ -162,32 +111,20 @@ class _ImageParserProvider:
 
     def parse(self, context: ParserExecutionContext) -> ParsedContent:
         document = _image_docling_document(context.normalized.path)
-        if not context.plan.ocr_ready:
-            return ParsedContent(
-                document,
-                warnings=("ocr_projection_unavailable",),
-                projections=({"kind": "ocr_text", "status": "unavailable"},),
-                ocr_projection_count=1,
-                ocr_unavailable_count=1,
-            )
+        if not context.plan.needs_ocr:
+            return ParsedContent(document, ocr=OcrBatchResult(unavailable_pages=(1,)))
         staged_image = (
             context.work_dir / f"ocr-image{context.normalized.path.suffix.lower()}"
         )
         shutil.copyfile(context.normalized.path, staged_image)
+        assert context.ocr_executor is not None
         payload = _recognize_projection(
             context.ocr_executor,
             staged_image,
             output_path=context.work_dir / "image-ocr.json",
         )
         if payload is None:
-            return ParsedContent(
-                document,
-                warnings=("ocr_projection_unavailable",),
-                projections=({"kind": "ocr_text", "status": "unavailable"},),
-                ocr_projection_count=1,
-                ocr_attempted_count=1,
-                ocr_unavailable_count=1,
-            )
+            return ParsedContent(document, ocr=OcrBatchResult(unavailable_pages=(1,), attempted_count=1))
         count = _append_ocr_text(document, payload, page_no=1)
         payload_hash = bounded_json_sha256(
             payload,
@@ -196,11 +133,9 @@ class _ImageParserProvider:
         )
         return ParsedContent(
             document,
-            projections=({"kind": "ocr_text", "status": "ready", "items": count},),
-            ocr_projection_count=1,
-            ocr_attempted_count=1,
-            ocr_succeeded_count=1,
-            ocr_payload_hashes=((1, payload_hash),),
+            ocr=OcrBatchResult(
+                succeeded_pages=(1,), attempted_count=1, item_count=count, payload_hashes=((1, payload_hash),),
+            ),
         )
 
 
@@ -228,10 +163,7 @@ class ParseExecutor:
 
     @property
     def ocr_ready(self) -> bool:
-        if self._ocr is None:
-            return False
-        readiness = getattr(self._ocr, "is_ready", None)
-        return bool(readiness()) if callable(readiness) else True
+        return self._ocr is not None and self._ocr.is_ready()
 
     def parse(
         self,
@@ -242,6 +174,7 @@ class ParseExecutor:
         work_dir: Path,
         automatic_ocr: bool = False,
     ) -> ParseResult:
+        """每份文件只打开一次识别会话。自动模式初始化失败交给准备任务，单页失败保留可用内容。"""
         ocr_ready = plan.ocr_ready
         capability = self._registry.capability_for_format(normalized.source_format)
         if (
@@ -257,30 +190,22 @@ class ParseExecutor:
         )
         ocr_runtime_descriptor: dict[str, object] | None = None
         with ExitStack() as stack:
-            ocr_executor: Any = self._ocr
+            ocr_executor = None
             if plan.needs_ocr:
                 assert self._ocr is not None
-                open_session = getattr(self._ocr, "open_session", None)
-                if callable(open_session):
-                    try:
-                        ocr_executor = stack.enter_context(
-                            open_session(
-                                allowed_root=work_dir,
-                                log_path=work_dir / "paddle-ocr.log",
-                            )
-                        )
-                    except _OCR_PROJECTION_FAILURES as exc:
-                        if not automatic_ocr:
-                            raise
-                        # A previously verified generation can lose a DLL or
-                        # model after verification. Page-level errors still
-                        # follow the existing partial-projection contract.
-                        raise ValidationError(
-                            "The local OCR runtime could not start.",
-                            error_code="knowledge_ocr_initialize_failed",
-                            retryable=True,
-                        ) from exc
-                ocr_runtime_descriptor = _ocr_runtime_payload(ocr_executor)
+                try:
+                    ocr_executor = stack.enter_context(
+                        self._ocr.open_session(allowed_root=work_dir, log_path=work_dir / "paddle-ocr.log")
+                    )
+                except _OCR_PROJECTION_FAILURES as exc:
+                    if not automatic_ocr:
+                        raise
+                    raise ValidationError(
+                        "The local OCR runtime could not start.",
+                        error_code="knowledge_ocr_initialize_failed",
+                        retryable=True,
+                    ) from exc
+                ocr_runtime_descriptor = ocr_executor.runtime_descriptor.to_payload()
             content = provider.parse(
                 ParserExecutionContext(
                     normalized=normalized,
@@ -290,11 +215,10 @@ class ParseExecutor:
                 )
             )
         parser_output_sha256 = _docling_document_sha256(content.document)
-        ocr_status = _ocr_status(
-            projection_count=content.ocr_projection_count,
-            succeeded_count=content.ocr_succeeded_count,
-            unavailable_count=content.ocr_unavailable_count,
-        )
+        ocr = content.ocr
+        warnings = list(content.warnings)
+        if ocr.unavailable_pages:
+            warnings.append("ocr_projection_unavailable")
         return ParseResult(
             document=content.document,
             pipeline={
@@ -302,7 +226,7 @@ class ParseExecutor:
                 "normalizer": dict(normalized.descriptor),
                 "router": {
                     "policy_version": plan.policy_version,
-                    "merge_strategy": plan.merge_strategy,
+                    "merge_strategy": plan.merge_strategy.value,
                     "units": [
                         {
                             "scope": unit.scope,
@@ -320,7 +244,7 @@ class ParseExecutor:
                     "package": installed_package(provider.package_distribution),
                     "backend": provider.backend,
                     "options": {
-                        "merge_strategy": plan.merge_strategy,
+                        "merge_strategy": plan.merge_strategy.value,
                         "parser_format": normalized.parser_format,
                     },
                     "status": "succeeded",
@@ -344,16 +268,16 @@ class ParseExecutor:
                         "projection": "text",
                         "protocol": NATIVE_OCR_PROTOCOL_VERSION,
                     },
-                    "status": ocr_status,
+                    "status": ocr.status,
                     "ready": ocr_ready,
                     "input_sha256": parser_input_sha256,
                     "output_sha256": _combined_projection_sha256(
-                        content.ocr_payload_hashes
+                        ocr.payload_hashes
                     ),
-                    "projection_count": content.ocr_projection_count,
-                    "attempted_count": content.ocr_attempted_count,
-                    "succeeded_count": content.ocr_succeeded_count,
-                    "unavailable_count": content.ocr_unavailable_count,
+                    "projection_count": len(ocr.succeeded_pages) + len(ocr.unavailable_pages),
+                    "attempted_count": ocr.attempted_count,
+                    "succeeded_count": len(ocr.succeeded_pages),
+                    "unavailable_count": len(ocr.unavailable_pages),
                     **(
                         {"runtime": ocr_runtime_descriptor}
                         if ocr_runtime_descriptor is not None
@@ -361,8 +285,8 @@ class ParseExecutor:
                     ),
                 },
             },
-            warnings=list(content.warnings),
-            projections=list(content.projections),
+            warnings=warnings,
+            projections=ocr.projections(page_scoped=normalized.parser_format == "pdf"),
         )
 
 
@@ -402,80 +326,18 @@ def _combined_projection_sha256(payload_hashes: Iterable[tuple[int, str]]) -> st
     return bounded_json_sha256(ordered, label="OCR projection hashes", max_bytes=64 * 1024)
 
 
-def _ocr_status(
-    *,
-    projection_count: int,
-    succeeded_count: int,
-    unavailable_count: int,
-) -> str:
-    if projection_count == 0:
-        return "not_requested"
-    if unavailable_count and succeeded_count:
-        return "partial"
-    if unavailable_count:
-        return "unavailable"
-    return "succeeded"
-
-
 def _recognize_projection(
-    ocr_service: Any,
+    ocr_service: PaddleOcrSession,
     image_path: Path,
     *,
     output_path: Path,
-) -> Any | None:
+) -> dict[str, object] | None:
     """Return ``None`` only for expected OCR availability failures."""
 
     try:
         return ocr_service.recognize(image_path, output_path=output_path)
     except _OCR_PROJECTION_FAILURES:
         return None
-
-
-def _ocr_runtime_payload(value: object) -> dict[str, object] | None:
-    descriptor = getattr(value, "runtime_descriptor", None)
-    if callable(descriptor):
-        descriptor = descriptor()
-    to_payload = getattr(descriptor, "to_payload", None)
-    if callable(to_payload):
-        payload = to_payload()
-        if isinstance(payload, dict):
-            descriptor = dict(payload)
-        else:
-            return None
-    if isinstance(descriptor, dict):
-        descriptor = dict(descriptor)
-    else:
-        return None
-    if descriptor.keys() != {
-        "generation_id",
-        "runtime_id",
-        "model_pack_id",
-        "engine",
-        "engine_version",
-        "protocol_version",
-        "manifest_sha256",
-    }:
-        return None
-    if any(
-        not isinstance(descriptor[key], str) or not descriptor[key]
-        for key in (
-            "generation_id",
-            "runtime_id",
-            "model_pack_id",
-            "engine",
-            "engine_version",
-        )
-    ):
-        return None
-    manifest_sha256 = descriptor["manifest_sha256"]
-    if (
-        not isinstance(manifest_sha256, str)
-        or len(manifest_sha256) != 64
-        or any(character not in "0123456789abcdef" for character in manifest_sha256)
-        or type(descriptor["protocol_version"]) is not int
-    ):
-        return None
-    return descriptor
 
 
 def _plain_text_docling_document(path: Path):
@@ -653,13 +515,13 @@ def _append_paddle_ocr_pages(
     *,
     pdf_path: Path,
     page_indexes: list[int],
+    unavailable_pages: list[int],
     work_dir: Path,
-    ocr_service: PaddleOcrService,
+    ocr_service: PaddleOcrSession,
 ) -> OcrBatchResult:
     import pypdfium2
 
     succeeded_pages: list[int] = []
-    unavailable_pages: list[int] = []
     payload_hashes: list[tuple[int, str]] = []
     item_count = 0
     pdf = pypdfium2.PdfDocument(pdf_path)
@@ -697,7 +559,8 @@ def _append_paddle_ocr_pages(
         pdf.close()
     return OcrBatchResult(
         succeeded_pages=tuple(succeeded_pages),
-        unavailable_pages=tuple(unavailable_pages),
+        unavailable_pages=tuple(sorted(unavailable_pages)),
+        attempted_count=len(page_indexes),
         item_count=item_count,
         payload_hashes=tuple(payload_hashes),
     )

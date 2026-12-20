@@ -202,6 +202,8 @@ class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
 
 
 class PaddleOcrService:
+    """识别端只读取已验证版本。单图调用 recognize，批量页面在同一 open_session 内复用一个本机进程。"""
+
     def __init__(self, deployment: PaddleOcrDeploymentService) -> None:
         self._deployment = deployment
 
@@ -217,6 +219,7 @@ class PaddleOcrService:
         allowed_root: Path,
         log_path: Path,
     ) -> PaddleOcrSession:
+        """绑定当前版本与允许读写的根目录。进入上下文启动进程，退出时释放。"""
         return PaddleOcrSession(
             self._deployment.open_runtime(),
             allowed_root=allowed_root,

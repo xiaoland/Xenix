@@ -54,19 +54,13 @@ def build_history_populated(_context: ScenarioContext) -> ScenarioHandle:
 
 
 class _SyntheticOcr:
-    def status_snapshot(self) -> PaddleOcrStatus:
+    def workspace_status(self) -> PaddleOcrStatus:
         return PaddleOcrStatus(PaddleOcrState.READY)
-
-    def status(self) -> PaddleOcrStatus:
-        return self.status_snapshot()
-
-    def verify_active(self) -> PaddleOcrStatus:
-        return self.status_snapshot()
 
     def install(self, progress: Callable[[str], None] | None = None) -> PaddleOcrStatus:
         if progress is not None:
             progress("ready")
-        return self.status_snapshot()
+        return self.workspace_status()
 
 
 def build_settings_provider_and_ocr(_context: ScenarioContext) -> ScenarioHandle:
