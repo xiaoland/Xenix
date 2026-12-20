@@ -2,23 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal, Protocol
+from typing import Literal
 
 from pydantic import BaseModel, Field, PositiveInt, field_validator
-
-
-class _TextDiscoveryParams(Protocol):
-    @property
-    def preparation_profile(self) -> str: ...
-
-    @property
-    def phrase_mode(self) -> str: ...
-
-    @property
-    def custom_dictionary_dataset_ids(self) -> list[int]: ...
-
-    @property
-    def stopword_dataset_ids(self) -> list[int]: ...
 
 
 class _MultilingualDiscoveryParamsBase(BaseModel):

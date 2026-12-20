@@ -4,7 +4,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol
 
 import joblib
 import numpy as np
@@ -40,17 +40,26 @@ from ..text_preparation import (
     prepare_text_classification_data,
 )
 
-if TYPE_CHECKING:
-    from .text_analysis import MultilingualTextClassificationParams, _TextDiscoveryParams
+
+class _TextPreparationParameters(Protocol):
+    @property
+    def preparation_profile(self) -> str: ...
+
+    @property
+    def phrase_mode(self) -> str: ...
+
+    @property
+    def custom_dictionary_dataset_ids(self) -> list[int]: ...
+
+    @property
+    def stopword_dataset_ids(self) -> list[int]: ...
 
 
 def _single_role_column(role_bindings: list[dict[str, Any]], role: str) -> str:
-    for binding in role_bindings:
-        if binding.get("role") == role and isinstance(binding.get("columns"), list):
-            columns = [str(column) for column in binding["columns"]]
-            if len(columns) == 1:
-                return columns[0]
-    raise ValidationError(f"Text analysis model requires exactly one '{role}' column.")
+    column = _optional_role_column(role_bindings, role)
+    if column is None:
+        raise ValidationError(f"Text analysis model requires exactly one '{role}' column.")
+    return column
 
 
 def _optional_role_column(role_bindings: list[dict[str, Any]], role: str) -> str | None:
@@ -64,17 +73,13 @@ def _optional_role_column(role_bindings: list[dict[str, Any]], role: str) -> str
 
 def _text_preparation_input(
     request: FitTaskRequest | HyperparameterTuningTaskRequest,
-    params: MultilingualTextClassificationParams | _TextDiscoveryParams,
+    params: _TextPreparationParameters,
 ) -> TextPreparationInput:
-    value = getattr(request, "text_preparation", None)
-    if value is None:
+    prepared_input = request.text_preparation
+    if prepared_input is None:
         raise ValidationError(
             "Multilingual raw-text analysis requires worker-staged text_preparation, including explicit empty resources."
         )
-    elif isinstance(value, TextPreparationInput):
-        prepared_input = value
-    else:
-        prepared_input = TextPreparationInput.model_validate(value)
     staged_dictionary_ids = [resource.dataset_id for resource in prepared_input.custom_dictionary_resources]
     staged_stopword_ids = [resource.dataset_id for resource in prepared_input.stopword_resources]
     if prepared_input.tokenizer_profile != params.preparation_profile:
@@ -147,12 +152,7 @@ def _as_text_series(values: pd.Series) -> pd.Series:
 
 
 def _normalize_token_text_series(series: pd.Series) -> pd.Series:
-    return (
-        series.astype("string")
-        .fillna("")
-        .map(lambda value: " ".join(str(value).split()))
-        .astype("string")
-    )
+    return series.astype("string").fillna("").map(lambda value: " ".join(str(value).split())).astype("string")
 
 
 def _prepare_supervised_text(
@@ -434,9 +434,7 @@ def _topic_export_frame(
                     "topic_score": float(max(distribution)),
                 }
             )
-            row.update(
-                {f"topic_{topic}_share": float(distribution[topic - 1]) for topic in range(1, topic_count + 1)}
-            )
+            row.update({f"topic_{topic}_share": float(distribution[topic - 1]) for topic in range(1, topic_count + 1)})
         rows.append(row)
     return pd.DataFrame(rows)
 

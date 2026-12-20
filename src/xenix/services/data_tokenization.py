@@ -18,7 +18,7 @@ from .data_tokenization_contracts import (
     TokenizeDatasetResult,
 )
 from .dataset_inspection import detect_source_format
-from .ml.text_preparation import build_text_preparer
+from .ml.text_preparation import ZH_BUSINESS_STOPWORDS, build_text_preparer
 from .storage.models import DatasetSourceFormat
 from .tabular import (
     TabularSchema,
@@ -28,33 +28,6 @@ from .tabular import (
 
 _TOKENIZER_PROFILE = "zh_business_v1"
 _TOKEN_KEEP_RE = re.compile(r"[\u4e00-\u9fffA-Za-z0-9]+")
-_ZH_BUSINESS_STOPWORDS = {
-    "的",
-    "了",
-    "是",
-    "也",
-    "很",
-    "比较",
-    "有点",
-    "没有",
-    "这家",
-    "这次",
-    "整体",
-    "感觉",
-    "一个",
-    "一下",
-    "还是",
-    "但是",
-    "不过",
-    "非常",
-    "不太",
-    "中规中矩",
-    "特别",
-    "正常",
-    "适合",
-    "明显",
-    "问题",
-}
 
 
 class DataTokenizationService:
@@ -244,7 +217,7 @@ class DataTokenizationService:
                 token = token.lower()
             if len(token) < 2:
                 continue
-            if token in _ZH_BUSINESS_STOPWORDS:
+            if token in ZH_BUSINESS_STOPWORDS:
                 continue
             tokens.append(token)
         return tokens

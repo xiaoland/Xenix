@@ -65,58 +65,15 @@ class RetainedRecommendationAnalyzer:
     def _recommend_user(self, user: str) -> list[dict[str, Any]]:
         seen = self.user_seen.get(user, frozenset())
         is_cold = user not in self.user_seen
-        personalized: list[tuple[str, float, int]] = []
-        if not is_cold:
-            ratings = self.user_ratings[user]
-            for candidate in self.candidate_items:
-                if candidate in seen:
-                    continue
-                numerator = 0.0
-                denominator = 0.0
-                for seen_item, rating in ratings.items():
-                    similarity = self.item_similarity.get(
-                        _item_pair(candidate, seen_item),
-                        0.0,
-                    )
-                    if similarity <= 0.0:
-                        continue
-                    numerator += similarity * rating
-                    denominator += abs(similarity)
-                if denominator > 0.0:
-                    personalized.append(
-                        (
-                            candidate,
-                            numerator / denominator,
-                            self.item_support[candidate],
-                        )
-                    )
-        if not personalized:
-            strategy = "popularity_cold_start" if is_cold else "popularity_fallback"
-            ranked = [
-                (
-                    item,
-                    self.popularity_scores[item],
-                    strategy,
-                )
-                for item in self.popularity_order
-                if item not in seen
-            ]
-        else:
-            personalized.sort(key=lambda value: (-value[1], -value[2], value[0]))
-            ranked = [
-                (item, score, "personalized_collaborative")
-                for item, score, _support in personalized
-            ]
-            scored_items = {item for item, _score, _strategy in ranked}
-            ranked.extend(
-                (
-                    item,
-                    self.popularity_scores[item],
-                    "popularity_fallback",
-                )
-                for item in self.popularity_order
-                if item not in seen and item not in scored_items
-            )
+        personalized = [] if is_cold else self._score_unseen(self.user_ratings[user], seen)
+        strategy = "popularity_cold_start" if is_cold else "popularity_fallback"
+        ranked = [(item, score, "personalized_collaborative") for item, score, _ in personalized]
+        scored_items = {item for item, _score, _strategy in ranked}
+        ranked.extend(
+            (item, self.popularity_scores[item], strategy)
+            for item in self.popularity_order
+            if item not in seen and item not in scored_items
+        )
         return [
             {
                 "user_id": user,
@@ -130,6 +87,25 @@ class RetainedRecommendationAnalyzer:
                 start=1,
             )
         ]
+
+    def _score_unseen(
+        self, ratings: dict[str, float], seen: frozenset[str],
+    ) -> list[tuple[str, float, int]]:
+        personalized: list[tuple[str, float, int]] = []
+        for candidate in self.candidate_items:
+            if candidate in seen:
+                continue
+            numerator = denominator = 0.0
+            for seen_item, rating in ratings.items():
+                similarity = self.item_similarity.get(_item_pair(candidate, seen_item), 0.0)
+                if similarity <= 0.0:
+                    continue
+                numerator += similarity * rating
+                denominator += abs(similarity)
+            if denominator > 0.0:
+                personalized.append((candidate, numerator / denominator, self.item_support[candidate]))
+        personalized.sort(key=lambda value: (-value[1], -value[2], value[0]))
+        return personalized
 
 
 @dataclass(frozen=True)

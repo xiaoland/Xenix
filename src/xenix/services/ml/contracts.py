@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..data_tokenization_contracts import TextPreparationInput
 from ..storage.models import MLTaskType
 from .clustering_evidence import ClusteringEvaluationFacts
-from .recommendation_evidence import (
+from .recommendation_contracts import (
     RecommendationEvaluationFacts,
     RecommendationPreparationFacts,
     RecommendationSplitFacts,
