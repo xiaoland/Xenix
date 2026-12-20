@@ -12,59 +12,43 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from queue import SimpleQueue
-from typing import Any, Generator, Iterator
+from typing import Generator, Iterator
 from uuid import uuid4
 
-from ...exceptions import NotFoundError, ValidationError, report_exception
+from ...exceptions import ValidationError, report_exception
 from ...observability import start_span
-from ..dataset_contracts import DatasetAttachmentInput, DatasetSourcePresentation
+from ..dataset_contracts import DatasetAttachmentInput
 from ..dataset_materialization import DatasetBatch
 from ..dataset_service import DatasetService
 from ..llm import (
     AppendUserMessageInput,
     CanonicalMessageBlock,
-    ConversationLiveEvent,
     ConversationSnapshot,
-    ConversationUsageOverview,
     CreateConversationThreadInput,
     DatasetBlock,
     LLMConversationService,
-    PendingSampling,
     SubmissionClaim,
     TextBlock,
-    ThreadPausedError,
-    blocks_from_payload,
 )
-from ..llm.messages import MarkdownBlock
-from ..llm.providers import AgentProvider, LLMRetryEvent
+from ..llm.providers import AgentProvider
 from ..llm.service import LLMModelOption, LLMService
-from ..llm.tool_protocol import ToolScope
-from ..storage.models import ConversationMessageKind, ConversationThreadRow
+from ..storage.models import ConversationThreadRow
+from .chat_projection import ChatProjection
 from .chatbot_events import (
     ChatbotEvent,
-    ChatbotEventAuthor,
-    ChatbotEventKind,
-    ChatbotEventStatus,
-    build_activity_chatbot_event,
-    build_llm_connection_chatbot_event,
-    build_thinking_chatbot_event,
-    enrich_chatbot_events_with_source_attachments,
-    project_chatbot_events,
 )
 from .contracts import (
     AgentHarnessStreamEvent,
     AttachmentImportEvent,
     AttachmentImportProgress,
     AttachmentImportStatus,
-    LiveChatEvent,
     MessageDraft,
-    MessageDraftAttachment,
     SubmitUserTurnInput,
     TitleUpdated,
     TurnSnapshot,
 )
+from .sampling_loop import SamplingLoop
 from .source_attachments import stage_source_attachment
-from .tool_presentations import tool_presentation_for_name
 
 LOGGER = logging.getLogger(__name__)
 
@@ -94,19 +78,10 @@ class AgentHarnessService:
         tool_name_scope_provider: Callable[[ConversationSnapshot], tuple[str, ...] | None] | None = None,
     ) -> None:
         self._conversation_service = conversation_service
-        self._provider = provider
         self._llm_service = llm_service
         self._dataset_service = dataset_service
-        # The composition root may project a bounded advertised tool set from
-        # finalized Conversation state (successful Tool activation calls).
-        # Conversation freezes definitions per request; visibility does not
-        # restrict execution of registered Tools.
-        self._tool_name_scope_provider = tool_name_scope_provider
-        self._cancel_events: dict[int, threading.Event] = {}
-        # The local map is only a live callback aid.  No helper recurses
-        # through this lock; the Conversation service remains the sole source
-        # of truth for whether a pending Message exists.
-        self._cancel_lock = threading.Lock()
+        self._projection = ChatProjection(conversation_service, dataset_service)
+        self._sampling = SamplingLoop(conversation_service, self._projection, provider, tool_name_scope_provider)
 
     def create_thread(
         self,
@@ -142,40 +117,7 @@ class AgentHarnessService:
         return self._conversation_service.get_thread_snapshot(thread_id)
 
     def message_draft(self, thread_id: int, message_id: int) -> MessageDraft:
-        snapshot = self.get_thread_snapshot(thread_id)
-        match = next((
-            (index, row) for index, row in enumerate(snapshot.messages)
-            if row.id == message_id and row.kind in {ConversationMessageKind.USER, ConversationMessageKind.ASSISTANT}
-        ), None)
-        if match is None:
-            raise NotFoundError("The message is no longer available.")
-        index, message = match
-        blocks = blocks_from_payload(message.content_payload)
-        text = "\n\n".join(
-            block.text for block in blocks if isinstance(block, (TextBlock, MarkdownBlock))
-        ) or message.text or ""
-        groups: dict[tuple[str, int], tuple[str, str | None, list[int]]] = {}
-        for block in blocks:
-            if isinstance(block, DatasetBlock):
-                source = self._resolve_dataset_source_presentation(block.dataset_id)
-                key = ("source", source.source_group_id) if source is not None else ("dataset", block.dataset_id)
-                if key not in groups:
-                    groups[key] = (
-                        source.file_name if source is not None else block.name or str(block.dataset_id),
-                        (source.original_path or source.open_path) if source is not None else None,
-                        [],
-                    )
-                groups[key][2].append(block.dataset_id)
-        return MessageDraft(
-            text=text,
-            following_ids=tuple(
-                row.id for row in snapshot.messages[index + 1:]
-                if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING
-            ),
-            attachments=tuple(
-                MessageDraftAttachment(name, path, tuple(ids)) for name, path, ids in groups.values()
-            ),
-        )
+        return self._projection.message_draft(thread_id, message_id)
 
     def list_llm_model_options(self) -> list[LLMModelOption]:
         return self._conversation_service.model_options() if self._llm_service is not None else []
@@ -187,55 +129,10 @@ class AgentHarnessService:
         return self._conversation_service.set_thread_model(thread_id, fq_model_key)
 
     def project_chatbot_events(self, snapshot: ConversationSnapshot) -> list[ChatbotEvent]:
-        canonical_events = project_chatbot_events(snapshot, tool_presentation_lookup=tool_presentation_for_name)
-        canonical_events = enrich_chatbot_events_with_source_attachments(
-            snapshot,
-            canonical_events,
-            self._resolve_dataset_source_presentation,
-        )
-        canonical_events = self._enrich_dataset_audits(canonical_events)
-        usage_by_terminal = {
-            overview.terminal_llm_message_id: _usage_chatbot_event(overview)
-            for overview in self._conversation_service.usage_overviews(snapshot)
-        }
-        events: list[ChatbotEvent] = []
-        for event in canonical_events:
-            events.append(event)
-            usage_event = usage_by_terminal.pop(int(event.id), None) if event.id.isdecimal() else None
-            if usage_event is not None:
-                events.append(usage_event)
-        return events
-
-    def _enrich_dataset_audits(
-        self,
-        events: list[ChatbotEvent],
-    ) -> list[ChatbotEvent]:
-        if self._dataset_service is None:
-            return events
-        enriched: list[ChatbotEvent] = []
-        for event in events:
-            if event.kind is not ChatbotEventKind.TOOL or not event.tool_call_id:
-                enriched.append(event)
-                continue
-            audits = self._dataset_service.resolve_dataset_audits_for_tool_call(
-                event.tool_call_id
-            )
-            if not audits:
-                enriched.append(event)
-                continue
-            detail_blocks = [*event.detail_blocks]
-            detail_blocks.extend(
-                {
-                    "type": "dataset_audit",
-                    **audit.model_dump(mode="json"),
-                }
-                for audit in audits
-            )
-            enriched.append(event.model_copy(update={"detail_blocks": detail_blocks}))
-        return enriched
+        return self._projection.events(snapshot)
 
     def set_provider(self, provider: AgentProvider | None) -> None:
-        self._provider = provider
+        self._sampling.provider = provider
 
     def has_thread_title_provider(self) -> bool:
         return self._conversation_service.has_thread_title_model()
@@ -258,11 +155,7 @@ class AgentHarnessService:
         return self._conversation_service.is_thread_paused(thread_id)
 
     def cancel_sampling(self, pending_message_id: int) -> None:
-        with self._cancel_lock:
-            event = self._cancel_events.get(pending_message_id)
-            if event is not None:
-                event.set()
-        self._conversation_service.cancel_sampling(pending_message_id)
+        self._sampling.cancel_sampling(pending_message_id)
 
     def submit_user_turn(self, input_data: SubmitUserTurnInput) -> ConversationSnapshot:
         final: ConversationSnapshot | None = None
@@ -274,7 +167,10 @@ class AgentHarnessService:
         return final
 
     def submit_user_turn_stream(
-        self, input_data: SubmitUserTurnInput, *, should_steer: Callable[[], bool] | None = None,
+        self,
+        input_data: SubmitUserTurnInput,
+        *,
+        should_steer: Callable[[], bool] | None = None,
     ) -> Iterator[AgentHarnessStreamEvent]:
         """Submit one turn under the production trace boundary used by benchmarks."""
 
@@ -291,7 +187,10 @@ class AgentHarnessService:
             yield from self._submit_user_turn_stream(input_data, should_steer=should_steer)
 
     def _submit_user_turn_stream(
-        self, input_data: SubmitUserTurnInput, *, should_steer: Callable[[], bool] | None,
+        self,
+        input_data: SubmitUserTurnInput,
+        *,
+        should_steer: Callable[[], bool] | None,
     ) -> Iterator[AgentHarnessStreamEvent]:
         self._validate_submission(input_data)
         thread_id = input_data.thread_id
@@ -332,7 +231,7 @@ class AgentHarnessService:
                 chatbot_events=self.project_chatbot_events(snapshot),
             )
             first_user_message_id = snapshot.messages[-1].id
-            for event in self._sample_until_client_frontier(
+            for event in self._sampling.run(
                 thread_id,
                 first_user_message_id,
                 client_submission_id=submission_id,
@@ -355,12 +254,15 @@ class AgentHarnessService:
 
         if title_task is not None and title_task.result() is not None:
             # Re-read after sampling so title completion cannot replay a placeholder.
-            titled_snapshot = self._snapshot_if_thread_exists(thread_id)
+            titled_snapshot = self._sampling.snapshot_if_thread_exists(thread_id)
             if titled_snapshot is not None:
                 yield TitleUpdated(snapshot=titled_snapshot)
 
     def _append_turn(
-        self, request: SubmitUserTurnInput, thread: ConversationThreadRow, claim: SubmissionClaim,
+        self,
+        request: SubmitUserTurnInput,
+        thread: ConversationThreadRow,
+        claim: SubmissionClaim,
     ) -> Generator[AttachmentImportEvent, None, ConversationSnapshot]:
         def append(datasets: list[DatasetAttachmentInput], batch: DatasetBatch | None = None) -> ConversationSnapshot:
             return self._conversation_service.append_user_message(
@@ -397,153 +299,13 @@ class AgentHarnessService:
                     raise
             return append(items, batch)
 
-    def _sample_until_client_frontier(
-        self,
-        thread_id: int,
-        frontier_id: int,
-        *,
-        client_submission_id: str,
-        should_steer: Callable[[], bool] | None = None,
-    ) -> Iterator[LiveChatEvent | TurnSnapshot]:
-        """每轮采样在同一处处理暂停、取消和流关闭，包括工具调用期间的中断。"""
-        while True:
-            # A Thread pause is a live admission barrier.  The current
-            # exchange, if any, is allowed to settle; a paused loop must never
-            # start another provider request merely because an old Tool Result
-            # snapshot was already yielded.
-            if self.is_thread_paused(thread_id) or (should_steer is not None and should_steer()):
-                yield from self._settled_events(
-                    thread_id,
-                    pending_message_id=None,
-                    client_submission_id=client_submission_id,
-                )
-                return
-            scope = self._sampling_tool_scope(thread_id)
-            pending: PendingSampling | None = None
-            active_pending_id: int | None = None
-            try:
-                for live in self._conversation_service.sample_existing_frontier_stream(
-                    thread_id=thread_id, expected_frontier_id=frontier_id, tool_scope=scope, provider=self._provider,
-                ):
-                    if isinstance(live, PendingSampling):
-                        pending = live
-                        continue
-                    if live.kind == "sampling_started":
-                        active_pending_id = live.pending_message_id
-                        self._register_cancel_event(active_pending_id)
-                    yield from self._project_live_event(
-                        live, thread_id=thread_id, client_submission_id=client_submission_id,
-                    )
-                if pending is None:
-                    raise ValidationError("LLM sampling did not complete its pending exchange.")
-
-                pending_id = pending.pending_message_id
-                if pending.tool_count and should_steer is not None and should_steer():
-                    # No tool has started. A steering message may replace this proposal.
-                    self._conversation_service.cancel_sampling(pending_id)
-                    snapshot = None
-                else:
-                    snapshot = self._conversation_service.settle_sampling(
-                        pending_id, cancel_requested=self._cancel_requested(pending_id),
-                    )
-                self._clear_cancel_event(pending_id)
-                active_pending_id = None
-                if snapshot is None:
-                    yield from self._settled_events(
-                        thread_id, pending_message_id=pending_id, client_submission_id=client_submission_id,
-                    )
-                    return
-                finished = pending.tool_count == 0 or self.is_thread_paused(thread_id)
-                yield TurnSnapshot(
-                    pending_message_id=pending_id,
-                    client_submission_id=client_submission_id,
-                    snapshot=snapshot, chatbot_events=self.project_chatbot_events(snapshot),
-                    is_final=finished,
-                )
-                if finished:
-                    return
-                frontier_id = snapshot.messages[-1].id
-            except ThreadPausedError:
-                yield from self._settled_events(
-                    thread_id,
-                    pending_message_id=active_pending_id,
-                    client_submission_id=client_submission_id,
-                )
-                return
-            except Exception:
-                if active_pending_id is not None and self._cancel_requested(active_pending_id)():
-                    yield from self._settled_events(
-                        thread_id,
-                        active_pending_id,
-                        client_submission_id=client_submission_id,
-                    )
-                    return
-                raise
-            finally:
-                if active_pending_id is not None:
-                    try:
-                        # Closing a stream is semantically cancellation until a
-                        # final snapshot has been committed.  Do not leave a
-                        # durable placeholder merely because the UI stopped
-                        # consuming its live events.
-                        self._conversation_service.cancel_sampling(active_pending_id)
-                    finally:
-                        self._clear_cancel_event(active_pending_id)
-
-    @staticmethod
-    def _thinking_event(
-        thread_id: int,
-        pending_message_id: int,
-        *,
-        client_submission_id: str,
-    ) -> LiveChatEvent:
-        return LiveChatEvent(
-            kind="thinking",
-            thread_id=thread_id,
-            pending_message_id=pending_message_id,
-            client_submission_id=client_submission_id,
-            chatbot_event=build_thinking_chatbot_event(
-                pending_message_id=pending_message_id, status=ChatbotEventStatus.IN_PROGRESS,
-            ),
-        )
-
-    def _project_live_event(
-        self,
-        event: ConversationLiveEvent,
-        *,
-        thread_id: int,
-        client_submission_id: str,
-    ) -> Iterator[LiveChatEvent]:
-        if event.kind == "sampling_started":
-            yield self._thinking_event(
-                thread_id,
-                event.pending_message_id,
-                client_submission_id=client_submission_id,
-            )
-        elif event.kind == "retry" and event.retry is not None:
-            yield LiveChatEvent(
-                kind="connection",
-                thread_id=thread_id,
-                pending_message_id=event.pending_message_id,
-                client_submission_id=client_submission_id,
-                chatbot_event=build_llm_connection_chatbot_event(
-                    sampling_id=event.pending_message_id, retry_events=[_retry_payload(event.retry)],
-                ),
-            )
-        elif event.kind == "tool_progress":
-            yield LiveChatEvent(
-                kind="activity",
-                thread_id=thread_id,
-                pending_message_id=event.pending_message_id,
-                client_submission_id=client_submission_id,
-                chatbot_event=build_activity_chatbot_event(
-                    pending_message_id=event.pending_message_id, sequence_index=0,
-                ),
-            )
-
     def _validate_submission(self, input_data: SubmitUserTurnInput) -> None:
-        if (not input_data.text.strip() and not input_data.dataset_attachments
-                and not input_data.source_attachments and input_data.replacement is None):
+        if (
+            not input_data.text.strip()
+            and not input_data.dataset_attachments
+            and not input_data.source_attachments
+            and input_data.replacement is None
+        ):
             raise ValidationError("A conversation message needs text or at least one attachment.")
         if input_data.thread_id is not None:
             self.get_thread_snapshot(input_data.thread_id)
@@ -555,76 +317,6 @@ class AgentHarnessService:
         if selected is None and self._llm_service is not None:
             return self._conversation_service.default_fq_model_key()
         return selected
-
-    def _snapshot_if_thread_exists(self, thread_id: int) -> ConversationSnapshot | None:
-        try:
-            return self.get_thread_snapshot(thread_id)
-        except NotFoundError:
-            # Cancellation and Thread deletion may linearize before a late
-            # provider/tool callback returns.  There is then no snapshot to
-            # project; the stream still has a clean terminal outcome.
-            return None
-
-    def _settled_events(
-        self,
-        thread_id: int,
-        pending_message_id: int | None,
-        *,
-        client_submission_id: str,
-    ) -> Iterator[TurnSnapshot]:
-        """Acknowledge pause or cancellation with the last canonical state.
-
-        A Thread pause does not itself delete a pending exchange.  The
-        Conversation service either already discarded a pre-admission
-        placeholder or will let an admitted provider/Tool exchange settle.
-        This projection is therefore only a UI terminal acknowledgement; it is
-        never a durable Run/Turn or a synthetic Message.
-        """
-
-        snapshot = self._snapshot_if_thread_exists(thread_id)
-        if pending_message_id is not None:
-            self._clear_cancel_event(pending_message_id)
-        if snapshot is None:
-            return
-        yield TurnSnapshot(
-            pending_message_id=pending_message_id,
-            client_submission_id=client_submission_id,
-            snapshot=snapshot,
-            chatbot_events=self.project_chatbot_events(snapshot),
-            is_final=True,
-        )
-
-    def _sampling_tool_scope(self, thread_id: int) -> ToolScope:
-        snapshot = self.get_thread_snapshot(thread_id)
-        tool_names: tuple[str, ...] = ()
-        if self._tool_name_scope_provider is not None:
-            selected = self._tool_name_scope_provider(snapshot)
-            if selected is not None:
-                tool_names = self._normalize_tool_scope_names(selected)
-        return ToolScope(
-            tool_names=tool_names,
-            dataset_ids=tuple(self._dataset_ids_from_snapshot(snapshot)),
-        )
-
-    @staticmethod
-    def _normalize_tool_scope_names(names: tuple[str, ...]) -> tuple[str, ...]:
-        normalized: list[str] = []
-        for name in names:
-            if not isinstance(name, str) or not name.strip():
-                raise ValidationError("Tool scope names must be non-empty strings.")
-            value = name.strip()
-            if value not in normalized:
-                normalized.append(value)
-        return tuple(normalized)
-
-    @staticmethod
-    def _dataset_ids_from_snapshot(snapshot: ConversationSnapshot) -> list[int]:
-        found: list[int] = []
-        for message in snapshot.messages:
-            for block in blocks_from_payload(message.content_payload):
-                if isinstance(block, DatasetBlock) and block.dataset_id not in found:
-                    found.append(block.dataset_id)
-        return found
 
     def _start_initial_title_task(
         self,
@@ -656,34 +348,6 @@ class AgentHarnessService:
         threading.Thread(target=run, name="xenix-initial-thread-title", daemon=True).start()
         return _InitialTitleTask(completed=completed, outcomes=outcomes)
 
-    def _resolve_dataset_source_presentation(self, dataset_id: int) -> DatasetSourcePresentation | None:
-        """Read presentation metadata without allowing it to affect replay."""
-
-        if self._dataset_service is None:
-            return None
-        try:
-            return self._dataset_service.resolve_dataset_source_presentation(dataset_id)
-        except Exception as exc:
-            report_exception(exc)
-            return None
-
-    def _register_cancel_event(self, pending_message_id: int) -> None:
-        with self._cancel_lock:
-            self._cancel_events.setdefault(pending_message_id, threading.Event())
-
-    def _clear_cancel_event(self, pending_message_id: int) -> None:
-        with self._cancel_lock:
-            self._cancel_events.pop(pending_message_id, None)
-
-    def _cancel_requested(self, pending_message_id: int) -> Callable[[], bool]:
-        with self._cancel_lock:
-            event = self._cancel_events.get(pending_message_id)
-
-        def requested() -> bool:
-            return event.is_set() if event is not None else False
-
-        return requested
-
     @staticmethod
     def _user_content_blocks(
         text: str,
@@ -700,19 +364,3 @@ class AgentHarnessService:
             for item in datasets
         )
         return blocks
-
-
-def _usage_chatbot_event(overview: ConversationUsageOverview) -> ChatbotEvent:
-    return ChatbotEvent(
-        id=f"{overview.terminal_llm_message_id}:usage",
-        kind=ChatbotEventKind.USAGE,
-        sequence_index=overview.terminal_sequence_index,
-        author=ChatbotEventAuthor.ASSISTANT,
-        status=ChatbotEventStatus.COMPLETED,
-        source_message_ids=[overview.root_user_message_id, overview.terminal_llm_message_id],
-        usage_payload=overview.usage.to_payload(),
-    )
-
-
-def _retry_payload(retry: LLMRetryEvent) -> dict[str, Any]:
-    return retry.to_payload()

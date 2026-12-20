@@ -1,150 +1,22 @@
 from __future__ import annotations
 
-import copy
 import json
-from dataclasses import dataclass, field
-from typing import Any, Protocol
+from collections.abc import Iterator
+from typing import Any
 from urllib import error, request
 
-from pydantic import field_validator
-from sqlmodel import Field, SQLModel
-
 from ...exceptions import ValidationError
-from .messages import (
-    AssistantOutputItem,
-    CanonicalMessageBlock,
-    ProviderOutputItem,
-    ToolCallOutputItem,
-    assistant_text_from_blocks,
-    blocks_to_markdown,
-    normalize_message_blocks,
-    output_items_are_ordered,
-)
+from . import openai_codec
+from .provider_protocol import AgentProvider as AgentProvider
+from .provider_protocol import LLMRequestMetadata as LLMRequestMetadata
+from .provider_protocol import LLMRetryEvent as LLMRetryEvent
+from .provider_protocol import ProviderMessage as ProviderMessage
+from .provider_protocol import ProviderResponse as ProviderResponse
+from .provider_protocol import ProviderStreamEvent as ProviderStreamEvent
+from .provider_protocol import ProviderToolCall as ProviderToolCall
 from .tool_protocol import (
-    MAX_TOOL_CALLS,
     AgentToolSpec as _ToolDefinition,
-    InvalidToolArguments,
-    ToolFailure,
-    ensure_bounded_json,
-    tool_failure_from_exception,
 )
-
-
-def _dict_get(value: Any, key: str, default: Any = None) -> Any:
-    if isinstance(value, dict):
-        return value.get(key, default)
-    return default
-
-
-class ProviderMessage(SQLModel):
-    role: str
-    # ``content`` remains a compatibility projection for scripted/custom
-    # providers.  Wire adapters prefer the typed canonical blocks below and
-    # derive their own provider text from them.
-    content: str = ""
-    content_blocks: list[CanonicalMessageBlock] = Field(default_factory=list)
-    # Direct canonical value for a Tool Result.  Unlike ``content``, this is
-    # not a provider wire encoding; each adapter chooses its own carrier.
-    tool_result_value: Any = None
-    provider_payload: dict[str, Any] = Field(default_factory=dict)
-    source_message_id: int | None = None
-
-    @field_validator("content_blocks", mode="before")
-    @classmethod
-    def _parse_content_blocks(cls, value: Any) -> list[CanonicalMessageBlock]:
-        return list(normalize_message_blocks(value))
-
-
-class ProviderToolCall(SQLModel):
-    """A requested Tool identity; the registry resolves wire names at staging."""
-
-    provider_call_id: str
-    tool_name: str
-    provider_name: str | None = None
-    arguments: dict[str, Any] | InvalidToolArguments = Field(default_factory=dict)
-    stream_index: int | None = None
-
-
-class ProviderResponse(SQLModel):
-    assistant_content_blocks: list[dict[str, Any]] = Field(default_factory=list)
-    tool_calls: list[ProviderToolCall] = Field(default_factory=list)
-    usage_payload: dict[str, Any] | None = None
-    raw_payload: dict[str, Any] = Field(default_factory=dict)
-    output_items: list[ProviderOutputItem] = Field(default_factory=list)
-
-    def model_post_init(self, __context: Any) -> None:
-        # Scripted providers and older callers may still construct the legacy
-        # parallel fields.  Normalize that shape at the DTO boundary; wire
-        # adapters always populate output_items directly.
-        if self.output_items:
-            if not output_items_are_ordered(self.output_items):
-                raise ValidationError("Provider output items are not ordered.")
-            return
-        items: list[ProviderOutputItem] = []
-        if self.assistant_content_blocks:
-            blocks = normalize_message_blocks(self.assistant_content_blocks)
-            text = assistant_text_from_blocks(blocks)
-            if blocks or text:
-                items.append(AssistantOutputItem(text=text, content_blocks=blocks))
-        items.extend(
-            ToolCallOutputItem(
-                provider_call_id=call.provider_call_id,
-                tool_name=call.tool_name,
-                provider_name=call.provider_name or "",
-                arguments=copy.deepcopy(call.arguments),
-                stream_index=call.stream_index,
-            )
-            for call in self.tool_calls
-        )
-        if items:
-            self.output_items = items
-
-
-@dataclass(frozen=True)
-class ProviderStreamEvent:
-    delta_text: str = ""
-    tool_call_delta: bool = False
-    response: ProviderResponse | None = None
-    raw_payload: dict[str, Any] = field(default_factory=dict)
-
-    @property
-    def is_tool_call_delta(self) -> bool:
-        return self.tool_call_delta
-
-
-@dataclass(frozen=True)
-class LLMRetryEvent:
-    attempt_number: int
-    max_attempts: int
-    reason: str
-    error_summary: str
-    error_code: str | None = None
-
-    def to_payload(self) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "attempt_number": self.attempt_number,
-            "max_attempts": self.max_attempts,
-            "reason": self.reason,
-            "error_summary": self.error_summary,
-        }
-        if self.error_code:
-            payload["error_code"] = self.error_code
-        return payload
-
-
-@dataclass(frozen=True)
-class LLMRequestMetadata:
-    provider_name: str
-    model: str
-
-
-class AgentProvider(Protocol):
-    def complete(
-        self,
-        messages: list[ProviderMessage],
-        tools: list[_ToolDefinition],
-    ) -> ProviderResponse:
-        ...
 
 
 class ScriptedAgentProvider:
@@ -201,17 +73,15 @@ class OpenAICompatibleChatProvider:
             stream=False,
         )
         raw = self._post_json(payload)
-        return self._parse_chat_completion(raw)
+        return openai_codec.parse_chat_completion(raw)
 
     def stream(
         self,
         messages: list[ProviderMessage],
         tools: list[_ToolDefinition],
-    ):
+    ) -> Iterator[ProviderStreamEvent]:
         if not self._streaming_enabled:
-            yield ProviderStreamEvent(
-                response=self.complete(messages, tools)
-            )
+            yield ProviderStreamEvent(response=self.complete(messages, tools))
             return
         if not self._api_key:
             raise ValidationError("LLM API key is required for the OpenAI-compatible provider.")
@@ -232,7 +102,7 @@ class OpenAICompatibleChatProvider:
             if not isinstance(chunk, dict):
                 raise ValidationError("LLM provider stream chunk must be an object.")
             raw_chunks.append(chunk)
-            chunk_usage = self._normalize_usage_payload(chunk.get("usage"))
+            chunk_usage = openai_codec.normalize_usage_payload(chunk.get("usage"))
             if chunk_usage is not None:
                 usage_payload = chunk_usage
             choices = chunk.get("choices")
@@ -255,9 +125,9 @@ class OpenAICompatibleChatProvider:
             delta = choice.get("delta")
             if not isinstance(delta, dict):
                 raise ValidationError("LLM provider stream delta must be an object.")
-            content = self._optional_text(delta, "content")
-            reasoning = self._optional_text(delta, "reasoning_content")
-            refusal = self._optional_text(delta, "refusal")
+            content = openai_codec.optional_text(delta, "content")
+            reasoning = openai_codec.optional_text(delta, "reasoning_content")
+            refusal = openai_codec.optional_text(delta, "refusal")
             if content:
                 text_parts.append(content)
                 # The LLMService buffers this event while a request may retry.
@@ -272,7 +142,7 @@ class OpenAICompatibleChatProvider:
             if not isinstance(tool_call_deltas, list):
                 raise ValidationError("LLM provider stream tool_calls must be an array.")
             if tool_call_deltas:
-                self._accumulate_tool_call_deltas(tool_call_accumulator, tool_call_deltas)
+                openai_codec.accumulate_tool_call_deltas(tool_call_accumulator, tool_call_deltas)
                 yield ProviderStreamEvent(tool_call_delta=True, raw_payload=chunk)
 
         text = "".join(text_parts)
@@ -282,9 +152,9 @@ class OpenAICompatibleChatProvider:
             "content": text or None,
             "reasoning_content": reasoning or None,
             "refusal": refusal or None,
-            "tool_calls": self._stream_tool_calls(tool_call_accumulator),
+            "tool_calls": openai_codec.stream_tool_calls(tool_call_accumulator),
         }
-        normalized = self._parse_chat_completion(
+        normalized = openai_codec.parse_chat_completion(
             {"choices": [{"message": raw_message}]},
         )
         yield ProviderStreamEvent(
@@ -303,9 +173,9 @@ class OpenAICompatibleChatProvider:
         *,
         stream: bool,
     ) -> dict[str, Any]:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self._model,
-            "messages": self._build_messages(messages),
+            "messages": openai_codec.build_messages(messages),
         }
         if tools:
             payload["tools"] = [
@@ -325,7 +195,7 @@ class OpenAICompatibleChatProvider:
             payload["stream_options"] = {"include_usage": True}
         return payload
 
-    def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def _post_json(self, payload: dict[str, Any]) -> object:
         endpoint = f"{self._base_url}/v1/chat/completions"
         http_request = request.Request(
             endpoint,
@@ -355,7 +225,7 @@ class OpenAICompatibleChatProvider:
                 retryable=True,
             ) from exc
 
-    def _post_stream(self, payload: dict[str, Any]):
+    def _post_stream(self, payload: dict[str, Any]) -> Iterator[object]:
         endpoint = f"{self._base_url}/v1/chat/completions"
         http_request = request.Request(
             endpoint,
@@ -421,265 +291,6 @@ class OpenAICompatibleChatProvider:
             if message:
                 return str(message)
         return body.strip()
-
-    def _parse_chat_completion(self, raw: dict[str, Any]) -> ProviderResponse:
-        if not isinstance(raw, dict):
-            raise ValidationError("LLM provider response must be an object.")
-        choices = raw.get("choices")
-        if not isinstance(choices, list) or len(choices) != 1:
-            raise ValidationError("LLM provider response must contain exactly one choice.")
-        choice = choices[0]
-        if not isinstance(choice, dict) or not isinstance(choice.get("message"), dict):
-            raise ValidationError("LLM provider response choice/message shape is invalid.")
-        message = choice["message"]
-        content = self._optional_text(message, "content")
-        reasoning = self._optional_text(message, "reasoning_content")
-        refusal = self._optional_text(message, "refusal")
-        raw_tool_calls = message.get("tool_calls")
-        if raw_tool_calls is None:
-            raw_tool_calls = []
-        if not isinstance(raw_tool_calls, list):
-            raise ValidationError("LLM provider tool_calls must be an array.")
-        if len(raw_tool_calls) > MAX_TOOL_CALLS:
-            raise ValidationError(
-                f"LLM provider returned more than {MAX_TOOL_CALLS} tool calls.",
-                error_code="llm_tool_call_limit_exceeded",
-            )
-        seen_ids: set[str] = set()
-        tool_calls: list[ProviderToolCall] = []
-        output_items: list[ProviderOutputItem] = []
-        if content or reasoning or refusal:
-            output_items.append(
-                AssistantOutputItem(text=content, reasoning=reasoning, refusal=refusal)
-            )
-        for call in raw_tool_calls:
-            if not isinstance(call, dict):
-                raise ValidationError("LLM provider tool call must be an object.")
-            call_id = call.get("id")
-            if not isinstance(call_id, str) or not call_id.strip():
-                raise ValidationError("LLM provider tool call ID cannot be blank.")
-            call_id = call_id.strip()
-            if call_id in seen_ids:
-                raise ValidationError(f"LLM provider tool call ID '{call_id}' is duplicated.")
-            seen_ids.add(call_id)
-            function = call.get("function")
-            if not isinstance(function, dict):
-                raise ValidationError("LLM provider tool call function must be an object.")
-            provider_name = function.get("name")
-            if not isinstance(provider_name, str) or not provider_name.strip():
-                raise ValidationError("LLM provider tool name cannot be blank.")
-            provider_name = provider_name.strip()
-            raw_arguments = function.get("arguments", "{}")
-            arguments = self._parse_arguments(raw_arguments, provider_name)
-            stream_index = call.get("index")
-            if stream_index is not None and (
-                isinstance(stream_index, bool)
-                or not isinstance(stream_index, int)
-                or stream_index < 0
-            ):
-                raise ValidationError("LLM provider tool call index is invalid.")
-            tool_call = ProviderToolCall(
-                provider_call_id=call_id,
-                tool_name=provider_name,
-                provider_name=provider_name,
-                arguments=arguments,
-                stream_index=stream_index,
-            )
-            tool_calls.append(tool_call)
-            output_items.append(
-                ToolCallOutputItem(
-                    provider_call_id=call_id,
-                    tool_name=provider_name,
-                    provider_name=provider_name,
-                    arguments=arguments,
-                    stream_index=stream_index,
-                )
-            )
-        if not output_items:
-            raise ValidationError(
-                "LLM provider returned an empty assistant output without tool calls.",
-                error_code="llm_empty_output",
-            )
-        content_blocks = [{"type": "markdown", "text": content}] if content else []
-        return ProviderResponse(
-            assistant_content_blocks=content_blocks,
-            tool_calls=tool_calls,
-            usage_payload=self._normalize_usage_payload(raw.get("usage")),
-            raw_payload=raw,
-            output_items=output_items,
-        )
-
-    def _optional_text(self, value: dict[str, Any], key: str) -> str | None:
-        raw = value.get(key)
-        if raw is None:
-            return None
-        if not isinstance(raw, str):
-            raise ValidationError(f"LLM provider field '{key}' must be a string or null.")
-        return raw
-
-    def _parse_arguments(self, raw_arguments: Any, tool_name: str) -> dict[str, Any] | InvalidToolArguments:
-        raw_text = raw_arguments if isinstance(raw_arguments, str) else json.dumps(raw_arguments, ensure_ascii=False)
-        if isinstance(raw_arguments, str):
-            try:
-                arguments = json.loads(raw_arguments)
-            except json.JSONDecodeError as exc:
-                return InvalidToolArguments(
-                    raw_text=raw_text,
-                    failure=ToolFailure(
-                        code="llm_tool_arguments_invalid_json",
-                        message=(
-                            f"Tool call '{tool_name}' arguments are not valid JSON: {exc.msg} "
-                            f"(line {exc.lineno}, column {exc.colno})."
-                        ),
-                        details={"line": exc.lineno, "column": exc.colno, "position": exc.pos},
-                    ),
-                )
-        else:
-            arguments = raw_arguments
-        try:
-            ensure_bounded_json(arguments, label=f"Tool call '{tool_name}' arguments")
-        except ValidationError as exc:
-            return InvalidToolArguments(raw_text=raw_text, failure=tool_failure_from_exception(exc))
-        return dict(arguments)
-
-    def _normalize_usage_payload(self, raw_usage: Any) -> dict[str, Any] | None:
-        if not isinstance(raw_usage, dict):
-            return None
-
-        input_tokens = self._int_or_none(
-            raw_usage.get("prompt_tokens", raw_usage.get("input_tokens"))
-        )
-        output_tokens = self._int_or_none(
-            raw_usage.get("completion_tokens", raw_usage.get("output_tokens"))
-        )
-        total_tokens = self._int_or_none(raw_usage.get("total_tokens"))
-        prompt_details = raw_usage.get("prompt_tokens_details")
-        input_details = raw_usage.get("input_tokens_details")
-        cached_input_tokens = self._int_or_none(
-            _dict_get(prompt_details, "cached_tokens", _dict_get(input_details, "cached_tokens"))
-        )
-
-        if total_tokens is None and input_tokens is not None and output_tokens is not None:
-            total_tokens = input_tokens + output_tokens
-
-        if all(value is None for value in (input_tokens, output_tokens, total_tokens, cached_input_tokens)):
-            return {"provider_usage": dict(raw_usage)}
-
-        return {
-            "input_tokens": input_tokens or 0,
-            "cached_input_tokens": cached_input_tokens or 0,
-            "output_tokens": output_tokens or 0,
-            "total_tokens": total_tokens or 0,
-            "provider_usage": dict(raw_usage),
-        }
-
-    def _int_or_none(self, value: Any) -> int | None:
-        if isinstance(value, bool):
-            return None
-        if isinstance(value, int):
-            return value
-        if isinstance(value, float) and value.is_integer():
-            return int(value)
-        return None
-
-    def _accumulate_tool_call_deltas(
-        self,
-        accumulator: dict[int, dict[str, Any]],
-        tool_call_deltas: list[dict[str, Any]],
-    ) -> None:
-        for delta in tool_call_deltas:
-            if not isinstance(delta, dict):
-                raise ValidationError("LLM provider stream tool call delta must be an object.")
-            index = delta.get("index")
-            if isinstance(index, bool) or not isinstance(index, int) or index < 0:
-                raise ValidationError("LLM provider stream tool call index is invalid.")
-            current = accumulator.setdefault(index, {"id": "", "name": "", "arguments": ""})
-            if "id" in delta and delta["id"] is not None:
-                call_id = delta["id"]
-                if not isinstance(call_id, str):
-                    raise ValidationError("LLM provider stream tool call ID must be a string.")
-                call_id = call_id.strip()
-                if call_id and current["id"] and current["id"] != call_id:
-                    raise ValidationError("LLM provider stream tool call ID changed.")
-                if call_id:
-                    current["id"] = call_id
-            function = delta.get("function")
-            if function is None:
-                function = {}
-            if not isinstance(function, dict):
-                raise ValidationError("LLM provider stream tool function must be an object.")
-            if "name" in function and function["name"] is not None:
-                name = function["name"]
-                if not isinstance(name, str):
-                    raise ValidationError("LLM provider stream tool name must be a string.")
-                if name and current["name"] and current["name"] != name:
-                    raise ValidationError("LLM provider stream tool name changed.")
-                if name:
-                    current["name"] = name
-            if "arguments" in function and function["arguments"] is not None:
-                arguments = function["arguments"]
-                if not isinstance(arguments, str):
-                    raise ValidationError("LLM provider stream tool arguments must be text.")
-                current["arguments"] += arguments
-
-    def _stream_tool_calls(
-        self,
-        accumulator: dict[int, dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        """Assemble wire calls for the same parser used by complete responses."""
-        indexes = sorted(accumulator)
-        if indexes and indexes != list(range(len(indexes))):
-            raise ValidationError(
-                "LLM provider stream tool call indexes must be contiguous from zero."
-            )
-        return [
-            {
-                "index": index,
-                "id": accumulator[index]["id"],
-                "type": "function",
-                "function": {
-                    "name": accumulator[index]["name"],
-                    "arguments": accumulator[index]["arguments"],
-                },
-            }
-            for index in indexes
-        ]
-
-    def _build_messages(self, rows: list[ProviderMessage]) -> list[dict[str, Any]]:
-        provider_messages: list[dict[str, Any]] = []
-        for row in rows:
-            # Chat Completions accepts text content here.  Canonical blocks
-            # are deliberately serialized at this adapter boundary so every
-            # block (including UI-hidden Dataset blocks) reaches the provider.
-            # Structured Tool Call/Result fields remain provider_payload and
-            # are not flattened into this text fallback.
-            if row.role == "tool":
-                content = _tool_result_wire_content(row.tool_result_value)
-            else:
-                content = blocks_to_markdown(row.content_blocks) if row.content_blocks else row.content
-            message = {"role": row.role, "content": content}
-            if row.role == "assistant":
-                reasoning_content = row.provider_payload.get("reasoning_content")
-                if isinstance(reasoning_content, str):
-                    message["reasoning_content"] = reasoning_content
-                refusal = row.provider_payload.get("refusal")
-                if isinstance(refusal, str):
-                    message["refusal"] = refusal
-                tool_calls = row.provider_payload.get("tool_calls")
-                if isinstance(tool_calls, list) and tool_calls:
-                    message["tool_calls"] = tool_calls
-            if row.role == "tool":
-                message["tool_call_id"] = row.provider_payload.get("tool_call_id", "")
-            provider_messages.append(message)
-        return provider_messages
-
-
-def _tool_result_wire_content(value: Any) -> str:
-    """Encode one direct canonical ToolResult for this OpenAI-compatible wire."""
-
-    if isinstance(value, str):
-        return value
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def extract_reasoning_content(raw_payload: dict[str, Any]) -> str | None:
