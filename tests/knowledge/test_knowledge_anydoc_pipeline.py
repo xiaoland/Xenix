@@ -133,6 +133,12 @@ def test_markdown_adapter_preserves_structure() -> None:
     assert "print('ok')" in exported
 
 
+def test_markdown_fences_preserve_code_and_recover_unfinished_input_as_text() -> None:
+    source = "~~~~py\n# literal\n~~~\n~~~~\nAfter\n```py\nunclosed"
+    document = _markdown_to_docling_document(source, name="mixed")
+    assert [item.text for item in document.texts] == ["# literal\n~~~", "After", "```\nunclosed"]
+
+
 def test_bounded_markdown_lines_normalizes_mixed_newlines() -> None:
     assert list(_bounded_markdown_lines("one\r\ntwo\rthree\n")) == ["one", "two", "three"]
 

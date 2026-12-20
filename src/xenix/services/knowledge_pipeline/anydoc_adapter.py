@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import io
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Literal, NamedTuple
+
+if TYPE_CHECKING:
+    from docling_core.types.doc.document import DoclingDocument
 
 from ...exceptions import ValidationError
 from .contracts import (
@@ -45,7 +48,7 @@ class AnyDocParserProvider:
         )
 
 
-def _anydoc_convert(path: Path, *, source_format: str):
+def _anydoc_convert(path: Path, *, source_format: str) -> DoclingDocument:
     try:
         import anydoc
 
@@ -94,8 +97,9 @@ def _anydoc_diagnostic_code(error_name: str) -> str:
     return f"anydoc_{token or 'conversion_error'}"[:80]
 
 
-def _markdown_to_docling_document(markdown: str, *, name: str):
-    from docling_core.types.doc import DocItemLabel, DoclingDocument, GroupLabel
+def _markdown_to_docling_document(markdown: str, *, name: str) -> DoclingDocument:
+    from docling_core.types.doc.document import DoclingDocument
+    from docling_core.types.doc.labels import DocItemLabel, GroupLabel
 
     encoded_size = len(markdown.encode("utf-8"))
     if encoded_size < 1 or encoded_size > MAX_ANYDOC_MARKDOWN_BYTES:
@@ -105,84 +109,79 @@ def _markdown_to_docling_document(markdown: str, *, name: str):
         )
     reject_unsafe_text_controls(markdown)
     document = DoclingDocument(name=name or "document")
-    paragraph_lines: list[str] = []
-    code_lines: list[str] = []
-    fence_marker: str | None = None
-    list_group: Any = None
-    block_count = 0
-
-    def add_block() -> None:
-        nonlocal block_count
-        block_count += 1
-        if block_count > MAX_ANYDOC_BLOCKS:
+    list_group = None
+    count = 0
+    for kind, marker, text in _markdown_blocks(markdown):
+        if kind == "break":
+            list_group = None
+            continue
+        count += 1
+        if count > MAX_ANYDOC_BLOCKS:
             raise ValidationError(
                 "AnyDoc output contains too many content blocks.",
                 error_code="knowledge_anydoc_output_limit",
             )
-
-    def flush_paragraph() -> None:
-        if not paragraph_lines:
-            return
-        text = "\n".join(paragraph_lines).strip()
-        paragraph_lines.clear()
-        if text:
-            add_block()
-            document.add_text(DocItemLabel.PARAGRAPH, text)
-
-    for raw_line in _bounded_markdown_lines(markdown):
-        line = raw_line.rstrip()
-        fence = _MARKDOWN_FENCE.match(line)
-        if fence_marker is not None:
-            if fence and fence.group(1).startswith(fence_marker[0]) and len(fence.group(1)) >= len(fence_marker):
-                add_block()
-                document.add_code("\n".join(code_lines).rstrip())
-                code_lines.clear()
-                fence_marker = None
-            else:
-                code_lines.append(raw_line)
-            continue
-        if fence:
-            flush_paragraph()
-            list_group = None
-            fence_marker = fence.group(1)
-            continue
-        if not line.strip():
-            flush_paragraph()
-            list_group = None
-            continue
-        heading = _MARKDOWN_HEADING.match(line)
-        if heading:
-            flush_paragraph()
-            list_group = None
-            add_block()
-            document.add_heading(heading.group(2).strip(), level=len(heading.group(1)))
-            continue
-        list_item = _MARKDOWN_LIST_ITEM.match(line)
-        if list_item:
-            flush_paragraph()
-            marker, text = list_item.groups()
+        if kind == "item":
             if list_group is None:
                 list_group = document.add_group(label=GroupLabel.LIST, name="list")
-            add_block()
-            document.add_list_item(
-                text.strip(),
-                enumerated=marker[0].isdigit(),
-                marker=marker,
-                parent=list_group,
-            )
+            document.add_list_item(text, enumerated=marker[0].isdigit(), marker=marker, parent=list_group)
             continue
         list_group = None
-        paragraph_lines.append(line)
-
-    if fence_marker is not None:
-        paragraph_lines.extend((fence_marker, *code_lines))
-    flush_paragraph()
-    if block_count == 0:
+        if kind == "heading":
+            document.add_heading(text, level=len(marker))
+        elif kind == "code":
+            document.add_code(text)
+        else:
+            document.add_text(DocItemLabel.PARAGRAPH, text)
+    if not count:
         raise ValidationError(
             "AnyDoc returned no usable content.",
             error_code="knowledge_anydoc_malformed",
         )
     return document
+
+
+class _Block(NamedTuple):
+    kind: Literal["heading", "paragraph", "item", "code", "break"]
+    marker: str
+    text: str
+
+
+def _markdown_blocks(markdown: str) -> Iterable[_Block]:
+    """Blank lines separate lists. An unclosed code fence remains ordinary paragraph text."""
+    lines = iter(_bounded_markdown_lines(markdown))
+    paragraph: list[str] = []
+    for raw_line in lines:
+        line = raw_line.rstrip()
+        fence = _MARKDOWN_FENCE.match(line)
+        heading = _MARKDOWN_HEADING.match(line)
+        item = _MARKDOWN_LIST_ITEM.match(line)
+        if line and not (fence or heading or item):
+            paragraph.append(line)
+            continue
+        if paragraph:
+            yield _Block("paragraph", "", "\n".join(paragraph).strip())
+            paragraph.clear()
+        if fence:
+            yield _read_fence(lines, fence.group(1))
+        elif heading:
+            yield _Block("heading", heading.group(1), heading.group(2).strip())
+        elif item:
+            yield _Block("item", item.group(1), item.group(2).strip())
+        else:
+            yield _Block("break", "", "")
+    if paragraph:
+        yield _Block("paragraph", "", "\n".join(paragraph).strip())
+
+
+def _read_fence(lines: Iterator[str], marker: str) -> _Block:
+    code: list[str] = []
+    for raw in lines:
+        closing = _MARKDOWN_FENCE.match(raw.rstrip())
+        if closing and closing.group(1).startswith(marker):
+            return _Block("code", marker, "\n".join(code).rstrip())
+        code.append(raw)
+    return _Block("paragraph", "", "\n".join((marker, *code)).strip())
 
 
 def _bounded_markdown_lines(markdown: str) -> Iterable[str]:
