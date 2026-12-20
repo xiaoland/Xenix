@@ -184,7 +184,9 @@ class EmbeddingSession(Protocol):
 
 @runtime_checkable
 class EmbeddingService(Protocol):
-    def freeze(self) -> EmbeddingSession | None: ...
+    def freeze(self) -> EmbeddingSession | None:
+        """一次构建或查询共用一个配置快照。未启用返回 None，后续设置变更从下次冻结生效。"""
+        ...
 
     def configured_profile(self) -> EmbeddingProfile | None: ...
 

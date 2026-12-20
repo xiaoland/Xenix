@@ -7,8 +7,6 @@ import threading
 import time
 from collections.abc import Iterable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
-from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import sessionmaker
@@ -20,6 +18,13 @@ from .embedding_service import (
     EmbeddingValidationError,
     ManagedEmbeddingError,
 )
+from .knowledge_indexes import (
+    IndexRebuild,
+    IndexTrigger,
+    KnowledgeIndexKind,
+    KnowledgeIndexOverview,
+    KnowledgeIndexTaskView,
+)
 from .knowledge_semantic_service import KnowledgeSemanticService
 from .storage.models import JobDomain, KnowledgeIndexTaskRow, utc_now
 from .storage.repositories.knowledge import KnowledgeRepository
@@ -29,36 +34,6 @@ if TYPE_CHECKING:
 
 _STOP = object()
 LOGGER = logging.getLogger(__name__)
-_INDEX_ORDER = ("keyword", "text_vector")
-_TRIGGERS = frozenset({"manual", "corpus_change", "settings_change"})
-
-
-class KnowledgeIndexKind(StrEnum):
-    KEYWORD = "keyword"
-    TEXT_VECTOR = "text_vector"
-
-
-@dataclass(frozen=True)
-class KnowledgeIndexOverview:
-    keyword_state: str
-    text_vector_state: str
-    vector_configured: bool
-    unit_count: int
-    estimated_vector_requests: int
-    active_task_id: int | None
-    active_task_status: str | None
-    error_code: str | None
-
-
-@dataclass(frozen=True)
-class KnowledgeIndexTaskView:
-    task_id: int
-    index_kinds: tuple[str, ...]
-    trigger: str
-    status: str
-    phase: str
-    error_code: str | None
-    error_summary: str | None
 
 
 class KnowledgeIndexService:
@@ -80,7 +55,7 @@ class KnowledgeIndexService:
         self._embedding_settings = embedding_settings_source
         self._repository = KnowledgeRepository()
         self._scheduler = scheduler
-        self._queue: queue.Queue[str | object] = queue.Queue()
+        self._queue: queue.Queue[int | object] = queue.Queue()
         self._status_executor = ThreadPoolExecutor(
             max_workers=1,
             thread_name_prefix="xenix-knowledge-status",
@@ -106,13 +81,11 @@ class KnowledgeIndexService:
         self,
         index_kinds: Iterable[KnowledgeIndexKind | str],
         *,
-        trigger: str,
+        trigger: IndexTrigger | str,
         library_id: str = "global",
     ) -> int:
-        kinds = _normalize_index_kinds(index_kinds)
-        if trigger not in _TRIGGERS:
-            raise ValueError("Knowledge index task trigger is invalid.")
-        created = False
+        """在认领前合并请求。只有新建的任务才交给调度器，返回持久化任务 ID。"""
+        request = IndexRebuild.from_request(index_kinds, trigger)
         with self._enqueue_lock:
             with self._session_factory() as session:
                 queued = self._repository.list_index_tasks(
@@ -120,25 +93,24 @@ class KnowledgeIndexService:
                     library_id=library_id,
                     statuses=("queued",),
                 )
+                created = not queued
                 if queued:
                     row = queued[0]
-                    row.index_kinds_payload = list(
-                        _normalize_index_kinds((*row.index_kinds_payload, *kinds))
-                    )
-                    if trigger == "manual" or row.trigger == "corpus_change":
-                        row.trigger = trigger
+                    pending = IndexRebuild.from_request(row.index_kinds_payload, row.trigger)
+                    merged = pending.merge(request)
+                    row.index_kinds_payload = [kind.value for kind in merged.kinds]
+                    row.trigger = merged.trigger.value
                     row.updated_at = utc_now()
                     self._repository.save_index_task(session, row)
                 else:
                     row = KnowledgeIndexTaskRow(
                         library_id=library_id,
-                        index_kinds_payload=list(kinds),
-                        trigger=trigger,
+                        index_kinds_payload=[kind.value for kind in request.kinds],
+                        trigger=request.trigger.value,
                         status="queued",
                         phase="queued",
                     )
                     self._repository.create_index_task(session, row)
-                    created = True
                 session.commit()
                 task_id = row.id
         if created:
@@ -154,7 +126,7 @@ class KnowledgeIndexService:
             return None
         return self.enqueue_rebuild(
             (KnowledgeIndexKind.TEXT_VECTOR,),
-            trigger="corpus_change",
+            trigger=IndexTrigger.CORPUS_CHANGE,
             library_id=library_id,
         )
 
@@ -296,20 +268,10 @@ class KnowledgeIndexService:
                 session,
                 library_id=library_id,
             )
-        return [
-            KnowledgeIndexTaskView(
-                task_id=row.id,
-                index_kinds=tuple(row.index_kinds_payload),
-                trigger=row.trigger,
-                status=row.status,
-                phase=row.phase,
-                error_code=row.error_code,
-                error_summary=row.error_summary,
-            )
-            for row in rows
-        ]
+        return [_task_view(row) for row in rows]
 
     def rebuild_now(self, task_id: int) -> KnowledgeIndexTaskView:
+        """同步执行已入队的任务。成功行可重读，执行失败由任务视图携带。"""
         # Claim the task under the same short lock used by enqueue/coalescing.
         # Otherwise a producer can merge a new kind into a still-queued row after
         # this worker has read its old payload, making metadata claim work that the
@@ -328,11 +290,10 @@ class KnowledgeIndexService:
                 row.updated_at = utc_now()
                 self._repository.save_index_task(session, row)
                 session.commit()
-                kinds = tuple(row.index_kinds_payload)
+                plan = IndexRebuild.from_request(row.index_kinds_payload, row.trigger)
                 library_id = row.library_id
-                trigger = row.trigger
         try:
-            if KnowledgeIndexKind.KEYWORD.value in kinds:
+            if KnowledgeIndexKind.KEYWORD in plan.kinds:
                 self._set_phase(task_id, "rebuilding_keyword")
                 with self._session_factory() as session:
                     self._repository.rebuild_keyword_index(
@@ -343,11 +304,11 @@ class KnowledgeIndexService:
             generation_id: int | None = None
             profile_fingerprint: str | None = None
             corpus_fingerprint: str | None = None
-            if KnowledgeIndexKind.TEXT_VECTOR.value in kinds:
+            if KnowledgeIndexKind.TEXT_VECTOR in plan.kinds:
                 self._set_phase(task_id, "rebuilding_text_vector")
                 generation = self._semantic.rebuild_generation(
                     library_id=library_id,
-                    force=trigger == "manual",
+                    force=plan.trigger is IndexTrigger.MANUAL,
                 )
                 generation_id = generation.id
                 profile_fingerprint = generation.profile_fingerprint
@@ -473,16 +434,6 @@ class KnowledgeIndexService:
         return pending
 
 
-def _normalize_index_kinds(
-    values: Iterable[KnowledgeIndexKind | str],
-) -> tuple[str, ...]:
-    normalized = {str(value) for value in values}
-    invalid = normalized - set(_INDEX_ORDER)
-    if invalid or not normalized:
-        raise ValueError("Knowledge index task must select a supported index.")
-    return tuple(value for value in _INDEX_ORDER if value in normalized)
-
-
 def _task_view(row: KnowledgeIndexTaskRow) -> KnowledgeIndexTaskView:
     return KnowledgeIndexTaskView(
         task_id=row.id,
@@ -531,6 +482,7 @@ def _safe_task_failure(exc: Exception) -> tuple[str, str]:
 
 
 __all__ = [
+    "IndexTrigger",
     "KnowledgeIndexKind",
     "KnowledgeIndexOverview",
     "KnowledgeIndexService",

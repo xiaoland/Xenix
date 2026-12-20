@@ -5,7 +5,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .knowledge_index_service import KnowledgeIndexOverview, KnowledgeIndexService
+from .knowledge_indexes import IndexTrigger, KnowledgeIndexOverview, KnowledgeIndexRequests
+from .knowledge_index_service import KnowledgeIndexService
 from .knowledge_service import KnowledgeDocumentSummary, KnowledgeService
 from .knowledge_task_query import KnowledgeTaskItem, KnowledgeTaskQueryService
 from .paddle_ocr import PaddleOcrDeploymentService, PaddleOcrState, PaddleOcrStatus
@@ -20,7 +21,7 @@ class KnowledgeTaskActions:
     """知识库队列的操作入口。界面收集用户输入，任务归属决定重试哪一个处理阶段。"""
 
     def __init__(
-        self, imports: KnowledgeImportService, derivation: KnowledgeDerivationService, indexes: KnowledgeIndexService,
+        self, imports: KnowledgeImportService, derivation: KnowledgeDerivationService, indexes: KnowledgeIndexRequests,
     ) -> None:
         self._imports = imports
         self._derivation = derivation
@@ -34,7 +35,7 @@ class KnowledgeTaskActions:
     ) -> None:
         """合并显示在导入行下的内容准备失败仅重做派生，不重新读取原文件。"""
         if task.owner == "index":
-            self._indexes.enqueue_rebuild(task.index_kinds, trigger="manual")
+            self._indexes.enqueue_rebuild(task.index_kinds, trigger=IndexTrigger.MANUAL)
         elif task.import_id is not None:
             if task.owner == "derivation":
                 self._derivation.retry_for_import(task.import_id)

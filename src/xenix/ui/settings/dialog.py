@@ -25,15 +25,7 @@ from ...exceptions import report_exception
 from ...i18n import LANGUAGE_NAMES, TranslationManager
 from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
 from ...services.ai_settings import AISettings, AISettingsService
-from ...services.embedding_service import (
-    EmbeddingProfile,
-    EmbeddingSettings as ResolvedEmbeddingSettings,
-    embedding_profile_from_settings,
-)
-from ...services.knowledge_index_service import (
-    KnowledgeIndexKind,
-    KnowledgeIndexService,
-)
+from ...services.knowledge_indexes import KnowledgeIndexRequests
 from ...services.ml.worker_settings import MLWorkerSettingsService
 from ...services.paddle_ocr import PaddleOcrDeploymentService
 from ...services.update_service import UpdateService
@@ -55,10 +47,6 @@ from .provider import ProviderSettingsEditor
 from .shortcuts import ShortcutSettingsEditor
 
 
-def _active_embedding_profile(settings: ResolvedEmbeddingSettings) -> EmbeddingProfile | None:
-    return embedding_profile_from_settings(settings) if settings.enabled else None
-
-
 class SettingsDialog(QDialog):
     agent_settings_saved = Signal()
     embedding_settings_saved = Signal()
@@ -75,7 +63,7 @@ class SettingsDialog(QDialog):
         ml_worker_settings_service: MLWorkerSettingsService,
         update_service: UpdateService | None = None,
         paddle_ocr_deployment: PaddleOcrDeploymentService | None = None,
-        knowledge_index_service: KnowledgeIndexService | None = None,
+        knowledge_index_service: KnowledgeIndexRequests | None = None,
         parent: QWidget | None = None,
         *,
         managed_models: bool = False,
@@ -406,26 +394,18 @@ class SettingsDialog(QDialog):
                 conversation=self._conversation_settings.current_settings(),
                 knowledge=knowledge,
             )
-            embedding_settings = settings.embedding_settings()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             show_message("warning", self, self.tr("Settings"), str(exc))
             return
-        previous = self._saved_settings
-        previous_embedding = previous.embedding_settings()
-        profile = _active_embedding_profile(embedding_settings)
-        profile_changed = profile != _active_embedding_profile(previous_embedding)
         try:
-            confirmation_required = (
-                profile_changed
-                and profile is not None
-                and self._knowledge_index_service is not None
-                and self._knowledge_index_service.needs_vector_rebuild(profile)
+            change = self._ai_settings_service.plan_change(
+                self._saved_settings, settings, indexes=self._knowledge_index_service,
             )
         except Exception as exc:
             report_exception(exc)
             return
-        if confirmation_required:
+        if change.enqueue_vector_rebuild is not None:
             rebuild_choice = self._confirm_embedding_compatibility_change()
             if rebuild_choice == "cancel":
                 return
@@ -437,27 +417,19 @@ class SettingsDialog(QDialog):
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             show_message("warning", self, self.tr("Settings"), str(exc))
             return
-        refresh_conversation = (
-            shortcuts != self._saved_shortcuts
-            or settings.conversation != previous.conversation
-            or model_options(settings.providers, AIModelKind.CHAT)
-            != model_options(previous.providers, AIModelKind.CHAT)
-        )
+        refresh_conversation = shortcuts != self._saved_shortcuts or change.conversation_choices_changed
         self._saved_settings = settings
         self._saved_shortcuts = shortcuts
         if refresh_conversation:
             self.agent_settings_saved.emit()
-        if embedding_settings != previous_embedding:
+        if change.embedding_changed:
             self.embedding_settings_saved.emit()
-        if rebuild_choice == "rebuild" and self._knowledge_index_service is not None:
+        if rebuild_choice == "rebuild" and change.enqueue_vector_rebuild is not None:
             try:
-                self._knowledge_index_service.enqueue_rebuild(
-                    (KnowledgeIndexKind.TEXT_VECTOR,),
-                    trigger="settings_change",
-                )
+                change.enqueue_vector_rebuild()
             except Exception as exc:
                 report_exception(exc)
-        if profile_changed:
+        if change.vector_profile_changed:
             self._index_status.refresh()
         self._show_saved()
 

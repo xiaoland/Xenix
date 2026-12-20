@@ -51,6 +51,23 @@ class ConversationSettings(BaseModel):
 class LLMSettings(ConversationSettings):
     providers: list[LLMProviderConfig] = Field(default_factory=lambda: [LLMProviderConfig()])
 
+    def resolve_model(self, key: str) -> tuple[LLMProviderConfig, str]:
+        """在当前快照中解析明确的提供商和模型，未知项抛 NotFoundError。"""
+        ref = parse_fq_model_key(key)
+        provider = next((item for item in self.providers if item.key == ref.provider_key), None)
+        if provider is None:
+            raise NotFoundError(f"LLM provider '{ref.provider_key}' was not found.")
+        if ref.model_key not in provider.models:
+            raise NotFoundError(f"LLM model '{key}' was not found.")
+        return provider, ref.model_key
+
+    def request_model(self, key: str | None = None) -> tuple[LLMProviderConfig, str]:
+        """未指定模型时使用本快照的默认模型。"""
+        selected = key or self.default_fq_model_key
+        if not selected:
+            raise NotFoundError("No chat model is configured.")
+        return self.resolve_model(selected)
+
     def conversation_settings(self) -> ConversationSettings:
         return ConversationSettings.model_construct(
             **self.model_dump(include=set(ConversationSettings.model_fields))
@@ -150,6 +167,11 @@ class LLMSettingsService:
 
 
 class LLMService:
+    """每次 complete 或开始迭代 stream 时取一次设置，重试复用同一提供商与次数预算。
+
+    本地设置源下次读取反映保存结果，FrozenLLMSettingsSource 固定到创建时的快照。
+    """
+
     def __init__(self, settings_service: LLMSettingsSource) -> None:
         self._settings_service = settings_service
 
@@ -236,15 +258,8 @@ class LLMService:
         return event.is_tool_call_delta and not event.delta_text and event.response is None
 
     def request_metadata(self, fq_model_key: str | None = None) -> LLMRequestMetadata:
-        settings = self.load_settings()
-        selected_key = fq_model_key or settings.default_fq_model_key
-        if not selected_key:
-            raise NotFoundError("No chat model is configured.")
-        ref = self.parse_fq_model_key(selected_key)
-        provider_config = self._provider_for_key(settings, ref.provider_key)
-        if ref.model_key not in provider_config.models:
-            raise NotFoundError(f"LLM model '{selected_key}' was not found.")
-        return LLMRequestMetadata(provider_name=provider_config.key, model=ref.model_key)
+        provider, model = self.load_settings().request_model(fq_model_key)
+        return LLMRequestMetadata(provider_name=provider.key, model=model)
 
     def turn_completion_guard_fq_model_key(self) -> str | None:
         value = self.load_settings().turn_completion_guard_fq_model_key.strip()
@@ -262,13 +277,7 @@ class LLMService:
         settings: LLMSettings,
         fq_model_key: str | None = None,
     ) -> OpenAICompatibleChatProvider:
-        selected_key = fq_model_key or settings.default_fq_model_key
-        if not selected_key:
-            raise NotFoundError("No chat model is configured.")
-        ref = self.parse_fq_model_key(selected_key)
-        provider_config = self._provider_for_key(settings, ref.provider_key)
-        if ref.model_key not in provider_config.models:
-            raise NotFoundError(f"LLM model '{selected_key}' was not found.")
+        provider_config, model = settings.request_model(fq_model_key)
         if provider_config.dialect is not LLMDialect.OPENAI_COMPATIBLE:
             raise ValidationError(
                 f"LLM dialect '{provider_config.dialect.value}' is not supported yet."
@@ -277,7 +286,7 @@ class LLMService:
             provider_key=provider_config.key,
             base_url=provider_config.base_url,
             api_key=provider_config.api_key,
-            model=ref.model_key,
+            model=model,
             timeout_seconds=provider_config.timeout_seconds,
             streaming_enabled=provider_config.streaming_enabled,
         )
@@ -339,24 +348,22 @@ class LLMService:
         return max(1, min(int(value), 20))
 
     def build_turn_completion_guard_provider(self) -> "OpenAICompatibleChatProvider | None":
-        fq_model_key = self.load_settings().turn_completion_guard_fq_model_key
+        settings = self.load_settings()
+        fq_model_key = settings.turn_completion_guard_fq_model_key
         if not fq_model_key:
             return None
-        return self.build_provider(fq_model_key)
+        return self._build_provider_from_settings(settings, fq_model_key)
 
     def build_thread_title_provider(self) -> "OpenAICompatibleChatProvider | None":
-        fq_model_key = self.load_settings().thread_title_fq_model_key
+        settings = self.load_settings()
+        fq_model_key = settings.thread_title_fq_model_key
         if not fq_model_key:
             return None
-        return self.build_provider(fq_model_key)
+        return self._build_provider_from_settings(settings, fq_model_key)
 
     def validate_fq_model_key(self, fq_model_key: str) -> str:
         normalized = fq_model_key.strip()
-        ref = self.parse_fq_model_key(normalized)
-        settings = self.load_settings()
-        provider = self._provider_for_key(settings, ref.provider_key)
-        if ref.model_key not in provider.models:
-            raise NotFoundError(f"LLM model '{normalized}' was not found.")
+        self.load_settings().resolve_model(normalized)
         return normalized
 
     fq_model_key = staticmethod(fq_model_key)
@@ -365,12 +372,6 @@ class LLMService:
     @staticmethod
     def model_options_from_settings(settings: LLMSettings) -> list[LLMModelOption]:
         return model_options(settings.providers, AIModelKind.CHAT)
-
-    def _provider_for_key(self, settings: LLMSettings, provider_key: str) -> LLMProviderConfig:
-        for provider in settings.providers:
-            if provider.key == provider_key:
-                return provider
-        raise NotFoundError(f"LLM provider '{provider_key}' was not found.")
 
 
 def _legacy_payload_to_settings(payload: dict[str, Any]) -> dict[str, Any]:

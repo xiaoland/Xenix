@@ -113,3 +113,20 @@ def test_switching_thread_model_dispatches_switched_provider_and_model_payload(
             "model": "model-a2",
         },
     ]
+
+
+def test_auxiliary_models_use_the_same_snapshot_as_their_provider() -> None:
+    from unittest.mock import Mock
+
+    settings = LLMSettings(
+        providers=[LLMProviderConfig(key="p", models=["guard", "title"])],
+        default_fq_model_key="p/guard",
+        turn_completion_guard_fq_model_key="p/guard",
+        thread_title_fq_model_key="p/title",
+    )
+    source = Mock()
+    source.load.side_effect = [settings, settings]
+    service = LLMService(source)
+    assert service.build_turn_completion_guard_provider().model == "guard"
+    assert service.build_thread_title_provider().model == "title"
+    assert source.load.call_count == 2

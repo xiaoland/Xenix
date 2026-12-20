@@ -169,3 +169,30 @@ def test_service_shutdown_quiesces_running_status_before_returning(
             shutdown_thread.join(timeout=3)
         service.shutdown()
         storage.engine.dispose()
+
+
+def test_only_queued_requests_merge_once_per_library(storage) -> None:
+    from unittest.mock import Mock
+
+    from xenix.services.knowledge_indexes import IndexTrigger
+
+    scheduler = Mock()
+    service = KnowledgeIndexService(
+        session_factory=storage.session_factory, semantic_service=Mock(), embedding_service=Mock(),
+        embedding_settings_source=_BatchSettings(), scheduler=scheduler,
+    )
+    try:
+        vector = (KnowledgeIndexKind.TEXT_VECTOR,)
+        task = service.enqueue_rebuild(vector, trigger=IndexTrigger.CORPUS_CHANGE)
+        assert service.enqueue_rebuild(vector, trigger=IndexTrigger.SETTINGS_CHANGE) == task
+        assert service.list_tasks()[0].trigger == "settings_change"
+        assert service.enqueue_rebuild(("keyword",), trigger=IndexTrigger.MANUAL) == task
+        assert service.enqueue_rebuild(vector, trigger=IndexTrigger.CORPUS_CHANGE) == task
+        [merged] = service.list_tasks()
+        assert merged.trigger == "manual"
+        assert merged.index_kinds == ("keyword", "text_vector")
+        scheduler.enqueue.assert_called_once()
+        assert service.enqueue_rebuild(vector, trigger=IndexTrigger.MANUAL, library_id="other") != task
+        assert scheduler.enqueue.call_count == 2
+    finally:
+        service.shutdown()

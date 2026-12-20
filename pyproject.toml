@@ -219,6 +219,7 @@ files = [
     "src/xenix/services/knowledge_import_storage_maintenance.py",
     "src/xenix/services/knowledge_import_worker.py",
     "src/xenix/services/knowledge_index_service.py",
+    "src/xenix/services/knowledge_indexes.py",
     "src/xenix/services/knowledge_job_handlers.py",
     "src/xenix/services/knowledge_ocr_preparation.py",
     "src/xenix/services/knowledge_pipeline/__init__.py",

@@ -10,10 +10,11 @@ from PySide6.QtWidgets import (
 )
 
 from ..exceptions import report_exception
-from ..services.knowledge_index_service import (
+from ..services.knowledge_indexes import (
+    IndexTrigger,
     KnowledgeIndexKind,
     KnowledgeIndexOverview,
-    KnowledgeIndexService,
+    KnowledgeIndexRequests,
 )
 from .design import apply_theme, style_button, style_checkbox
 from .knowledge_index_status import KnowledgeIndexStatusRequest
@@ -24,7 +25,7 @@ class KnowledgeIndexRebuildDialog(QDialog):
 
     def __init__(
         self,
-        index_service: KnowledgeIndexService,
+        index_service: KnowledgeIndexRequests,
         parent=None,
         *, managed_models: bool = False,
     ) -> None:
@@ -142,7 +143,7 @@ class KnowledgeIndexRebuildDialog(QDialog):
         if not selected:
             return
         try:
-            task_id = self._service.enqueue_rebuild(selected, trigger="manual")
+            task_id = self._service.enqueue_rebuild(selected, trigger=IndexTrigger.MANUAL)
         except Exception as exc:
             report_exception(exc)
             return
