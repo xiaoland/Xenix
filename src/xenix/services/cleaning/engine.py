@@ -15,11 +15,8 @@ from ...observability import record_counter, record_histogram, start_span
 from ..dataset_inspection import detect_source_format
 from ..storage.models import DatasetSourceFormat
 from ..tabular import load_pandas_frame_with_schema
-from .contracts import CleanDatasetInput, CleanDatasetResult
+from .contracts import CleaningReport, CleanDatasetInput, CleanDatasetResult
 from .operations import apply_operation
-
-
-_COLUMN_INDEX_INVALIDATING_OPERATIONS = frozenset({"missing.drop_high_missing_columns", "encoding.one_hot"})
 
 
 def clean_dataset(input_data: CleanDatasetInput, paths: AppPaths) -> CleanDatasetResult:
@@ -40,7 +37,9 @@ def clean_dataset(input_data: CleanDatasetInput, paths: AppPaths) -> CleanDatase
         if len(frame.columns) == 0:
             raise ValidationError("Dataset file must contain at least one column.")
 
-        report: dict[str, Any] = {
+        report: CleaningReport = {
+            "no_op": not input_data.operations,
+            "rows_removed": 0,
             "row_count_before": int(len(frame.index)),
             "row_count_after": int(len(frame.index)),
             "operations": [],
@@ -49,27 +48,21 @@ def clean_dataset(input_data: CleanDatasetInput, paths: AppPaths) -> CleanDatase
         }
 
         if not input_data.operations:
-            report["rows_removed"] = 0
-            report["no_op"] = True
             _record_operation(started_at)
             return CleanDatasetResult(output_path=str(source_path.resolve()), report=report)
 
         index_reference_invalidated_by: str | None = None
         for operation in input_data.operations:
-            operation_name = str(operation.operation or "").strip()
+            definition = operation.definition()
             if index_reference_invalidated_by and _uses_index_reference(operation.params):
                 raise ValidationError(
-                    f"{operation_name or 'cleaning operation'}.params cannot use column_index(es) "
+                    f"{definition.name}.params cannot use column_index(es) "
                     f"after '{index_reference_invalidated_by}' may add or remove columns in the same "
                     "data.clean call; use column_name(s), or start a new data.query/data.clean call."
                 )
-            frame = apply_operation(frame, operation, report)
-            if operation_name in _COLUMN_INDEX_INVALIDATING_OPERATIONS:
-                # Be conservative even when the operation happens to be a
-                # no-op (for example, one-hot skips a high-cardinality
-                # column): the caller cannot safely know the post-op index
-                # mapping while planning one atomic call.
-                index_reference_invalidated_by = operation_name
+            frame = apply_operation(frame, operation, definition, report)
+            if definition.changes_columns:
+                index_reference_invalidated_by = definition.name
 
         output_dir = paths.artifacts / "datasets" / "cleaned"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -78,7 +71,6 @@ def clean_dataset(input_data: CleanDatasetInput, paths: AppPaths) -> CleanDatase
 
         report["row_count_after"] = int(len(frame.index))
         report["rows_removed"] = int(report["row_count_before"] - report["row_count_after"])
-        report["no_op"] = False
         _record_operation(started_at)
         return CleanDatasetResult(output_path=str(output_path.resolve()), report=report)
 

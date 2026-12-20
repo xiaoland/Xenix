@@ -20,6 +20,7 @@ from ..analysis_profile import (
     MAX_NUMERIC_SUMMARY_LIMIT,
     MAX_PROFILE_FIELD_LIMIT,
 )
+from ..cleaning.contracts import CleanOperation
 from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS, LookupMode
 from ..audit_contracts import ExecutionRationale
 
@@ -67,21 +68,11 @@ class AnalysisProfileInput(AgentToolInput):
     )
 
 
-class CleaningOperationInput(AgentToolInput):
-    operation: RequiredString = Field(description="Operation name from data.clean.metadata.")
-    params: dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "Operation parameters for the current intermediate table. Select columns by names or indexes, not both."
-        ),
-    )
-
-
 class DataCleanInput(AgentToolInput):
     explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_id: PositiveInt
     name: OptionalString | None = None
-    operations: list[CleaningOperationInput] = Field(
+    operations: list[CleanOperation] = Field(
         default_factory=list,
         description="Runs left-to-right on the preceding operation's result.",
     )

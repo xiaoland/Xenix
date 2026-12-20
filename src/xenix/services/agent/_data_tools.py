@@ -6,12 +6,9 @@ import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import ValidationError as PydanticValidationError
-
 from ...exceptions import ValidationError
 from ..data_cleaning import (
     CleanDatasetInput,
-    CleanOperation,
     cleaning_operation_metadata,
 )
 from ..data_tokenization_contracts import StagedTextResourceInput, TokenizeDatasetInput
@@ -106,11 +103,7 @@ class DataTools:
         raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         name = input_data.name or f"{dataset.name} cleaned"
-        operations = [
-            operation.model_dump(mode="python")
-            for operation in input_data.operations
-        ]
-        if not operations:
+        if not input_data.operations:
             report: dict[str, Any] = {
                 "row_count_before": None,
                 "row_count_after": None,
@@ -132,20 +125,10 @@ class DataTools:
                 ),
             }
             return self._tabular_tool_success("data.clean", unchanged)
-        try:
-            clean_input = CleanDatasetInput(
-                source_path=dataset.source_path,
-                name=name,
-                operations=[
-                    CleanOperation(**operation)
-                    for operation in operations
-                ],
-            )
-        except PydanticValidationError as exc:
-            raise ValidationError("operations must contain objects with operation and optional params.") from exc
+        clean_input = CleanDatasetInput(source_path=dataset.source_path, name=name, operations=input_data.operations)
         clean_result = self._data_cleaning_service.clean_dataset(clean_input)
-        row_count_before = int(clean_result.report.get("row_count_before", 0))
-        row_count_after = int(clean_result.report.get("row_count_after", 0))
+        row_count_before = clean_result.report["row_count_before"]
+        row_count_after = clean_result.report["row_count_after"]
         payload = self._register_generated_dataset_result(
             context,
             output_path=Path(clean_result.output_path),
@@ -173,7 +156,7 @@ class DataTools:
         payload["source_dataset_id"] = dataset.id
         payload["scope"] = "whole_dataset"
         payload["holdout_safe_model_preparation"] = False
-        payload["cleaning_report"] = clean_result.report
+        payload["cleaning_report"] = dict(clean_result.report)
         return self._tabular_tool_success("data.clean", payload)
 
     def clean_metadata(
