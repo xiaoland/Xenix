@@ -8,6 +8,7 @@ from pathlib import Path
 from ...observability import record_counter, record_histogram, start_span
 from .contracts import TaskLogEntry
 from .execution import LocalMLWorkerRunner, SshMLWorkerRunner
+from .operations import Operation
 from .worker_settings import (
     MLWorkerConfig,
     MLWorkerKind,
@@ -44,7 +45,7 @@ class MLWorkerPool:
 
     def run(
         self,
-        entrypoint: Callable[[str], None],
+        operation: Operation,
         task_dir: Path,
         *,
         cancel_requested: Callable[[], bool] | None = None,
@@ -58,9 +59,9 @@ class MLWorkerPool:
             attributes = {"ml.worker.kind": worker.kind.value}
             with start_span("ml.worker_dispatch", attributes):
                 if worker.kind is MLWorkerKind.LOCAL:
-                    return_code = self._local_runner.run(entrypoint, task_dir, cancel_requested=cancel_requested)
+                    return_code = self._local_runner.run(operation, task_dir, cancel_requested=cancel_requested)
                 elif worker.kind is MLWorkerKind.SSH:
-                    return_code = SshMLWorkerRunner(worker).run(entrypoint, task_dir, cancel_requested=cancel_requested)
+                    return_code = SshMLWorkerRunner(worker).run(operation, task_dir, cancel_requested=cancel_requested)
                 else:
                     self._append_log(task_dir, "ERROR", f"Unsupported ML worker kind '{worker.kind.value}'.")
                     return_code = 1

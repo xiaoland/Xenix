@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
@@ -167,6 +168,8 @@ class MLWorkerSettings(BaseModel):
 
 
 class MLWorkerSettingsService:
+    """节点列表和并发策略的本地快照。后续派发重读配置，已选节点不迁移。"""
+
     def __init__(self, paths: AppPaths) -> None:
         self._settings_path = paths.config / SETTINGS_FILE_NAME
 
@@ -182,24 +185,19 @@ class MLWorkerSettingsService:
 
     def save(self, settings: MLWorkerSettings) -> None:
         self._settings_path.parent.mkdir(parents=True, exist_ok=True)
-        self._settings_path.write_text(
-            settings.model_dump_json(indent=2),
-            encoding="utf-8",
-        )
+        with TemporaryDirectory(dir=self._settings_path.parent) as directory:
+            temporary = Path(directory) / self._settings_path.name
+            temporary.write_text(settings.model_dump_json(indent=2), encoding="utf-8")
+            temporary.replace(self._settings_path)
 
     def add_or_update_worker(self, worker: MLWorkerConfig) -> MLWorkerSettings:
-        settings = self.load()
-        updated = False
-        workers: list[MLWorkerConfig] = []
-        for existing in settings.workers:
-            if existing.id == worker.id:
-                workers.append(worker)
-                updated = True
-            else:
-                workers.append(existing)
-        if not updated:
-            workers.append(worker)
-        settings.workers = workers
+        """按 ID 追加或原位替换后原子发布完整配置，节点资格仍由 eligible_workers 判定。"""
+        current = self.load()
+        by_id = {existing.id: existing for existing in current.workers}
+        by_id[worker.id] = worker
+        settings = MLWorkerSettings(
+            schema_version=current.schema_version, pool=current.pool, workers=list(by_id.values()),
+        )
         self.save(settings)
         return settings
 

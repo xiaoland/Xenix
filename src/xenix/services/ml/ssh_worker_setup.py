@@ -11,6 +11,7 @@ from ...exceptions import ValidationError
 from .execution import OpenSshClient
 from .worker_settings import (
     MLWorkerConfig,
+    MLWorkerSettingsService,
     MLWorkerSetupState,
     MLWorkerValidationStatus,
     generate_worker_id,
@@ -100,7 +101,16 @@ class SshWorkerSetupService:
             python_command=input_data.python_command.strip() or "python3",
         )
 
+    def setup_and_save(
+        self, input_data: SshWorkerSetupInput, *, settings: MLWorkerSettingsService,
+    ) -> SshWorkerSetupResult:
+        """配置并验证节点，传输测试通过后才发布到工作池。失败不登记，不撤销已写的 SSH 配置或远端环境。"""
+        result = self.setup(input_data)
+        settings.add_or_update_worker(result.worker)
+        return result
+
     def setup(self, input_data: SshWorkerSetupInput) -> SshWorkerSetupResult:
+        """按选项写入 SSH 配置、安装远端依赖，核对 Python、导入和往返传输。不保存工作池配置。"""
         worker = self.build_worker(input_data)
         details: list[str] = []
         if input_data.write_ssh_config:
@@ -157,6 +167,7 @@ class SshWorkerSetupService:
         return SshWorkerSetupResult(worker=worker, details=details)
 
     def validate(self, worker: MLWorkerConfig) -> MLWorkerConfig:
+        """只探测已有环境。失败记录在返回节点的 last_validation，由调用者决定是否保存。"""
         details: list[str] = []
         try:
             self._require_local_command(self._ssh_command)

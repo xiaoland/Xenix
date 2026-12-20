@@ -18,14 +18,11 @@ from ..config import AppPaths
 from ..exceptions import NotFoundError, ValidationError
 from .ml.contracts import (
     ApplyTaskRequest,
-    ApplyTaskResult,
-    EvaluateTaskResult,
     FitTaskRequest,
-    FitTaskResult,
     HyperparameterTuningTaskRequest,
-    HyperparameterTuningTaskResult,
     TrainingTaskResult,
 )
+from .ml.operations import APPLY, EVALUATE, FIT, TUNE
 from .ml.trained_model_metadata import (
     TrainedModelContextPayload,
     TrainedModelMetadata,
@@ -141,9 +138,7 @@ class MLResultPreparer:
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         request = FitTaskRequest.model_validate(row.request_payload)
         trained_model_context = self._resolve_trained_model_context(session, row, request.trained_model_context)
-        result = FitTaskResult.model_validate_json(task_result_path(self._paths, row.id).read_text(encoding="utf-8"))
-        if result.error_summary:
-            raise ValidationError(result.error_summary)
+        result = FIT.read_result(task_result_path(self._paths, row.id), task_id=row.id)
         return self._prepare_training_task(
             session,
             row,
@@ -166,11 +161,7 @@ class MLResultPreparer:
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         request = HyperparameterTuningTaskRequest.model_validate(row.request_payload)
         trained_model_context = self._resolve_trained_model_context(session, row, request.trained_model_context)
-        result = HyperparameterTuningTaskResult.model_validate_json(
-            task_result_path(self._paths, row.id).read_text(encoding="utf-8")
-        )
-        if result.error_summary:
-            raise ValidationError(result.error_summary)
+        result = TUNE.read_result(task_result_path(self._paths, row.id), task_id=row.id)
         return self._prepare_training_task(
             session,
             row,
@@ -323,11 +314,7 @@ class MLResultPreparer:
     def _prepare_evaluate_task(
         self, row: MLTaskRow, outputs: _StagedOutputs
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
-        result = EvaluateTaskResult.model_validate_json(
-            task_result_path(self._paths, row.id).read_text(encoding="utf-8")
-        )
-        if result.error_summary:
-            raise ValidationError(result.error_summary)
+        result = EVALUATE.read_result(task_result_path(self._paths, row.id), task_id=row.id)
         payload = result.model_dump(mode="json")
         report_path = task_output_dir(self._paths, row.id) / "evaluation-report.json"
         outputs.stage(report_path).write_text(
@@ -349,11 +336,7 @@ class MLResultPreparer:
         outputs: _StagedOutputs,
     ) -> tuple[dict[str, Any], list[MLTaskArtifactInput]]:
         request = ApplyTaskRequest.model_validate(row.request_payload)
-        result = ApplyTaskResult.model_validate_json(
-            task_result_path(self._paths, row.id).read_text(encoding="utf-8")
-        )
-        if result.error_summary:
-            raise ValidationError(result.error_summary)
+        result = APPLY.read_result(task_result_path(self._paths, row.id), task_id=row.id)
 
         output_path = Path(result.output_file_path)
         require_artifact(output_path)

@@ -23,6 +23,7 @@ from .ml.contracts import (
     TaskLogEntry,
 )
 from .ml.execution import MLWorkerRunner
+from .ml.operations import BY_TASK_TYPE
 from .ml.worker_pool import MLWorkerPool
 from .ml_result_preparation import MLResultPreparer, MLTaskArtifactInput as MLTaskArtifactInput, require_artifact
 from .ml.worker_settings import MLWorkerSettingsService
@@ -169,7 +170,7 @@ class MLTaskService:
         return max(1, int(getattr(self._worker_runner, "max_concurrent_tasks", 1)))
 
     def prepare_ml_task(self, ml_task_id: int) -> None:
-        """Stage a pending task for dispatch: validate, write request, capture trace."""
+        """只为 PENDING 准备工作目录、请求与追踪上下文，不入队、不启动进程。"""
         task = self.get_ml_task(ml_task_id)
         if task.status is not MLTaskStatus.PENDING:
             raise InvalidStateTransitionError(
@@ -188,8 +189,12 @@ class MLTaskService:
         with self._lock:
             self._trace_carriers[ml_task_id] = inject_context({})
 
-    def run_task(self, ml_task_id: int) -> MLTaskRow | None:
-        """Execute a queued task to completion and notify completion listeners."""
+    def run_task(self, ml_task_id: int) -> MLTaskRow:
+        """只认领 PENDING。已启动、已结束或并发认领失败时返回当前行，不重复派发。
+
+        取消与发布以先提交的状态迁移为准。准备产物期间仍可取消，发布事务已获胜则保留成功和产物。
+        本次执行提交成功或失败后通知监听者。取消、重复调用不重复通知。
+        """
         from .runtime_activity import activity_coordinator
 
         with self._lock:
@@ -231,6 +236,7 @@ class MLTaskService:
             return failed
 
     def cancel_ml_task(self, input_data: CancelMLTaskInput) -> MLTaskRow:
+        """原子取消 PENDING 或 RUNNING，已进入终态抛 InvalidStateTransitionError。进程停止可晚于提交。"""
         with self._session_factory() as session:
             cancelled = self._transition(session, input_data.ml_task_id, MLTaskStatus.CANCELLED)
             session.commit()
@@ -262,7 +268,7 @@ class MLTaskService:
             if line.strip()
         ]
 
-    def _run_task(self, ml_task_id: int) -> MLTaskRow | None:
+    def _run_task(self, ml_task_id: int) -> MLTaskRow:
         task = self.get_ml_task(ml_task_id)
         if task.status is not MLTaskStatus.PENDING:
             return task
@@ -275,7 +281,7 @@ class MLTaskService:
                 except InvalidStateTransitionError:
                     return self.get_ml_task(ml_task_id)
                 return_code = self._worker_runner.run(
-                    self._resolve_entrypoint(running_task.task_type),
+                    BY_TASK_TYPE[running_task.task_type],
                     ml_task_root(self._paths, ml_task_id),
                     cancel_requested=lambda: self.get_ml_task(ml_task_id).status is MLTaskStatus.CANCELLED,
                 )
@@ -301,24 +307,6 @@ class MLTaskService:
         self._record_task_duration(finished, task_started_at)
         self._notify_callbacks(finished)
         return finished
-
-    def _resolve_entrypoint(self, task_type: MLTaskType) -> Callable[[str], None]:
-        from .ml.operations import (
-            run_apply_task,
-            run_evaluate_task,
-            run_fit_task,
-            run_hyperparameter_tuning_task,
-        )
-
-        if task_type is MLTaskType.FIT:
-            return run_fit_task
-        if task_type is MLTaskType.HYPERPARAMETER_TUNING:
-            return run_hyperparameter_tuning_task
-        if task_type is MLTaskType.EVALUATE:
-            return run_evaluate_task
-        if task_type is MLTaskType.APPLY:
-            return run_apply_task
-        raise ValidationError(f"ML task type '{task_type.value}' is not executable in this workflow.")
 
     def _finalize_success(self, ml_task_id: int) -> MLTaskRow:
         """临时目录中准备产物，发布阶段再次检查任务状态，事务失败时撤销已发布的文件。"""

@@ -157,15 +157,27 @@ class FitTaskRequest(TrainingTaskRequest):
     task_type: ClassVar[MLTaskType] = MLTaskType.FIT
     manual_training: ManualTrainingPayload
 
+    @property
+    def model_key(self) -> str:
+        return self.manual_training.model_key
+
 
 class HyperparameterTuningTaskRequest(TrainingTaskRequest):
     task_type: ClassVar[MLTaskType] = MLTaskType.HYPERPARAMETER_TUNING
     hyperparameter_tuning: HyperparameterTuningPayload
 
+    @property
+    def model_key(self) -> str:
+        return self.hyperparameter_tuning.model_key
+
 
 class EvaluateTaskRequest(TaskRequestBase):
     task_type: ClassVar[MLTaskType] = MLTaskType.EVALUATE
     evaluate_model: EvaluateModelPayload
+
+    @property
+    def model_key(self) -> str:
+        return self.evaluate_model.model_key
 
 
 class ApplyInputFile(BaseModel):
@@ -199,6 +211,10 @@ class ApplyTaskRequest(BaseModel):
     apply_model: ApplyModelPayload
     input_files: list[ApplyInputFile] = Field(default_factory=list)
     forecast_horizon: int | None = Field(default=None, ge=1, le=365)
+
+    @property
+    def model_key(self) -> str:
+        return self.apply_model.model_key
 
     @model_validator(mode="after")
     def _has_exactly_one_apply_mode(self) -> "ApplyTaskRequest":

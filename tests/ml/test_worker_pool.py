@@ -45,3 +45,55 @@ def test_dispatch_requires_validated_ssh_and_never_replays_remote_failure_locall
     store.save(settings)
     assert pool.run(entrypoint, tmp_path) == 0
     local.run.assert_called_once()
+
+
+def test_worker_protocol_round_trips_every_remote_command_and_spawn_target() -> None:
+    import pickle
+
+    from xenix.services.ml.operations import BY_TASK_TYPE, BY_WIRE_NAME, OPERATIONS
+    from xenix.services.storage.models import MLTaskType
+
+    assert set(BY_TASK_TYPE) == set(MLTaskType)
+    assert len(BY_WIRE_NAME) == len(BY_TASK_TYPE) == len(OPERATIONS)
+    for command in OPERATIONS:
+        assert BY_TASK_TYPE[command.request_type.task_type] is BY_WIRE_NAME[command.wire_name]
+        assert pickle.loads(pickle.dumps(command)) == command
+
+
+def test_ssh_worker_never_uses_an_old_result_after_a_failed_download(tmp_path) -> None:
+    import json
+
+    from xenix.services.ml.execution import SshMLWorkerRunner
+    from xenix.services.ml.operations import FIT
+
+    directory = tmp_path / "321"
+    directory.mkdir()
+    (directory / "request.json").write_text('{"task_id":321}', encoding="utf-8")
+    stale = directory / "result.json"
+    stale.write_text('{"task_id":123}', encoding="utf-8")
+    worker = MLWorkerConfig(
+        id="remote", display_name="Remote", kind=MLWorkerKind.SSH, ssh_alias="host",
+        remote_root="/tmp/example",
+    )
+    client = Mock()
+    client.run.return_value.returncode = 0
+    client.download.return_value = False
+    runner = SshMLWorkerRunner(worker, client=client)
+    assert runner.run(FIT, directory) == 1
+    failure = json.loads(stale.read_bytes())
+    assert failure["task_id"] == 321
+    assert "result.json" in failure["error_summary"]
+
+
+def test_apply_result_must_belong_to_the_task_being_published(tmp_path) -> None:
+    from xenix.exceptions import ValidationError
+    from xenix.services.ml.operations import APPLY
+
+    result = tmp_path / "result.json"
+    result.write_text(
+        '{"task_id":16,"trained_model_id":8,"model_key":"m","output_file_path":"out.csv",'
+        '"summary":{"row_count":4,"input_file_count":1}}', encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="received result"):
+        APPLY.read_result(result, task_id=17)
+    assert APPLY.read_result(result, task_id=16).summary.row_count == 4
