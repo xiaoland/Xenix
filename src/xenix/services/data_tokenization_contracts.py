@@ -71,9 +71,11 @@ class TokenizeDatasetInput(TextPreparationInput):
 
 
 class TokenizationReport(TypedDict):
-    """token_text 保留原行并追加文本和计数，token_rows 跳过空行并以一基行号和词序号展开。
+    """token_text 模式保留源行，在 token_text 列写入以空格分隔的词，在 token_count 列写入该行词数。
 
-    tokenized_row_count 统计有词的源行。多语言配置还记录实际使用的准备规格和质量指标。
+    token_rows 模式跳过无词行，按 source_row_number、所选 id_columns、token_index、token 输出。
+    源行号和行内词序均从 1 开始。tokenized_row_count 统计有词的源行，output_row_count 统计 CSV 数据行。
+    多语言配置还记录实际使用的准备规格和质量指标。
     """
 
     text_column: str

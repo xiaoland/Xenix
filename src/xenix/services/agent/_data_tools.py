@@ -16,7 +16,6 @@ from ..data_transform import (
     DataQueryInput,
     DatasetSqlBinding,
     DataTransformInput,
-    SqlColumn,
 )
 from ..dataset_contracts import (
     DatasetDerivationInput,
@@ -41,7 +40,7 @@ from .tool_inputs import (
     DataTokenizeInput,
     DataTransformInput as DataTransformToolInput,
 )
-from .tool_results import DatasetReceipt, FeatureSelection, QueryTable, SkippedCleaning, TableResult
+from .tool_results import DatasetReceipt, FeatureSelection, QueryTable, SkippedCleaning, TableResult, query_table
 
 if TYPE_CHECKING:
     from ...config import AppPaths
@@ -267,14 +266,7 @@ class DataTools:
                 column_reference=input_data.column_reference,
             )
         )
-        payload: QueryTable = {
-            "columns": self._query_columns_payload(query_result.columns),
-            "rows": self._query_rows_payload(query_result.rows, query_result.columns),
-            "returned_row_count": query_result.returned_row_count,
-            "total_row_count": query_result.total_row_count,
-            "truncated": query_result.truncated,
-        }
-        return self._tabular_tool_success("data.query", payload)
+        return self._tabular_tool_success("data.query", query_table(query_result))
 
     def transform(
         self,
@@ -407,22 +399,6 @@ class DataTools:
             )
         return bindings
 
-    def _query_columns_payload(self, columns: list[SqlColumn]) -> dict[str, Any]:
-        rows = [[column["name"], column["type"], index] for index, column in enumerate(columns)]
-        return self._compact_table(["name", "type", "index"], rows)
-
-    def _query_rows_payload(
-        self,
-        rows: list[dict[str, Any]],
-        columns: list[SqlColumn],
-    ) -> dict[str, Any]:
-        column_names = [column["name"] for column in columns]
-        data = [[row.get(column_name) for column_name in column_names] for row in rows]
-        return {
-            "_schema": {column_name: index for index, column_name in enumerate(column_names)},
-            "data": data,
-        }
-
     def _tabular_tool_success[Payload: DatasetReceipt | QueryTable](
         self, tool_name: str, payload: Payload,
     ) -> ToolSuccess[TableResult[Payload]]:
@@ -458,9 +434,3 @@ class DataTools:
             dataset_id=published.dataset_id, artifact_id=published.artifact_id,
             summary=published.summary, inspection=published.inspection,
         )
-
-    def _compact_table(self, keys: list[str], rows: list[list[Any]]) -> dict[str, Any]:
-        return {
-            "_schema": {key: index for index, key in enumerate(keys)},
-            "data": rows,
-        }

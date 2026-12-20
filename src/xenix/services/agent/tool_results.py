@@ -8,7 +8,7 @@ from typing import Any, Literal, Never, NotRequired, TypedDict
 from ..analysis_graph.contracts import VegaLiteMetadata, WordCloudMetadata
 from ..cleaning.reports import CleaningReport
 from ..data_tokenization_contracts import TokenizationReport
-from ..data_transform import SqlColumn, TransformReport
+from ..data_transform import DataQueryResult, SqlColumn, TransformReport
 
 
 type TableResult[Payload] = str | Payload
@@ -52,14 +52,42 @@ class DatasetReceipt(TypedDict):
     transform_report: NotRequired[TransformReport]
 
 
-class QueryTable(TypedDict):
-    """data.query 仅返回查询表格，无输出数据集或文件编号。"""
+class QueryMatrix(TypedDict):
+    """_schema 把列名映射为零基下标。第 i 行的字段 x 取 data[i][_schema[x]]。"""
 
-    columns: dict[str, Any]
-    rows: dict[str, Any]
+    _schema: dict[str, int]
+    data: list[list[object]]
+
+
+class QueryTable(TypedDict):
+    """data.query 的结构化回退。columns 每行依次是 name、type 和从零开始的 index。
+
+    rows 使用这些 name 和 index 寻址，保留空值和预览顺序。截断时 total_row_count 仍表示完整行数。
+    """
+
+    columns: QueryMatrix
+    rows: QueryMatrix
     returned_row_count: int
     total_row_count: int
     truncated: bool
+
+
+def query_table(preview: DataQueryResult) -> QueryTable:
+    """按服务返回的列顺序生成 XTT 与结构化回退共用的查询表。"""
+    names = [column["name"] for column in preview.columns]
+    return {
+        "columns": {
+            "_schema": {"name": 0, "type": 1, "index": 2},
+            "data": [[column["name"], column["type"], index] for index, column in enumerate(preview.columns)],
+        },
+        "rows": {
+            "_schema": {name: index for index, name in enumerate(names)},
+            "data": [[row.get(name) for name in names] for row in preview.rows],
+        },
+        "returned_row_count": preview.returned_row_count,
+        "total_row_count": preview.total_row_count,
+        "truncated": preview.truncated,
+    }
 
 
 class GraphResult(TypedDict):

@@ -62,8 +62,22 @@ def test_legacy_zh_business_profile_remains_byte_deterministic(tmp_path: Path) -
     assert first_bytes == Path(second.output_path).read_bytes()
     output = pd.read_csv(first.output_path)
     assert output["token_text"].tolist() == ["产品质量 stable", "物流 速度 fast"]
+    assert output["token_count"].tolist() == [2, 3]
     assert first.report["tokenizer_profile"] == "zh_business_v1"
     assert "preparation_specification" not in first.report
+
+
+def test_token_rows_preserve_source_order_and_restart_indexes_after_empty_rows(tmp_path):
+    source = tmp_path / "labels.csv"
+    source.write_text("id,text\n11,stable fast\n12,\n13,delayed\n", encoding="utf-8")
+    result = DataTokenizationService(_paths(tmp_path)).tokenize_dataset(TokenizeDatasetInput(
+        source_path=str(source), name="words", text_column="text", id_columns=["id"], output="token_rows",
+    ))
+    output = pd.read_csv(result.output_path)
+    assert output.columns.tolist() == ["source_row_number", "id", "token_index", "token"]
+    assert output.values.tolist() == [[1, 11, 1, "stable"], [1, 11, 2, "fast"], [3, 13, 1, "delayed"]]
+    assert result.report["tokenized_row_count"] == 2
+    assert result.report["output_row_count"] == 3
 
 
 def test_multilingual_profile_retains_safe_spec_and_bilingual_quality(tmp_path: Path) -> None:

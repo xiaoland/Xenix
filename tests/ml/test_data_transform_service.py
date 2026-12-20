@@ -168,3 +168,19 @@ def test_sql_planning_enforces_mode_and_binding_rules_before_execution(tmp_path)
     ):
         with pytest.raises(ValidationError, match="duplicated"):
             planner.prepare(request)
+
+
+def test_agent_query_matrices_share_column_indexes_and_keep_nulls(app_paths, tmp_path):
+    from xenix.services.agent.tool_results import query_table
+
+    source = tmp_path / "observations.parquet"
+    pd.DataFrame({"id": [1, 2], "label": [None, "second"]}).to_parquet(source)
+    preview = DataQueryTransformService(app_paths).query(DataQueryInput(
+        bindings=[_binding(source)], sql="SELECT label, id FROM input ORDER BY id", limit=1,
+    ))
+    result = query_table(preview)
+    columns, rows = result["columns"], result["rows"]
+    assert columns["_schema"] == {"name": 0, "type": 1, "index": 2}
+    assert {name: index for name, _, index in columns["data"]} == rows["_schema"] == {"label": 0, "id": 1}
+    assert rows["data"] == [[None, 1]]
+    assert result["truncated"] and result["returned_row_count"] == 1 and result["total_row_count"] == 2
