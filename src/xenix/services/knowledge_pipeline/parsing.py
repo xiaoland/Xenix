@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import io
-import re
 import shutil
 import subprocess
 from collections.abc import Iterable
@@ -13,12 +11,10 @@ from ...exceptions import ValidationError
 from ..knowledge_formats import KNOWLEDGE_FORMAT_REGISTRY, KnowledgeFormatRegistry
 from ..knowledge_pdf import parse_native_pdf
 from ..paddle_ocr import NATIVE_OCR_PROTOCOL_VERSION, PaddleOcrService, PaddleOcrSession
+from .anydoc_adapter import AnyDocParserProvider
 from .contracts import (
-    MAX_ANYDOC_BLOCKS,
-    MAX_ANYDOC_MARKDOWN_BYTES,
     MAX_OCR_RESULT_BYTES,
     MAX_SOURCE_BYTES,
-    MAX_TEXT_LINE_CHARS,
     DocumentParserProvider,
     FileProbeResult,
     NormalizedSource,
@@ -28,27 +24,13 @@ from .contracts import (
     ParseResult,
     ParserExecutionContext,
     bounded_json_sha256,
-    format_mismatch,
     installed_package,
     provider_map,
     read_text,
     runtime_package,
     sha256_file_bounded,
 )
-from .text_decoding import reject_unsafe_text_controls
 
-_ANYDOC_PROVIDER_ID = "anydoc"
-_ANYDOC_DISTRIBUTION = "firecrawl-anydoc"
-_ANYDOC_ERROR_CODES = {
-    "EncryptedError": "knowledge_password_required",
-    "MalformedError": "knowledge_anydoc_malformed",
-    "MissingPartError": "knowledge_anydoc_malformed",
-    "ResourceLimitError": "knowledge_anydoc_resource_limit",
-    "UnsupportedError": "knowledge_anydoc_unsupported",
-}
-_MARKDOWN_HEADING = re.compile(r"^ {0,3}(#{1,6})[\t ]+(.+?)[\t ]*#*[\t ]*$")
-_MARKDOWN_LIST_ITEM = re.compile(r"^ {0,12}([-+*]|\d+[.)])[\t ]+(.+)$")
-_MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^`]*)$")
 _OCR_PROJECTION_FAILURES = (
     ValidationError,
     OSError,
@@ -63,23 +45,7 @@ class _TextParserProvider:
     package_distribution = "docling-core"
 
     def parse(self, context: ParserExecutionContext) -> ParsedContent:
-        return ParsedContent(
-            _plain_text_docling_document(context.normalized.path)
-        )
-
-
-class _AnyDocParserProvider:
-    provider_id = _ANYDOC_PROVIDER_ID
-    backend = "anydoc-rust-markdown"
-    package_distribution = _ANYDOC_DISTRIBUTION
-
-    def parse(self, context: ParserExecutionContext) -> ParsedContent:
-        return ParsedContent(
-            _anydoc_convert(
-                context.normalized.path,
-                source_format=context.normalized.parser_format,
-            )
-        )
+        return ParsedContent(_plain_text_docling_document(context.normalized.path))
 
 
 class _PdfParserProvider:
@@ -113,9 +79,7 @@ class _ImageParserProvider:
         document = _image_docling_document(context.normalized.path)
         if not context.plan.needs_ocr:
             return ParsedContent(document, ocr=OcrBatchResult(unavailable_pages=(1,)))
-        staged_image = (
-            context.work_dir / f"ocr-image{context.normalized.path.suffix.lower()}"
-        )
+        staged_image = context.work_dir / f"ocr-image{context.normalized.path.suffix.lower()}"
         shutil.copyfile(context.normalized.path, staged_image)
         assert context.ocr_executor is not None
         payload = _recognize_projection(
@@ -134,7 +98,10 @@ class _ImageParserProvider:
         return ParsedContent(
             document,
             ocr=OcrBatchResult(
-                succeeded_pages=(1,), attempted_count=1, item_count=count, payload_hashes=((1, payload_hash),),
+                succeeded_pages=(1,),
+                attempted_count=1,
+                item_count=count,
+                payload_hashes=((1, payload_hash),),
             ),
         )
 
@@ -151,7 +118,7 @@ class ParseExecutor:
         self._registry = registry
         providers = providers or (
             _TextParserProvider(),
-            _AnyDocParserProvider(),
+            AnyDocParserProvider(),
             _PdfParserProvider(),
             _ImageParserProvider(),
         )
@@ -175,7 +142,6 @@ class ParseExecutor:
         automatic_ocr: bool = False,
     ) -> ParseResult:
         """每份文件只打开一次识别会话。自动模式初始化失败交给准备任务，单页失败保留可用内容。"""
-        ocr_ready = plan.ocr_ready
         capability = self._registry.capability_for_format(normalized.source_format)
         if (
             capability is None
@@ -224,20 +190,7 @@ class ParseExecutor:
             pipeline={
                 "probe": dict(probe.facts),
                 "normalizer": dict(normalized.descriptor),
-                "router": {
-                    "policy_version": plan.policy_version,
-                    "merge_strategy": plan.merge_strategy.value,
-                    "units": [
-                        {
-                            "scope": unit.scope,
-                            "route_id": unit.route_id,
-                            "reason": unit.reason,
-                            **({"page": unit.page} if unit.page is not None else {}),
-                            **({"evidence": unit.evidence} if unit.evidence else {}),
-                        }
-                        for unit in plan.units
-                    ],
-                },
+                "router": _routing_evidence(plan),
                 "parser": {
                     "content_ir": "DoclingDocument",
                     "version": 2,
@@ -251,43 +204,64 @@ class ParseExecutor:
                     "input_sha256": parser_input_sha256,
                     "output_sha256": parser_output_sha256,
                 },
-                "ocr": {
-                    "service": "paddle-inference",
-                    "package": runtime_package(
-                        "paddle-inference",
-                        str(
-                            (ocr_runtime_descriptor or {}).get(
-                                "engine_version",
-                                "runtime-resolved",
-                            )
-                        ),
-                    ),
-                    "backend": "xenix-native-worker",
-                    "options": {
-                        "page_scoped": normalized.parser_format == "pdf",
-                        "projection": "text",
-                        "protocol": NATIVE_OCR_PROTOCOL_VERSION,
-                    },
-                    "status": ocr.status,
-                    "ready": ocr_ready,
-                    "input_sha256": parser_input_sha256,
-                    "output_sha256": _combined_projection_sha256(
-                        ocr.payload_hashes
-                    ),
-                    "projection_count": len(ocr.succeeded_pages) + len(ocr.unavailable_pages),
-                    "attempted_count": ocr.attempted_count,
-                    "succeeded_count": len(ocr.succeeded_pages),
-                    "unavailable_count": len(ocr.unavailable_pages),
-                    **(
-                        {"runtime": ocr_runtime_descriptor}
-                        if ocr_runtime_descriptor is not None
-                        else {}
-                    ),
-                },
+                "ocr": _ocr_evidence(ocr, plan, normalized, parser_input_sha256, ocr_runtime_descriptor),
             },
             warnings=warnings,
             projections=ocr.projections(page_scoped=normalized.parser_format == "pdf"),
         )
+
+
+def _routing_evidence(plan: ParsePlan) -> dict[str, object]:
+    return {
+        "policy_version": plan.policy_version,
+        "merge_strategy": plan.merge_strategy.value,
+        "units": [
+            {
+                "scope": unit.scope,
+                "route_id": unit.route_id,
+                "reason": unit.reason,
+                **({"page": unit.page} if unit.page is not None else {}),
+                **({"evidence": unit.evidence} if unit.evidence else {}),
+            }
+            for unit in plan.units
+        ],
+    }
+
+
+def _ocr_evidence(
+    ocr: OcrBatchResult,
+    plan: ParsePlan,
+    normalized: NormalizedSource,
+    parser_input_sha256: str,
+    ocr_runtime_descriptor: dict[str, object] | None,
+) -> dict[str, object]:
+    return {
+        "service": "paddle-inference",
+        "package": runtime_package(
+            "paddle-inference",
+            str(
+                (ocr_runtime_descriptor or {}).get(
+                    "engine_version",
+                    "runtime-resolved",
+                )
+            ),
+        ),
+        "backend": "xenix-native-worker",
+        "options": {
+            "page_scoped": normalized.parser_format == "pdf",
+            "projection": "text",
+            "protocol": NATIVE_OCR_PROTOCOL_VERSION,
+        },
+        "status": ocr.status,
+        "ready": plan.ocr_ready,
+        "input_sha256": parser_input_sha256,
+        "output_sha256": _combined_projection_sha256(ocr.payload_hashes),
+        "projection_count": len(ocr.succeeded_pages) + len(ocr.unavailable_pages),
+        "attempted_count": ocr.attempted_count,
+        "succeeded_count": len(ocr.succeeded_pages),
+        "unavailable_count": len(ocr.unavailable_pages),
+        **({"runtime": ocr_runtime_descriptor} if ocr_runtime_descriptor is not None else {}),
+    }
 
 
 def _docling_document_sha256(document: Any) -> str:
@@ -317,10 +291,7 @@ def _redact_path_values_for_hash(value: Any, *, key: str | None = None) -> Any:
 
 
 def _combined_projection_sha256(payload_hashes: Iterable[tuple[int, str]]) -> str | None:
-    ordered = [
-        {"ordinal": ordinal, "sha256": payload_sha256}
-        for ordinal, payload_sha256 in payload_hashes
-    ]
+    ordered = [{"ordinal": ordinal, "sha256": payload_sha256} for ordinal, payload_sha256 in payload_hashes]
     if not ordered:
         return None
     return bounded_json_sha256(ordered, label="OCR projection hashes", max_bytes=64 * 1024)
@@ -349,157 +320,6 @@ def _plain_text_docling_document(path: Path):
         if paragraph:
             document.add_text(DocItemLabel.TEXT, paragraph)
     return document
-
-
-def _anydoc_convert(path: Path, *, source_format: str):
-    try:
-        import anydoc
-
-        detected = anydoc.format_from_path(str(path))
-        if detected != source_format:
-            raise format_mismatch()
-        markdown = anydoc.to_markdown(str(path))
-    except ValidationError:
-        raise
-    except (ImportError, ModuleNotFoundError) as exc:
-        raise ValidationError(
-            "The local AnyDoc parser is unavailable.",
-            error_code="knowledge_anydoc_dependency_failed",
-            error_details={"diagnostic_code": "anydoc_dependency_error"},
-            retryable=True,
-        ) from exc
-    except Exception as exc:
-        error_name = type(exc).__name__
-        error_code = _ANYDOC_ERROR_CODES.get(
-            error_name,
-            "knowledge_anydoc_conversion_failed",
-        )
-        raise ValidationError(
-            "AnyDoc could not parse the document.",
-            error_code=error_code,
-            error_details={"diagnostic_code": _anydoc_diagnostic_code(error_name)},
-            retryable=error_code in {
-                "knowledge_password_required",
-                "knowledge_anydoc_conversion_failed",
-            },
-        ) from exc
-    if not isinstance(markdown, str):
-        raise ValidationError(
-            "AnyDoc returned an invalid document.",
-            error_code="knowledge_anydoc_conversion_failed",
-            error_details={"diagnostic_code": "anydoc_output_invalid"},
-            retryable=True,
-        )
-    return _markdown_to_docling_document(markdown, name=path.stem)
-
-
-def _anydoc_diagnostic_code(error_name: str) -> str:
-    token = re.sub(r"(?<!^)(?=[A-Z])", "_", error_name).casefold()
-    token = re.sub(r"[^a-z0-9_.-]+", "_", token).strip("_")
-    return f"anydoc_{token or 'conversion_error'}"[:80]
-
-
-def _markdown_to_docling_document(markdown: str, *, name: str):
-    from docling_core.types.doc import DocItemLabel, DoclingDocument, GroupLabel
-
-    encoded_size = len(markdown.encode("utf-8"))
-    if encoded_size < 1 or encoded_size > MAX_ANYDOC_MARKDOWN_BYTES:
-        raise ValidationError(
-            "AnyDoc output exceeds the supported size.",
-            error_code="knowledge_anydoc_output_limit",
-        )
-    reject_unsafe_text_controls(markdown)
-    document = DoclingDocument(name=name or "document")
-    paragraph_lines: list[str] = []
-    code_lines: list[str] = []
-    fence_marker: str | None = None
-    list_group: Any = None
-    block_count = 0
-
-    def add_block() -> None:
-        nonlocal block_count
-        block_count += 1
-        if block_count > MAX_ANYDOC_BLOCKS:
-            raise ValidationError(
-                "AnyDoc output contains too many content blocks.",
-                error_code="knowledge_anydoc_output_limit",
-            )
-
-    def flush_paragraph() -> None:
-        if not paragraph_lines:
-            return
-        text = "\n".join(paragraph_lines).strip()
-        paragraph_lines.clear()
-        if text:
-            add_block()
-            document.add_text(DocItemLabel.PARAGRAPH, text)
-
-    for raw_line in _bounded_markdown_lines(markdown):
-        line = raw_line.rstrip()
-        fence = _MARKDOWN_FENCE.match(line)
-        if fence_marker is not None:
-            if fence and fence.group(1).startswith(fence_marker[0]) and len(fence.group(1)) >= len(fence_marker):
-                add_block()
-                document.add_code("\n".join(code_lines).rstrip())
-                code_lines.clear()
-                fence_marker = None
-            else:
-                code_lines.append(raw_line)
-            continue
-        if fence:
-            flush_paragraph()
-            list_group = None
-            fence_marker = fence.group(1)
-            continue
-        if not line.strip():
-            flush_paragraph()
-            list_group = None
-            continue
-        heading = _MARKDOWN_HEADING.match(line)
-        if heading:
-            flush_paragraph()
-            list_group = None
-            add_block()
-            document.add_heading(heading.group(2).strip(), level=len(heading.group(1)))
-            continue
-        list_item = _MARKDOWN_LIST_ITEM.match(line)
-        if list_item:
-            flush_paragraph()
-            marker, text = list_item.groups()
-            if list_group is None:
-                list_group = document.add_group(label=GroupLabel.LIST, name="list")
-            add_block()
-            document.add_list_item(
-                text.strip(),
-                enumerated=marker[0].isdigit(),
-                marker=marker,
-                parent=list_group,
-            )
-            continue
-        list_group = None
-        paragraph_lines.append(line)
-
-    if fence_marker is not None:
-        paragraph_lines.extend((fence_marker, *code_lines))
-    flush_paragraph()
-    if block_count == 0:
-        raise ValidationError(
-            "AnyDoc returned no usable content.",
-            error_code="knowledge_anydoc_malformed",
-        )
-    return document
-
-
-def _bounded_markdown_lines(markdown: str) -> Iterable[str]:
-    with io.StringIO(markdown, newline=None) as stream:
-        while buffered_line := stream.readline(MAX_TEXT_LINE_CHARS + 2):
-            raw_line = buffered_line.rstrip("\r\n")
-            if len(raw_line) > MAX_TEXT_LINE_CHARS:
-                raise ValidationError(
-                    "AnyDoc output contains a line that is too long.",
-                    error_code="knowledge_anydoc_output_limit",
-                )
-            yield raw_line
 
 
 def _image_docling_document(path: Path):

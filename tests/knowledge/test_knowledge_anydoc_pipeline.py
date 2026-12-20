@@ -15,7 +15,7 @@ from xenix.services.knowledge_pipeline import (
     NormalizedSource,
     ParserRouter,
 )
-from xenix.services.knowledge_pipeline.parsing import (
+from xenix.services.knowledge_pipeline.anydoc_adapter import (
     _anydoc_convert,
     _bounded_markdown_lines,
     _markdown_to_docling_document,
