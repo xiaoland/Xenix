@@ -284,64 +284,7 @@ def _create_static_knowledge_database(db_path: Path, version: int) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as connection:
         connection.executescript(
-            """
-            CREATE TABLE project (
-                id VARCHAR NOT NULL PRIMARY KEY,
-                name VARCHAR NOT NULL,
-                description VARCHAR,
-                created_at DATETIME NOT NULL,
-                updated_at DATETIME NOT NULL
-            );
-            CREATE TABLE conversation_thread (
-                id VARCHAR NOT NULL PRIMARY KEY,
-                title VARCHAR,
-                system_prompt VARCHAR NOT NULL,
-                selected_fq_model_key VARCHAR,
-                created_at DATETIME NOT NULL,
-                updated_at DATETIME NOT NULL
-            );
-            CREATE TABLE conversation_message (
-                id VARCHAR NOT NULL PRIMARY KEY,
-                thread_id VARCHAR NOT NULL,
-                sequence_index INTEGER NOT NULL,
-                kind VARCHAR(20) NOT NULL,
-                client_submission_id VARCHAR,
-                content_payload JSON NOT NULL,
-                text VARCHAR,
-                reasoning VARCHAR,
-                refusal VARCHAR,
-                provider_call_id VARCHAR,
-                tool_id VARCHAR,
-                contract_version VARCHAR,
-                arguments_payload JSON,
-                scope_fingerprint VARCHAR,
-                tool_call_message_id VARCHAR,
-                result_status VARCHAR,
-                value_payload JSON,
-                error_summary VARCHAR,
-                created_at DATETIME NOT NULL,
-                FOREIGN KEY(thread_id) REFERENCES conversation_thread (id),
-                FOREIGN KEY(tool_call_message_id) REFERENCES conversation_message (id),
-                UNIQUE(thread_id, sequence_index),
-                UNIQUE(thread_id, client_submission_id),
-                UNIQUE(tool_call_message_id)
-            );
-            CREATE TABLE artifact (
-                id VARCHAR NOT NULL PRIMARY KEY,
-                kind VARCHAR(10) NOT NULL,
-                title VARCHAR NOT NULL,
-                absolute_path VARCHAR NOT NULL,
-                mime_type VARCHAR,
-                summary VARCHAR,
-                preview_payload JSON,
-                metadata_payload JSON NOT NULL,
-                ready_to_open BOOLEAN NOT NULL,
-                created_at DATETIME NOT NULL
-            );
-            CREATE UNIQUE INDEX ux_conversation_message_pending_thread
-                ON conversation_message (thread_id)
-                WHERE kind='pending_llm_sampling';
-            """
+            (Path(__file__).with_name("fixtures") / "v15-conversation-baseline.sql").read_text(encoding="utf-8")
         )
         connection.execute(
             "INSERT INTO conversation_thread VALUES (?, ?, ?, ?, ?, ?)",
@@ -373,17 +316,7 @@ def _create_static_knowledge_database(db_path: Path, version: int) -> None:
             _create_static_v16_knowledge_shape(connection)
         if version >= 17:
             connection.executescript(
-                """
-                ALTER TABLE knowledge_document ADD COLUMN source_sha256 VARCHAR;
-                ALTER TABLE knowledge_document ADD COLUMN source_format VARCHAR;
-                ALTER TABLE knowledge_document ADD COLUMN canonical_path VARCHAR;
-                CREATE INDEX ix_knowledge_document_source_sha256
-                    ON knowledge_document (source_sha256);
-                CREATE INDEX ix_knowledge_document_source_format
-                    ON knowledge_document (source_format);
-                CREATE UNIQUE INDEX uq_knowledge_document_library_source_sha256
-                    ON knowledge_document (library_id, source_sha256);
-                """
+                (Path(__file__).with_name("fixtures") / "v17-knowledge-index.sql").read_text(encoding="utf-8")
             )
             connection.execute(
                 "UPDATE knowledge_document "
@@ -393,30 +326,7 @@ def _create_static_knowledge_database(db_path: Path, version: int) -> None:
             )
         if version >= 18:
             connection.executescript(
-                """
-                CREATE TABLE knowledge_vector_generation (
-                    id VARCHAR NOT NULL PRIMARY KEY,
-                    library_id VARCHAR NOT NULL,
-                    corpus_fingerprint VARCHAR NOT NULL,
-                    profile_fingerprint VARCHAR NOT NULL,
-                    provider_key VARCHAR NOT NULL,
-                    model VARCHAR NOT NULL,
-                    dimensions INTEGER NOT NULL,
-                    distance_metric VARCHAR NOT NULL,
-                    relative_path VARCHAR NOT NULL,
-                    unit_count INTEGER NOT NULL,
-                    created_at DATETIME NOT NULL
-                );
-                CREATE INDEX ix_knowledge_vector_generation_library_id
-                    ON knowledge_vector_generation (library_id);
-                CREATE INDEX ix_knowledge_vector_generation_corpus_fingerprint
-                    ON knowledge_vector_generation (corpus_fingerprint);
-                CREATE INDEX ix_knowledge_vector_generation_profile_fingerprint
-                    ON knowledge_vector_generation (profile_fingerprint);
-                CREATE INDEX ix_knowledge_vector_generation_lookup
-                    ON knowledge_vector_generation
-                    (library_id, profile_fingerprint, corpus_fingerprint, created_at);
-                """
+                (Path(__file__).with_name("fixtures") / "v18-vector-generation.sql").read_text(encoding="utf-8")
             )
             connection.execute(
                 "INSERT INTO knowledge_vector_generation VALUES "
@@ -436,7 +346,9 @@ def _create_static_knowledge_database(db_path: Path, version: int) -> None:
                 ),
             )
         if version >= 19:
-            _create_static_v19_knowledge_shape(connection)
+            connection.executescript(
+                (Path(__file__).with_name("fixtures") / "v19-retrieval-derivation.sql").read_text(encoding="utf-8")
+            )
         if version >= 20:
             connection.execute(
                 "UPDATE knowledge_import SET status='canonical_ready', phase='completed' "
@@ -448,111 +360,14 @@ def _create_static_knowledge_database(db_path: Path, version: int) -> None:
             )
         if version >= 21:
             connection.executescript(
-                """
-                CREATE TABLE knowledge_index_task (
-                    id VARCHAR NOT NULL PRIMARY KEY,
-                    library_id VARCHAR NOT NULL,
-                    index_kinds_payload JSON NOT NULL,
-                    trigger VARCHAR NOT NULL,
-                    status VARCHAR NOT NULL,
-                    phase VARCHAR NOT NULL,
-                    profile_fingerprint VARCHAR,
-                    corpus_fingerprint VARCHAR,
-                    vector_generation_id VARCHAR,
-                    error_code VARCHAR,
-                    error_summary VARCHAR,
-                    created_at DATETIME NOT NULL,
-                    updated_at DATETIME NOT NULL
-                );
-                CREATE INDEX ix_knowledge_index_task_library_id
-                    ON knowledge_index_task (library_id);
-                CREATE INDEX ix_knowledge_index_task_trigger
-                    ON knowledge_index_task (trigger);
-                CREATE INDEX ix_knowledge_index_task_status
-                    ON knowledge_index_task (status);
-                CREATE INDEX ix_knowledge_index_task_phase
-                    ON knowledge_index_task (phase);
-                CREATE INDEX ix_knowledge_index_task_profile_fingerprint
-                    ON knowledge_index_task (profile_fingerprint);
-                CREATE INDEX ix_knowledge_index_task_corpus_fingerprint
-                    ON knowledge_index_task (corpus_fingerprint);
-                CREATE INDEX ix_knowledge_index_task_vector_generation_id
-                    ON knowledge_index_task (vector_generation_id);
-                CREATE INDEX ix_knowledge_index_task_error_code
-                    ON knowledge_index_task (error_code);
-                """
+                (Path(__file__).with_name("fixtures") / "v21-index-task.sql").read_text(encoding="utf-8")
             )
         connection.execute(f"PRAGMA user_version={version}")
 
 
 def _create_static_v16_knowledge_shape(connection: sqlite3.Connection) -> None:
     connection.executescript(
-        """
-        CREATE TABLE knowledge_document (
-            id VARCHAR NOT NULL PRIMARY KEY,
-            library_id VARCHAR NOT NULL,
-            title VARCHAR NOT NULL,
-            source_artifact_id VARCHAR,
-            canonical_generation_id VARCHAR NOT NULL,
-            active BOOLEAN NOT NULL,
-            created_at DATETIME NOT NULL,
-            updated_at DATETIME NOT NULL,
-            FOREIGN KEY(source_artifact_id) REFERENCES artifact (id)
-        );
-        CREATE TABLE knowledge_unit (
-            id VARCHAR NOT NULL PRIMARY KEY,
-            document_id VARCHAR NOT NULL,
-            canonical_generation_id VARCHAR NOT NULL,
-            ordinal INTEGER NOT NULL,
-            text VARCHAR NOT NULL,
-            search_text VARCHAR NOT NULL,
-            locator_payload JSON NOT NULL,
-            created_at DATETIME NOT NULL,
-            CONSTRAINT uq_knowledge_unit_generation_ordinal
-                UNIQUE (document_id, canonical_generation_id, ordinal),
-            FOREIGN KEY(document_id) REFERENCES knowledge_document (id)
-        );
-        CREATE TABLE knowledge_import (
-            id VARCHAR NOT NULL PRIMARY KEY,
-            library_id VARCHAR NOT NULL,
-            original_file_name VARCHAR NOT NULL,
-            source_format VARCHAR NOT NULL,
-            source_sha256 VARCHAR,
-            status VARCHAR NOT NULL,
-            document_id VARCHAR,
-            source_artifact_id VARCHAR,
-            canonical_path VARCHAR,
-            reused_existing BOOLEAN NOT NULL,
-            error_code VARCHAR,
-            error_summary VARCHAR,
-            created_at DATETIME NOT NULL,
-            updated_at DATETIME NOT NULL,
-            FOREIGN KEY(document_id) REFERENCES knowledge_document (id),
-            FOREIGN KEY(source_artifact_id) REFERENCES artifact (id)
-        );
-        CREATE VIRTUAL TABLE knowledge_unit_fts USING fts5(
-            unit_id UNINDEXED, title, search_text, tokenize='unicode61'
-        );
-        CREATE INDEX ix_knowledge_document_library_id ON knowledge_document (library_id);
-        CREATE INDEX ix_knowledge_document_title ON knowledge_document (title);
-        CREATE INDEX ix_knowledge_document_source_artifact_id
-            ON knowledge_document (source_artifact_id);
-        CREATE INDEX ix_knowledge_document_canonical_generation_id
-            ON knowledge_document (canonical_generation_id);
-        CREATE INDEX ix_knowledge_document_active ON knowledge_document (active);
-        CREATE INDEX ix_knowledge_unit_document_id ON knowledge_unit (document_id);
-        CREATE INDEX ix_knowledge_unit_canonical_generation_id
-            ON knowledge_unit (canonical_generation_id);
-        CREATE INDEX ix_knowledge_unit_ordinal ON knowledge_unit (ordinal);
-        CREATE INDEX ix_knowledge_import_library_id ON knowledge_import (library_id);
-        CREATE INDEX ix_knowledge_import_source_format ON knowledge_import (source_format);
-        CREATE INDEX ix_knowledge_import_source_sha256 ON knowledge_import (source_sha256);
-        CREATE INDEX ix_knowledge_import_status ON knowledge_import (status);
-        CREATE INDEX ix_knowledge_import_document_id ON knowledge_import (document_id);
-        CREATE INDEX ix_knowledge_import_source_artifact_id
-            ON knowledge_import (source_artifact_id);
-        CREATE INDEX ix_knowledge_import_error_code ON knowledge_import (error_code);
-        """
+        (Path(__file__).with_name("fixtures") / "v16-knowledge-import.sql").read_text(encoding="utf-8")
     )
     connection.execute(
         "INSERT INTO knowledge_document VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -605,142 +420,65 @@ def _create_static_v16_knowledge_shape(connection: sqlite3.Connection) -> None:
     )
 
 
-def _create_static_v19_knowledge_shape(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        """
-        ALTER TABLE knowledge_document ADD COLUMN retrieval_generation_id VARCHAR;
-        ALTER TABLE knowledge_document ADD COLUMN retrieval_status
-            VARCHAR NOT NULL DEFAULT 'pending';
-        CREATE INDEX ix_knowledge_document_retrieval_generation_id
-            ON knowledge_document (retrieval_generation_id);
-        CREATE INDEX ix_knowledge_document_retrieval_status
-            ON knowledge_document (retrieval_status);
-        UPDATE knowledge_document
-        SET retrieval_generation_id=canonical_generation_id,
-            retrieval_status='ready'
-        WHERE EXISTS (
-            SELECT 1
-            FROM knowledge_unit
-            WHERE knowledge_unit.document_id=knowledge_document.id
-              AND knowledge_unit.canonical_generation_id=
-                  knowledge_document.canonical_generation_id
-        );
-
-        ALTER TABLE knowledge_import ADD COLUMN phase
-            VARCHAR NOT NULL DEFAULT 'queued';
-        ALTER TABLE knowledge_import ADD COLUMN attempt_number
-            INTEGER NOT NULL DEFAULT 1;
-        ALTER TABLE knowledge_import ADD COLUMN retry_of VARCHAR;
-        ALTER TABLE knowledge_import ADD COLUMN planned_document_id VARCHAR;
-        ALTER TABLE knowledge_import ADD COLUMN canonical_generation_id VARCHAR;
-        ALTER TABLE knowledge_import ADD COLUMN envelope_sha256 VARCHAR;
-        ALTER TABLE knowledge_import ADD COLUMN content_ir_sha256 VARCHAR;
-        ALTER TABLE knowledge_import ADD COLUMN retryable
-            BOOLEAN NOT NULL DEFAULT 0;
-        ALTER TABLE knowledge_import ADD COLUMN cancel_requested
-            BOOLEAN NOT NULL DEFAULT 0;
-        CREATE INDEX ix_knowledge_import_phase ON knowledge_import (phase);
-        CREATE INDEX ix_knowledge_import_retry_of ON knowledge_import (retry_of);
-        CREATE INDEX ix_knowledge_import_planned_document_id
-            ON knowledge_import (planned_document_id);
-        CREATE INDEX ix_knowledge_import_canonical_generation_id
-            ON knowledge_import (canonical_generation_id);
-        UPDATE knowledge_import
-        SET planned_document_id=document_id
-        WHERE planned_document_id IS NULL AND document_id IS NOT NULL;
-        UPDATE knowledge_import
-        SET canonical_generation_id=(
-            SELECT knowledge_document.canonical_generation_id
-            FROM knowledge_document
-            WHERE knowledge_document.id=knowledge_import.document_id
-        )
-        WHERE canonical_generation_id IS NULL AND document_id IS NOT NULL;
-
-        CREATE TABLE knowledge_canonical_generation (
-            id VARCHAR NOT NULL PRIMARY KEY,
-            document_id VARCHAR NOT NULL,
-            import_id VARCHAR,
-            source_artifact_id VARCHAR,
-            library_id VARCHAR NOT NULL,
-            source_sha256 VARCHAR NOT NULL,
-            source_format VARCHAR NOT NULL,
-            media_type VARCHAR,
-            display_name VARCHAR NOT NULL,
-            envelope_sha256 VARCHAR NOT NULL,
-            content_ir_sha256 VARCHAR NOT NULL,
-            relative_path VARCHAR NOT NULL,
-            schema_version INTEGER NOT NULL,
-            pipeline_payload JSON NOT NULL,
-            warnings_payload JSON NOT NULL,
-            compatibility_state VARCHAR NOT NULL DEFAULT 'verified',
-            created_at DATETIME NOT NULL,
-            FOREIGN KEY(document_id) REFERENCES knowledge_document (id),
-            FOREIGN KEY(import_id) REFERENCES knowledge_import (id),
-            FOREIGN KEY(source_artifact_id) REFERENCES artifact (id)
-        );
-        CREATE INDEX ix_knowledge_canonical_generation_document_id
-            ON knowledge_canonical_generation (document_id);
-        CREATE INDEX ix_knowledge_canonical_generation_import_id
-            ON knowledge_canonical_generation (import_id);
-        CREATE INDEX ix_knowledge_canonical_generation_source_artifact_id
-            ON knowledge_canonical_generation (source_artifact_id);
-        CREATE INDEX ix_knowledge_canonical_generation_library_id
-            ON knowledge_canonical_generation (library_id);
-        CREATE INDEX ix_knowledge_canonical_generation_source_sha256
-            ON knowledge_canonical_generation (source_sha256);
-        CREATE INDEX ix_knowledge_canonical_generation_source_format
-            ON knowledge_canonical_generation (source_format);
-        CREATE INDEX ix_knowledge_canonical_generation_envelope_sha256
-            ON knowledge_canonical_generation (envelope_sha256);
-        CREATE INDEX ix_knowledge_canonical_generation_content_ir_sha256
-            ON knowledge_canonical_generation (content_ir_sha256);
-        CREATE INDEX ix_knowledge_canonical_generation_compatibility_state
-            ON knowledge_canonical_generation (compatibility_state);
-
-        CREATE TABLE knowledge_derivation (
-            id VARCHAR NOT NULL PRIMARY KEY,
-            document_id VARCHAR NOT NULL,
-            canonical_generation_id VARCHAR NOT NULL,
-            import_id VARCHAR,
-            status VARCHAR NOT NULL,
-            phase VARCHAR NOT NULL,
-            attempt_number INTEGER NOT NULL,
-            retry_of VARCHAR,
-            error_code VARCHAR,
-            error_summary VARCHAR,
-            retryable BOOLEAN NOT NULL,
-            created_at DATETIME NOT NULL,
-            updated_at DATETIME NOT NULL,
-            FOREIGN KEY(document_id) REFERENCES knowledge_document (id),
-            FOREIGN KEY(canonical_generation_id)
-                REFERENCES knowledge_canonical_generation (id),
-            FOREIGN KEY(import_id) REFERENCES knowledge_import (id),
-            FOREIGN KEY(retry_of) REFERENCES knowledge_derivation (id)
-        );
-        CREATE INDEX ix_knowledge_derivation_document_id
-            ON knowledge_derivation (document_id);
-        CREATE INDEX ix_knowledge_derivation_canonical_generation_id
-            ON knowledge_derivation (canonical_generation_id);
-        CREATE INDEX ix_knowledge_derivation_import_id
-            ON knowledge_derivation (import_id);
-        CREATE INDEX ix_knowledge_derivation_status
-            ON knowledge_derivation (status);
-        CREATE INDEX ix_knowledge_derivation_phase
-            ON knowledge_derivation (phase);
-        CREATE INDEX ix_knowledge_derivation_retry_of
-            ON knowledge_derivation (retry_of);
-        CREATE INDEX ix_knowledge_derivation_error_code
-            ON knowledge_derivation (error_code);
-        CREATE INDEX ix_knowledge_derivation_lookup
-            ON knowledge_derivation
-            (document_id, canonical_generation_id, created_at);
-        """
-    )
-
-
 def _sqlite_user_version(db_path: Path) -> int:
     with sqlite3.connect(db_path) as connection:
         return int(connection.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _publish_current_retrieval(
+    session,
+    repository: KnowledgeRepository,
+    document: KnowledgeDocumentRow,
+    *,
+    import_id: str,
+    unit_id: str,
+) -> tuple[KnowledgeDerivationRow, KnowledgeDerivationRow]:
+    first = repository.create_derivation(
+        session,
+        KnowledgeDerivationRow(
+            document_id=document.id,
+            canonical_generation_id=document.canonical_generation_id,
+            import_id=import_id,
+            status="failed",
+            phase="derive_units",
+            attempt_number=1,
+            retryable=True,
+        ),
+    )
+    retry = repository.create_derivation(
+        session,
+        KnowledgeDerivationRow(
+            document_id=document.id,
+            canonical_generation_id=document.canonical_generation_id,
+            import_id=import_id,
+            status="succeeded",
+            phase="publish",
+            attempt_number=2,
+            retry_of=first.id,
+        ),
+    )
+    repository.replace_units(
+        session,
+        document=document,
+        units=[
+            KnowledgeUnitRow(
+                id=unit_id,
+                document_id=document.id,
+                canonical_generation_id=document.canonical_generation_id,
+                ordinal=0,
+                text="当前雨具规则",
+                search_text="当前 雨具 规则",
+                locator_payload={"passage": 1},
+            )
+        ],
+    )
+    document.retrieval_projection_version = RETRIEVAL_PROJECTION_VERSION
+    document.retrieval_content_fingerprint = retrieval_content_fingerprint(
+        [(0, "当前雨具规则", {"passage": 1})]
+    )
+    document.retrieval_unit_count = 1
+    session.add(document)
+    return first, retry
 
 
 def _assert_current_round_trip(context, *, suffix: str) -> None:
@@ -798,51 +536,9 @@ def _assert_current_round_trip(context, *, suffix: str) -> None:
                 warnings_payload=["legacy_safe"],
             ),
         )
-        first = repository.create_derivation(
-            session,
-            KnowledgeDerivationRow(
-                document_id=document_id,
-                canonical_generation_id=canonical.id,
-                import_id=import_id,
-                status="failed",
-                phase="derive_units",
-                attempt_number=1,
-                retryable=True,
-            ),
+        first, retry = _publish_current_retrieval(
+            session, repository, document, import_id=import_id, unit_id=unit_id
         )
-        retry = repository.create_derivation(
-            session,
-            KnowledgeDerivationRow(
-                document_id=document_id,
-                canonical_generation_id=canonical.id,
-                import_id=import_id,
-                status="succeeded",
-                phase="publish",
-                attempt_number=2,
-                retry_of=first.id,
-            ),
-        )
-        repository.replace_units(
-            session,
-            document=document,
-            units=[
-                KnowledgeUnitRow(
-                    id=unit_id,
-                    document_id=document_id,
-                    canonical_generation_id=generation_id,
-                    ordinal=0,
-                    text="当前雨具规则",
-                    search_text="当前 雨具 规则",
-                    locator_payload={"passage": 1},
-                )
-            ],
-        )
-        document.retrieval_projection_version = RETRIEVAL_PROJECTION_VERSION
-        document.retrieval_content_fingerprint = retrieval_content_fingerprint(
-            [(0, "当前雨具规则", {"passage": 1})]
-        )
-        document.retrieval_unit_count = 1
-        session.add(document)
         session.commit()
         session.expire_all()
 
