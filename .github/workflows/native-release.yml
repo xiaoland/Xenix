@@ -118,7 +118,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: dist/knowledge-ocr
-          key: knowledge-ocr-output-v1-${{ runner.os }}-vs2022-${{ hashFiles('native/knowledge_ocr/**', 'scripts/build_knowledge_ocr_runtime.py', 'release.toml') }}
+          key: knowledge-ocr-output-v1-${{ runner.os }}-vs2022-${{ hashFiles('native/knowledge_ocr/**', 'scripts/build_knowledge_ocr_runtime.py', 'scripts/knowledge_ocr_*.py', 'release.toml') }}
       - name: Build or verify native OCR runtime
         shell: pwsh
         run: |
