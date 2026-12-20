@@ -14,25 +14,15 @@ import zstandard
 
 from ..config import AppPaths
 from ..exceptions import ValidationError
-from .knowledge_canonical import CanonicalAsset, MAX_CANONICAL_ASSETS_BYTES
-from .storage.layout import knowledge_objects_root, knowledge_root, knowledge_staging_root
-
-CANONICAL_SCHEMA_VERSION = 2
-MAX_CANONICAL_JSON_BYTES = 256 * 1024 * 1024
-MAX_CANONICAL_COMPRESSED_BYTES = 256 * 1024 * 1024
-MAX_CANONICAL_MANIFEST_BYTES = 1024 * 1024
-_MANIFEST_FILE = "manifest.json"
-_ENVELOPE_FILE = "canonical-envelope.json.zst"
-_DOCUMENT_FILE = "docling-document.json.zst"
-_MANIFEST_KEYS = frozenset(
-    {
-        "schema_version",
-        "envelope_file",
-        "envelope_sha256",
-        "content_ir_file",
-        "content_ir_sha256",
-        "assets",
-    }
+from . import knowledge_bundle_format as bundle_format
+from .knowledge_bundle_format import (
+    CANONICAL_SCHEMA_VERSION as CANONICAL_SCHEMA_VERSION,
+)
+from .knowledge_canonical import CanonicalAsset
+from .storage.layout import (
+    knowledge_objects_root,
+    knowledge_root,
+    knowledge_staging_root,
 )
 
 
@@ -67,16 +57,6 @@ class CanonicalBundleIdentity:
     library_id: str
     source_sha256: str
     source_format: str
-
-
-@dataclass(frozen=True)
-class _CanonicalBundleMaterial:
-    envelope_bytes: bytes
-    document_bytes: bytes
-    envelope_sha256: str
-    content_ir_sha256: str
-    assets: tuple[CanonicalAsset, ...]
-    asset_descriptors: tuple[dict[str, Any], ...]
 
 
 class KnowledgeContentStore:
@@ -148,10 +128,7 @@ class KnowledgeContentStore:
         candidate = source_path.expanduser()
         expected_directory = self._source_directory(expected_sha256)
         try:
-            if (
-                candidate.name != "source"
-                and not candidate.name.startswith("source.")
-            ):
+            if candidate.name != "source" and not candidate.name.startswith("source."):
                 raise ValueError("source name")
             if candidate.parent.resolve() != expected_directory.resolve():
                 raise ValueError("source directory")
@@ -183,7 +160,7 @@ class KnowledgeContentStore:
         docling_document: dict[str, Any],
         assets: Sequence[CanonicalAsset] = (),
     ) -> StoredCanonicalBundle:
-        material = _prepare_canonical_bundle(
+        material = bundle_format.prepare(
             envelope=envelope,
             docling_document=docling_document,
             assets=assets,
@@ -206,7 +183,7 @@ class KnowledgeContentStore:
 
         staged = self._staging / f"canonical-{uuid4().hex}"
         try:
-            _write_canonical_directory(staged, material)
+            bundle_format.write_directory(staged, material)
             target.parent.mkdir(parents=True, exist_ok=True)
             try:
                 os.replace(staged, target)
@@ -236,13 +213,13 @@ class KnowledgeContentStore:
         relative_path = self._task_canonical_relative_path(stage)
         if stage.exists():
             raise ValidationError("Knowledge task output already exists.")
-        material = _prepare_canonical_bundle(
+        material = bundle_format.prepare(
             envelope=envelope,
             docling_document=docling_document,
             assets=assets,
         )
         try:
-            _write_canonical_directory(stage, material)
+            bundle_format.write_directory(stage, material)
             bundle = self.read_canonical_bundle(
                 relative_path,
                 expected_envelope_sha256=material.envelope_sha256,
@@ -331,67 +308,26 @@ class KnowledgeContentStore:
                 error_code="knowledge_canonical_unavailable",
             )
         try:
-            manifest = json.loads(
-                _read_bounded(directory / _MANIFEST_FILE, MAX_CANONICAL_MANIFEST_BYTES).decode(
-                    "utf-8"
-                )
+            decoded = bundle_format.decode(
+                directory,
+                _read_bounded,
+                expected_envelope_sha256=expected_envelope_sha256,
+                expected_content_ir_sha256=expected_content_ir_sha256,
             )
-            if (
-                not isinstance(manifest, dict)
-                or set(manifest) != _MANIFEST_KEYS
-                or manifest.get("schema_version") != CANONICAL_SCHEMA_VERSION
-            ):
-                raise ValueError("manifest version")
-            if manifest.get("envelope_file") != _ENVELOPE_FILE:
-                raise ValueError("envelope file")
-            if manifest.get("content_ir_file") != _DOCUMENT_FILE:
-                raise ValueError("content file")
-            envelope_bytes = _decompress_bounded(
-                _read_bounded(directory / _ENVELOPE_FILE, MAX_CANONICAL_COMPRESSED_BYTES)
-            )
-            document_bytes = _decompress_bounded(
-                _read_bounded(directory / _DOCUMENT_FILE, MAX_CANONICAL_COMPRESSED_BYTES)
-            )
-            envelope_sha256 = _sha256_bytes(envelope_bytes)
-            content_ir_sha256 = _sha256_bytes(document_bytes)
-            if manifest.get("envelope_sha256") != envelope_sha256:
-                raise ValueError("envelope hash")
-            if manifest.get("content_ir_sha256") != content_ir_sha256:
-                raise ValueError("content hash")
-            if expected_envelope_sha256 and envelope_sha256 != expected_envelope_sha256:
-                raise ValueError("expected envelope hash")
-            if expected_content_ir_sha256 and content_ir_sha256 != expected_content_ir_sha256:
-                raise ValueError("expected content hash")
-            envelope = json.loads(envelope_bytes)
-            document = json.loads(document_bytes)
-            content_ir = envelope.get("content_ir") if isinstance(envelope, dict) else None
-            if not isinstance(content_ir, dict):
-                raise ValueError("content descriptor")
-            if content_ir.get("kind") != "DoclingDocument":
-                raise ValueError("content kind")
-            if content_ir.get("relative_path") != _DOCUMENT_FILE:
-                raise ValueError("content relative path")
-            if content_ir.get("sha256") != content_ir_sha256:
-                raise ValueError("bound content hash")
-            if not isinstance(document, dict):
-                raise ValueError("document JSON")
             if expected_identity is not None:
-                _verify_envelope_identity(envelope, expected_identity)
-            assets = _validated_asset_descriptors(manifest.get("assets"))
-            if envelope.get("assets") != assets:
-                raise ValueError("asset manifest binding")
-            _verify_stored_assets(directory, assets)
+                _verify_envelope_identity(decoded.envelope, expected_identity)
+            _verify_stored_assets(directory, decoded.assets)
         except (OSError, ValueError, json.JSONDecodeError, zstandard.ZstdError) as exc:
             raise ValidationError(
                 "Knowledge canonical content failed integrity validation.",
                 error_code="knowledge_canonical_integrity_failed",
             ) from exc
         return CanonicalBundle(
-            envelope=envelope,
-            docling_document=document,
+            envelope=decoded.envelope,
+            docling_document=decoded.document,
             stored=StoredCanonicalBundle(
-                envelope_sha256=envelope_sha256,
-                content_ir_sha256=content_ir_sha256,
+                envelope_sha256=decoded.envelope_sha256,
+                content_ir_sha256=decoded.content_ir_sha256,
                 relative_path=relative_path,
                 path=directory,
             ),
@@ -410,11 +346,7 @@ class KnowledgeContentStore:
             self._reject_link_like_path(candidate, stop=self._root)
             resolved = candidate.resolve(strict=True)
             resolved.relative_to(self._root)
-            if (
-                resolved.name != _DOCUMENT_FILE
-                or not resolved.is_file()
-                or _path_is_link_like(resolved)
-            ):
+            if resolved.name != bundle_format.DOCUMENT_FILE or not resolved.is_file() or _path_is_link_like(resolved):
                 raise ValueError("legacy canonical locator")
         except (OSError, RuntimeError, ValueError) as exc:
             raise ValidationError(
@@ -475,7 +407,7 @@ class KnowledgeContentStore:
 
     @staticmethod
     def _verify_source(path: Path, *, expected_sha256: str, expected_size: int) -> None:
-        if path.stat().st_size != expected_size or _sha256_file(path) != expected_sha256:
+        if path.stat().st_size != expected_size or bundle_format.sha256_file(path) != expected_sha256:
             raise ValidationError(
                 "Knowledge source snapshot failed integrity validation.",
                 error_code="knowledge_source_integrity_failed",
@@ -487,100 +419,6 @@ class KnowledgeContentStore:
             os.replace(staged, target)
         finally:
             staged.unlink(missing_ok=True)
-
-
-def _prepare_canonical_bundle(
-    *,
-    envelope: dict[str, Any],
-    docling_document: dict[str, Any],
-    assets: Sequence[CanonicalAsset],
-) -> _CanonicalBundleMaterial:
-    verified_assets = tuple(_validated_assets(assets))
-    asset_descriptors = tuple(asset.descriptor() for asset in verified_assets)
-    document_bytes = _canonical_json_bytes(docling_document)
-    content_ir_sha256 = _sha256_bytes(document_bytes)
-    frozen_envelope = json.loads(json.dumps(envelope, ensure_ascii=False))
-    frozen_envelope["schema_version"] = CANONICAL_SCHEMA_VERSION
-    frozen_envelope["content_ir"] = {
-        "kind": "DoclingDocument",
-        "relative_path": _DOCUMENT_FILE,
-        "sha256": content_ir_sha256,
-    }
-    declared_assets = frozen_envelope.get("assets")
-    if declared_assets not in (None, list(asset_descriptors)):
-        raise ValidationError(
-            "Knowledge canonical asset manifest does not match its payloads.",
-            error_code="knowledge_canonical_asset_integrity_failed",
-        )
-    frozen_envelope["assets"] = list(asset_descriptors)
-    envelope_bytes = _canonical_json_bytes(frozen_envelope)
-    return _CanonicalBundleMaterial(
-        envelope_bytes=envelope_bytes,
-        document_bytes=document_bytes,
-        envelope_sha256=_sha256_bytes(envelope_bytes),
-        content_ir_sha256=content_ir_sha256,
-        assets=verified_assets,
-        asset_descriptors=asset_descriptors,
-    )
-
-
-def _write_canonical_directory(
-    directory: Path,
-    material: _CanonicalBundleMaterial,
-) -> None:
-    directory.mkdir(parents=False, exist_ok=False)
-    compressor = zstandard.ZstdCompressor(level=7, write_checksum=True)
-    for asset in material.assets:
-        asset_path = directory.joinpath(*Path(asset.relative_path).parts)
-        asset_path.parent.mkdir(parents=True, exist_ok=True)
-        _write_file_fsynced(asset_path, asset.payload)
-    _write_file_fsynced(
-        directory / _ENVELOPE_FILE,
-        compressor.compress(material.envelope_bytes),
-    )
-    _write_file_fsynced(
-        directory / _DOCUMENT_FILE,
-        compressor.compress(material.document_bytes),
-    )
-    _write_file_fsynced(
-        directory / _MANIFEST_FILE,
-        _canonical_json_bytes(
-            {
-                "schema_version": CANONICAL_SCHEMA_VERSION,
-                "envelope_file": _ENVELOPE_FILE,
-                "envelope_sha256": material.envelope_sha256,
-                "content_ir_file": _DOCUMENT_FILE,
-                "content_ir_sha256": material.content_ir_sha256,
-                "assets": list(material.asset_descriptors),
-            }
-        ),
-    )
-
-
-def _canonical_json_bytes(value: Any) -> bytes:
-    try:
-        payload = json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-    except (TypeError, ValueError) as exc:
-        raise ValidationError("Knowledge canonical content is not valid JSON.") from exc
-    if len(payload) > MAX_CANONICAL_JSON_BYTES:
-        raise ValidationError("Knowledge canonical content exceeds the supported size.")
-    return payload
-
-
-def _decompress_bounded(payload: bytes) -> bytes:
-    value = zstandard.ZstdDecompressor().decompress(
-        payload,
-        max_output_size=MAX_CANONICAL_JSON_BYTES,
-    )
-    if len(value) > MAX_CANONICAL_JSON_BYTES:
-        raise ValueError("canonical payload too large")
-    return value
 
 
 def _read_bounded(path: Path, maximum_bytes: int) -> bytes:
@@ -596,90 +434,6 @@ def _read_bounded(path: Path, maximum_bytes: int) -> bytes:
     return payload
 
 
-def _validated_assets(assets: Sequence[CanonicalAsset]) -> tuple[CanonicalAsset, ...]:
-    if isinstance(assets, (str, bytes, bytearray)):
-        raise ValidationError("Knowledge canonical assets are invalid.")
-    ordered = tuple(sorted(assets, key=lambda asset: asset.relative_path))
-    try:
-        descriptors = _validated_asset_descriptors(
-            [asset.descriptor() for asset in ordered]
-        )
-    except ValueError as exc:
-        raise ValidationError("Knowledge canonical assets are invalid.") from exc
-    if descriptors != [asset.descriptor() for asset in ordered]:
-        raise ValidationError("Knowledge canonical assets are invalid.")
-    for asset in ordered:
-        if (
-            not isinstance(asset.payload, bytes)
-            or len(asset.payload) != asset.size
-            or _sha256_bytes(asset.payload) != asset.sha256
-        ):
-            raise ValidationError(
-                "Knowledge canonical asset failed integrity validation.",
-                error_code="knowledge_canonical_asset_integrity_failed",
-            )
-    return ordered
-
-
-def _validated_asset_descriptors(value: Any) -> list[dict[str, Any]]:
-    if not isinstance(value, list):
-        raise ValueError("asset descriptors")
-    descriptors: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    total_size = 0
-    for item in value:
-        if not isinstance(item, dict) or set(item) != {
-            "relative_path",
-            "media_type",
-            "sha256",
-            "size",
-        }:
-            raise ValueError("asset descriptor")
-        relative_path = item.get("relative_path")
-        media_type = item.get("media_type")
-        digest = item.get("sha256")
-        size = item.get("size")
-        if (
-            not isinstance(relative_path, str)
-            or not isinstance(media_type, str)
-            or not isinstance(digest, str)
-            or type(size) is not int
-            or size < 1
-        ):
-            raise ValueError("asset descriptor fields")
-        if len(digest) != 64 or any(
-            character not in "0123456789abcdef" for character in digest
-        ):
-            raise ValueError("asset digest")
-        relative = PurePosixPath(relative_path)
-        if (
-            relative.as_posix() != relative_path
-            or relative.is_absolute()
-            or len(relative.parts) != 2
-            or relative.parts[0] != "assets"
-            or not relative.parts[1].startswith(f"{digest}.")
-            or relative.parts[1].split(".")[-1] not in {"jpg", "png"}
-            or media_type not in {"image/jpeg", "image/png"}
-            or relative_path in seen
-        ):
-            raise ValueError("asset descriptor identity")
-        total_size += size
-        if total_size > MAX_CANONICAL_ASSETS_BYTES:
-            raise ValueError("asset total size")
-        seen.add(relative_path)
-        descriptors.append(
-            {
-                "relative_path": relative_path,
-                "media_type": media_type,
-                "sha256": digest,
-                "size": size,
-            }
-        )
-    if descriptors != sorted(descriptors, key=lambda item: item["relative_path"]):
-        raise ValueError("asset descriptor order")
-    return descriptors
-
-
 def _verify_stored_assets(directory: Path, assets: list[dict[str, Any]]) -> None:
     assets_root = directory / "assets"
     expected_paths: set[Path] = set()
@@ -690,7 +444,7 @@ def _verify_stored_assets(directory: Path, assets: list[dict[str, Any]]) -> None
             raise ValueError("asset containment")
         if path.stat().st_size != descriptor["size"]:
             raise ValueError("asset size")
-        if _sha256_file(path) != descriptor["sha256"]:
+        if bundle_format.sha256_file(path) != descriptor["sha256"]:
             raise ValueError("asset hash")
         expected_paths.add(path.resolve())
     if not assets_root.exists():
@@ -740,13 +494,6 @@ def _path_is_link_like(path: Path) -> bool:
     return path.is_symlink() or bool(is_junction and is_junction())
 
 
-def _write_file_fsynced(path: Path, payload: bytes) -> None:
-    with path.open("xb") as stream:
-        stream.write(payload)
-        stream.flush()
-        os.fsync(stream.fileno())
-
-
 def _safe_source_suffix(suffix: str) -> str:
     normalized = suffix.casefold()
     if normalized == ".jpeg":
@@ -761,15 +508,3 @@ def _safe_source_suffix(suffix: str) -> str:
 def _require_sha256(value: str) -> None:
     if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
         raise ValidationError("Knowledge content digest is invalid.")
-
-
-def _sha256_bytes(payload: bytes) -> str:
-    return hashlib.sha256(payload).hexdigest()
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
