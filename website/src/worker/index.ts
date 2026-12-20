@@ -59,6 +59,23 @@ async function readDownloadRequest(request: Request): Promise<RawDownloadRequest
   return { contact: form?.get("contact"), edition: form?.get("edition") ?? undefined };
 }
 
+function persistDownloadContact(db: D1Database, parsedContact: DownloadContact, request: Request) {
+  return db.prepare(
+    `INSERT OR IGNORE INTO xenix_download_contacts
+      (id, contact, contact_type, created_at, user_agent, cf_country)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      crypto.randomUUID(),
+      parsedContact.contact,
+      parsedContact.contactType,
+      new Date().toISOString(),
+      request.headers.get("user-agent"),
+      request.cf?.country ?? null,
+    )
+    .run();
+}
+
 app.use(
   "*",
   cors({
@@ -121,20 +138,7 @@ app.post("/xenix/download", async (c) => {
   }
 
   try {
-    await c.env.DB.prepare(
-      `INSERT OR IGNORE INTO xenix_download_contacts
-        (id, contact, contact_type, created_at, user_agent, cf_country)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        crypto.randomUUID(),
-        parsedContact.contact,
-        parsedContact.contactType,
-        new Date().toISOString(),
-        c.req.header("user-agent") ?? null,
-        c.req.raw.cf?.country ?? null,
-      )
-      .run();
+    await persistDownloadContact(c.env.DB, parsedContact, c.req.raw);
   } catch (error) {
     console.warn("Failed to save Xenix download contact", error);
     return c.json(
