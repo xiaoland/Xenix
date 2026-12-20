@@ -212,30 +212,34 @@ def _extract_opencv(archive: Path, destination: Path) -> Path:
     """Extract the locked OpenCV self-extractor without waiting indefinitely."""
 
     process = subprocess.Popen([str(archive), f"-o{destination}", "-y"])
-    ready_since: float | None = None
     deadline = time.monotonic() + 120
     try:
-        while True:
-            root = _opencv_root(destination)
-            returncode = process.poll()
-            if returncode is not None:
-                if root is None:
-                    raise RuntimeError("Locked OpenCV self-extractor did not produce its SDK.")
-                if returncode != 0:
-                    raise RuntimeError("Locked OpenCV self-extractor failed.")
-                return root
-            if root is not None and ready_since is None:
-                ready_since = time.monotonic()
-            elif root is not None and ready_since is not None and time.monotonic() - ready_since >= 2:
-                _stop_opencv_extractor(process)
-                return root
-            if time.monotonic() >= deadline:
-                raise RuntimeError("Locked OpenCV self-extractor timed out.")
-            time.sleep(0.2)
+        return _await_opencv_sdk(process, destination, deadline)
     finally:
         if process.poll() is None:
             process.kill()
             process.wait(timeout=10)
+
+
+def _await_opencv_sdk(process: subprocess.Popen[bytes], destination: Path, deadline: float) -> Path:
+    ready_since: float | None = None
+    while True:
+        root = _opencv_root(destination)
+        returncode = process.poll()
+        if returncode is not None:
+            if root is None:
+                raise RuntimeError("Locked OpenCV self-extractor did not produce its SDK.")
+            if returncode != 0:
+                raise RuntimeError("Locked OpenCV self-extractor failed.")
+            return root
+        if root is not None and ready_since is None:
+            ready_since = time.monotonic()
+        elif root is not None and ready_since is not None and time.monotonic() - ready_since >= 2:
+            _stop_opencv_extractor(process)
+            return root
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Locked OpenCV self-extractor timed out.")
+        time.sleep(0.2)
 
 
 def _stop_opencv_extractor(process: subprocess.Popen[bytes]) -> None:

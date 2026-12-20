@@ -94,20 +94,7 @@ def stage_runtime(
     shutil.copytree(build.inputs.recognition_model, models / "PP-OCRv6_medium_rec")
     shutil.copy2(notices, runtime)
 
-    licenses = runtime / "licenses"
-    licenses.mkdir()
-    paddle_license = find_runtime_file(build.source, "LICENSE")
-    shutil.copy2(paddle_license, licenses / "PaddleOCR-LICENSE.txt")
-    shutil.copy2(paddle_license, licenses / "Paddle-Inference-LICENSE.txt")
-    shutil.copy2(find_runtime_file(build.inputs.opencv_sdk, "LICENSE"), licenses / "OpenCV-LICENSE.txt")
-    shutil.copy2(
-        find_runtime_file(build.source / "deploy" / "cpp_infer" / "third_party" / "abseil-cpp", "LICENSE"),
-        licenses / "Abseil-LICENSE.txt",
-    )
-    shutil.copy2(
-        find_runtime_file(build.source / "deploy" / "cpp_infer" / "third_party" / "nlohmann", "LICENSE.MIT"),
-        licenses / "nlohmann-json-LICENSE.txt",
-    )
+    _stage_license_notices(runtime, build.source, build.inputs.opencv_sdk)
 
     files = [manifest_entry(path, runtime) for path in sorted(runtime.rglob("*")) if path.is_file()]
     manifest = {
@@ -133,6 +120,22 @@ def stage_runtime(
     )
     return runtime
 
+
+def _stage_license_notices(runtime: Path, source: Path, opencv_sdk: Path) -> None:
+    licenses = runtime / "licenses"
+    licenses.mkdir()
+    paddle_license = find_runtime_file(source, "LICENSE")
+    shutil.copy2(paddle_license, licenses / "PaddleOCR-LICENSE.txt")
+    shutil.copy2(paddle_license, licenses / "Paddle-Inference-LICENSE.txt")
+    shutil.copy2(find_runtime_file(opencv_sdk, "LICENSE"), licenses / "OpenCV-LICENSE.txt")
+    shutil.copy2(
+        find_runtime_file(source / "deploy" / "cpp_infer" / "third_party" / "abseil-cpp", "LICENSE"),
+        licenses / "Abseil-LICENSE.txt",
+    )
+    shutil.copy2(
+        find_runtime_file(source / "deploy" / "cpp_infer" / "third_party" / "nlohmann", "LICENSE.MIT"),
+        licenses / "nlohmann-json-LICENSE.txt",
+    )
 
 def manifest_entry(path: Path, root: Path) -> dict[str, object]:
     return {
