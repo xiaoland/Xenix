@@ -3,122 +3,136 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session
 
 from ...exceptions import ValidationError, report_exception
 from ..artifact_service import ArtifactService, RegisterArtifactInput
-from ..knowledge_content_store import KnowledgeContentStore
+from ..knowledge_canonical import CanonicalIdentity
+from ..knowledge_content_store import KnowledgeContentStore, StoredKnowledgeSource
 from ..knowledge_pipeline import MAX_SOURCE_BYTES, FileProbe, FileProbeResult
-from ..storage.models import ArtifactKind, ArtifactRow, utc_now
-from ..storage.repositories import KnowledgeRepository
+from ..storage.identity import reserve_ids
+from ..storage.models import (
+    ArtifactKind,
+    ArtifactRow,
+    KnowledgeDocumentRow,
+    KnowledgeImportRow,
+    utc_now,
+)
+from .attempts import ImportAttempts
 
 LOGGER = logging.getLogger(__name__)
 
 
-def prepare_source_snapshot(
-    import_id: int,
-    *,
-    session_factory: sessionmaker[Any],
-    knowledge_repo: KnowledgeRepository,
-    artifacts: ArtifactService,
-    store: KnowledgeContentStore,
-    probe: FileProbe,
-    take_source_path: Callable[[int], Path | None],
-    advance: Callable[..., bool],
-    log_event: Callable[..., None],
-    raise_if_cancelled: Callable[[int], None],
-    next_attempt_number: Callable[..., int],
-    corpus_changed_notifier: Callable[[str], object] | None,
-) -> tuple[Path, FileProbeResult, dict[str, Any]] | None:
-    if not advance(import_id, status="running", phase="snapshot"):
-        return None
-    log_event(
-        import_id,
-        phase="snapshot",
-        event_code="source_snapshot_started",
-    )
-    with session_factory() as session:
-        row = knowledge_repo.get_import(session, import_id)
-        if row is None or row.status == "cancelled":
-            return None
-        artifact = session.get(ArtifactRow, row.source_artifact_id) if row.source_artifact_id else None
-        existing_artifact_path = Path(artifact.absolute_path) if artifact is not None else None
-        expected_sha256 = row.source_sha256
+@dataclass(frozen=True)
+class SourceSnapshots:
+    """Register the immutable source once. Retries verify the registered snapshot."""
 
-    if artifact is None:
-        source_reference = take_source_path(import_id)
-        if source_reference is None:
-            raise ValidationError(
-                "Select the source file again to retry this import.",
-                error_code="knowledge_source_reselection_required",
-                retryable=True,
-            )
-        raise_if_cancelled(import_id)
-        snapshot = store.snapshot_source(
-            source_reference,
-            maximum_bytes=MAX_SOURCE_BYTES,
+    attempts: ImportAttempts
+    artifacts: ArtifactService
+    store: KnowledgeContentStore
+    probe: FileProbe
+    corpus_changed_notifier: Callable[[str], object] | None
+
+    def prepare(self, import_id: int) -> tuple[Path, CanonicalIdentity] | None:
+        if not self.attempts.advance(import_id, status="running", phase="snapshot"):
+            return None
+        self.attempts.log_event(
+            import_id,
+            phase="snapshot",
+            event_code="source_snapshot_started",
         )
-        authoritative = probe.probe(snapshot.path)
-        raise_if_cancelled(import_id)
-        with session_factory() as session:
-            row = knowledge_repo.get_import(session, import_id)
+        with self.attempts.sessions() as session:
+            row = self.attempts.repository.get_import(session, import_id)
             if row is None or row.status == "cancelled":
                 return None
-            existing = knowledge_repo.get_document_by_source_sha256(
+            artifact = session.get(ArtifactRow, row.source_artifact_id) if row.source_artifact_id else None
+            existing_artifact_path = Path(artifact.absolute_path) if artifact is not None else None
+            expected_sha256 = row.source_sha256
+
+        if artifact is None:
+            source_reference = self.attempts.take_source_path(import_id)
+            if source_reference is None:
+                raise ValidationError(
+                    "Select the source file again to retry this import.",
+                    error_code="knowledge_source_reselection_required",
+                    retryable=True,
+                )
+            self.attempts.raise_if_cancelled(import_id)
+            snapshot = self.store.snapshot_source(
+                source_reference,
+                maximum_bytes=MAX_SOURCE_BYTES,
+            )
+            authoritative = self.probe.probe(snapshot.path)
+            self.attempts.raise_if_cancelled(import_id)
+            if not self._register(import_id, snapshot, authoritative):
+                return None
+            self.attempts.log_event(
+                import_id,
+                phase="snapshot",
+                event_code="source_snapshot_published",
+            )
+            source_path = snapshot.path
+            probed = authoritative
+        else:
+            if expected_sha256 is None or existing_artifact_path is None:
+                raise ValidationError("Knowledge import identity is incomplete.")
+            source = self.store.verify_source_snapshot(
+                existing_artifact_path,
+                expected_sha256=expected_sha256,
+            )
+            source_path = source.path
+            probed = self.probe.probe(source_path)
+            self.attempts.log_event(
+                import_id,
+                phase="snapshot",
+                event_code="source_snapshot_verified",
+            )
+
+        self.attempts.advance(import_id, status="running", phase="probing")
+        self.attempts.log_event(import_id, phase="probing", event_code="source_probed")
+        with self.attempts.sessions() as session:
+            row = self.attempts.repository.get_import(session, import_id)
+            if row is None or row.status == "cancelled" or not row.source_artifact_id:
+                return None
+            if not row.planned_document_id or not row.source_sha256:
+                raise ValidationError("Knowledge import identity is incomplete.")
+        self.attempts.raise_if_cancelled(import_id)
+        identity = CanonicalIdentity(
+            library_id=row.library_id,
+            document_id=row.planned_document_id,
+            import_id=row.id,
+            canonical_generation_id=reserve_ids(self.attempts.sessions)[0],
+            source_artifact_id=row.source_artifact_id,
+            source_sha256=row.source_sha256,
+            source_format=row.source_format,
+            media_type=probed.media_type,
+            title=Path(row.original_file_name).stem,
+            display_name=row.original_file_name,
+            attempt_number=row.attempt_number,
+        )
+        return source_path, identity
+
+    def _register(self, import_id: int, snapshot: StoredKnowledgeSource, authoritative: FileProbeResult) -> bool:
+        with self.attempts.sessions() as session:
+            row = self.attempts.repository.get_import(session, import_id)
+            if row is None or row.status == "cancelled":
+                return False
+            existing = self.attempts.repository.get_document_by_source_sha256(
                 session,
                 library_id=row.library_id,
                 source_sha256=snapshot.sha256,
                 include_inactive=True,
             )
             if existing is not None:
-                was_inactive = not existing.active
-                if was_inactive:
-                    existing.active = True
-                    existing.updated_at = utc_now()
-                    session.add(existing)
-                row.attempt_number = next_attempt_number(
-                    session,
-                    planned_document_id=existing.id,
-                    excluding_import_id=row.id,
-                )
-                row.status = "reused"
-                row.phase = "completed"
                 row.source_sha256 = snapshot.sha256
                 row.source_format = authoritative.source_format
-                row.planned_document_id = existing.id
-                row.document_id = existing.id
-                row.source_artifact_id = existing.source_artifact_id
-                row.canonical_generation_id = existing.canonical_generation_id
-                row.reused_existing = True
                 row.retryable = False
-                row.updated_at = utc_now()
-                knowledge_repo.save_import(session, row)
-                session.commit()
-                log_event(
-                    import_id,
-                    phase="completed",
-                    event_code=(
-                        "document_reactivated"
-                        if was_inactive
-                        else "document_reused"
-                    ),
-                )
-                if was_inactive and corpus_changed_notifier is not None:
-                    try:
-                        corpus_changed_notifier(row.library_id)
-                    except Exception as exc:
-                        report_exception(exc)
-                        LOGGER.warning(
-                            "Knowledge index notification deferred to startup recovery",
-                            extra={
-                                "event_name": "knowledge.index.notification_deferred"
-                            },
-                        )
-                return None
-            artifact = artifacts.register_artifact_in_session(
+                self._reuse(session, row, existing)
+                return False
+            artifact = self.artifacts.register_artifact_in_session(
                 session,
                 RegisterArtifactInput(
                     title=row.original_file_name,
@@ -137,49 +151,32 @@ def prepare_source_snapshot(
             row.source_artifact_id = artifact.id
             row.phase = "probing"
             row.updated_at = utc_now()
-            knowledge_repo.save_import(session, row)
+            self.attempts.repository.save_import(session, row)
             session.commit()
-        log_event(
-            import_id,
-            phase="snapshot",
-            event_code="source_snapshot_published",
-        )
-        source_path = snapshot.path
-        probed = authoritative
-    else:
-        if expected_sha256 is None or existing_artifact_path is None:
-            raise ValidationError("Knowledge import identity is incomplete.")
-        source = store.verify_source_snapshot(
-            existing_artifact_path,
-            expected_sha256=expected_sha256,
-        )
-        source_path = source.path
-        probed = probe.probe(source_path)
-        log_event(
-            import_id,
-            phase="snapshot",
-            event_code="source_snapshot_verified",
-        )
+        return True
 
-    advance(import_id, status="running", phase="probing")
-    log_event(import_id, phase="probing", event_code="source_probed")
-    with session_factory() as session:
-        row = knowledge_repo.get_import(session, import_id)
-        if row is None or row.status == "cancelled" or not row.source_artifact_id:
-            return None
-        identity_values = {
-            "library_id": row.library_id,
-            "document_id": row.planned_document_id,
-            "import_id": row.id,
-            "source_artifact_id": row.source_artifact_id,
-            "source_sha256": row.source_sha256,
-            "source_format": row.source_format,
-            "display_name": row.original_file_name,
-            "attempt_number": row.attempt_number,
-        }
-    if not identity_values["document_id"] or not identity_values["source_sha256"]:
-        raise ValidationError("Knowledge import identity is incomplete.")
-    return source_path, probed, identity_values
+    def _reuse(self, session: Session, row: KnowledgeImportRow, existing: KnowledgeDocumentRow) -> None:
+        import_id = row.id
+        was_inactive = not existing.active
+        if was_inactive:
+            existing.active = True
+            existing.updated_at = utc_now()
+            session.add(existing)
+        self.attempts.reuse_document(session, row, existing)
+        self.attempts.log_event(
+            import_id,
+            phase="completed",
+            event_code=("document_reactivated" if was_inactive else "document_reused"),
+        )
+        if was_inactive and self.corpus_changed_notifier is not None:
+            try:
+                self.corpus_changed_notifier(row.library_id)
+            except Exception as exc:
+                report_exception(exc)
+                LOGGER.warning(
+                    "Knowledge index notification deferred to startup recovery",
+                    extra={"event_name": "knowledge.index.notification_deferred"},
+                )
 
 
 def path_is_lexically_within(candidate: Path, root: Path) -> bool:
@@ -187,7 +184,7 @@ def path_is_lexically_within(candidate: Path, root: Path) -> bool:
         absolute_candidate = Path(os.path.abspath(candidate.expanduser()))
         absolute_root = Path(os.path.abspath(root.expanduser()))
         absolute_candidate.relative_to(absolute_root)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
     return True
 

@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.services.artifact_service import ArtifactService
-from xenix.services.knowledge_import_service import KnowledgeImportService
+from xenix.services.knowledge_import_service import ImportExecution, KnowledgeImportService
 from xenix.services.knowledge_import_worker import InlineKnowledgeImportWorkerRunner, read_worker_result
 from xenix.services.storage import StorageBootstrapService
 from xenix.services.storage.layout import (
@@ -80,7 +80,9 @@ def test_standalone_import_processes_next_file_after_failure_cannot_be_recorded(
         session_factory=storage.session_factory,
         artifact_service=ArtifactService(storage.session_factory),
         knowledge_repository=repository,
-        worker_runner=InlineKnowledgeImportWorkerRunner(app_paths),
+        execution=ImportExecution(
+            worker_runner=InlineKnowledgeImportWorkerRunner(app_paths),
+        ),
     )
     try:
         first = tmp_path / "first.txt"

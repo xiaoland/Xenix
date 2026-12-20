@@ -8,7 +8,7 @@ from xenix.exceptions import ValidationError
 from xenix.services.artifact_service import ArtifactService
 from xenix.services.job_scheduler import JobScheduler
 from xenix.services.knowledge_derivation_service import KnowledgeDerivationService
-from xenix.services.knowledge_import_service import ImportCompletion, KnowledgeImportService
+from xenix.services.knowledge_import_service import ImportExecution, ImportCompletion, KnowledgeImportService
 from xenix.services.knowledge_import_worker import InlineKnowledgeImportWorkerRunner
 from xenix.services.knowledge_index_service import KnowledgeIndexService
 from xenix.services.knowledge_job_handlers import KnowledgeDerivationHandler, KnowledgeImportHandler
@@ -27,8 +27,10 @@ def import_document(app_paths, storage, tmp_path):
         session_factory=storage.session_factory,
         artifact_service=ArtifactService(storage.session_factory),
         knowledge_repository=KnowledgeRepository(),
-        worker_runner=InlineKnowledgeImportWorkerRunner(app_paths),
-        start_worker=False,
+        execution=ImportExecution(
+            worker_runner=InlineKnowledgeImportWorkerRunner(app_paths),
+            start_worker=False,
+        ),
     )
 
     def submit(name):
@@ -49,7 +51,9 @@ def test_queued_import_without_automatic_ocr_cancels_both_records(app_paths, sto
     imports = KnowledgeImportService(
         paths=app_paths, session_factory=storage.session_factory,
         artifact_service=ArtifactService(storage.session_factory), knowledge_repository=KnowledgeRepository(),
-        scheduler=scheduler,
+        execution=ImportExecution(
+            scheduler=scheduler,
+        ),
     )
     scheduler.register_handler(KnowledgeImportHandler(imports))
     try:

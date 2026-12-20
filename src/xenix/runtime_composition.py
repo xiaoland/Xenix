@@ -15,7 +15,7 @@ from .services.embedding_service import EmbeddingService, EmbeddingSettingsSourc
 from .services.job_service import JobQueryService
 from .services.knowledge_derivation_service import KnowledgeDerivationService
 from .services.knowledge_document_lifecycle_service import KnowledgeDocumentLifecycleService
-from .services.knowledge_import_service import KnowledgeImportService
+from .services.knowledge_import_service import ImportExecution, KnowledgeImportService
 from .services.knowledge_index_service import KnowledgeIndexService
 from .services.knowledge_task_query import KnowledgeTaskQueryService
 from .services.llm import LLMService
@@ -89,8 +89,10 @@ def build_runtime_services(
         knowledge_repository=KnowledgeRepository(),
         canonical_ready_notifier=derivation.enqueue_generation,
         corpus_changed_notifier=index.notify_corpus_changed,
-        scheduler=scheduler,
-        automatic_ocr=managed.automatic_ocr if managed else None,
+        execution=ImportExecution(
+            scheduler=scheduler,
+            automatic_ocr=managed.automatic_ocr if managed else None,
+        ),
     )
     lifetime.add_cleanup("knowledge_import_service", imports.shutdown)
     documents = KnowledgeDocumentLifecycleService(
