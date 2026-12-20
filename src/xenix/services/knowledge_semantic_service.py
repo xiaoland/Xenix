@@ -35,7 +35,7 @@ from .storage.knowledge_projection import (
 )
 from .storage.identity import reserve_ids
 from .storage.models import KnowledgeVectorGenerationRow
-from .storage.repositories.knowledge import KnowledgeRepository
+from .storage.repositories.knowledge_index import KnowledgeIndexRepository
 
 LOGGER = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ class KnowledgeSemanticService:
         self._session_factory = session_factory
         self._embedding_service = embedding_service
         self._vector_store = vector_store
-        self._repository = KnowledgeRepository()
+        self._repository = KnowledgeIndexRepository()
         self._storage_maintenance = KnowledgeStorageMaintenance(
             session_factory,
             vector_store=vector_store,

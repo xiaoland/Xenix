@@ -13,7 +13,7 @@ from .knowledge_vector_store import (
     LanceKnowledgeVectorStore,
 )
 from .storage.models import KnowledgeVectorGenerationRow
-from .storage.repositories.knowledge import KnowledgeRepository
+from .storage.repositories.knowledge_index import KnowledgeIndexRepository
 
 _DEFAULT_STALE_STAGING_SECONDS = 24 * 60 * 60
 
@@ -48,7 +48,7 @@ class KnowledgeStorageMaintenance:
         self._vector_store = vector_store
         self._stale_staging_seconds = stale_staging_seconds
         self._clock = clock
-        self._repository = KnowledgeRepository()
+        self._repository = KnowledgeIndexRepository()
 
     def cleanup(self) -> KnowledgeStorageCleanupResult:
         """Remove only projections whose vector ownership can be proven locally."""

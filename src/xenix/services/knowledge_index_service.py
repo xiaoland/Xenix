@@ -27,7 +27,7 @@ from .knowledge_indexes import (
 )
 from .knowledge_semantic_service import KnowledgeSemanticService
 from .storage.models import JobDomain, KnowledgeIndexTaskRow, utc_now
-from .storage.repositories.knowledge import KnowledgeRepository
+from .storage.repositories.knowledge_index import KnowledgeIndexRepository
 
 if TYPE_CHECKING:
     from .job_scheduler import JobScheduler
@@ -53,7 +53,7 @@ class KnowledgeIndexService:
         self._semantic = semantic_service
         self._embedding = embedding_service
         self._embedding_settings = embedding_settings_source
-        self._repository = KnowledgeRepository()
+        self._repository = KnowledgeIndexRepository()
         self._scheduler = scheduler
         self._queue: queue.Queue[int | object] = queue.Queue()
         self._status_executor = ThreadPoolExecutor(
