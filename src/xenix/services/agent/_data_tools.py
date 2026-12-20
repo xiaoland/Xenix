@@ -16,6 +16,7 @@ from ..data_transform import (
     DataQueryInput,
     DatasetSqlBinding,
     DataTransformInput,
+    SqlColumn,
 )
 from ..dataset_contracts import (
     DatasetDerivationInput,
@@ -40,7 +41,7 @@ from .tool_inputs import (
     DataTokenizeInput,
     DataTransformInput as DataTransformToolInput,
 )
-from .tool_results import DatasetReceipt, FeatureSelection, QueryTable, TableResult
+from .tool_results import DatasetReceipt, FeatureSelection, QueryTable, SkippedCleaning, TableResult
 
 if TYPE_CHECKING:
     from ...config import AppPaths
@@ -104,7 +105,7 @@ class DataTools:
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
         name = input_data.name or f"{dataset.name} cleaned"
         if not input_data.operations:
-            report: dict[str, Any] = {
+            report: SkippedCleaning = {
                 "row_count_before": None,
                 "row_count_after": None,
                 "rows_removed": 0,
@@ -156,7 +157,7 @@ class DataTools:
         payload["source_dataset_id"] = dataset.id
         payload["scope"] = "whole_dataset"
         payload["holdout_safe_model_preparation"] = False
-        payload["cleaning_report"] = dict(clean_result.report)
+        payload["cleaning_report"] = clean_result.report
         return self._tabular_tool_success("data.clean", payload)
 
     def clean_metadata(
@@ -205,12 +206,7 @@ class DataTools:
                 stopword_resources=stopword_resources,
             )
         )
-        raw_row_count = tokenize_result.report.get("output_row_count", 0)
-        row_count = (
-            raw_row_count
-            if isinstance(raw_row_count, int) and not isinstance(raw_row_count, bool)
-            else 0
-        )
+        row_count = tokenize_result.report["output_row_count"]
         payload = self._register_generated_dataset_result(
             context,
             output_path=Path(tokenize_result.output_path),
@@ -411,23 +407,16 @@ class DataTools:
             )
         return bindings
 
-    def _query_columns_payload(self, columns: list[dict[str, str]]) -> dict[str, Any]:
-        rows = [
-            [
-                str(column.get("name") or ""),
-                str(column.get("type") or ""),
-                index,
-            ]
-            for index, column in enumerate(columns)
-        ]
+    def _query_columns_payload(self, columns: list[SqlColumn]) -> dict[str, Any]:
+        rows = [[column["name"], column["type"], index] for index, column in enumerate(columns)]
         return self._compact_table(["name", "type", "index"], rows)
 
     def _query_rows_payload(
         self,
         rows: list[dict[str, Any]],
-        columns: list[dict[str, str]],
+        columns: list[SqlColumn],
     ) -> dict[str, Any]:
-        column_names = [str(column.get("name") or "") for column in columns]
+        column_names = [column["name"] for column in columns]
         data = [[row.get(column_name) for column_name in column_names] for row in rows]
         return {
             "_schema": {column_name: index for index, column_name in enumerate(column_names)},

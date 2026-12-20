@@ -58,6 +58,7 @@ class DataTokenizationService:
         self._paths = paths
 
     def tokenize_dataset(self, input_data: TokenizeDatasetInput) -> TokenizeDatasetResult:
+        """按 TokenizationReport 的行粒度生成独立 CSV，调用方负责登记。旧中文配置只支持单词且不接受自定义资源。"""
         started_at = perf_counter()
         with start_span("data.tokenize"):
             source_path = Path(input_data.source_path).expanduser()

@@ -49,6 +49,8 @@ Successful guidance reads remain useful as a history projection for the next pro
 
 The Agent owns task-dependent choices; domain services own executing those choices and retaining the state needed to reuse them. A Tool should expose coherent strategies rather than silently making business choices inside a fixed workflow. Defaults are conveniences whose meaning is discoverable, not substitutes for caller control. Optional strategy details belong in on-demand metadata, not every initial Tool definition.
 
+数据工具以 `DatasetReceipt` 和 `QueryTable` 声明对外结果。`data.query` 在当前进程返回有限预览，`data.transform` 在预处理进程生成完整 Parquet，二者通过 `DatasetSqlPlanner` 解析数据源和 SQL。变换、清洗和分词的报告沿用各自服务回执，数据集登记和溯源仍由调用工具完成。空清洗计划直接复用数据集，行数未经测量时为 null。
+
 Reusable objects must carry their declared execution recipe. A text analyzer retains the selected segmentation/feature strategy, filtering options, explicit resources, learned vocabulary and classifier, so applying it to another batch does not depend on the Agent reconstructing earlier steps. The service fits learned transformations within each training partition. The Agent can still use `data.transform` for separate business cleaning; that SQL is not implicitly captured as part of a trained analyzer, and its output is an explicit model input.
 
 Feedback should explain the effective choice, outcome and limitations in terms the Agent can act on. A prediction with no recognized features should expose that fact alongside its output; it should not silently look like a supported prediction, disappear from the result, or terminate the tool call. Similarly, repeated validation on the same rows should be identifiable as reused evidence. Internal records, raw digests and mandatory inspection rituals are not substitutes for these decision facts.

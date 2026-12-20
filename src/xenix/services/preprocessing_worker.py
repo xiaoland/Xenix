@@ -130,13 +130,11 @@ def _execute(
     paths: AppPaths,
 ) -> dict[str, Any]:
     if operation == "data.transform":
-        from .data_transform import DataQueryTransformService, DataTransformInput
+        from .data_transform import DataTransformInput
+        from .dataset_sql_engine import DatasetSqlEngine
 
-        input_data = DataTransformInput.model_validate(payload)
-        result = DataQueryTransformService(
-            paths, worker_runner=InlinePreprocessingWorkerRunner()
-        )._transform_in_process(input_data)
-        return result.model_dump(mode="json")
+        request = DataTransformInput.model_validate(payload)
+        return DatasetSqlEngine().transform(request, paths).model_dump(mode="json")
 
     if operation == "data.clean":
         from .cleaning.contracts import CleanDatasetInput

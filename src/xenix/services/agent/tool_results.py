@@ -3,12 +3,27 @@
 TableResult 的字符串是 XTT 原文，结构化回退见 DatasetReceipt 和 QueryTable。
 """
 
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, Never, NotRequired, TypedDict
 
 from ..analysis_graph.contracts import VegaLiteMetadata, WordCloudMetadata
+from ..cleaning.reports import CleaningReport
+from ..data_tokenization_contracts import TokenizationReport
+from ..data_transform import SqlColumn, TransformReport
 
 
 type TableResult[Payload] = str | Payload
+
+
+class SkippedCleaning(TypedDict):
+    """工具收到空计划时直接复用数据集，不打开源文件。未测量的行数以空值传递。"""
+
+    row_count_before: None
+    row_count_after: None
+    rows_removed: Literal[0]
+    operations: list[Never]
+    validation_rules: list[Never]
+    warnings: list[Never]
+    no_op: Literal[True]
 
 
 class DatasetReceipt(TypedDict):
@@ -25,16 +40,16 @@ class DatasetReceipt(TypedDict):
     inspection: NotRequired[dict[str, Any]]
     input_dataset_ids: NotRequired[list[int]]
     source_dataset_id: NotRequired[int]
-    columns: NotRequired[list[dict[str, str]]]
+    columns: NotRequired[list[SqlColumn]]
     row_count: NotRequired[int]
     row_count_before: NotRequired[int | None]
     row_count_after: NotRequired[int | None]
     scope: NotRequired[str]
     holdout_safe_model_preparation: NotRequired[bool]
     message: NotRequired[str]
-    cleaning_report: NotRequired[dict[str, Any]]
-    tokenization_report: NotRequired[dict[str, Any]]
-    transform_report: NotRequired[dict[str, Any]]
+    cleaning_report: NotRequired[CleaningReport | SkippedCleaning]
+    tokenization_report: NotRequired[TokenizationReport]
+    transform_report: NotRequired[TransformReport]
 
 
 class QueryTable(TypedDict):

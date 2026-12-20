@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -70,6 +70,25 @@ class TokenizeDatasetInput(TextPreparationInput):
     id_column_indexes: list[ColumnIndex] | None = None
 
 
+class TokenizationReport(TypedDict):
+    """token_text 保留原行并追加文本和计数，token_rows 跳过空行并以一基行号和词序号展开。
+
+    tokenized_row_count 统计有词的源行。多语言配置还记录实际使用的准备规格和质量指标。
+    """
+
+    text_column: str
+    id_columns: list[str]
+    output: Literal["token_text", "token_rows"]
+    tokenizer_profile: TokenizerProfile
+    source_row_count: int
+    output_row_count: int
+    tokenized_row_count: int
+    empty_token_row_count: int
+    token_count: int
+    preparation_specification: NotRequired[dict[str, object]]
+    preparation_quality: NotRequired[dict[str, object]]
+
+
 class TokenizeDatasetResult(BaseModel):
     output_path: str
-    report: dict[str, object] = Field(default_factory=dict)
+    report: TokenizationReport

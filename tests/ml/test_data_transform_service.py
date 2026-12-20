@@ -115,4 +115,56 @@ def test_transform_materializes_final_query_or_explicit_output(monkeypatch, tmp_
     result = service.transform(DataTransformInput(bindings=[_binding(source)], sql=sql, name="totals"))
     assert pd.read_parquet(result.output_path).to_dict("records") == [{"total": 3, "label": ";"}]
     assert result.row_count == 1
+    assert result.validation_summary["result_selection"] == "final_query_or_output_relation"
+    assert result.transform_report["bindings"] == [{"alias": "input", "dataset_id": 101}]
+    assert result.transform_report["validation_summary"] == result.validation_summary
     assert source.read_bytes() == before
+
+
+def test_query_and_transform_share_indexed_projection_but_only_query_limits_rows(app_paths, tmp_path):
+    from xenix.services.preprocessing_worker import InlinePreprocessingWorkerRunner
+
+    source = tmp_path / "columns.parquet"
+    pd.DataFrame({"value": [2, 5, 3]}).to_parquet(source)
+    binding = _binding(source)
+    binding.alias = "  Items "
+    service = DataQueryTransformService(app_paths, worker_runner=InlinePreprocessingWorkerRunner())
+    sql = "SELECT c0 AS value FROM items ORDER BY c0;"
+    query = service.query(DataQueryInput(sql=sql, bindings=[binding], limit=1, column_reference="indexes"))
+    transform = service.transform(DataTransformInput(
+        sql=sql, bindings=[binding], name="sorted", column_reference="indexes",
+    ))
+    assert query.truncated and query.returned_row_count == 1
+    assert query.rows == [{"value": 2}]
+    assert pd.read_parquet(transform.output_path)["value"].tolist() == [2, 3, 5]
+    assert query.total_row_count == transform.row_count == 3
+    assert query.validation_summary["bindings"] == transform.validation_summary["bindings"] == ["Items"]
+    assert query.validation_summary["referenced_bindings"] == ["items"]
+    assert query.validation_summary["read_only"] and query.validation_summary["single_statement"]
+    assert not transform.validation_summary["read_only"] and not transform.validation_summary["single_statement"]
+    assert transform.transform_report["sql"] == sql[:-1]
+    assert binding.alias == "  Items "
+
+
+def test_sql_planning_enforces_mode_and_binding_rules_before_execution(tmp_path):
+    from xenix.services.dataset_sql import DatasetSqlPlanner
+
+    source = tmp_path / "bound.parquet"
+    source.touch()
+    binding = _binding(source)
+    planner = DatasetSqlPlanner()
+    sql = "CREATE TEMP TABLE output AS SELECT * FROM input; SELECT * FROM output"
+    with pytest.raises(ValidationError, match="unsupported statement"):
+        planner.prepare(DataQueryInput(bindings=[binding], sql=sql))
+    with pytest.raises(ValidationError, match="single statement"):
+        planner.prepare(DataQueryInput(bindings=[binding], sql="SELECT 1; SELECT 2"))
+    with pytest.raises(ValidationError, match="between 1 and 200"):
+        planner.prepare(DataQueryInput(bindings=[binding], sql="SELECT 1", limit=201))
+    with pytest.raises(ValidationError, match="TEMP TABLE"):
+        planner.prepare(DataTransformInput(bindings=[binding], sql="CREATE TABLE output AS SELECT 1", name="sum"))
+    for request in (
+        DataQueryInput(bindings=[binding, binding], sql="SELECT 1"),
+        DataTransformInput(bindings=[binding, binding], sql=sql, name="sum"),
+    ):
+        with pytest.raises(ValidationError, match="duplicated"):
+            planner.prepare(request)
