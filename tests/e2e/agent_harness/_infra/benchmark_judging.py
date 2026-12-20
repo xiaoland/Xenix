@@ -18,9 +18,44 @@ from .judge import judge_independence, run_judge
 
 from .benchmark_identity import sha256_text
 from .benchmark_settings import JudgeConfiguration
+from .telemetry import BenchmarkTrace
 
 
-def evaluate_judge(
+def dispatch_judge(
+    trace: BenchmarkTrace,
+    assessment: BenchmarkCaseAssessment | None,
+    run_status: BenchmarkRunStatus,
+    judge_configuration: JudgeConfiguration,
+    model_key: str,
+) -> JudgeResult:
+    try:
+        with trace.span(
+            "benchmark.judge.evaluate",
+            requested=judge_configuration.enabled,
+            provider_model=judge_configuration.model_key or "unconfigured",
+        ) as event:
+            judge_result = _evaluate_judge(
+                assessment=assessment,
+                run_status=run_status,
+                configuration=judge_configuration,
+                subject_model_key=model_key,
+            )
+            event["judge_status"] = judge_result.status.value
+    except Exception:
+        judge_result = JudgeResult(
+            required=bool(assessment and assessment.judge_required),
+            status=JudgeStatus.PROVIDER_ERROR,
+            provider_model=judge_configuration.model_key,
+            independence=judge_independence(
+                judge_model_key=judge_configuration.model_key,
+                subject_model_key=model_key,
+            ),
+            summary="judge_dispatch_error",
+        )
+    return judge_result
+
+
+def _evaluate_judge(
     *,
     assessment: BenchmarkCaseAssessment | None,
     run_status: BenchmarkRunStatus,
@@ -32,65 +67,31 @@ def evaluate_judge(
     if not assessment.judge_required:
         return JudgeResult()
     rubric_id, rubric_sha256 = _judge_rubric_identity(assessment)
+    ready = JudgeResult(
+        required=True,
+        rubric_id=rubric_id,
+        rubric_sha256=rubric_sha256,
+        provider_model=configuration.model_key,
+        independence=judge_independence(
+            judge_model_key=configuration.model_key,
+            subject_model_key=subject_model_key,
+        ),
+    )
     if run_status is not BenchmarkRunStatus.COMPLETED:
-        return _blocked_judge_result(
-            configuration=configuration,
-            subject_model_key=subject_model_key,
-            summary="subject_run_not_completed",
-            rubric_id=rubric_id,
-            rubric_sha256=rubric_sha256,
-        )
+        return replace(ready, status=JudgeStatus.BLOCKED, summary="subject_run_not_completed")
     if not assessment.integrity_passed:
-        return _blocked_judge_result(
-            configuration=configuration,
-            subject_model_key=subject_model_key,
-            summary="benchmark_integrity_invalid",
-            rubric_id=rubric_id,
-            rubric_sha256=rubric_sha256,
-        )
+        return replace(ready, status=JudgeStatus.BLOCKED, summary="benchmark_integrity_invalid")
     if not assessment.semantic_checks_passed:
-        return _blocked_judge_result(
-            configuration=configuration,
-            subject_model_key=subject_model_key,
-            summary="semantic_prerequisite_failed",
-            rubric_id=rubric_id,
-            rubric_sha256=rubric_sha256,
-        )
+        return replace(ready, status=JudgeStatus.BLOCKED, summary="semantic_prerequisite_failed")
     if assessment.judge_input is None:
-        return _blocked_judge_result(
-            configuration=configuration,
-            subject_model_key=subject_model_key,
+        return replace(
+            ready, status=JudgeStatus.BLOCKED, verdict=SemanticVerdict.INCONCLUSIVE,
             summary="insufficient_semantic_evidence",
-            verdict=SemanticVerdict.INCONCLUSIVE,
-            rubric_id=rubric_id,
-            rubric_sha256=rubric_sha256,
         )
     if configuration.setup_error is not None:
-        return JudgeResult(
-            required=True,
-            rubric_id=rubric_id,
-            rubric_sha256=rubric_sha256,
-            status=JudgeStatus.INVALID_SETUP,
-            provider_model=configuration.model_key,
-            independence=judge_independence(
-                judge_model_key=configuration.model_key,
-                subject_model_key=subject_model_key,
-            ),
-            summary=configuration.setup_error,
-        )
+        return replace(ready, status=JudgeStatus.INVALID_SETUP, summary=configuration.setup_error)
     if not configuration.enabled:
-        return JudgeResult(
-            required=True,
-            rubric_id=rubric_id,
-            rubric_sha256=rubric_sha256,
-            status=JudgeStatus.NOT_CONFIGURED,
-            provider_model=configuration.model_key,
-            independence=judge_independence(
-                judge_model_key=configuration.model_key,
-                subject_model_key=subject_model_key,
-            ),
-            summary="judge_not_configured",
-        )
+        return replace(ready, status=JudgeStatus.NOT_CONFIGURED, summary="judge_not_configured")
     judge_llm = LLMService(FrozenLLMSettingsSource(configuration.settings))
     return replace(
         run_judge(
@@ -102,30 +103,6 @@ def evaluate_judge(
         required=True,
         rubric_id=rubric_id,
         rubric_sha256=rubric_sha256,
-    )
-
-
-def _blocked_judge_result(
-    *,
-    configuration: JudgeConfiguration,
-    subject_model_key: str,
-    summary: str,
-    verdict: SemanticVerdict = SemanticVerdict.NOT_EVALUATED,
-    rubric_id: str | None = None,
-    rubric_sha256: str | None = None,
-) -> JudgeResult:
-    return JudgeResult(
-        required=True,
-        rubric_id=rubric_id,
-        rubric_sha256=rubric_sha256,
-        status=JudgeStatus.BLOCKED,
-        verdict=verdict,
-        provider_model=configuration.model_key,
-        independence=judge_independence(
-            judge_model_key=configuration.model_key,
-            subject_model_key=subject_model_key,
-        ),
-        summary=summary,
     )
 
 

@@ -17,12 +17,11 @@ from tests.e2e.agent_harness._infra.judge_calibration import (  # noqa: E402
     JudgeCalibrationError,
     load_calibration_report,
 )
+from tests.e2e.agent_harness._infra.report_input import ReportPolicyError, load_agent_reports  # noqa: E402
 from tests.e2e.agent_harness._infra.report_policy import (  # noqa: E402
-    ReportPolicyError,
     compare_report_cohorts,
     evaluate_characterization,
     evaluate_formal_acceptance,
-    load_agent_reports,
     write_policy_payload,
 )
 

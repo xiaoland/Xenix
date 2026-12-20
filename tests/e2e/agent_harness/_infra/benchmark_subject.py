@@ -282,6 +282,47 @@ class _HeadlessBenchmarkCell:
             self._storage.engine.dispose()
 
 
+def record_subject_outcome(
+    trace: BenchmarkTrace,
+    cell: Any,
+    snapshot: Any,
+    run_dataset_ids: frozenset[int],
+) -> None:
+    with trace.span("benchmark.subject.outcome") as event:
+        event["sampling_responses"] = cell.llm.sampling_responses
+        messages = list(getattr(snapshot, "messages", []))
+        results = {
+            message.tool_call_message_id: message
+            for message in messages
+            if getattr(message, "tool_call_message_id", None)
+        }
+        event["final_text"] = str(getattr(messages[-1], "text", "") or "") if messages else ""
+        event["tool_calls"] = [
+            {
+                "name": message.tool_id,
+                "provider_call_id": message.provider_call_id,
+                "arguments": message.arguments_payload,
+                **(
+                    {"raw_arguments": message.content_payload["raw_arguments"]}
+                    if "raw_arguments" in (message.content_payload or {}) else {}
+                ),
+                "status": getattr(results.get(message.id), "result_status", None),
+                "delivery": delivery_diagnostics(getattr(results.get(message.id), "value_payload", None)),
+                "failure": (
+                    results[message.id].value_payload
+                    if getattr(results.get(message.id), "result_status", None) == "failed"
+                    else None
+                ),
+            }
+            for message in messages
+            if getattr(message, "tool_id", None)
+        ]
+        event["datasets"] = [
+            {"id": dataset.id, "name": dataset.name}
+            for dataset in cell.datasets.list_datasets()
+            if dataset.id in run_dataset_ids
+        ]
+
 def open_benchmark_cell(
     *,
     execution_mode: BenchmarkExecutionMode,

@@ -30,7 +30,6 @@ from .contracts import (
     BenchmarkTurnObservation,
     BenchmarkTurnResult,
     JudgeResult,
-    JudgeStatus,
 )
 from .budgets import (
     BenchmarkBudgetController,
@@ -38,12 +37,11 @@ from .budgets import (
     BenchmarkBudgetSnapshot,
     BenchmarkBudgetStatus,
 )
-from .judge import judge_independence
 from .telemetry import BenchmarkTrace, exception_payload
 
-from .benchmark_judging import evaluate_judge, semantic_verdict
+from .benchmark_judging import dispatch_judge, semantic_verdict
 from .benchmark_settings import JudgeConfiguration, model_setup_error
-from .benchmark_subject import StreamMeasurements, benchmark_paths, delivery_diagnostics, collect_metrics, incremental_metrics, open_benchmark_cell
+from .benchmark_subject import StreamMeasurements, benchmark_paths, collect_metrics, incremental_metrics, open_benchmark_cell, record_subject_outcome
 
 
 @dataclass(frozen=True)
@@ -101,7 +99,7 @@ def run_model_cell(
         prefix="cell-", dir=temporary_parent, ignore_cleanup_errors=True
     ) as temporary_root:
         execution.run(benchmark_paths(Path(temporary_root) / "runtime"))
-        judge = execution.judge()
+        judge = dispatch_judge(trace, execution.assessment, execution.status, request.judge, identity.model_key)
     return execution.result(judge)
 
 
@@ -131,7 +129,7 @@ class _CellExecution:
                 frozenset(dataset.id for dataset in self.cell.datasets.list_datasets())
                 - self.before_dataset_ids
             )
-            self._record_subject_outcome(run_dataset_ids)
+            record_subject_outcome(self.trace, self.cell, self.measurements.snapshot, run_dataset_ids)
             self._assess(paths, run_dataset_ids)
         except Exception as exc:
             self.status = BenchmarkRunStatus.RUNTIME_ERROR
@@ -309,42 +307,6 @@ class _CellExecution:
                 self.turns[-1], result=replace(turn_result, delivery_evidence=report_evidence(index))
             )
 
-    def _record_subject_outcome(self, run_dataset_ids: frozenset[int]) -> None:
-        with self.trace.span("benchmark.subject.outcome") as event:
-            event["sampling_responses"] = self.cell.llm.sampling_responses
-            messages = list(getattr(self.measurements.snapshot, "messages", []))
-            results = {
-                message.tool_call_message_id: message
-                for message in messages
-                if getattr(message, "tool_call_message_id", None)
-            }
-            event["final_text"] = str(getattr(messages[-1], "text", "") or "") if messages else ""
-            event["tool_calls"] = [
-                {
-                    "name": message.tool_id,
-                    "provider_call_id": message.provider_call_id,
-                    "arguments": message.arguments_payload,
-                    **(
-                        {"raw_arguments": message.content_payload["raw_arguments"]}
-                        if "raw_arguments" in (message.content_payload or {}) else {}
-                    ),
-                    "status": getattr(results.get(message.id), "result_status", None),
-                    "delivery": delivery_diagnostics(getattr(results.get(message.id), "value_payload", None)),
-                    "failure": (
-                        results[message.id].value_payload
-                        if getattr(results.get(message.id), "result_status", None) == "failed"
-                        else None
-                    ),
-                }
-                for message in messages
-                if getattr(message, "tool_id", None)
-            ]
-            event["datasets"] = [
-                {"id": dataset.id, "name": dataset.name}
-                for dataset in self.cell.datasets.list_datasets()
-                if dataset.id in run_dataset_ids
-            ]
-
     def _assess(self, paths: AppPaths, run_dataset_ids: frozenset[int]) -> None:
         case = self.request.case
         try:
@@ -413,35 +375,6 @@ class _CellExecution:
                     *self.cell.integrity_checks(),
                 ),
             )
-
-    def judge(self) -> JudgeResult:
-        judge_configuration = self.request.judge
-        model_key = self.request.identity.model_key
-        try:
-            with self.trace.span(
-                "benchmark.judge.evaluate",
-                requested=judge_configuration.enabled,
-                provider_model=judge_configuration.model_key or "unconfigured",
-            ) as event:
-                judge_result = evaluate_judge(
-                    assessment=self.assessment,
-                    run_status=self.status,
-                    configuration=judge_configuration,
-                    subject_model_key=model_key,
-                )
-                event["judge_status"] = judge_result.status.value
-        except Exception:
-            judge_result = JudgeResult(
-                required=bool(self.assessment and self.assessment.judge_required),
-                status=JudgeStatus.PROVIDER_ERROR,
-                provider_model=judge_configuration.model_key,
-                independence=judge_independence(
-                    judge_model_key=judge_configuration.model_key,
-                    subject_model_key=model_key,
-                ),
-                summary="judge_dispatch_error",
-            )
-        return judge_result
 
     def result(self, judge_result: JudgeResult) -> AgentHarnessBenchmarkResult:
         identity = self.request.identity
