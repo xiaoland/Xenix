@@ -47,6 +47,7 @@ class AISettings(BaseModel):
         return LLMSettings.model_construct(providers=self.providers, **self.conversation.model_dump())
 
     def embedding_settings(self) -> EmbeddingSettings:
+        """优先沿用迁移前的 embedding_profile_key 作为向量供应商标识，否则使用当前供应商 key。"""
         selection = self.knowledge
         if not selection.fq_model_key:
             if selection.enabled:
@@ -156,7 +157,10 @@ class AISettingsService:
     def plan_change(
         self, previous: AISettings, proposed: AISettings, *, indexes: KnowledgeIndexRequests | None,
     ) -> AISettingsChange:
-        """比较两个已校验快照。仅启用新向量空间时查询索引，不写配置、不发任务。"""
+        """按 embedding_profile_from_settings 比较启用的向量空间，切换密钥不会触发重建。
+
+        只在启用或更换向量空间时查询索引。此处不写配置、不发任务。
+        """
         old = previous.embedding_settings()
         new = proposed.embedding_settings()
         before = embedding_profile_from_settings(old) if old.enabled else None

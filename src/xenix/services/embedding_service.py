@@ -220,7 +220,7 @@ class OpenAICompatibleEmbeddingService:
         return _OpenAICompatibleEmbeddingSession(
             _service=self,
             _settings=settings,
-            profile=_profile_from_settings(settings),
+            profile=embedding_profile_from_settings(settings),
         )
 
     def configured_profile(self) -> EmbeddingProfile | None:
@@ -256,7 +256,7 @@ class OpenAICompatibleEmbeddingService:
                 resolved_dimensions = len(output_batch[0])
             vectors.extend(output_batch)
 
-        profile = _profile_from_settings(settings)
+        profile = embedding_profile_from_settings(settings)
         return EmbeddingBatch(profile=profile, vectors=tuple(vectors))
 
     def _settings_snapshot(self) -> EmbeddingSettings:
@@ -568,14 +568,18 @@ def _parse_embeddings_response(
     return [by_index[index] for index in range(expected_count)]
 
 
-def _profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
+def embedding_profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
+    """从已校验的配置生成向量空间标识。供应商标识、协议、规范化地址、模型或维度变化会使索引失配。
+
+    标识包含适配器、编码、指纹格式和文本预处理版本，排除密钥、超时、批量大小和启用开关。
+    """
     fingerprint_payload = {
         "schema": _PROFILE_SCHEMA,
         "adapter_version": EMBEDDING_ADAPTER_VERSION,
-        "provider_key": unicodedata.normalize("NFKC", settings.provider_key).strip(),
+        "provider_key": settings.provider_key,
         "dialect": settings.dialect.value,
-        "base_url": _normalize_base_url(settings.base_url),
-        "model": unicodedata.normalize("NFKC", settings.model).strip(),
+        "base_url": settings.base_url,
+        "model": settings.model,
         "dimensions": settings.dimensions,
         "encoding_format": _ENCODING_FORMAT,
         "text_preparation_version": TEXT_PREPARATION_VERSION,
@@ -592,13 +596,6 @@ def _profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
         dimensions=settings.dimensions,
         profile_fingerprint=sha256(encoded).hexdigest(),
     )
-
-
-def embedding_profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
-    """Return the non-secret vector-space identity for validated settings."""
-
-    validated = EmbeddingSettings.model_validate(settings)
-    return _profile_from_settings(validated)
 
 
 def _embeddings_endpoint(base_url: str) -> str:

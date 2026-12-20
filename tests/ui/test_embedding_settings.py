@@ -28,6 +28,17 @@ from xenix.ui.settings import SettingsDialog, SettingsTab
 from tests.support.ui_queries import find_control
 
 
+def test_vector_profile_tracks_normalized_endpoint_and_identity_but_ignores_transport_settings():
+    profile = embedding_profile_from_settings(EmbeddingSettings(base_url="https://example.org/v1"))
+    same = EmbeddingSettings(
+        base_url="https://EXAMPLE.org:443/v1/", api_key="rotated", enabled=True, batch_size=3, timeout_seconds=10,
+    )
+    assert embedding_profile_from_settings(same) == profile
+    for change in ({"base_url": "https://example.org/v2"}, {"provider_key": "other"}, {"dimensions": 512}):
+        changed = EmbeddingSettings.model_validate(same.model_dump() | change)
+        assert embedding_profile_from_settings(changed).profile_fingerprint != profile.profile_fingerprint
+
+
 class Indexes:
     def __init__(self) -> None:
         self.enqueued: list[tuple[tuple[str, ...], str]] = []

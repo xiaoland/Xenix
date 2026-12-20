@@ -74,7 +74,10 @@ class KnowledgeSemanticCandidates:
     def rank(
         self, *, keyword_ids: list[int] | None = None, limit: int,
     ) -> list[int]:
-        """纯语义保留首次出现顺序。混合检索对两路名次做倒数排名融合，按最佳名次和 ID 破同分。"""
+        """各路先按首次出现顺序去重，名次从 1 起。纯语义保序，混合检索累加各路 1 / (60 + 名次)。
+
+        按得分降序截断，同分时最佳名次靠前者优先，再按单元 ID 升序。
+        """
         if keyword_ids is None:
             return list(dict.fromkeys(self.unit_ids))[:limit]
         return _reciprocal_rank_fusion(keyword_ids, list(self.unit_ids), limit=limit)
@@ -209,7 +212,8 @@ class KnowledgeService:
     ) -> KnowledgeRetrievalResult:
         """auto 优先混合检索。语义服务未配置、暂不可用或索引过期时，仅 auto 回退到关键词。
 
-        关键词先按 document_ids 过滤。向量始终从整库取 20 至 32 个候选，混合模式由服务融合两路名次。
+        关键词先按 document_ids 过滤，向量在整库召回。两路各取至多 min(32, max(20, 4 * top_k)) 条，
+        混合模式按 KnowledgeSemanticCandidates.rank 融合后再次截断到同一上限。
         最终按文档和有效代际过滤后返回至多 top_k 条，不扩大候选范围补齐。空文档列表表示全库。
         显式 semantic 或 hybrid 此时抛 KnowledgeRetrievalUnavailable。完整性错误直接上报，空结果不触发回退。
         """
