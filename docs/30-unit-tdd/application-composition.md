@@ -21,7 +21,7 @@ flowchart TD
 
 `app.py` creates QApplication, translations, splash, logging/observability, and storage, then delegates service and window wiring. Heavy imports stay on the application thread, with progress/event processing between prewarm boundaries. Prewarming returns no dynamic service namespace; actual dependencies are ordinary imports in the composition root. The desktop rendering seams below explain the Qt Quick splash constraints.
 
-The headless Agent factory constructs the common graph. Its typed lazy factories delay domain implementations without string-based module/class lookup. A lazy service forwards ordinary method/property access and is unsuitable for Python special methods or `isinstance` checks. Register implementations in composition; do not add imports from a domain back into the application.
+[`build_headless_agent_services`](../../src/xenix/services/agent/composition.py) 创建工作区共用的领域服务、会话和调度器。[工具注册](../../src/xenix/services/agent/tools.py) 通过 `ToolServices` 取得同一组实例。领域服务由带类型的工厂延迟创建，代理仅转发普通方法和属性访问，不能依赖特殊方法或 `isinstance` 判断。具体实现由装配层绑定，领域模块无需导入应用入口。
 
 ## 从接口阅读工作台
 
@@ -35,6 +35,12 @@ The headless Agent factory constructs the common graph. Its typed lazy factories
 自部署版从同一份 AI 设置解析对话和向量模型，向量会话在操作期间固定连接和模型配置。消费版通过 `ManagedRuntime` 一次提供账户模型、向量设置、本地计算和自动 OCR 服务。
 
 桌面创建窗口、HTTP 绑定工作区后，各自调用 `RuntimeServices.start()`。此时 ML 和知识库处理器均已注册，调度器才能恢复和分发任务。启动后禁止新增或替换处理器，路由和并发约束见[后台任务契约](../20-prd-tdd/job-feed-contract.md)。
+
+## 跨模块的提交顺序
+
+- [对话循环](../../src/xenix/services/agent/sampling_loop.py) 驱动采样并决定何时结算或撤销。[会话服务](../../src/xenix/services/llm/conversation.py) 把完整的待提交结果交给调用方，交付前关闭流会取消占位。[采样记录](../../src/xenix/services/llm/sampling_exchanges.py) 将整轮工具调用和结果一起写入历史。[界面事件投影](../../src/xenix/services/agent/chat_projection.py) 可展示尚未提交的进度，恢复时以已提交快照为准。
+- [数据集登记](../../src/xenix/services/dataset_registration.py) 在调用方的事务中写入表及其来源。新消息与附件登记一起提交，重复提交直接返回原快照。[模型任务提交](../../src/xenix/services/ml_service/submission.py) 先保存评估与已发布模型的关联，再允许调度器执行评估。
+- [知识导入](../../src/xenix/services/knowledge_import_service/pipeline.py) 校验工作进程的回执，提交完整的文档代际后才通知派生阶段。[知识包格式](../../src/xenix/services/knowledge_bundle_format.py) 统一校验清单和内容绑定。[存储清理](../../src/xenix/services/knowledge_import_storage_maintenance.py) 还须确认目录归属及引用关系，无法确认归属时保留文件。
 
 ## 资源与宿主
 

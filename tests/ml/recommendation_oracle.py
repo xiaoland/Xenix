@@ -502,4 +502,3 @@ def assert_ranking_frame(actual: pd.DataFrame, expected: pd.DataFrame) -> None:
         assert group["rank"].tolist() == list(range(1, len(group) + 1))
         assert group["recommended_item"].is_unique
         assert len(group) <= PARAMS["top_k"]
-
