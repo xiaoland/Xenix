@@ -11,30 +11,61 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
+from pathlib import Path
 from typing import Any
 
-from sqlalchemy.engine import Engine
 import zstandard
-
+from sqlalchemy.engine import Engine
 
 _TABLES = (
-    "project", "dataset", "dataset_import", "dataset_workbook",
-    "dataset_derivation", "dataset_derivation_input", "dataset_column_binding",
-    "ml_task", "job", "ml_task_artifact", "conversation_thread",
-    "conversation_message", "artifact", "knowledge_document", "knowledge_unit",
-    "knowledge_vector_generation", "knowledge_index_task", "knowledge_import",
-    "knowledge_canonical_generation", "knowledge_derivation", "trained_model",
+    "project",
+    "dataset",
+    "dataset_import",
+    "dataset_workbook",
+    "dataset_derivation",
+    "dataset_derivation_input",
+    "dataset_column_binding",
+    "ml_task",
+    "job",
+    "ml_task_artifact",
+    "conversation_thread",
+    "conversation_message",
+    "artifact",
+    "knowledge_document",
+    "knowledge_unit",
+    "knowledge_vector_generation",
+    "knowledge_index_task",
+    "knowledge_import",
+    "knowledge_canonical_generation",
+    "knowledge_derivation",
+    "trained_model",
 )
-_IDENTITIES = frozenset({
-    "id", "project_id", "dataset_id", "import_id", "workbook_id", "copied_from",
-    "derived_from_dataset_id", "ml_task_id", "derivation_dataset_id",
-    "input_dataset_id", "tool_call_message_id", "thread_id", "artifact_id",
-    "source_artifact_id", "canonical_generation_id", "retrieval_generation_id",
-    "document_id", "vector_generation_id", "retry_of", "planned_document_id",
-})
+_IDENTITIES = frozenset(
+    {
+        "id",
+        "project_id",
+        "dataset_id",
+        "import_id",
+        "workbook_id",
+        "copied_from",
+        "derived_from_dataset_id",
+        "ml_task_id",
+        "derivation_dataset_id",
+        "input_dataset_id",
+        "tool_call_message_id",
+        "thread_id",
+        "artifact_id",
+        "source_artifact_id",
+        "canonical_generation_id",
+        "retrieval_generation_id",
+        "document_id",
+        "vector_generation_id",
+        "retry_of",
+        "planned_document_id",
+    }
+)
 _TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 _PATH = re.compile(r"^(?:[A-Za-z]:[/\\]|/|objects/|indexes/)")
 
@@ -58,8 +89,12 @@ class _References:
             if {"dataset_id", "source_sha256", "source_byte_size", "schema_digest"} <= value.keys():
                 # Preserve the historical sampling seed while references change.
                 snapshot = {"schema_version": 1, **value}
-                encoded = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-                rewritten["sampling_fingerprint"] = value.get("sampling_fingerprint") or hashlib.sha256(encoded).hexdigest()
+                encoded = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+                    "utf-8"
+                )
+                rewritten["sampling_fingerprint"] = (
+                    value.get("sampling_fingerprint") or hashlib.sha256(encoded).hexdigest()
+                )
             return rewritten
         if isinstance(value, list):
             return [self.rewrite(item) for item in value]
@@ -76,6 +111,51 @@ class _References:
         if _PATH.match(value):
             return value
         return _TOKEN.sub(lambda match: str(self.ids.get(match[0], match[0])), value)
+
+
+def _collect_identities(connection, tables, rows, refs) -> dict[str, set[str]]:
+    identity_columns: dict[str, set[str]] = {}
+    for table in tables:
+        columns = connection.exec_driver_sql(f'PRAGMA table_info("{table}")').all()
+        identity_columns[table] = {
+            column[1] for column in columns if column[1] in _IDENTITIES or (table == "job" and column[1] == "reference")
+        }
+        for row in rows[table]:
+            for column in sorted(identity_columns[table]):
+                refs.identity(row[column])
+    return identity_columns
+
+
+def _copy_table(connection, table, definition, rows, identities, refs) -> None:
+    temporary = f"integer_{table}"
+    sql = re.sub(r'CREATE TABLE\s+(?:"[^"]+"|\w+)', f'CREATE TABLE "{temporary}"', definition, count=1, flags=re.I)
+    for column in identities:
+        sql = re.sub(rf'(\b{column}\b"?\s+)VARCHAR(?:\(\d+\))?', r"\1INTEGER", sql, flags=re.I)
+    connection.exec_driver_sql(sql)
+    columns = [column[1] for column in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')]
+    json_columns = {
+        column[1]
+        for column in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')
+        if column[2].upper() == "JSON"
+    }
+    for row in rows:
+        converted = []
+        for column in columns:
+            value = row[column]
+            if column in identities:
+                value = refs.identity(value)
+            elif column in json_columns and value is not None:
+                value = json.dumps(refs.rewrite(json.loads(value)), ensure_ascii=False)
+            elif isinstance(value, str) and column not in {
+                "client_submission_id",
+                "provider_call_id",
+                "scope_fingerprint",
+            }:
+                value = refs.rewrite(value)
+            converted.append(value)
+        quoted = ", ".join(f'"{column}"' for column in columns)
+        placeholders = ", ".join("?" for _ in columns)
+        connection.exec_driver_sql(f'INSERT INTO "{temporary}" ({quoted}) VALUES ({placeholders})', tuple(converted))
 
 
 def migrate_v27_to_v28(engine: Engine) -> int:
@@ -95,46 +175,14 @@ def migrate_v27_to_v28(engine: Engine) -> int:
                 table: [dict(row) for row in connection.exec_driver_sql(f'SELECT * FROM "{table}"').mappings()]
                 for table in tables
             }
-            identity_columns: dict[str, set[str]] = {}
-            for table in tables:
-                columns = connection.exec_driver_sql(f'PRAGMA table_info("{table}")').all()
-                identity_columns[table] = {
-                    column[1] for column in columns
-                    if column[1] in _IDENTITIES or (table == "job" and column[1] == "reference")
-                }
-                for row in rows[table]:
-                    for column in sorted(identity_columns[table]):
-                        refs.identity(row[column])
+            identity_columns = _collect_identities(connection, tables, rows, refs)
 
             runtime = Path(str(engine.url.database)).resolve().parent.parent
             _copy_managed_files(runtime, rows, refs)
             _rewrite_usage_journals(runtime, refs, journals)
 
             for table in tables:
-                temporary = f"integer_{table}"
-                sql = re.sub(r'CREATE TABLE\s+(?:"[^"]+"|\w+)', f'CREATE TABLE "{temporary}"', definitions[table], count=1, flags=re.I)
-                for column in identity_columns[table]:
-                    sql = re.sub(rf'(\b{column}\b"?\s+)VARCHAR(?:\(\d+\))?', r'\1INTEGER', sql, flags=re.I)
-                connection.exec_driver_sql(sql)
-                columns = [column[1] for column in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')]
-                json_columns = {
-                    column[1] for column in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')
-                    if column[2].upper() == "JSON"
-                }
-                for row in rows[table]:
-                    converted = []
-                    for column in columns:
-                        value = row[column]
-                        if column in identity_columns[table]:
-                            value = refs.identity(value)
-                        elif column in json_columns and value is not None:
-                            value = json.dumps(refs.rewrite(json.loads(value)), ensure_ascii=False)
-                        elif isinstance(value, str) and column not in {"client_submission_id", "provider_call_id", "scope_fingerprint"}:
-                            value = refs.rewrite(value)
-                        converted.append(value)
-                    quoted = ', '.join(f'"{column}"' for column in columns)
-                    placeholders = ', '.join('?' for _ in columns)
-                    connection.exec_driver_sql(f'INSERT INTO "{temporary}" ({quoted}) VALUES ({placeholders})', tuple(converted))
+                _copy_table(connection, table, definitions[table], rows[table], identity_columns[table], refs)
             for table in tables:
                 connection.exec_driver_sql(f'DROP TABLE "{table}"')
             for table in tables:
@@ -216,7 +264,7 @@ def _copy_managed_files(runtime: Path, rows: dict[str, list[dict[str, Any]]], re
             for old_text, new_text in ((str(old), str(new)), (old.as_posix(), new.as_posix())):
                 refs.paths[old_text] = new_text
             if table == "knowledge_vector_generation":
-                refs.paths[f'indexes/{row["id"]}'] = f'indexes/{refs.ids[row["id"]]}'
+                refs.paths[f"indexes/{row['id']}"] = f"indexes/{refs.ids[row['id']]}"
             if old.is_dir():
                 shutil.copytree(old, new, dirs_exist_ok=True)
                 copied.append(new)
@@ -264,10 +312,12 @@ def _copy_page_cache(runtime: Path, refs: _References) -> None:
             continue
         new_id = refs.ids[old_id]
         (root / f"{new_id}.txt").write_text(
-            str(refs.rewrite(text_path.read_text(encoding="utf-8"))), encoding="utf-8",
+            str(refs.rewrite(text_path.read_text(encoding="utf-8"))),
+            encoding="utf-8",
         )
         (root / f"{new_id}.meta.json").write_text(
-            json.dumps(refs.rewrite(metadata), ensure_ascii=False), encoding="utf-8",
+            json.dumps(refs.rewrite(metadata), ensure_ascii=False),
+            encoding="utf-8",
         )
 
 
@@ -285,13 +335,19 @@ def _copy_canonical_bundles(runtime: Path, rows: dict[str, list[dict[str, Any]]]
         if hashlib.sha256(decoded).hexdigest() != row["envelope_sha256"]:
             raise ValueError(f"Canonical envelope for {row['id']} has changed before migration.")
         envelope = refs.rewrite(json.loads(decoded))
-        encoded = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        encoded = json.dumps(
+            envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
         digest = hashlib.sha256(encoded).hexdigest()
         new_relative = f"objects/canonical/{digest[:2]}/{digest[2:4]}/{digest}"
         new = root / new_relative
         shutil.copytree(old, new, dirs_exist_ok=True)
-        (new / manifest["envelope_file"]).write_bytes(zstandard.ZstdCompressor(level=7, write_checksum=True).compress(encoded))
+        (new / manifest["envelope_file"]).write_bytes(
+            zstandard.ZstdCompressor(level=7, write_checksum=True).compress(encoded)
+        )
         manifest["envelope_sha256"] = digest
-        (new / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+        (new / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+        )
         refs.paths[relative] = new_relative
         refs.digests[row["envelope_sha256"]] = digest
