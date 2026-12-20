@@ -27,18 +27,9 @@ def _optional_positive_int(name: str) -> int | None:
     return value
 
 
-def main() -> int:
-    root = Path(__file__).resolve().parents[1]
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    release = tomllib.loads((root / "release.toml").read_text(encoding="utf-8"))
-    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
-    configured_commit = os.environ.get("XENIX_BUILD_COMMIT", "").strip().lower()
-    if configured_commit and configured_commit != commit:
-        raise RuntimeError(
-            "Release manifest commit does not match the packaged build commit."
-        )
+def _desktop_artifacts(directory: Path) -> list[dict[str, object]]:
     artifacts = []
-    for path in sorted((root / "dist" / "velopack").glob("*")):
+    for path in sorted(directory.glob("*")):
         if path.is_file():
             artifact_type = "update_feed" if path.name in {
                 "assets.win-x64-stable.json",
@@ -54,7 +45,11 @@ def main() -> int:
                     "sha256": _sha256(path),
                 }
             )
-    catalog_path = root / "dist" / "knowledge-ocr" / "runtime_catalog.json"
+    return artifacts
+
+
+def _ocr_artifact(directory: Path) -> dict[str, object]:
+    catalog_path = directory / "runtime_catalog.json"
     if not catalog_path.is_file():
         raise RuntimeError("Knowledge OCR runtime catalog is missing from the release.")
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
@@ -78,15 +73,28 @@ def main() -> int:
         or _sha256(ocr_archive) != catalog.get("artifact_sha256")
     ):
         raise RuntimeError("Knowledge OCR runtime artifact does not match its catalog.")
-    artifacts.append(
-        {
-            "type": "knowledge_ocr_runtime",
-            "path": f"knowledge-ocr/{ocr_archive.name}",
-            "name": ocr_archive.name,
-            "bytes": ocr_archive.stat().st_size,
-            "sha256": _sha256(ocr_archive),
-        }
-    )
+    return {
+        "type": "knowledge_ocr_runtime",
+        "path": f"knowledge-ocr/{ocr_archive.name}",
+        "name": ocr_archive.name,
+        "bytes": ocr_archive.stat().st_size,
+        "sha256": _sha256(ocr_archive),
+    }
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    release = tomllib.loads((root / "release.toml").read_text(encoding="utf-8"))
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+    configured_commit = os.environ.get("XENIX_BUILD_COMMIT", "").strip().lower()
+    if configured_commit and configured_commit != commit:
+        raise RuntimeError(
+            "Release manifest commit does not match the packaged build commit."
+        )
+    dist = root / "dist"
+    artifacts = _desktop_artifacts(dist / "velopack")
+    artifacts.append(_ocr_artifact(dist / "knowledge-ocr"))
     tag = os.environ.get("XENIX_RELEASE_TAG", "").strip() or None
     promotion_pr = _optional_positive_int("XENIX_PROMOTION_PR")
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip() or None
