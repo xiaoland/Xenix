@@ -245,7 +245,7 @@ class _HeadlessBenchmarkCell:
             self.close()
             raise
 
-    def create_thread(self, *, title: str, fq_model_key: str) -> str:
+    def create_thread(self, *, title: str, fq_model_key: str) -> int:
         snapshot = self.harness.create_thread(
             title=title,
             fq_model_key=fq_model_key,

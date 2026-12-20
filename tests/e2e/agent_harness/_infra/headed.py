@@ -194,23 +194,22 @@ class HeadedBenchmarkCell:
                 return control
         raise HeadedBenchmarkError("headed_control_unavailable")
 
-    def create_thread(self, *, title: str, fq_model_key: str) -> str:
+    def create_thread(self, *, title: str, fq_model_key: str) -> int:
         QTest.mouseClick(
             self._control("main.history.new-thread"),  # noqa: SLF001
             Qt.MouseButton.LeftButton,
         )
+        # The new-analysis action opens a draft. Persist the fixture before the
+        # first measured turn so automatic title generation stays off the budget.
+        snapshot = self.harness.create_thread(title, fq_model_key=fq_model_key)
+        self.window._chat_workspace.open_thread(snapshot.thread.id)
         self.wait_until(
-            lambda: self.window.conversation_thread_id is not None,
+            lambda: self.window.conversation_thread_id == snapshot.thread.id,
             timeout=10.0,
             error_code="headed_thread_creation_failed",
         )
-        thread_id = self.window.conversation_thread_id
-        snapshot = self.harness.rename_thread(thread_id, title)
-        self.window.refresh_history(selected_thread_id=thread_id)  # noqa: SLF001
         self._select_model(fq_model_key)
-        if snapshot.thread.id != thread_id:
-            raise HeadedBenchmarkError("headed_thread_identity_mismatch")
-        return thread_id
+        return snapshot.thread.id
 
     def import_knowledge_file(self, source_path: Path, *, timeout: float) -> Any:
         path = source_path.expanduser().resolve(strict=True)
@@ -440,26 +439,9 @@ class HeadedBenchmarkCell:
             raise HeadedBenchmarkError("headed_model_selection_failed")
 
     def _install_metered_llm_gateway(self, metered_llm: LLMService) -> None:
-        harness = self.runtime_services.agent.harness  # noqa: SLF001
-        conversation = harness._conversation_service  # noqa: SLF001
-        targets = (
-            (self.window._chat_workspace, "_llm_service"),  # noqa: SLF001
-            (harness, "_llm_service"),
-            (conversation, "_llm_service"),
-        )
-        originals: list[tuple[Any, str, Any]] = []
-        try:
-            for owner, attribute in targets:
-                if not hasattr(owner, attribute):
-                    raise HeadedBenchmarkError("headed_llm_gateway_seam_missing")
-                originals.append((owner, attribute, getattr(owner, attribute)))
-                setattr(owner, attribute, metered_llm)
-            if any(getattr(owner, attribute) is not metered_llm for owner, attribute in targets):
-                raise HeadedBenchmarkError("headed_llm_gateway_install_failed")
-        except Exception:
-            for owner, attribute, original in reversed(originals):
-                setattr(owner, attribute, original)
-            raise
+        # All sampling paths share this cell's gateway, including nested tools.
+        gateway = self.runtime_services.agent.llm
+        gateway.complete, gateway.stream = metered_llm.complete, metered_llm.stream
 
     def _drop_local_files(self, target: Any, paths: tuple[Path, ...]) -> None:
         mime_data = QMimeData()
