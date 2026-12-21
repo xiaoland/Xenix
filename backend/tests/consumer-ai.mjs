@@ -74,6 +74,7 @@ export async function interruptedStreams({ call, fake, fetchApi, logins }) {
   const statusOf = (id) => call('/v1/ai/requests/' + id, { token })
   for (const [mode, outcome, charged] of [
     ['missing', 'missing_usage', 0], ['over-budget', 'invalid_usage', 0],
+    ['duplicate-usage', 'invalid_usage', 0], ['late-output', 'invalid_usage', 0],
     ['truncated', 'model_failed', 0], ['empty', 'missing_usage', 0], ['usage-then-truncated', 'interrupted', 3],
   ]) {
     fake.mode(mode)
@@ -82,11 +83,17 @@ export async function interruptedStreams({ call, fake, fetchApi, logins }) {
       ...(mode === 'missing' ? sample('chat', 'stream_error') : {}) })
     assert.equal(frames.at(-1).event, 'error')
     assert.ok(!frames.some(({ data }) => data === '[DONE]'))
+    assert.ok(!frames.some(({ data }) => data.usage || data.choices?.[0]?.delta?.content === 'late'), mode)
     const final = await statusOf(id)
     assert.equal(final.outcome, outcome, mode)
     assert.equal(final.charged, charged)
     assert.equal(final.state, charged ? 'settled' : 'released')
   }
+  // A parseable JSON prefix without end-of-body must not settle after a timeout.
+  fake.mode('json-hang')
+  const incomplete = randomUUID()
+  await call(chatPath, { method: 'POST', token, id: incomplete, body: chat, status: 502, code: 'model_failed' })
+  assert.equal((await statusOf(incomplete)).state, 'released')
   fake.mode('unavailable')
   const unavailable = randomUUID()
   const upstreamError = await call(chatPath, { method: 'POST', token, id: unavailable, body: { ...chat, stream: true },

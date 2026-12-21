@@ -68,17 +68,28 @@ function modelRequest(req, res, send, payload, { upstreamTraffic, mode }) {
       usage: { prompt_tokens: 2, total_tokens: 2 },
     })
   }
-  if (!body.stream) return send({
+  if (body.stream) return modelStream(res, mode)
+  const completion = {
     id: 'chatcmpl_test', object: 'chat.completion', model: body.model, created: 100,
     choices: [{ index: 0, message: { role: 'assistant', content: 'model response' }, finish_reason: 'stop' }],
     ...(mode === 'missing' ? {} : { usage }),
-  })
-  return modelStream(res, mode)
+  }
+  if (mode === 'json-hang') return res.writeHead(200, { 'Content-Type': 'application/json' }).write(JSON.stringify(completion))
+  return send(completion)
+}
+
+const finalUsage = chunk(null, usage)
+const usageSequences = {
+  missing: [],
+  'slow-missing': [],
+  'over-budget': [chunk(null, { prompt_tokens: 2, completion_tokens: 500, total_tokens: 502 })],
+  'duplicate-usage': [finalUsage, finalUsage],
+  'late-output': [finalUsage, chunk({ delta: { content: 'late' }, finish_reason: null })],
 }
 
 async function modelStream(res, mode) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-  if (mode === 'empty') return res.end('data: ' + chunk(null, usage) + '\r\n\r\n')
+  if (mode === 'empty') return res.end('data: ' + finalUsage + '\r\n\r\n')
   res.write(': fake upstream\r\n\r\ndata: ' + chunk({
     delta: { tool_calls: [{ index: 0, id: 'call_fixture', type: 'function', function: { name: 'inspect', arguments: '{}' } }] },
     finish_reason: null,
@@ -91,10 +102,7 @@ async function modelStream(res, mode) {
     return
   }
   res.write('data: ' + chunk({ delta: {}, finish_reason: 'stop' }) + '\n\n')
-  if (mode !== 'missing' && mode !== 'slow-missing') {
-    const payload = mode === 'over-budget' ? { prompt_tokens: 2, completion_tokens: 500, total_tokens: 502 } : usage
-    res.write('data: ' + chunk(null, payload) + '\n\n')
-  }
+  for (const frame of usageSequences[mode] ?? [finalUsage]) res.write('data: ' + frame + '\n\n')
   if (mode === 'usage-then-truncated') {
     await delay(30)
     res.destroy()

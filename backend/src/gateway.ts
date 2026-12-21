@@ -55,29 +55,35 @@ function transportSignal(client: AbortSignal, timeout: number, grace: number) {
 }
 
 // The limit applies to decompressed bytes and to each SSE event retained in memory.
-async function* decoded(body: ReadableStream<Uint8Array>) {
+async function* decoded(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
   const reader = body.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })
+  // After fetch resolves, a pending body read can outlive the request signal.
+  // Cancel the owned reader too, so the wallet can finish within the lease.
+  const cancel = () => reader.cancel().catch(() => undefined)
+  signal.addEventListener('abort', cancel, { once: true })
   let size = 0
   try {
-    for (;;) {
+    while (!signal.aborted) {
       const { done, value } = await reader.read()
       if (done) break
       size += value.byteLength
       if (size > responseLimit) throw new Error('Upstream response exceeded its limit')
       yield decoder.decode(value, { stream: true })
     }
+    if (signal.aborted) throw signal.reason
     yield decoder.decode()
   } finally {
-    await reader.cancel().catch(() => undefined)
+    signal.removeEventListener('abort', cancel)
+    await cancel()
     reader.releaseLock()
   }
 }
 
-async function* sseData(body: ReadableStream<Uint8Array>) {
+async function* sseData(chunks: AsyncIterable<string>) {
   let buffer = ''
   let data = ''
-  for await (const text of decoded(body)) {
+  for await (const text of chunks) {
     buffer += text
     let newline = buffer.search(/[\r\n]/)
     while (newline >= 0 && !(buffer[newline] === '\r' && newline === buffer.length - 1)) {
@@ -98,9 +104,9 @@ async function* sseData(body: ReadableStream<Uint8Array>) {
   if (buffer === '\r' && data) yield data.slice(0, -1)
 }
 
-async function jsonResponse(body: ReadableStream<Uint8Array>) {
+async function jsonResponse(chunks: AsyncIterable<string>) {
   let text = ''
-  for await (const chunk of decoded(body)) text += chunk
+  for await (const chunk of chunks) text += chunk
   return JSON.parse(text) as unknown
 }
 
@@ -202,16 +208,17 @@ async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
   if (!response?.ok || !response.body || (wantsStream && !isEventStream(response))) {
     transport.close()
     await response?.body?.cancel().catch(() => undefined)
-    await terminal(gateway, request, undefined, true, 'model_failed')
+    await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
     return fail(c, 'model_failed')
   }
+  const chunks = decoded(response.body, transport.signal)
   if (wantsStream) {
-    return c.body(stream(gateway, response.body, request, client, transport), 200, {
+    return c.body(stream(gateway, sseData(chunks), request, client, transport), 200, {
       'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no',
     })
   }
 
-  const raw = await jsonResponse(response.body).catch(() => undefined)
+  const raw = await jsonResponse(chunks).catch(() => undefined)
   transport.close()
   return settleJsonResponse(c, gateway, request, { raw, client, embeddingCount, operation })
 }
@@ -223,20 +230,20 @@ async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: AI
   const value = overlayModel(raw, operation)
   const output = operation === 'chat' ? chatResponse.safeParse(value) : embeddingResponse.safeParse(value)
   if (!output.success || client.aborted) {
-    await terminal(gateway, request, undefined, true, invalidJsonReason(raw, operation))
+    await terminal(gateway, request, { kind: 'release', failure: invalidJsonReason(raw, operation) })
     return fail(c, 'model_failed')
   }
   const result = output.data
   if ('data' in result && !validEmbeddings(result.data, embeddingCount, gateway.config.EMBEDDING_DIMENSIONS)) {
-    await terminal(gateway, request, undefined, true, 'model_failed')
+    await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
     return fail(c, 'model_failed')
   }
   const usage = tokenUsage(result.usage)
   if (!validUsage(request, usage)) {
-    await terminal(gateway, request, undefined, true, 'invalid_usage')
+    await terminal(gateway, request, { kind: 'release', failure: 'invalid_usage' })
     return fail(c, 'model_failed')
   }
-  const finished = await terminal(gateway, request, usage, false, 'model_failed')
+  const finished = await terminal(gateway, request, { kind: 'completed', usage })
   return finished?.state === 'settled' ? c.json(result) : fail(c, 'model_failed')
 }
 
@@ -257,68 +264,71 @@ function validEmbeddings(items: z.output<typeof embeddingResponse>['data'], coun
     && !items.some((item) => item.index >= items.length || item.embedding.length !== dimensions)
 }
 
-async function terminal({ db, clock }: Gateway, request: AIRequest, usage: Usage | undefined, interrupted: boolean, failure: Failure) {
-  if (usage && !await recordUsage(db, request, usage, interrupted, clock)) return
-  return finish(db, request, clock, failure)
+type Incomplete = { kind: 'release'; failure: Failure } | { kind: 'interrupted'; usage: Usage }
+type Settlement = { kind: 'completed'; usage: Usage } | Incomplete
+
+async function terminal({ db, clock }: Gateway, request: AIRequest, decision: Settlement) {
+  if (decision.kind === 'release') return finish(db, request, clock, decision.failure)
+  if (await recordUsage(db, request, decision.usage, decision.kind === 'interrupted', clock)) {
+    return finish(db, request, clock)
+  }
 }
 
+type UsageReceipt = { usage: Usage; frame: z.output<typeof chatChunk> }
+type ChatProgress = { receipt?: UsageReceipt; finishedChoice: boolean; forwarded: boolean }
+type ChatResult = ChatProgress & { end: 'done' | Failure }
+type ChatSettlement = ({ kind: 'completed' } & UsageReceipt) | Incomplete
 
-type ChatFrame = z.output<typeof chatChunk>
-type ChatProgress = { usage?: Usage; finishedChoice: boolean }
+// Only a completed delivery can publish the withheld usage frame. Conflicting evidence voids any earlier receipt.
+function chatSettlement({ receipt, finishedChoice, forwarded, end }: ChatResult, connected: boolean): ChatSettlement {
+  if (end === 'invalid_usage') return { kind: 'release', failure: end }
+  if (receipt && finishedChoice && end === 'done' && connected) return { kind: 'completed', ...receipt }
+  if (receipt && forwarded) return { kind: 'interrupted', usage: receipt.usage }
+  return { kind: 'release', failure: end === 'done' ? 'missing_usage' : end }
+}
 
-function parseFrame(data: string, request: AIRequest, { usage, finishedChoice }: ChatProgress) {
+function parseFrame(data: string, request: AIRequest, { receipt, finishedChoice }: ChatProgress) {
   const decoded: unknown = JSON.parse(data)
   const frame = chatChunk.safeParse(overlayModel(decoded, 'chat'))
   if (!frame.success) {
-    const claimsUsage = typeof decoded === 'object' && decoded !== null && 'usage' in decoded && decoded.usage !== null
+    const claimsUsage = usageField(decoded) != null
     return { kind: 'failure', failure: claimsUsage ? 'invalid_usage' : 'model_failed' } as const
   }
   const choice = frame.data.choices[0]
   if (frame.data.usage) {
     const parsedUsage = tokenUsage(frame.data.usage)
-    if (usage || choice || !validUsage(request, parsedUsage)) return { kind: 'failure', failure: 'invalid_usage' } as const
-    return { kind: 'usage', usage: parsedUsage, frame: frame.data } as const
+    if (receipt || choice || !validUsage(request, parsedUsage)) return { kind: 'failure', failure: 'invalid_usage' } as const
+    return { kind: 'usage', receipt: { usage: parsedUsage, frame: frame.data } } as const
   }
-  if (choice && (usage || finishedChoice)) return { kind: 'failure', failure: 'invalid_usage' } as const
+  if (choice && (receipt || finishedChoice)) return { kind: 'failure', failure: 'invalid_usage' } as const
   return { kind: 'output', choice, frame: frame.data } as const
 }
 
-async function relayChat(upstream: ReadableStream<Uint8Array>, request: AIRequest, send: (text: string) => Promise<boolean>) {
-  let forwarded = false
-  let finishedChoice = false
-  let done = false
-  let usage: Usage | undefined
-  let usageFrame: ChatFrame | undefined
-  let failure: Failure = 'missing_usage'
+async function relayChat(
+  events: AsyncIterable<string>, request: AIRequest, send: (text: string) => Promise<boolean>,
+): Promise<ChatResult> {
+  const progress: ChatProgress = { finishedChoice: false, forwarded: false }
   try {
-    for await (const data of sseData(upstream)) {
-      if (data === '[DONE]') {
-        done = true
-        break
-      }
-      const frame = parseFrame(data, request, { usage, finishedChoice })
-      if (frame.kind === 'failure') {
-        if (frame.failure === 'invalid_usage') usage = undefined
-        failure = frame.failure
-        break
-      }
+    for await (const data of events) {
+      if (data === '[DONE]') return { ...progress, end: 'done' }
+      const frame = parseFrame(data, request, progress)
+      if (frame.kind === 'failure') return { ...progress, end: frame.failure }
       if (frame.kind === 'usage') {
-        usage = frame.usage
-        usageFrame = frame.frame
+        progress.receipt = frame.receipt
         continue
       }
-      if (frame.choice) finishedChoice = frame.choice.finish_reason !== null
+      if (frame.choice) progress.finishedChoice = frame.choice.finish_reason !== null
       const sent = await send(`data: ${JSON.stringify(frame.frame)}\n\n`)
-      if (sent && frame.choice && usableOutput(frame.choice.delta)) forwarded = true
+      if (sent && frame.choice && usableOutput(frame.choice.delta)) progress.forwarded = true
     }
+    return { ...progress, end: 'missing_usage' }
   } catch {
-    failure = 'model_failed'
+    return { ...progress, end: 'model_failed' }
   }
-  return { forwarded, finishedChoice, done, usage, usageFrame, failure }
 }
 
 function stream(
-  gateway: Gateway, upstream: ReadableStream<Uint8Array>, request: AIRequest, client: AbortSignal,
+  gateway: Gateway, events: AsyncIterable<string>, request: AIRequest, client: AbortSignal,
   transport: Transport,
 ) {
   const channel = new TransformStream<Uint8Array>()
@@ -344,12 +354,11 @@ function stream(
     send(`event: error\ndata: ${JSON.stringify(errorBody(code, request.requestId))}\n\n`)
 
   async function transfer() {
-    const result = await relayChat(upstream, request, send)
-    const completed = result.done && result.finishedChoice && connected
-    const usage = completed || result.forwarded ? result.usage : undefined
-    const settled = await terminal(gateway, request, usage, !completed, result.failure)
-    if (completed && usage && settled?.state === 'settled' && settled.outcome === 'completed') {
-      if (await send(`data: ${JSON.stringify(result.usageFrame)}\n\n`)) await send('data: [DONE]\n\n')
+    const result = await relayChat(events, request, send)
+    const decision = chatSettlement(result, connected)
+    const settled = await terminal(gateway, request, decision)
+    if (decision.kind === 'completed' && settled?.state === 'settled' && settled.outcome === 'completed') {
+      if (await send(`data: ${JSON.stringify(decision.frame)}\n\n`)) await send('data: [DONE]\n\n')
     } else {
       await sendError('model_failed')
     }
