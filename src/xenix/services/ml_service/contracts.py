@@ -8,7 +8,7 @@ from sqlmodel import SQLModel
 
 from ..audit_contracts import ExecutionOrigin
 from ..dataset_inspection import DatasetInspection
-from ..ml.contracts import ColumnSelection, DatasetSnapshotFact, EvaluationPolicySnapshot, TaskLogEntry
+from ..ml.contracts import DatasetSnapshotFact, EvaluationPolicySnapshot, TaskLogEntry
 from ..ml.types import ApplyMode, ColumnRoleBinding, ModelCatalogEntry
 from ..storage.models import DatasetRow, MLTaskArtifactRow, MLTaskRow, MLTaskStatus, MLTaskType, TrainedModelRow
 
@@ -126,18 +126,7 @@ class _TrainingContext:
     run_name: str
     catalog: ModelCatalogEntry
     train_role_bindings: list[ColumnRoleBinding]
-    column_selection: ColumnSelection
     evaluation_policy: EvaluationPolicySnapshot
-    inspection: DatasetInspection
-    dataset_snapshot: DatasetSnapshotFact
-
-
-@dataclass(frozen=True)
-class _ResolvedColumnBinding:
-    dataset: DatasetRow
-    role_bindings: list[ColumnRoleBinding]
-    feature_columns: list[str]
-    target_columns: list[str]
     inspection: DatasetInspection
     dataset_snapshot: DatasetSnapshotFact
 

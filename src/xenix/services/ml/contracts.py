@@ -6,9 +6,11 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ...exceptions import ValidationError
 from ..data_tokenization_contracts import TextPreparationInput
 from ..storage.models import MLTaskType
 from .clustering_contracts import ClusteringEvaluationFacts
+from .column_roles import ColumnRoleBinding, columns_for
 from .evaluation_policy import (
     EvaluationKind as EvaluationKind,
     EvaluationPolicySnapshot as EvaluationPolicySnapshot,
@@ -67,15 +69,6 @@ class DatasetSnapshotFact(BaseModel):
     sampling_fingerprint: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
-def _role_columns(role_bindings: list[dict[str, Any]], role: str) -> list[str]:
-    for binding in role_bindings:
-        if binding.get("role") == role:
-            raw_columns = binding.get("columns")
-            if isinstance(raw_columns, list):
-                return [str(column) for column in raw_columns]
-    return []
-
-
 class ForecastOptions(BaseModel):
     """Comparable temporal evidence shared by every forecast model task."""
 
@@ -94,26 +87,45 @@ class TaskRequestBase(BaseModel):
     dataset_id: int
     dataset_source_path: str
     evaluation_kind: EvaluationKind
-    train_role_bindings: list[dict[str, Any]]
+    train_role_bindings: list[ColumnRoleBinding]
     evaluation_policy: EvaluationPolicySnapshot
     dataset_snapshot: DatasetSnapshotFact
     forecast_options: ForecastOptions | None = None
     text_preparation: TextPreparationInput | None = None
 
+    def columns_for(self, role: str) -> list[str]:
+        """Read a multi-column role in binding order. Unassigned roles yield no columns."""
+        return columns_for(self.train_role_bindings, role)
+
+    def optional_column(self, role: str) -> str | None:
+        """An optional role can be absent. An ambiguous assignment cannot be ignored."""
+        for binding in self.train_role_bindings:
+            if binding.role == role:
+                if len(binding.columns) != 1:
+                    raise ValidationError(f"Column role '{role}' must bind exactly one column.")
+                return binding.columns[0]
+        return None
+
+    def required_column(self, role: str) -> str:
+        column = self.optional_column(role)
+        if column is None:
+            raise ValidationError(f"Missing required column role '{role}'.")
+        return column
+
     @property
     def column_selection(self) -> ColumnSelection:
         return ColumnSelection(
-            feature_columns=_role_columns(self.train_role_bindings, "feature"),
-            target_columns=_role_columns(self.train_role_bindings, "target"),
+            feature_columns=self.columns_for("feature"),
+            target_columns=self.columns_for("target"),
         )
 
     @property
     def group_columns(self) -> list[str]:
-        return _role_columns(self.train_role_bindings, "group")
+        return self.columns_for("group")
 
     @property
     def time_columns(self) -> list[str]:
-        return _role_columns(self.train_role_bindings, "time")
+        return self.columns_for("time")
 
 
 class ManualTrainingPayload(BaseModel):

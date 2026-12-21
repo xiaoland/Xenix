@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from pydantic import ValidationError as SchemaError
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
 
@@ -12,15 +12,10 @@ from ...exceptions import (
 )
 from ..dataset_inspection import DatasetInspection, InspectDatasetInput
 from ..dataset_service import DatasetService
-from ..ml.contracts import (
-    ColumnSelection,
-    DatasetSnapshotFact,
-)
+from ..ml.contracts import DatasetSnapshotFact
 from ..ml.evaluation_policy import get_default_policy
 from ..ml.registry import get_model_catalog_entry, get_model_service
-from ..ml.trained_model_metadata import (
-    parse_trained_model_metadata,
-)
+from ..ml.trained_model_metadata import parse_trained_model_metadata
 from ..ml.types import ApplyMode
 from ..storage.models import (
     DatasetColumnBindingRow,
@@ -32,12 +27,9 @@ from ..storage.repositories import (
     TrainedModelRepository,
 )
 from .column_binding import (
-    apply_columns_from_metadata,
-    column_binding_error_message,
-    feature_target_columns,
     normalize_columns,
     normalize_role_bindings,
-    validate_feature_target_projection,
+    validate_role_columns,
 )
 from .contracts import (
     ApplyWithFilesInput,
@@ -45,15 +37,9 @@ from .contracts import (
     FitWithEvaluateInput,
     TuneWithEvaluateInput,
     _ApplyContext,
-    _ResolvedColumnBinding,
     _TrainingContext,
 )
-from .preparation import (
-    build_dataset_snapshot,
-)
-
-if TYPE_CHECKING:
-    pass
+from .preparation import build_dataset_snapshot
 
 
 class ModelInputs:
@@ -74,26 +60,14 @@ class ModelInputs:
 
         dataset, inspection = self._inspect_dataset(dataset_id)
         dataset_snapshot = build_dataset_snapshot(dataset, inspection)
-        available_columns = {column.name for column in inspection.columns}
+        columns = [column.name for column in inspection.columns]
         catalog = get_model_catalog_entry(input_data.model_key) if input_data.model_key else None
         role_bindings = normalize_role_bindings(
             input_data.role_bindings,
             train_role_schema=catalog.train_role_schema if catalog is not None else None,
-            inspection_column_names=[column.name for column in inspection.columns],
+            inspection_column_names=columns,
         )
-        missing_by_role = {
-            binding.role: [column for column in binding.columns if column not in available_columns]
-            for binding in role_bindings
-        }
-        missing_by_role = {role: columns for role, columns in missing_by_role.items() if columns}
-        if missing_by_role:
-            raise ValidationError(
-                column_binding_error_message(
-                    missing_by_role=missing_by_role,
-                    available_columns=[column.name for column in inspection.columns],
-                )
-            )
-        validate_feature_target_projection(role_bindings)
+        validate_role_columns(role_bindings, columns, stored=False)
 
         with self._session_factory() as session:
             row = self._column_bindings.create(
@@ -124,38 +98,30 @@ class ModelInputs:
         self,
         input_data: FitWithEvaluateInput | TuneWithEvaluateInput,
     ) -> _TrainingContext:
-        model_key = input_data.model_key
-        binding = self._resolve_column_binding(input_data.binding_id, model_key=model_key)
-        feature_columns = binding.feature_columns
-        target_columns = binding.target_columns
-        run_name = (input_data.run_name or "").strip()
-
-        catalog = get_model_catalog_entry(model_key)
-        requires_complete_target = any(
-            role.name == "target" and role.required for role in catalog.train_role_schema.roles
-        )
-        if requires_complete_target and len(target_columns) != 1:
-            raise ValidationError("The selected model requires exactly one target column.")
-
+        """Resolve the current model against the saved role names and the original dataset snapshot."""
+        if not input_data.binding_id:
+            raise ValidationError("Training requires a column binding.")
+        binding = self.get_column_binding(input_data.binding_id)
+        catalog = get_model_catalog_entry(input_data.model_key)
+        roles = normalize_role_bindings(binding.role_bindings, train_role_schema=catalog.train_role_schema)
+        dataset, inspection = self._inspect_dataset(binding.dataset_id)
+        snapshot = self._verified_snapshot(binding, dataset, inspection)
+        validate_role_columns(roles, [column.name for column in inspection.columns], stored=True)
+        model = get_model_service(input_data.model_key)
         return _TrainingContext(
-            project_id=binding.dataset.project_id,
-            dataset=binding.dataset,
-            run_name=run_name or binding.dataset.name,
+            project_id=dataset.project_id,
+            dataset=dataset,
+            run_name=(input_data.run_name or "").strip() or dataset.name,
             catalog=catalog,
-            train_role_bindings=list(binding.role_bindings),
-            column_selection=ColumnSelection(
-                feature_columns=feature_columns,
-                target_columns=target_columns,
-            ),
+            train_role_bindings=roles,
             evaluation_policy=get_default_policy(
                 catalog.evaluation_kind,
-                model_key=model_key,
+                model_key=input_data.model_key,
                 summary_metric_name=catalog.summary_metric_name,
-                group_aware=get_model_service(model_key).uses_automatic_groups
-                or any(role_binding.role == "group" and role_binding.columns for role_binding in binding.role_bindings),
+                group_aware=model.uses_automatic_groups or any(role.role == "group" for role in roles),
             ),
-            inspection=binding.inspection,
-            dataset_snapshot=binding.dataset_snapshot,
+            inspection=inspection,
+            dataset_snapshot=snapshot,
         )
 
     def for_apply(self, input_data: ApplyWithFilesInput) -> _ApplyContext:
@@ -179,7 +145,7 @@ class ModelInputs:
         dataset = self._dataset_service.get_dataset(trained_model.dataset_id)
         apply_columns = (
             normalize_columns(
-                apply_columns_from_metadata(metadata),
+                metadata.required_apply_columns(),
                 "apply",
             )
             if requested_mode is ApplyMode.ROWS
@@ -208,32 +174,17 @@ class ModelInputs:
             session.expunge(trained_model)
             return trained_model
 
-    def _resolve_column_binding(self, binding_id: int, *, model_key: str) -> _ResolvedColumnBinding:
-        normalized_binding_id = binding_id
-        if not normalized_binding_id:
-            raise ValidationError("Training requires a column binding.")
-        with self._session_factory() as session:
-            binding = self._column_bindings.get(session, normalized_binding_id)
-            if binding is None:
-                raise ValidationError("The selected column binding is invalid.")
-            session.expunge(binding)
-
-        catalog = get_model_catalog_entry(model_key)
-        role_bindings = normalize_role_bindings(
-            binding.role_bindings,
-            train_role_schema=catalog.train_role_schema,
-        )
-        validate_feature_target_projection(role_bindings)
-        feature_columns, target_columns = feature_target_columns(role_bindings)
-
-        dataset, inspection = self._inspect_dataset(binding.dataset_id)
+    @staticmethod
+    def _verified_snapshot(
+        binding: DatasetColumnBindingRow, dataset: DatasetRow, inspection: DatasetInspection
+    ) -> DatasetSnapshotFact:
         if binding.schema_version < 2 or not binding.dataset_snapshot_payload:
             raise ValidationError(
                 "This column binding predates immutable Dataset identity. Re-create the column binding before training."
             )
         try:
             stored_snapshot = DatasetSnapshotFact.model_validate(binding.dataset_snapshot_payload)
-        except Exception as exc:
+        except SchemaError as exc:
             raise ValidationError(
                 "The stored Dataset identity is invalid. Re-create the column binding before training."
             ) from exc
@@ -245,22 +196,7 @@ class ModelInputs:
                 "The Dataset contents changed after its column roles were bound. Re-create the column binding "
                 "to review roles against the current data."
             )
-        available_columns = {column.name for column in inspection.columns}
-        missing_by_role = {
-            role_binding.role: [column for column in role_binding.columns if column not in available_columns]
-            for role_binding in role_bindings
-        }
-        missing_by_role = {role: columns for role, columns in missing_by_role.items() if columns}
-        if missing_by_role:
-            raise ValidationError("The stored column binding is invalid for the current dataset file.")
-        return _ResolvedColumnBinding(
-            dataset=dataset,
-            role_bindings=role_bindings,
-            feature_columns=feature_columns,
-            target_columns=target_columns,
-            inspection=inspection,
-            dataset_snapshot=stored_snapshot,
-        )
+        return stored_snapshot
 
     def _inspect_dataset(self, dataset_id: int) -> tuple[DatasetRow, DatasetInspection]:
         dataset = self._dataset_service.get_dataset(dataset_id)

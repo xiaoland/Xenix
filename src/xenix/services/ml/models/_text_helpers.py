@@ -55,22 +55,6 @@ class _TextPreparationParameters(Protocol):
     def stopword_dataset_ids(self) -> list[int]: ...
 
 
-def _single_role_column(role_bindings: list[dict[str, Any]], role: str) -> str:
-    column = _optional_role_column(role_bindings, role)
-    if column is None:
-        raise ValidationError(f"Text analysis model requires exactly one '{role}' column.")
-    return column
-
-
-def _optional_role_column(role_bindings: list[dict[str, Any]], role: str) -> str | None:
-    for binding in role_bindings:
-        if binding.get("role") == role and isinstance(binding.get("columns"), list):
-            columns = [str(column) for column in binding["columns"]]
-            if len(columns) == 1:
-                return columns[0]
-    return None
-
-
 def _text_preparation_input(
     request: FitTaskRequest | HyperparameterTuningTaskRequest,
     params: _TextPreparationParameters,
@@ -100,9 +84,9 @@ def _prepare_multilingual_request_data(
     dataframe = load_dataset(Path(request.dataset_source_path))
     return prepare_text_classification_data(
         dataframe,
-        text_column=_single_role_column(request.train_role_bindings, "text"),
-        target_column=_single_role_column(request.train_role_bindings, "target"),
-        business_group_column=_optional_role_column(request.train_role_bindings, "group"),
+        text_column=request.required_column("text"),
+        target_column=request.required_column("target"),
+        business_group_column=request.optional_column("group"),
         preparer=preparer,
     )
 

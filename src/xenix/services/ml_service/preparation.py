@@ -55,7 +55,7 @@ def build_trained_model_context(context: _TrainingContext) -> TrainedModelContex
         evaluation_kind=context.catalog.evaluation_kind.value,
         model_family=context.catalog.model_family.value,
         model_task_kind=context.catalog.model_task_kind.value,
-        train_role_bindings=[binding.model_dump(mode="json") for binding in context.train_role_bindings],
+        train_role_bindings=context.train_role_bindings,
         apply_role_schema=context.catalog.apply_role_schema.model_dump(mode="json"),
         result_contract=context.catalog.result_contract.model_dump(mode="json"),
         dataset_row_count=context.inspection.row_count,

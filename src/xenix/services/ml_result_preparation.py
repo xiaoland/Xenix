@@ -140,7 +140,7 @@ class _TrainingPublication:
             source_run_name=trained_model_context.run_name,
             source_dataset_name=trained_model_context.dataset_name,
             source_dataset_file_name=trained_model_context.dataset_file_name,
-            train_role_bindings=[dict(binding) for binding in trained_model_context.train_role_bindings],
+            train_role_bindings=trained_model_context.train_role_bindings,
             apply_role_schema=dict(trained_model_context.apply_role_schema),
             result_contract=dict(trained_model_context.result_contract),
             dataset_row_count=trained_model_context.dataset_row_count,

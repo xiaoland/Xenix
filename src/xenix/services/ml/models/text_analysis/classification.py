@@ -63,7 +63,6 @@ from .._text_helpers import (
     _multilingual_result_summary,
     _prepare_multilingual_request_data,
     _require_zero_text_leakage,
-    _single_role_column,
     _single_role_column_from_artifact,
     _text_preparation_input,
     _write_apply_output,
@@ -255,7 +254,7 @@ class MultilingualTextClassificationService(ModelServiceBase):
         _require_zero_text_leakage(leakage)
 
         estimator = cls._build_estimator(preparer, params)
-        text_column = _single_role_column(request.train_role_bindings, "text")
+        text_column = request.required_column("text")
         estimator.text_column = text_column
         estimator.fit(split.train_features, split.train_target)
         generic_preparation = build_text_preparation_facts(estimator, fit_row_count=len(split.train_target.index))
@@ -269,7 +268,7 @@ class MultilingualTextClassificationService(ModelServiceBase):
         save_holdout(
             holdout_path,
             split,
-            (text_column, _single_role_column(request.train_role_bindings, "target")),
+            (text_column, request.required_column("target")),
             generic_preparation,
             TextFitEvidence(prepared.preparation_facts, leakage, estimator.fit_vectorization_facts),
         )
@@ -309,7 +308,7 @@ class MultilingualTextClassificationService(ModelServiceBase):
             path=evidence_path,
         )
         final = cls._build_estimator(preparer, params)
-        final.text_column = _single_role_column(request.train_role_bindings, "text")
+        final.text_column = request.required_column("text")
         final.fit(prepared.raw_texts, prepared.labels)
         joblib.dump(final, model_path)
         joblib.dump(final, final_path)
@@ -371,8 +370,8 @@ class MultilingualTextClassificationService(ModelServiceBase):
             holdout,
             split,
             (
-                _single_role_column(request.train_role_bindings, "text"),
-                _single_role_column(request.train_role_bindings, "target"),
+                request.required_column("text"),
+                request.required_column("target"),
             ),
             stored_split,
             stored_text_facts,

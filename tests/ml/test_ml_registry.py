@@ -305,7 +305,7 @@ def test_partial_targets_keep_unlabeled_holdout_groups_out_of_training_and_basel
     request = _request(
         grouped=True, dataset_source_path=str(source), source_sha256=hashlib.sha256(source.read_bytes()).hexdigest()
     )
-    request.train_role_bindings[1]["role"] = "partial_target"
+    request.train_role_bindings[1].role = "partial_target"
     request.manual_training.model_key = LabelSpreadingClassificationService.key
 
     result = LabelSpreadingClassificationService.fit(request, tmp_path / "partial")

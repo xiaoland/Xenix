@@ -24,7 +24,6 @@ from ..contracts import (
 from ..dataset_loader import load_dataset
 from ..evaluation import build_evaluation_comparison
 from ..preparation import dataset_snapshot_digest
-from ..recommendation_contracts import required_recommendation_role
 from ..recommendation_evidence import (
     RecommendationEngineConfig,
     RecommendationEvaluationContext,
@@ -131,10 +130,10 @@ class CollaborativeTopKRecommendationService(ModelServiceBase):
         params = CollaborativeTopKRecommendationParams.model_validate(
             cls.validate_params(request.manual_training.params)
         )
-        user_column = required_recommendation_role(request.train_role_bindings, "user")
-        item_column = required_recommendation_role(request.train_role_bindings, "item")
-        rating_column = required_recommendation_role(request.train_role_bindings, "rating")
-        time_column = _optional_single_role_column(request.train_role_bindings, "time")
+        user_column = request.required_column("user")
+        item_column = request.required_column("item")
+        rating_column = request.required_column("rating")
+        time_column = request.optional_column("time")
         fitted = fit_recommendation_engine(
             dataframe,
             user_column=user_column,
@@ -308,20 +307,6 @@ class CollaborativeTopKRecommendationService(ModelServiceBase):
                 if input_file.artifact_id is not None
             ],
         )
-
-
-def _optional_single_role_column(
-    role_bindings: list[dict[str, Any]],
-    role: str,
-) -> str | None:
-    for binding in role_bindings:
-        if binding.get("role") != role:
-            continue
-        columns = binding.get("columns")
-        if isinstance(columns, list) and len(columns) == 1:
-            return str(columns[0])
-        raise ValidationError(f"Recommendation role '{role}' requires exactly one column.")
-    return None
 
 
 def _engine_config(

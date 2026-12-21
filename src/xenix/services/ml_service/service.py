@@ -127,7 +127,7 @@ class MLService:
             dataset_id=context.dataset.id,
             dataset_source_path=context.dataset.source_path,
             evaluation_kind=context.catalog.evaluation_kind,
-            train_role_bindings=[binding.model_dump(mode="json") for binding in context.train_role_bindings],
+            train_role_bindings=context.train_role_bindings,
             evaluation_policy=context.evaluation_policy,
             dataset_snapshot=context.dataset_snapshot,
             forecast_options=(
@@ -169,7 +169,7 @@ class MLService:
             dataset_id=context.dataset.id,
             dataset_source_path=context.dataset.source_path,
             evaluation_kind=context.catalog.evaluation_kind,
-            train_role_bindings=[binding.model_dump(mode="json") for binding in context.train_role_bindings],
+            train_role_bindings=context.train_role_bindings,
             evaluation_policy=context.evaluation_policy,
             dataset_snapshot=context.dataset_snapshot,
             forecast_options=(

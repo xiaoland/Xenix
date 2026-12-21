@@ -16,7 +16,6 @@ from ...contracts import (
     SplitFacts,
     TaskRequestBase,
     TrainingTaskRequest,
-    _role_columns,
 )
 from ...preparation import (
     PreparedSupervisedSplit,
@@ -104,11 +103,9 @@ class SemiSupervisedClassificationModelService(NumericAndCategoricalModelService
 
     @classmethod
     def _select_xy(cls, dataframe: pd.DataFrame, request: TaskRequestBase) -> tuple[pd.DataFrame, pd.Series]:
-        features = _role_columns(request.train_role_bindings, "feature")
-        targets = _role_columns(request.train_role_bindings, "partial_target")
-        if len(targets) != 1:
-            raise ValidationError("Semi-supervised classification requires exactly one partial_target column.")
-        return dataframe.loc[:, features].copy(), dataframe.loc[:, targets[0]].copy()
+        features = request.columns_for("feature")
+        target = request.required_column("partial_target")
+        return dataframe.loc[:, features].copy(), dataframe.loc[:, target].copy()
 
     @classmethod
     def _partition(

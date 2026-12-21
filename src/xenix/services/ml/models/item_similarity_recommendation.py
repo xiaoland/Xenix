@@ -23,7 +23,6 @@ from ..contracts import (
     HyperparameterTuningTaskResult,
 )
 from ..dataset_loader import load_dataset
-from ..recommendation_contracts import required_recommendation_role
 from ..types import (
     ColumnRoleKind,
     EvaluationKind,
@@ -99,9 +98,9 @@ class ItemSimilarityRecommendationService(ModelServiceBase):
     def fit(cls, request: FitTaskRequest, task_dir: Path) -> FitTaskResult:
         dataframe = load_dataset(Path(request.dataset_source_path))
         params = cls.validate_params(request.manual_training.params)
-        user_column = required_recommendation_role(request.train_role_bindings, "user")
-        item_column = required_recommendation_role(request.train_role_bindings, "item")
-        rating_column = required_recommendation_role(request.train_role_bindings, "rating")
+        user_column = request.required_column("user")
+        item_column = request.required_column("item")
+        rating_column = request.required_column("rating")
         recommendations = _build_recommendations(
             dataframe,
             user_column=user_column,

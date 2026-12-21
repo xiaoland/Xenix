@@ -47,12 +47,10 @@ from .._text_helpers import (
     _concat_optional_apply_column,
     _eligible_role_values,
     _load_raw_text_apply_inputs,
-    _optional_role_column,
     _required_retained_column,
     _retrieval_candidate_metrics,
     _retrieval_export_frame,
     _retrieval_summary,
-    _single_role_column,
     _text_preparation_input,
     _topic_candidate_metrics,
     _topic_summary,
@@ -122,8 +120,8 @@ class MultilingualTextClusteringService(ModelServiceBase):
         params = MultilingualTextClusteringParams.model_validate(request.manual_training.params)
         preparer = build_text_preparer(_text_preparation_input(request, params))
         dataframe = load_dataset(Path(request.dataset_source_path))
-        text_column = _single_role_column(request.train_role_bindings, "text")
-        group_column = _optional_role_column(request.train_role_bindings, "group")
+        text_column = request.required_column("text")
+        group_column = request.optional_column("group")
         prepared = prepare_discovery_corpus(
             dataframe,
             text_column=text_column,
@@ -288,8 +286,8 @@ class MultilingualTextTopicModelingService(ModelServiceBase):
         params = MultilingualTextTopicModelingParams.model_validate(request.manual_training.params)
         preparer = build_text_preparer(_text_preparation_input(request, params))
         dataframe = load_dataset(Path(request.dataset_source_path))
-        text_column = _single_role_column(request.train_role_bindings, "text")
-        group_column = _optional_role_column(request.train_role_bindings, "group")
+        text_column = request.required_column("text")
+        group_column = request.optional_column("group")
         prepared = prepare_discovery_corpus(
             dataframe,
             text_column=text_column,
@@ -454,9 +452,9 @@ class MultilingualTextSimilarityService(ModelServiceBase):
         params = MultilingualTextRetrievalParams.model_validate(request.manual_training.params)
         preparer = build_text_preparer(_text_preparation_input(request, params))
         dataframe = load_dataset(Path(request.dataset_source_path))
-        text_column = _single_role_column(request.train_role_bindings, "text")
-        document_id_column = _optional_role_column(request.train_role_bindings, "document_id")
-        relevance_group_column = _optional_role_column(request.train_role_bindings, "relevance_group")
+        text_column = request.required_column("text")
+        document_id_column = request.optional_column("document_id")
+        relevance_group_column = request.optional_column("relevance_group")
         prepared = prepare_discovery_corpus(
             dataframe,
             text_column=text_column,
