@@ -269,28 +269,7 @@ class SshWorkerSetupService:
 
 def _replace_managed_block(existing: str, alias: str, block: str) -> str:
     lines = existing.splitlines(keepends=True)
-    begin = SSH_CONFIG_BEGIN.format(alias="")
-    end = SSH_CONFIG_END.format(alias="")
-    open_alias = None
-    start = 0
-    bounds = None
-    for index, line in enumerate(lines):
-        marker = line.strip()
-        if marker.startswith(begin):
-            if open_alias is not None:
-                raise ValidationError(f"Nested Xenix SSH config marker on line {index + 1}.")
-            open_alias = marker[len(begin):]
-            start = index
-        elif marker.startswith(end):
-            if open_alias != marker[len(end):]:
-                raise ValidationError(f"Unmatched Xenix SSH config marker on line {index + 1}.")
-            if open_alias == alias:
-                if bounds is not None:
-                    raise ValidationError(f"Duplicate Xenix SSH config blocks for {alias}.")
-                bounds = (start, index)
-            open_alias = None
-    if open_alias is not None:
-        raise ValidationError(f"Missing end marker for Xenix SSH config block {open_alias}.")
+    bounds = _managed_block_bounds(lines, alias)
 
     if bounds is not None:
         first, last = bounds
@@ -304,6 +283,35 @@ def _replace_managed_block(existing: str, alias: str, block: str) -> str:
     if lines and lines[-1].strip():
         existing += newline
     return existing + block.replace("\n", newline) + newline
+
+
+def _managed_block_bounds(lines: list[str], alias: str) -> tuple[int, int] | None:
+    """Validate all markers before replacing the unique inclusive range for this host."""
+    begin = SSH_CONFIG_BEGIN.format(alias="")
+    end = SSH_CONFIG_END.format(alias="")
+    open_alias = None
+    start = 0
+    bounds = None
+    for index, line in enumerate(lines):
+        marker = line.strip()
+        if marker.startswith(begin):
+            if open_alias is not None:
+                raise ValidationError(f"Nested Xenix SSH config marker on line {index + 1}.")
+            open_alias = marker[len(begin):]
+            start = index
+            continue
+        if not marker.startswith(end):
+            continue
+        if open_alias != marker[len(end):]:
+            raise ValidationError(f"Unmatched Xenix SSH config marker on line {index + 1}.")
+        if open_alias == alias:
+            if bounds is not None:
+                raise ValidationError(f"Duplicate Xenix SSH config blocks for {alias}.")
+            bounds = (start, index)
+        open_alias = None
+    if open_alias is not None:
+        raise ValidationError(f"Missing end marker for Xenix SSH config block {open_alias}.")
+    return bounds
 
 
 def _line_ending(line: str) -> str:
