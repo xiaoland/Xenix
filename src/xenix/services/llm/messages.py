@@ -15,7 +15,8 @@ or provider secret is copied into a fallback.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Literal, Mapping, TypeAlias
+from collections.abc import Iterable, Mapping
+from typing import Literal, TypeAlias
 
 from ...exceptions import ValidationError
 from .tool_protocol import (
@@ -31,8 +32,11 @@ MAX_BLOCK_TEXT_CHARS = 16_384
 MAX_BLOCK_FIELD_CHARS = 512
 MAX_BLOCK_MARKDOWN_CHARS = 4_096
 
+# Canonical writes contain only flat display facts. Legacy reads may have additional nested fields.
+BlockPayload: TypeAlias = dict[str, str | int | bool | None]
 
-def _bounded_text(value: Any, *, label: str, limit: int = MAX_BLOCK_FIELD_CHARS) -> str:
+
+def _bounded_text(value: object, *, label: str, limit: int = MAX_BLOCK_FIELD_CHARS) -> str:
     if not isinstance(value, str):
         raise ValidationError(f"Message block field '{label}' must be text.")
     if len(value) > limit:
@@ -40,20 +44,20 @@ def _bounded_text(value: Any, *, label: str, limit: int = MAX_BLOCK_FIELD_CHARS)
     return value
 
 
-def _optional_bounded_text(value: Any, *, label: str, limit: int = MAX_BLOCK_FIELD_CHARS) -> str | None:
+def _optional_bounded_text(value: object, *, label: str, limit: int = MAX_BLOCK_FIELD_CHARS) -> str | None:
     if value is None:
         return None
     return _bounded_text(value, label=label, limit=limit)
 
 
-def _truncated_text(value: Any, *, label: str, limit: int) -> str:
+def _truncated_text(value: object, *, label: str, limit: int) -> str:
     """Bound an optional diagnostic field by truncation, not rejection."""
     if not isinstance(value, str):
         raise ValidationError(f"Message block field '{label}' must be text.")
     return value if len(value) <= limit else value[:limit]
 
 
-def _dataset_name(value: Any) -> str | None:
+def _dataset_name(value: object) -> str | None:
     """Validate the logical Dataset label used in the canonical block.
 
     Dataset ``name`` is a display label, not source-file provenance.  Keep
@@ -72,13 +76,13 @@ def _dataset_name(value: Any) -> str | None:
     return str(value)
 
 
-def _bounded_identifier(value: Any, *, label: str) -> int:
+def _bounded_identifier(value: object, *, label: str) -> int:
     if type(value) is not int or value < 1:
         raise ValidationError(f"Message block field '{label}' must be a positive integer.")
     return value
 
 
-def _bounded_nonnegative_int(value: Any, *, label: str) -> int | None:
+def _bounded_nonnegative_int(value: object, *, label: str) -> int | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -112,68 +116,41 @@ class MessageBlock:
 
     type: str = field(init=False, default="")
 
-    def to_json(self) -> dict[str, Any]:
+    def to_json(self) -> BlockPayload:
         raise NotImplementedError
 
     def to_markdown(self) -> str:
         raise NotImplementedError
 
     @classmethod
-    def from_json(cls, payload: Mapping[str, Any]) -> "CanonicalMessageBlock":
+    def from_json(cls, payload: object) -> "CanonicalMessageBlock":
         if not isinstance(payload, Mapping):
             raise ValidationError("Message content block must be an object.")
         block_type = payload.get("type")
         if not isinstance(block_type, str) or not block_type.strip():
             raise ValidationError("Message content block type is required.")
         normalized = block_type.strip().lower()
+        # Constructors enforce the same invariants for decoded and directly constructed blocks.
         if normalized == "text":
-            return TextBlock(text=_bounded_text(payload.get("text", ""), label="text", limit=MAX_BLOCK_TEXT_CHARS))
+            return TextBlock(text=payload.get("text", ""))
         if normalized == "markdown":
-            return MarkdownBlock(text=_bounded_text(payload.get("text", ""), label="text", limit=MAX_BLOCK_TEXT_CHARS))
+            return MarkdownBlock(text=payload.get("text", ""))
         if normalized == "dataset":
-            # ``preview_columns``, source provenance and the presentation
-            # flag belonged to the pre-Stage-23 projection.  Ignore them
-            # before validating retained fields so historical payloads (some
-            # contain fifty columns) remain readable without rewriting rows.
+            # Ignore legacy previews, paths and presentation flags even when they are large or malformed.
             return DatasetBlock(
-                dataset_id=_bounded_identifier(payload.get("dataset_id"), label="dataset_id"),
-                name=_dataset_name(payload.get("name")),
-                row_count=_bounded_nonnegative_int(payload.get("row_count"), label="row_count"),
-                column_count=_bounded_nonnegative_int(payload.get("column_count"), label="column_count"),
+                dataset_id=payload.get("dataset_id", 0),
+                name=payload.get("name"),
+                row_count=payload.get("row_count"),
+                column_count=payload.get("column_count"),
             )
         if normalized in {"source_attachment", "source-attachment"}:
-            # Source attachments predate the canonical Dataset projection.
-            # Their presentation metadata is retained only when it is a
-            # harmless string; malformed/oversized legacy values are dropped
-            # so reopening a historical Thread cannot fail on UI metadata.
-            legacy_file_name = payload.get("file_name")
-            if isinstance(legacy_file_name, str):
-                legacy_file_name = legacy_file_name[:MAX_BLOCK_FIELD_CHARS]
-            else:
-                legacy_file_name = None
-            legacy_source_format = payload.get("source_format")
-            if isinstance(legacy_source_format, str):
-                legacy_source_format = legacy_source_format[:MAX_BLOCK_FIELD_CHARS]
-            else:
-                legacy_source_format = None
-            legacy_visible = payload.get("chatbot_visible", payload.get("visible"))
-            if not isinstance(legacy_visible, bool):
-                legacy_visible = None
             return SourceAttachmentBlock(
-                artifact_id=_bounded_identifier(payload.get("artifact_id"), label="artifact_id"),
-                file_name=_safe_file_name(legacy_file_name),
-                source_format=legacy_source_format,
-                chatbot_visible=legacy_visible,
+                artifact_id=payload.get("artifact_id", 0),
+                file_name=payload.get("file_name"),
+                source_format=payload.get("source_format"),
+                chatbot_visible=payload.get("chatbot_visible", payload.get("visible")),
             )
         raise ValidationError(f"Unsupported message content block type '{block_type}'.")
-
-
-def _optional_bool(value: Any) -> bool | None:
-    if value is None:
-        return None
-    if not isinstance(value, bool):
-        raise ValidationError("Message block presentation hint must be a boolean.")
-    return value
 
 
 @dataclass(frozen=True)
@@ -188,7 +165,7 @@ class TextBlock(MessageBlock):
             _bounded_text(self.text, label="text", limit=MAX_BLOCK_TEXT_CHARS),
         )
 
-    def to_json(self) -> dict[str, Any]:
+    def to_json(self) -> BlockPayload:
         return {"type": self.type, "text": self.text}
 
     def to_markdown(self) -> str:
@@ -207,7 +184,7 @@ class MarkdownBlock(MessageBlock):
             _bounded_text(self.text, label="text", limit=MAX_BLOCK_TEXT_CHARS),
         )
 
-    def to_json(self) -> dict[str, Any]:
+    def to_json(self) -> BlockPayload:
         return {"type": self.type, "text": self.text}
 
     def to_markdown(self) -> str:
@@ -228,22 +205,15 @@ class DatasetBlock(MessageBlock):
         object.__setattr__(self, "row_count", _bounded_nonnegative_int(self.row_count, label="row_count"))
         object.__setattr__(self, "column_count", _bounded_nonnegative_int(self.column_count, label="column_count"))
 
-    def to_json(self) -> dict[str, Any]:
-        payload: dict[str, Any] = {
+    def to_json(self) -> BlockPayload:
+        # Historical counts remain explicit even when unknown.
+        return {
             "type": self.type,
             "dataset_id": self.dataset_id,
+            "name": self.name,
+            "row_count": self.row_count,
+            "column_count": self.column_count,
         }
-        # Stage 23 canonical Dataset contract: exactly the compact identity
-        # and historical summary.  ``None`` is explicit so every new write
-        # has the same stable field shape.
-        payload.update(
-            {
-                "name": self.name,
-                "row_count": self.row_count,
-                "column_count": self.column_count,
-            }
-        )
-        return payload
 
     def to_markdown(self) -> str:
         parts = ["Attached dataset"]
@@ -273,8 +243,8 @@ class SourceAttachmentBlock(MessageBlock):
         object.__setattr__(self, "source_format", source_format.strip() if source_format and source_format.strip() else None)
         object.__setattr__(self, "chatbot_visible", self.chatbot_visible if isinstance(self.chatbot_visible, bool) else None)
 
-    def to_json(self) -> dict[str, Any]:
-        payload: dict[str, Any] = {"type": self.type, "artifact_id": self.artifact_id}
+    def to_json(self) -> BlockPayload:
+        payload: BlockPayload = {"type": self.type, "artifact_id": self.artifact_id}
         if self.file_name is not None:
             payload["file_name"] = self.file_name
         if self.source_format is not None:
@@ -295,29 +265,28 @@ CanonicalMessageBlock: TypeAlias = TextBlock | MarkdownBlock | DatasetBlock | So
 # all content blocks as ``ContentBlock`` or ``MessageContentBlock``.
 ContentBlock: TypeAlias = CanonicalMessageBlock
 MessageContentBlock: TypeAlias = CanonicalMessageBlock
+MessageBlockInput: TypeAlias = CanonicalMessageBlock | Mapping[str, object]
 
 
-def normalize_message_block(value: Any) -> CanonicalMessageBlock:
+def normalize_message_block(value: MessageBlockInput) -> CanonicalMessageBlock:
     if isinstance(value, (TextBlock, MarkdownBlock, DatasetBlock, SourceAttachmentBlock)):
         return value
-    if isinstance(value, Mapping):
-        return MessageBlock.from_json(value)
-    raise ValidationError("Message content block must be a typed block or JSON object.")
+    return MessageBlock.from_json(value)
 
 
-def normalize_message_blocks(values: Iterable[Any] | None) -> tuple[CanonicalMessageBlock, ...]:
+def normalize_message_blocks(values: Iterable[MessageBlockInput] | None) -> tuple[CanonicalMessageBlock, ...]:
     if values is None:
         return ()
-    if isinstance(values, (Mapping, str, bytes)):
+    if isinstance(values, (Mapping, str, bytes)) or not isinstance(values, Iterable):
         raise ValidationError("Message content blocks must be an array.")
     return tuple(normalize_message_block(value) for value in values)
 
 
-def blocks_to_json(values: Iterable[Any] | None) -> list[dict[str, Any]]:
+def blocks_to_json(values: Iterable[MessageBlockInput] | None) -> list[BlockPayload]:
     return [block.to_json() for block in normalize_message_blocks(values)]
 
 
-def blocks_from_payload(payload: Mapping[str, Any] | None) -> tuple[CanonicalMessageBlock, ...]:
+def blocks_from_payload(payload: Mapping[str, object] | None) -> tuple[CanonicalMessageBlock, ...]:
     if not isinstance(payload, Mapping):
         return ()
     values = payload.get("blocks")
@@ -327,19 +296,23 @@ def blocks_from_payload(payload: Mapping[str, Any] | None) -> tuple[CanonicalMes
         return ()
     if not isinstance(values, list):
         raise ValidationError("Message content payload blocks must be an array.")
-    return normalize_message_blocks(values)
+    return tuple(normalize_message_block(value) for value in values)
 
 
-def blocks_to_markdown(values: Iterable[Any] | None) -> str:
+def blocks_to_markdown(values: Iterable[MessageBlockInput] | None) -> str:
     lines = [block.to_markdown() for block in normalize_message_blocks(values)]
     return _bounded_markdown("\n".join(line for line in lines if line))
 
 
-def assistant_text_from_blocks(values: Iterable[Any] | None) -> str | None:
+def assistant_text_from_blocks(values: Iterable[MessageBlockInput] | None) -> str | None:
     """Extract display text without flattening non-text block semantics."""
 
+    return _assistant_text(normalize_message_blocks(values))
+
+
+def _assistant_text(blocks: Iterable[CanonicalMessageBlock]) -> str | None:
     texts: list[str] = []
-    for block in normalize_message_blocks(values):
+    for block in blocks:
         if isinstance(block, (TextBlock, MarkdownBlock)) and block.text:
             texts.append(block.text)
     return "\n".join(texts) or None
@@ -361,7 +334,7 @@ class AssistantOutputItem:
         # fields as the canonical representation.  A legacy scripted provider
         # may still send textual blocks, so normalize those once here rather
         # than losing text or persisting it twice as a TextBlock.
-        text = self.text if self.text is not None else assistant_text_from_blocks(blocks)
+        text = self.text if self.text is not None else _assistant_text(blocks)
         if text is not None:
             object.__setattr__(self, "text", _bounded_text(text, label="assistant.text", limit=MAX_BLOCK_TEXT_CHARS))
         if self.reasoning is not None:

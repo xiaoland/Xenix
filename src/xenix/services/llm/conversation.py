@@ -53,7 +53,6 @@ from .conversation_usage import query_usage_overviews
 from .messages import (
     SourceAttachmentBlock,
     blocks_to_json,
-    normalize_message_blocks,
 )
 from .providers import (
     AgentProvider,
@@ -340,7 +339,7 @@ class LLMConversationService:
                 messages,
                 expected_frontier_id,
             )
-            canonical_blocks = normalize_message_blocks(input_data.content_blocks)
+            canonical_blocks = tuple(input_data.content_blocks)
             if any(isinstance(block, SourceAttachmentBlock) for block in canonical_blocks):
                 raise ValidationError(
                     "SourceAttachmentBlock is a legacy presentation block and cannot be written to a new User Message."

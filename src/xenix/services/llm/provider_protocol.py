@@ -15,7 +15,6 @@ from .messages import (
     CanonicalMessageBlock,
     ProviderOutputItem,
     ToolCallOutputItem,
-    assistant_text_from_blocks,
     normalize_message_blocks,
     output_items_are_ordered,
 )
@@ -63,7 +62,7 @@ class ProviderResponse(SQLModel):
     raw_payload: dict[str, Any] = Field(default_factory=dict)
     output_items: list[ProviderOutputItem] = Field(default_factory=list)
 
-    def model_post_init(self, __context: Any) -> None:
+    def model_post_init(self, __context: object) -> None:
         # Scripted providers and older callers may still construct the legacy
         # parallel fields.  Normalize that shape at the DTO boundary; wire
         # adapters always populate output_items directly.
@@ -74,9 +73,7 @@ class ProviderResponse(SQLModel):
         items: list[ProviderOutputItem] = []
         if self.assistant_content_blocks:
             blocks = normalize_message_blocks(self.assistant_content_blocks)
-            text = assistant_text_from_blocks(blocks)
-            if blocks or text:
-                items.append(AssistantOutputItem(text=text, content_blocks=blocks))
+            items.append(AssistantOutputItem(content_blocks=blocks))
         items.extend(
             ToolCallOutputItem(
                 provider_call_id=call.provider_call_id,
@@ -111,8 +108,8 @@ class LLMRetryEvent:
     error_summary: str
     error_code: str | None = None
 
-    def to_payload(self) -> dict[str, Any]:
-        payload: dict[str, Any] = {
+    def to_payload(self) -> dict[str, str | int]:
+        payload: dict[str, str | int] = {
             "attempt_number": self.attempt_number,
             "max_attempts": self.max_attempts,
             "reason": self.reason,
