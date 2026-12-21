@@ -200,9 +200,9 @@ def fit_full_history(
         )
     return RetainedForecastAnalyzer(
         model_key=resolved_key,
-        time_column=panel.time_column,
-        target_column=panel.target_column,
-        group_column=panel.group_column,
+        time_column=panel.columns.time,
+        target_column=panel.columns.target,
+        group_column=panel.columns.group,
         frequency=panel.frequency,
         calendar_anchor=panel.calendar_anchor,
         last_time=panel.last_time,

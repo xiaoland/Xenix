@@ -25,6 +25,7 @@ from ...dataset_loader import load_dataset
 from ...digests import sha256_json
 from ...evaluation import build_evaluation_comparison
 from ...forecast_preparation import (
+    ForecastColumns,
     PreparedForecastPanel,
     build_forecast_split_facts,
     build_rolling_folds,
@@ -293,34 +294,14 @@ class SarimaForecastingService(ForecastingModelService):
 
 
 def _prepare_request_panel(request: FitTaskRequest, options: ForecastOptions) -> PreparedForecastPanel:
-    time_column = _single_role_column(request.time_columns, "time", required=True)
-    target_column = _single_role_column(request.column_selection.target_columns, "target", required=True)
-    group_column = _single_role_column(request.group_columns, "group", required=False)
+    columns = ForecastColumns.from_request(request)
     dataframe = load_dataset(Path(request.dataset_source_path))
     return prepare_forecast_panel(
         dataframe,
-        time_column=time_column,
-        target_column=target_column,
-        group_column=group_column,
+        columns=columns,
         options=options,
         source_dataset_snapshot_digest=_dataset_snapshot_digest(request.dataset_snapshot.model_dump(mode="json")),
     )
-
-
-def _single_role_column(columns: list[str], role: str, *, required: bool) -> str | None:
-    if not columns:
-        if required:
-            raise ValidationError(
-                f"Forecasting requires exactly one {role} column.",
-                error_code=f"forecast_missing_{role}_role",
-            )
-        return None
-    if len(columns) != 1:
-        raise ValidationError(
-            f"Forecasting accepts at most one {role} column.",
-            error_code=f"forecast_invalid_{role}_role",
-        )
-    return columns[0]
 
 
 def _options_from_params(params: BaseModel) -> ForecastOptions:
