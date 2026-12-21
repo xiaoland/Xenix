@@ -199,7 +199,7 @@ class _PreparedWordcloud:
     top_n: int
 
 
-def spec_json(spec: dict[str, Any], *, field_name: str) -> str:
+def spec_json(spec: dict[str, object], *, field_name: str) -> str:
     try:
         return json.dumps(spec, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError) as exc:

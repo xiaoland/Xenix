@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from xenix.exceptions import ValidationError
 from xenix.services.analysis_graph import AnalysisGraphService, GraphDatasetInput
 from xenix.services.audit_contracts import AuditReference, ThreadScope
 from xenix.services.audit_service import AuditQueryService
@@ -60,15 +61,38 @@ def test_rendered_chart_records_configuration_without_injected_rows(app_paths, t
                     "x": {"field": "region", "type": "nominal"},
                     "y": {"field": "sales", "type": "quantitative"},
                 },
-                "usermeta": {"note": "Keep this literal business label"},
+                "usermeta": {"data": "Keep this literal business label"},
             },
         )
     )
     assert Path(result.output_path).is_file()
     assert result.effective_parameters["mark"] == "bar"
-    assert result.effective_parameters["usermeta"]["note"] == "Keep this literal business label"
+    assert result.effective_parameters["usermeta"]["data"] == "Keep this literal business label"
     assert result.effective_parameters["data"] == {"name": "data"}
     assert "datasets" not in result.effective_parameters
+
+
+@pytest.mark.parametrize(
+    ("spec", "diagnostic"),
+    [
+        ({"layer": [{"mark": "bar"}, {"data": {"values": []}}]}, "spec.layer[1].data"),
+        ({"hconcat": [{"facet": "x", "spec": {"datasets": {"extra": []}}}]}, "spec.hconcat[0].spec.datasets"),
+        (
+            {"mark": "point", "transform": [{"filter": "true"}, {"lookup": "x", "from": {"data": {"name": "y"}}}]},
+            "spec.transform[1].from.data",
+        ),
+        ({"mark": "line", "usermeta": {"url": "https://example.com"}}, "spec.usermeta.url"),
+        ({"vconcat": [{"transform": [{"type": "wordcloud"}]}]}, "wordcloud_spec"),
+    ],
+)
+def test_chart_rejects_nested_sources_and_unsupported_transforms(app_paths, tmp_path, spec, diagnostic):
+    source = tmp_path / "data.csv"
+    source.write_text("x,y\n1,2\n")
+    with pytest.raises(ValidationError) as exc:
+        AnalysisGraphService(app_paths).graph_dataset(
+            GraphDatasetInput(source_path=str(source), dataset_name="Sales", spec=spec)
+        )
+    assert diagnostic in str(exc.value)
 
 
 def test_wordcloud_records_actual_options(app_paths, tmp_path):
