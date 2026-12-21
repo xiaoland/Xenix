@@ -12,10 +12,7 @@ Data models live in ``conversation_models`` and title generation in
 from __future__ import annotations
 
 import logging
-import threading
 from collections.abc import Callable, Generator, Iterator
-from contextlib import AbstractContextManager, nullcontext
-from typing import Protocol
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
@@ -26,16 +23,11 @@ from ...observability import (
     NullLLMUsageObservability,
 )
 from ..storage.models import (
-    ConversationMessageKind,
-    ConversationMessageRow,
     ConversationThreadRow,
     default_agent_thread_system_prompt,
 )
 from ..storage.repositories import ProjectRepository
-from .conversation_messages import (
-    build_provider_messages,
-    validate_user_append_messages,
-)
+from .conversation_messages import build_provider_messages
 from .conversation_models import (
     AppendUserMessageInput,
     ConversationLiveEvent,
@@ -50,10 +42,6 @@ from .conversation_models import (
 from .conversation_runtime import ConversationRuntime
 from .conversation_titles import ThreadTitles
 from .conversation_usage import query_usage_overviews
-from .messages import (
-    SourceAttachmentBlock,
-    blocks_to_json,
-)
 from .providers import (
     AgentProvider,
     LLMRetryEvent,
@@ -69,16 +57,9 @@ from .tool_protocol import (
 from .tool_registry import (
     AgentToolRegistry,
 )
+from .user_submissions import PreparedAttachments, UserSubmissions
 
 LOGGER = logging.getLogger(__name__)
-
-
-class PreparedAttachments(Protocol):
-    """Attachment owner registers files only for an accepted, non-duplicate message."""
-
-    def register_in(self, session: Session) -> AbstractContextManager[None]:
-        """Stage registrations in the writer's transaction. Retain files only after its commit returns."""
-        ...
 
 
 class LLMConversationService:
@@ -104,8 +85,7 @@ class LLMConversationService:
         self._tool_registry = tool_registry or AgentToolRegistry()
         self._exchanges = SamplingExchanges(self._runtime, self._tool_registry)
         self._context_messages_provider = context_messages_provider
-        self._claims: dict[int, SubmissionClaim] = {}
-        self._claims_lock = threading.Lock()
+        self._submissions = UserSubmissions(self._runtime, self._titles)
 
     def has_thread_title_model(self) -> bool:
         return self._titles.has_thread_title_model()
@@ -204,8 +184,7 @@ class LLMConversationService:
                 raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
             if thread.project_id == project_id:
                 return
-            with self._claims_lock:
-                submitting = thread_id in self._claims
+            submitting = self._runtime.has_submission_locked(thread_id)
             if submitting or self._runtime.repository.list_pending(session, thread_id):
                 raise ValidationError("Cannot move a conversation while a submission is active.")
             if project_id is not None:
@@ -229,19 +208,19 @@ class LLMConversationService:
             return self._runtime.snapshot(thread_id)
 
     def delete_thread(self, thread_id: int) -> None:
-        with self._runtime.pending_lock:
-            with self._runtime.gate(thread_id):
-                with self._runtime.sessions() as session:
-                    if self._runtime.repository.list_pending(session, thread_id):
-                        raise ValidationError("Cannot delete a Thread while LLM sampling is pending.")
-                    with self._claims_lock:
-                        if thread_id in self._claims:
-                            raise ValidationError("Cannot delete a Thread while a submission is active.")
-                    row = self._runtime.repository.delete_thread(session, thread_id)
-                    if row is None:
-                        raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
-                    session.commit()
-                self._runtime.forget_thread_locked(thread_id)
+        """Reject deletion while either a submission or a sampling exchange owns this thread."""
+        runtime = self._runtime
+        with runtime.pending_lock, runtime.gate(thread_id):
+            with runtime.sessions() as session:
+                if runtime.repository.list_pending(session, thread_id):
+                    raise ValidationError("Cannot delete a Thread while LLM sampling is pending.")
+                if runtime.has_submission_locked(thread_id):
+                    raise ValidationError("Cannot delete a Thread while a submission is active.")
+                row = runtime.repository.delete_thread(session, thread_id)
+                if row is None:
+                    raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+                session.commit()
+            runtime.forget_thread_locked(thread_id)
 
     def pause_thread(self, thread_id: int) -> None:
         """Block new sends in this process until a new user message is appended. Never replay the paused frontier."""
@@ -268,49 +247,14 @@ class LLMConversationService:
         client_submission_id: str,
         expected_frontier_id: int | None = None,
     ) -> SubmissionClaim:
-        normalized_id = client_submission_id.strip()
-        if not normalized_id:
-            raise ValidationError("Client submission ID cannot be empty.")
-        if thread_id is None:
-            return SubmissionClaim(thread_id=None, expected_frontier_id=None, client_submission_id=normalized_id)
-        with self._runtime.pending_lock:
-            with self._runtime.gate(thread_id):
-                snapshot = self._runtime.snapshot(thread_id)
-                if expected_frontier_id is None and snapshot.messages:
-                    expected_frontier_id = snapshot.messages[-1].id
-                duplicate = next(
-                    (message for message in snapshot.messages if message.client_submission_id == normalized_id),
-                    None,
-                )
-                if duplicate is not None:
-                    return SubmissionClaim(
-                        thread_id=thread_id,
-                        expected_frontier_id=expected_frontier_id,
-                        client_submission_id=normalized_id,
-                        existing_message_id=duplicate.id,
-                    )
-                validate_user_append_messages(
-                    snapshot.messages,
-                    expected_frontier_id,
-                )
-                claim = SubmissionClaim(
-                    thread_id=thread_id,
-                    expected_frontier_id=expected_frontier_id,
-                    client_submission_id=normalized_id,
-                    initial_title_eligible=self.is_initial_title_eligible(snapshot),
-                )
-                with self._claims_lock:
-                    if thread_id in self._claims:
-                        raise ValidationError("A submission is already active for this Thread.")
-                    self._claims[thread_id] = claim
-                return claim
+        """准备附件前认领当前会话，已有提交直接返回原消息 ID，不占用认领。"""
+        return self._submissions.claim(
+            thread_id=thread_id, client_submission_id=client_submission_id, expected_frontier_id=expected_frontier_id,
+        )
 
     def release_user_submission_claim(self, claim: SubmissionClaim) -> None:
-        if not claim.thread_id:
-            return
-        with self._claims_lock:
-            if self._claims.get(claim.thread_id) is claim:
-                self._claims.pop(claim.thread_id)
+        """结束本次认领。重复释放不会影响下一次提交。"""
+        self._runtime.release_submission(claim)
 
     def append_user_message(
         self,
@@ -323,52 +267,7 @@ class LLMConversationService:
 
         替换时在同一事务核对、截断和追加。确认失效时原历史和已登记的数据不变。
         """
-        client_submission_id = input_data.client_submission_id.strip()
-        if not client_submission_id:
-            raise ValidationError("Client submission ID cannot be empty.")
-        runtime = self._runtime
-        with runtime.pending_lock, runtime.gate(input_data.thread_id), runtime.sessions() as session:
-            control = runtime.control_locked(input_data.thread_id)
-            thread = self._runtime.repository.get_thread(session, input_data.thread_id)
-            if thread is None:
-                raise NotFoundError(f"Conversation Thread '{input_data.thread_id}' was not found.")
-            messages = self._runtime.repository.list_messages(session, input_data.thread_id)
-            if any(row.client_submission_id == client_submission_id for row in messages):
-                return ConversationSnapshot(thread=thread, messages=messages)
-            validate_user_append_messages(
-                messages,
-                expected_frontier_id,
-            )
-            canonical_blocks = tuple(input_data.content_blocks)
-            if any(isinstance(block, SourceAttachmentBlock) for block in canonical_blocks):
-                raise ValidationError(
-                    "SourceAttachmentBlock is a legacy presentation block and cannot be written to a new User Message."
-                )
-            sequence_index = len(messages)
-            if replacement := input_data.replacement:
-                edit = replacement.prepare(messages, canonical_blocks)
-                self._runtime.repository.delete_message_suffix(session, edit.removed)
-                sequence_index = edit.sequence_index
-                canonical_blocks = edit.content_blocks
-            row = ConversationMessageRow(
-                thread_id=input_data.thread_id,
-                sequence_index=sequence_index,
-                kind=ConversationMessageKind.USER,
-                client_submission_id=client_submission_id,
-                content_payload={"blocks": blocks_to_json(canonical_blocks)},
-                created_at=_utc_now(),
-            )
-            self._runtime.repository.append_message(session, row)
-            thread.updated_at = _utc_now()
-            session.add(thread)
-            with attachments.register_in(session) if attachments is not None else nullcontext():
-                session.commit()
-            # Only a committed new user message resumes the thread.
-            control.paused = False
-            return ConversationSnapshot(
-                thread=thread,
-                messages=self._runtime.repository.list_messages(session, input_data.thread_id),
-            )
+        return self._submissions.append(input_data, expected_frontier_id=expected_frontier_id, attachments=attachments)
 
     def begin_sampling(
         self,

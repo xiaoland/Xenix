@@ -14,6 +14,7 @@ from ...observability import (
 from ..storage.repositories import ConversationRepository
 from .conversation_models import (
     ConversationSnapshot,
+    SubmissionClaim,
     ThreadPausedError,
     _ThreadControl,
 )
@@ -49,6 +50,19 @@ class ConversationRuntime:
     def control_locked(self, thread_id: int) -> _ThreadControl:
         return self._thread_controls.setdefault(thread_id, _ThreadControl())
 
+    def has_submission_locked(self, thread_id: int) -> bool:
+        control = self._thread_controls.get(thread_id)
+        return control is not None and control.submission is not None
+
+    def release_submission(self, claim: SubmissionClaim) -> None:
+        """An old completion cannot release a later claim or recreate a deleted thread's state."""
+        if claim.thread_id is None:
+            return
+        with self.pending_lock:
+            control = self._thread_controls.get(claim.thread_id)
+            if control is not None and control.submission is claim:
+                control.submission = None
+
     def require_active(self, thread_id: int) -> None:
         """Check metadata request admission and response delivery against the same pause."""
         with self.pending_lock, self.gate(thread_id):
@@ -57,10 +71,14 @@ class ConversationRuntime:
 
     def snapshot(self, thread_id: int) -> ConversationSnapshot:
         with self.sessions() as session:
-            thread = self.repository.get_thread(session, thread_id)
-            if thread is None:
-                raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
-            return ConversationSnapshot(thread=thread, messages=self.repository.list_messages(session, thread_id))
+            return self.read_snapshot(session, thread_id)
+
+    def read_snapshot(self, session: Session, thread_id: int) -> ConversationSnapshot:
+        """Read metadata and ordered history in the caller's transaction."""
+        thread = self.repository.get_thread(session, thread_id)
+        if thread is None:
+            raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+        return ConversationSnapshot(thread=thread, messages=self.repository.list_messages(session, thread_id))
 
     def record_usage(self, observation: LLMUsageObservation) -> None:
         try:

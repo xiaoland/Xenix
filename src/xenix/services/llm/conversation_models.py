@@ -168,9 +168,10 @@ class ThreadPausedError(ValidationError):
 
 @dataclass
 class _ThreadControl:
-    """Process-local pause state; never persisted as Conversation state."""
+    """Pause and admission for one thread, protected by ConversationRuntime.pending_lock."""
 
     paused: bool = False
+    submission: SubmissionClaim | None = None
 
 
 @dataclass
