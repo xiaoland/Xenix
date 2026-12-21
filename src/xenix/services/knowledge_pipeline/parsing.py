@@ -154,24 +154,9 @@ class ParseExecutor:
             normalized.path,
             max_bytes=MAX_SOURCE_BYTES,
         )
-        ocr_runtime_descriptor: dict[str, object] | None = None
         with ExitStack() as stack:
-            ocr_executor = None
-            if plan.needs_ocr:
-                assert self._ocr is not None
-                try:
-                    ocr_executor = stack.enter_context(
-                        self._ocr.open_session(allowed_root=work_dir, log_path=work_dir / "paddle-ocr.log")
-                    )
-                except _OCR_PROJECTION_FAILURES as exc:
-                    if not automatic_ocr:
-                        raise
-                    raise ValidationError(
-                        "The local OCR runtime could not start.",
-                        error_code="knowledge_ocr_initialize_failed",
-                        retryable=True,
-                    ) from exc
-                ocr_runtime_descriptor = ocr_executor.runtime_descriptor.to_payload()
+            ocr_executor = self._open_ocr(stack, work_dir, automatic=automatic_ocr) if plan.needs_ocr else None
+            ocr_runtime_descriptor = ocr_executor.runtime_descriptor.to_payload() if ocr_executor is not None else None
             content = provider.parse(
                 ParserExecutionContext(
                     normalized=normalized,
@@ -209,6 +194,22 @@ class ParseExecutor:
             warnings=warnings,
             projections=ocr.projections(page_scoped=normalized.parser_format == "pdf"),
         )
+
+    def _open_ocr(self, stack: ExitStack, work_dir: Path, *, automatic: bool) -> PaddleOcrSession:
+        """Only startup errors can request automatic repair. A later projection failure belongs to its page."""
+        assert self._ocr is not None
+        try:
+            return stack.enter_context(
+                self._ocr.open_session(allowed_root=work_dir, log_path=work_dir / "paddle-ocr.log")
+            )
+        except _OCR_PROJECTION_FAILURES as exc:
+            if not automatic:
+                raise
+            raise ValidationError(
+                "The local OCR runtime could not start.",
+                error_code="knowledge_ocr_initialize_failed",
+                retryable=True,
+            ) from exc
 
 
 def _routing_evidence(plan: ParsePlan) -> dict[str, object]:
