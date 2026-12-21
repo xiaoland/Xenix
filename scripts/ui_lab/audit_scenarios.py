@@ -272,7 +272,7 @@ def build_jobs(_context, *, variant):
     )
     if variant == "running-and-failed":
         view.focus_task(106)
-    return ScenarioHandle(view, lambda: view._load is None and not view._details_read.busy, _translate(view))
+    return ScenarioHandle(view, lambda: not view.loading, _translate(view))
 
 
 AUDIT_SCENARIOS = tuple(
@@ -327,7 +327,7 @@ def build_navigation(_context):
     root.show_task(103)
     jobs = root._jobs_view
     return ScenarioHandle(
-        root, lambda: jobs._load is None and not jobs._details_read.busy and not jobs._outputs_read.busy, _translate(root),
+        root, lambda: not jobs.loading, _translate(root),
     )
 
 

@@ -4,7 +4,7 @@ from html import escape
 from typing import TYPE_CHECKING, Protocol
 import logging
 
-from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -36,7 +36,7 @@ from .design import (
 )
 from .icons import icon
 from .semantic_identity import identify
-from .job_catalog_read import JobCatalogRead, JobCatalogRequest
+from .job_catalog_read import JobCatalogRequest
 from .job_catalog_table import JobCatalogTable
 from .job_presentation import job_description, job_status
 from .widgets.task_log_view import TaskLogView
@@ -86,11 +86,9 @@ class JobCenterView(QWidget):
         self._outputs_read = AsyncRead(self)
         self._outputs_read.loaded.connect(self._outputs_loaded)
         self._scheduler = scheduler
-        self._thread_pool = QThreadPool(self)
-        self._generation = 0
         self._limit = JOB_PAGE_SIZE
-        self._load: JobCatalogRead | None = None
-        self._load_pending = False
+        self._catalog_read = AsyncRead(self)
+        self._catalog_read.loaded.connect(self._on_loaded)
         self._active = False
         self._shutdown = False
 
@@ -194,11 +192,13 @@ class JobCenterView(QWidget):
         self._load_more_button.setVisible(False)
         self._table.itemSelectionChanged.connect(self._update_action_buttons)
 
+    @property
+    def loading(self) -> bool:
+        """The visible catalog or selection still has outstanding reads."""
+        return self._catalog_read.busy or self._details_read.busy or self._outputs_read.busy
+
     def refresh(self) -> None:
         if self._shutdown or not self._active:
-            return
-        if self._load is not None:
-            self._load_pending = True
             return
         request = JobCatalogRequest(
             domain=self._domain_filter.currentData(),
@@ -207,18 +207,15 @@ class JobCenterView(QWidget):
             limit=self._limit + 1,
             scope=CatalogScope.ALL if self._thread_id is None else ThreadScope(self._thread_id),
         )
-        load = JobCatalogRead(self._service, self._generation, request)
-        load.signals.finished.connect(self._on_loaded)
-        self._load = load
-        self._thread_pool.start(load)
+        self._catalog_read.refresh(lambda: request.read(self._service))
 
     def _load_more(self) -> None:
         self._limit += JOB_PAGE_SIZE
-        self._generation += 1
+        self._catalog_read.invalidate()
         self.refresh()
 
     def _filters_changed(self, *_args: object, reset: bool = False) -> None:
-        self._generation += 1
+        self._catalog_read.invalidate()
         self._show_catalog()
         self._detail.clear()
         self._logs.clear()
@@ -228,31 +225,20 @@ class JobCenterView(QWidget):
         self._limit = JOB_PAGE_SIZE
         self.refresh()
 
-    def _on_loaded(self, generation: int, result: object) -> None:
-        self._load = None
-        if generation != self._generation or not self._active:
-            if self._active:
-                self._load_pending = False
-                self.refresh()
-            return
+    def _on_loaded(self, result: list[JobItem] | Exception) -> None:
         if isinstance(result, Exception):
             self._rows.end_filter(failed=True)
             self._summary.setText(self.tr("Jobs could not be loaded."))
             self._table.setVisible(self._table.rowCount() > 0)
             if self._view.currentWidget() is self._detail_page:
                 self._detail.setPlainText(self._summary.text())
-            self._load_pending = False
             self._refresh_timer.stop()
             report_exception(result)
             return
-        elif isinstance(result, list):
-            if not self._refresh_timer.isActive():
-                self._refresh_timer.start()
-            self._render_jobs(result)
-            self._update_action_buttons()
-        if self._load_pending:
-            self._load_pending = False
-            self.refresh()
+        if not self._refresh_timer.isActive():
+            self._refresh_timer.start()
+        self._render_jobs(result)
+        self._update_action_buttons()
 
     def _render_jobs(self, jobs: list[JobItem]) -> None:
         has_more = len(jobs) > self._limit
@@ -385,9 +371,10 @@ class JobCenterView(QWidget):
         self._detail.setMaximumHeight(self._default_detail_height if ocr else 175)
         self._detail.setPlainText(job_description(job))
         self._details_read.invalidate()
-        if job.domain is JobDomain.ML and self._ml_service is not None:
+        ml = self._ml_service
+        if job.domain is JobDomain.ML and ml is not None:
             task_id = job.raw_reference
-            self._details_read.submit(lambda: self._ml_service.get_task_details(task_id))
+            self._details_read.submit(lambda: ml.get_task_details(task_id))
         else:
             self._logs.clear()
         source, audit = self._source_thread(job), self._audit
@@ -415,7 +402,7 @@ class JobCenterView(QWidget):
             self._search.setText(f"ml:{task_id}")
         self._filters_changed(reset=True)
 
-    def _details_loaded(self, result: object) -> None:
+    def _details_loaded(self, result: MLTaskDetails | Exception) -> None:
         if not self._active:
             return
         if isinstance(result, Exception):
@@ -492,7 +479,7 @@ class JobCenterView(QWidget):
 
     def hideEvent(self, event: QHideEvent) -> None:
         self._active = False
-        self._generation += 1
+        self._catalog_read.invalidate()
         self._details_read.invalidate()
         self._outputs_read.invalidate()
         self._refresh_timer.stop()
@@ -507,10 +494,8 @@ class JobCenterView(QWidget):
     def shutdown(self) -> None:
         self._shutdown = True
         self._active = False
-        self._generation += 1
         self._refresh_timer.stop()
-        self._thread_pool.clear()
-        self._thread_pool.waitForDone()
+        self._catalog_read.shutdown()
         self._details_read.shutdown()
         self._outputs_read.shutdown()
         self._retry.shutdown()

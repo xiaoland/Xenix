@@ -25,6 +25,12 @@ class _Read(QRunnable):
 
 
 class AsyncRead(QObject):
+    """One active read plus one queued read. Signals deliver either the result or an exception.
+
+    Submit a new query when the selection changes. Refresh the same query when polling.
+    Invalidate on hide, then shut down before closing the underlying services.
+    """
+
     loaded = Signal(object)
 
     def __init__(self, parent: QObject) -> None:
@@ -41,12 +47,18 @@ class AsyncRead(QObject):
         return self._running is not None or self._pending is not None
 
     def submit(self, read: Callable[[], object]) -> None:
+        """Replace the query. Suppress both in-flight and queued answers to the old one."""
+        self.invalidate()
+        self.refresh(read)
+
+    def refresh(self, read: Callable[[], object]) -> None:
+        """Coalesce polls without starving slow reads. A failure stops queued polls for that query."""
         if self._closed:
             return
-        self.invalidate()
         if self._running is not None:
             self._pending = (self._generation, read)
         else:
+            self._pending = None
             self._start(self._generation, read)
 
     def _start(self, generation: int, read: Callable[[], object]) -> None:
@@ -62,6 +74,8 @@ class AsyncRead(QObject):
     def _finished(self, generation: int, result: object) -> None:
         self._running = None
         if not self._closed and generation == self._generation:
+            if isinstance(result, Exception):
+                self._pending = None
             self.loaded.emit(result)
         if not self._closed and self._pending is not None and self._running is None:
             pending = self._pending

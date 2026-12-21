@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -22,10 +22,11 @@ from PySide6.QtWidgets import (
 
 from ...exceptions import report_exception
 from ...services.knowledge_formats import knowledge_file_dialog_filter
+from ..async_read import AsyncRead
 from ..design import apply_theme, style_button, style_table, style_text
 from ..dialogs import prompt_text, show_message
 from ..ocr_deployment_tasks import ocr_error_text, ocr_phase_text
-from ._tasks import TASK_POLL_INTERVAL_MS, _TaskListLoad
+from ._tasks import TASK_POLL_INTERVAL_MS
 from .import_log_dialog import KnowledgeImportLogDialog
 
 if TYPE_CHECKING:
@@ -48,11 +49,9 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._query = task_query
         self._actions = actions
         self._log_dialog: KnowledgeImportLogDialog | None = None
-        self._thread_pool = QThreadPool(self)
         self._shutdown = False
-        self._lifecycle_generation = 0
-        self._load_task: _TaskListLoad | None = None
-        self._load_pending = False
+        self._tasks_read = AsyncRead(self)
+        self._tasks_read.loaded.connect(self._on_tasks_loaded)
         self._active = False
         self._state: Literal["loading", "ready", "empty", "error"] = "loading"
         self._table = QTableWidget(0, 4, self)
@@ -110,35 +109,19 @@ class KnowledgeTaskQueueDialog(QDialog):
     def refresh(self) -> None:
         if self._shutdown or not self._active:
             return
-        if self._load_task is not None:
-            self._load_pending = True
-            return
         if self._state == "error":
             self._state = "loading"
             self._render_state()
-        task = _TaskListLoad(self._query, self._lifecycle_generation)
-        task.signals.finished.connect(self._on_tasks_loaded)
-        self._load_task = task
-        self._thread_pool.start(task)
+        self._tasks_read.refresh(self._query.list_tasks)
 
-    def _on_tasks_loaded(self, generation: int, tasks: object) -> None:
-        self._load_task = None
-        if generation != self._lifecycle_generation or not self._active:
-            if self._active:
-                self._load_pending = False
-                self.refresh()
-            return
+    def _on_tasks_loaded(self, tasks: list[KnowledgeTaskItem] | Exception) -> None:
         if isinstance(tasks, Exception):
-            self._load_pending = False
             self._refresh_timer.stop()
             self._state = "error"
             self._render_state()
             report_exception(tasks)
             return
-        self._render_tasks(tasks if isinstance(tasks, list) else [])
-        if self._load_pending:
-            self._load_pending = False
-            self.refresh()
+        self._render_tasks(tasks)
 
     def _render_tasks(self, tasks: list[KnowledgeTaskItem]) -> None:
         selected = self._selected_reference()
@@ -301,7 +284,6 @@ class KnowledgeTaskQueueDialog(QDialog):
             self.hide()
             return
         self._active = True
-        self._lifecycle_generation += 1
         super().showEvent(event)
         QTimer.singleShot(0, self.refresh)
 
@@ -316,10 +298,8 @@ class KnowledgeTaskQueueDialog(QDialog):
         super().closeEvent(event)
 
     def _deactivate(self) -> None:
-        if self._active:
-            self._lifecycle_generation += 1
         self._active = False
-        self._load_pending = False
+        self._tasks_read.invalidate()
         self._refresh_timer.stop()
 
     def shutdown(self) -> None:
@@ -330,7 +310,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._deactivate()
         if self._log_dialog is not None:
             self._log_dialog.hide()
-        self._thread_pool.waitForDone()
+        self._tasks_read.shutdown()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.LanguageChange:

@@ -38,6 +38,38 @@ def test_read_channel_coalesces_and_discards_late_results(qtbot):
         channel.shutdown()
 
 
+@pytest.mark.parametrize("fail", [True, False])
+def test_polling_keeps_the_current_read_and_coalesces_only_the_followup(qtbot, fail):
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    channel = AsyncRead(owner)
+    delivered = []
+    channel.loaded.connect(delivered.append)
+    entered, release = Event(), Event()
+
+    def slow():
+        entered.set()
+        release.wait(3)
+        if fail:
+            raise RuntimeError("unavailable")
+        return "first"
+
+    try:
+        channel.refresh(slow)
+        qtbot.waitUntil(entered.is_set)
+        channel.refresh(lambda: "obsolete")
+        channel.refresh(lambda: "last")
+        release.set()
+        qtbot.waitUntil(lambda: not channel.busy)
+        if fail:
+            assert len(delivered) == 1 and isinstance(delivered[0], RuntimeError)
+        else:
+            assert delivered == ["first", "last"]
+    finally:
+        release.set()
+        channel.shutdown()
+
+
 @pytest.mark.parametrize("source", ["results", "jobs"])
 def test_filter_keeps_old_rows_inert_until_latest_read_and_ignores_polling(qtbot, monkeypatch, source):
     from xenix.ui import motion

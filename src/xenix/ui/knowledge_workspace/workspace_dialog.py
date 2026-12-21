@@ -21,15 +21,14 @@ from ...services.knowledge_formats import (
     SUPPORTED_KNOWLEDGE_SUFFIXES,
     knowledge_file_dialog_filter,
 )
+from ..async_read import AsyncRead
 from ..design import apply_theme, style_button, style_text
 from ..dialogs import show_message
 from ._tasks import (
     WORKSPACE_ACTIVE_POLL_INTERVAL_MS,
     _DocumentRemovalTask,
-    _DocumentsLoadTask,
     _DocumentViewportState,
     _KnowledgeFileDropAdapter,
-    _StatusLoadTask,
 )
 from .document_table import KnowledgeDocumentTable, confirm_document_removal
 from .workspace_status import workspace_status_text
@@ -73,13 +72,10 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._thread_pool = QThreadPool(self)
         self._shutdown = False
         self._lifecycle_generation = 0
-        self._request_sequence = 0
-        self._documents_request_id: int | None = None
-        self._status_request_id: int | None = None
-        self._document_tasks: dict[int, _DocumentsLoadTask] = {}
-        self._status_tasks: dict[int, _StatusLoadTask] = {}
-        self._documents_pending = False
-        self._status_pending = False
+        self._documents_read = AsyncRead(self)
+        self._documents_read.loaded.connect(self._on_documents_finished)
+        self._status_read = AsyncRead(self)
+        self._status_read.loaded.connect(self._on_status_finished)
         self._removal_task: _DocumentRemovalTask | None = None
         self._removing_document_id: int | None = None
         self._active = False
@@ -87,6 +83,9 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._last_documents: KnowledgeWorkspaceDocuments | None = None
         self._last_status: KnowledgeWorkspaceStatus | None = None
         self._status_failed = False
+        self._build_library()
+
+    def _build_library(self) -> None:
         self._drop_adapter = _KnowledgeFileDropAdapter(self)
         self._drop_adapter.files_dropped.connect(self._submit_import_paths)
 
@@ -192,122 +191,38 @@ class KnowledgeWorkspaceDialog(QDialog):
     def refresh_documents(self) -> None:
         if self._shutdown or not self._active or self._workspace_service is None:
             return
-        self._refresh_document_list()
-        self._refresh_workspace_status()
-
-    def _next_request_id(self) -> int:
-        self._request_sequence += 1
-        return self._request_sequence
-
-    def _refresh_document_list(self) -> None:
-        if self._documents_request_id is not None:
-            self._documents_pending = True
-            return
         if self._last_documents is None:
             self._document_state = _DocumentViewportState.LOADING
             self._render_document_state()
-        generation = self._lifecycle_generation
-        request_id = self._next_request_id()
-        task = _DocumentsLoadTask(
-            self._workspace_service,
-            generation,
-            request_id,
-        )
-        task.signals.finished.connect(self._on_documents_finished)
-        self._documents_request_id = request_id
-        self._document_tasks[request_id] = task
-        self._thread_pool.start(task)
+        self._documents_read.refresh(self._workspace_service.load_documents)
+        self._status_read.refresh(self._workspace_service.load_status)
 
-    def _refresh_workspace_status(self) -> None:
-        if self._status_request_id is not None:
-            self._status_pending = True
-            return
-        generation = self._lifecycle_generation
-        request_id = self._next_request_id()
-        task = _StatusLoadTask(
-            self._workspace_service,
-            generation,
-            request_id,
-        )
-        task.signals.finished.connect(self._on_status_finished)
-        self._status_request_id = request_id
-        self._status_tasks[request_id] = task
-        self._thread_pool.start(task)
-
-    def _on_documents_finished(
-        self,
-        generation: int,
-        request_id: int,
-        result: object,
-    ) -> None:
-        self._document_tasks.pop(request_id, None)
-        if request_id != self._documents_request_id:
-            return
-        self._documents_request_id = None
-        if generation != self._lifecycle_generation or not self._active:
-            if self._active:
-                self._documents_pending = False
-                self._refresh_document_list()
-            return
-        from ...services.knowledge_workspace_service import (
-            KnowledgeWorkspaceDocuments,
-            KnowledgeWorkspaceDocumentsState,
-        )
+    def _on_documents_finished(self, result: KnowledgeWorkspaceDocuments | Exception) -> None:
+        from ...services.knowledge_workspace_service import KnowledgeWorkspaceDocumentsState
 
         if isinstance(result, Exception):
-            self._documents_pending = False
             self._document_state = _DocumentViewportState.UNAVAILABLE
             self._render_document_state()
             self._refresh_timer.stop()
             report_exception(result)
             return
-        if isinstance(result, KnowledgeWorkspaceDocuments):
-            if result.state is KnowledgeWorkspaceDocumentsState.UNAVAILABLE:
-                self._document_state = _DocumentViewportState.UNAVAILABLE
-            elif result.items:
-                self._last_documents = result
-                self._document_state = _DocumentViewportState.READY
-            else:
-                self._last_documents = result
-                self._document_state = _DocumentViewportState.EMPTY
-        else:
+        if result.state is KnowledgeWorkspaceDocumentsState.UNAVAILABLE:
             self._document_state = _DocumentViewportState.UNAVAILABLE
+        else:
+            self._last_documents = result
+            self._document_state = _DocumentViewportState.READY if result.items else _DocumentViewportState.EMPTY
         self._render_document_state()
-        if self._documents_pending:
-            self._documents_pending = False
-            self._refresh_document_list()
 
-    def _on_status_finished(
-        self,
-        generation: int,
-        request_id: int,
-        result: object,
-    ) -> None:
-        self._status_tasks.pop(request_id, None)
-        if request_id != self._status_request_id:
-            return
-        self._status_request_id = None
-        if generation != self._lifecycle_generation or not self._active:
-            if self._active:
-                self._status_pending = False
-                self._refresh_workspace_status()
-            return
-        from ...services.knowledge_workspace_service import KnowledgeWorkspaceStatus
-
+    def _on_status_finished(self, result: KnowledgeWorkspaceStatus | Exception) -> None:
         if isinstance(result, Exception):
-            self._status_pending = False
             self._refresh_timer.stop()
             self._status_failed = True
             self._render_status()
             report_exception(result)
             return
-        if isinstance(result, KnowledgeWorkspaceStatus):
-            self._status_failed = False
-            self._last_status = result
+        self._status_failed = False
+        self._last_status = result
         self._render_status()
-        if self._status_pending:
-            self._status_pending = False
-            self._refresh_workspace_status()
 
     def _render_document_state(self) -> None:
         documents = self._last_documents.items if self._last_documents is not None else ()
@@ -470,10 +385,8 @@ class KnowledgeWorkspaceDialog(QDialog):
         if self._active:
             self._lifecycle_generation += 1
         self._active = False
-        # Keep in-flight reads tracked across hiding/reopening. Their generation
-        # expires, but a replacement waits asynchronously for their completion.
-        self._documents_pending = False
-        self._status_pending = False
+        self._documents_read.invalidate()
+        self._status_read.invalidate()
         self._refresh_timer.stop()
         if self._queue_dialog is not None:
             self._queue_dialog.hide()
@@ -486,6 +399,8 @@ class KnowledgeWorkspaceDialog(QDialog):
         self._deactivate()
         if self._queue_dialog is not None:
             self._queue_dialog.shutdown()
+        self._documents_read.shutdown()
+        self._status_read.shutdown()
         self._thread_pool.waitForDone()
 
     def changeEvent(self, event: QEvent) -> None:

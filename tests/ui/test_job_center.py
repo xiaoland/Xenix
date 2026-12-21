@@ -82,7 +82,7 @@ def test_job_center_filters_status_domain_and_search_through_qt(qtbot, storage, 
         dialog._domain_filter.setCurrentIndex(0)
         qtbot.waitUntil(lambda: references() == {"ml:failed"})
         dialog.retranslate_ui()
-        qtbot.waitUntil(lambda: dialog._load is None)
+        qtbot.waitUntil(lambda: not dialog.loading)
         assert dialog._status_filter.currentData() == JobStatus.FAILED.value
         assert references() == {"ml:failed"}
         dialog._search.clear()
@@ -157,7 +157,7 @@ def test_task_without_output_has_no_output_action_after_refresh(qtbot, storage, 
         assert view._outputs_button.isHidden() and view._source.isHidden()
         view.refresh()
         assert view._outputs_button.isHidden()
-        qtbot.waitUntil(lambda: view._load is None and not view._details_read.busy and not view._outputs_read.busy)
+        qtbot.waitUntil(lambda: not view.loading)
         assert view._outputs_button.isHidden()
     finally:
         view.shutdown()
