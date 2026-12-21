@@ -146,47 +146,27 @@ def compare_report_cohorts(
 
     baseline_shape = _profile_shape(baseline)
     candidate_shape = _profile_shape(candidate)
-    if baseline_shape == (3, 1):
-        baseline_decision = evaluate_formal_acceptance(
-            baseline,
-            calibrations=calibrations,
-        )
-    else:
-        baseline_decision = evaluate_characterization(baseline)
-    if candidate_shape == (3, 1):
-        candidate_decision = evaluate_formal_acceptance(
-            candidate,
-            calibrations=calibrations,
-        )
-    else:
-        candidate_decision = evaluate_characterization(candidate)
 
+    def decide(reports: Sequence[LoadedAgentReport], shape: tuple[int, int] | None) -> ReportPolicyDecision:
+        if shape == (3, 1):
+            return evaluate_formal_acceptance(reports, calibrations=calibrations)
+        return evaluate_characterization(reports)
+
+    baseline_decision = decide(baseline, baseline_shape)
+    candidate_decision = decide(candidate, candidate_shape)
     reasons: list[str] = []
     if baseline_shape != candidate_shape:
         reasons.append("comparison_repetition_policy_mismatch")
     if any(shape and all(shape) and shape != (3, 1) for shape in (baseline_shape, candidate_shape)):
         reasons.append("characterization_execution_modes_mixed")
-    if not _all_supported(baseline) or not _all_supported(candidate):
+    if baseline_shape is None or candidate_shape is None:
         reasons.append("legacy_report_not_comparable")
     if not reasons:
-        if baseline_shape is not None:
-            baseline_measurement_reasons = _measurement_reasons(
-                baseline,
-                headless_count=baseline_shape[0],
-                headed_count=baseline_shape[1],
-                require_semantic_prerequisites=False,
-            )
-            if baseline_measurement_reasons:
-                reasons.append("baseline_measurement_unqualified")
-        if candidate_shape is not None:
-            candidate_measurement_reasons = _measurement_reasons(
-                candidate,
-                headless_count=candidate_shape[0],
-                headed_count=candidate_shape[1],
-                require_semantic_prerequisites=False,
-            )
-            if candidate_measurement_reasons:
-                reasons.append("candidate_measurement_unqualified")
+        # A coherent summary can include failed outcomes. Acceptance is a separate gate.
+        if not baseline_decision.summary:
+            reasons.append("baseline_measurement_unqualified")
+        if not candidate_decision.summary:
+            reasons.append("candidate_measurement_unqualified")
         reasons.extend(_comparison_identity_reasons(baseline, candidate))
         reasons.extend(_comparison_judge_reasons(baseline, candidate, calibrations))
     comparable = not reasons
@@ -199,7 +179,7 @@ def compare_report_cohorts(
         reason_codes=_unique(reasons),
         baseline=baseline_decision,
         candidate=candidate_decision,
-        metric_deltas=(_metric_deltas(baseline, candidate) if comparable else {}),
+        metric_deltas=_metric_deltas(baseline_decision.summary, candidate_decision.summary) if comparable else {},
     )
 
 
@@ -243,6 +223,47 @@ def _decision(
     )
 
 
+def _report_outcome(payload: Mapping[str, Any]) -> tuple[str, str]:
+    """Execution failures take precedence over semantic checks and Judge verdicts."""
+    status = payload["run_status"]
+    budget = payload["budget"]
+    budget_reason = budget.get("exhaustion_reason")
+    stop_reason = budget_reason or payload.get("failure_kind") or ""
+    if status in {"invalid_setup", "measurement_error"}:
+        return "unscored", status
+    if stop_reason.startswith("invocation_token_limit"):
+        # Old reports may have overwritten a completed cell at the dispatch cap.
+        # Their original outcome cannot be recovered from the projected flag.
+        return "unscored", "invocation_budget_interference"
+    if (
+        status == "budget_exceeded"
+        and budget["status"] == "unverifiable"
+        and budget_reason == payload.get("failure_kind")
+    ):
+        # Older runners labelled a stop caused by missing usage as exhaustion.
+        # A real wall timeout still fails even if its interrupted usage is unknown.
+        return "unscored", "accounting_stopped_execution"
+    if status in {"budget_exceeded", "runtime_error"}:
+        return "fail", status
+    if status != "completed":
+        return "unscored", "execution_status_unknown"
+    if not payload["integrity"]["passed"]:
+        return "unscored", "integrity_not_passed"
+    semantic = payload["semantic"]
+    judge = payload["judge"]
+    if any(not check["passed"] for check in semantic["checks"]):
+        return "fail", "outcome_check_failed"
+    if not semantic["checks"]:
+        return "unscored", "outcome_evidence_missing"
+    if judge["required"]:
+        if judge["status"] == "completed" and judge["verdict"] in {"pass", "partial", "fail"}:
+            return judge["verdict"], "judge_verdict"
+        return "unscored", "judge_unavailable_or_inconclusive"
+    if semantic["verdict"] in {"pass", "partial", "fail"}:
+        return semantic["verdict"], "deterministic_verdict"
+    return "unscored", "outcome_not_evaluated"
+
+
 def _report_observation(report: LoadedAgentReport) -> dict[str, Any]:
     """Project task success separately from evaluator availability and resource coverage."""
 
@@ -252,42 +273,8 @@ def _report_observation(report: LoadedAgentReport) -> dict[str, Any]:
     status = payload["run_status"]
     budget = payload["budget"]
     judge = payload["judge"]
-    semantic = payload["semantic"]
     budget_reason = budget.get("exhaustion_reason")
-    stop_reason = budget_reason or payload.get("failure_kind") or ""
-    if status in {"invalid_setup", "measurement_error"}:
-        outcome, reason = "unscored", status
-    elif stop_reason.startswith("invocation_token_limit"):
-        # Old reports may have overwritten a completed cell at the dispatch cap.
-        # Their original outcome cannot be recovered from the projected flag.
-        outcome, reason = "unscored", "invocation_budget_interference"
-    elif (
-        status == "budget_exceeded"
-        and budget["status"] == "unverifiable"
-        and budget_reason == payload.get("failure_kind")
-    ):
-        # Older runners labelled a stop caused by missing usage as exhaustion.
-        # A real wall timeout still fails even if its interrupted usage is unknown.
-        outcome, reason = "unscored", "accounting_stopped_execution"
-    elif status in {"budget_exceeded", "runtime_error"}:
-        outcome, reason = "fail", status
-    elif status != "completed":
-        outcome, reason = "unscored", "execution_status_unknown"
-    elif not payload["integrity"]["passed"]:
-        outcome, reason = "unscored", "integrity_not_passed"
-    elif any(not check["passed"] for check in semantic["checks"]):
-        outcome, reason = "fail", "outcome_check_failed"
-    elif not semantic["checks"]:
-        outcome, reason = "unscored", "outcome_evidence_missing"
-    elif judge["required"]:
-        if judge["status"] == "completed" and judge["verdict"] in {"pass", "partial", "fail"}:
-            outcome, reason = judge["verdict"], "judge_verdict"
-        else:
-            outcome, reason = "unscored", "judge_unavailable_or_inconclusive"
-    elif semantic["verdict"] in {"pass", "partial", "fail"}:
-        outcome, reason = semantic["verdict"], "deterministic_verdict"
-    else:
-        outcome, reason = "unscored", "outcome_not_evaluated"
+    outcome, reason = _report_outcome(payload)
     metrics = payload["subject_metrics"]
     reported_responses = metrics.get("usage_reported_primary_response_count")
     admitted_rounds = budget.get("sampling_rounds_admitted")
@@ -543,12 +530,7 @@ def _comparison_judge_reasons(
     return _calibration_reasons(judged, calibrations)
 
 
-def _metric_deltas(
-    baseline: Sequence[LoadedAgentReport],
-    candidate: Sequence[LoadedAgentReport],
-) -> dict[str, float | int | None]:
-    left = _summarize_observations(tuple(_report_observation(report) for report in baseline))
-    right = _summarize_observations(tuple(_report_observation(report) for report in candidate))
+def _metric_deltas(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str, float | int | None]:
     keys = ("median_turn_seconds", "median_sampling_rounds", "median_reported_subject_tokens", "effective_subject_tokens_per_pass")
     deltas = {key: right[key] - left[key] if left[key] is not None and right[key] is not None else None for key in keys}
     deltas["pass_rate"] = (
