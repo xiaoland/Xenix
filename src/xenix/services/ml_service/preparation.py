@@ -7,9 +7,8 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from ...config import AppPaths
-from ...exceptions import DatasetSourceMissingError, ValidationError
+from ...exceptions import ValidationError
 from ..data_tokenization_contracts import (
-    StagedTextResourceInput,
     TextPreparationInput,
     TextProcessingOptions,
 )
@@ -24,23 +23,16 @@ from ..ml.contracts import (
     HyperparameterTuningPayload,
     HyperparameterTuningTaskRequest,
     ManualTrainingPayload,
+    MultilingualTextParams,
     TaskContinuationPlan,
     TrainingTaskRequest,
 )
 from ..ml.trained_model_metadata import TrainedModelContextPayload
 from ..ml.types import ModelFamily
 from ..storage.models import DatasetRow, MLTaskType
+from ..text_resources import stage_text_resources
 from .contracts import ApplySourceInput, InlineApplyRowsInput, _TrainingContext
 
-_MULTILINGUAL_TEXT_MODEL_KEYS = frozenset(
-    {
-        "text.classification.multilingual_logistic_regression_tfidf",
-        "text.clustering.multilingual_kmeans_tfidf",
-        "text.topic_modeling.multilingual_lda",
-        "text.similarity.multilingual_tfidf_cosine",
-    }
-)
-_MAX_TEXT_RESOURCE_ROWS = 20_000
 _MULTILINGUAL_TEXT_RETRIEVAL_KEY = "text.similarity.multilingual_tfidf_cosine"
 _MAX_EXACT_TEXT_RETRIEVAL_ROWS = 2_000
 
@@ -93,7 +85,15 @@ def build_training_request(
             **dict(shared),
             hyperparameter_tuning=HyperparameterTuningPayload(model_key=catalog.model_key, param_grid=payload),
         )
-    shared.text_preparation = _text_preparation_input(dataset_service, context, parameters)
+    if isinstance(parameters, MultilingualTextParams):
+        resources = stage_text_resources(dataset_service, parameters, project_id=context.project_id, purpose="training")
+        options = parameters.model_dump(include=set(TextProcessingOptions.model_fields))
+        shared.text_preparation = TextPreparationInput(
+            tokenizer_profile=parameters.preparation_profile,
+            phrase_mode=parameters.phrase_mode,
+            **options,
+            **resources,
+        )
     return FitTaskRequest(
         **dict(shared),
         manual_training=ManualTrainingPayload(model_key=catalog.model_key, params=payload),
@@ -118,95 +118,13 @@ def _trained_model_context(context: _TrainingContext) -> TrainedModelContextPayl
     )
 
 
-def _text_preparation_input(
-    dataset_service: DatasetService,
-    context: _TrainingContext,
-    params_model: BaseModel,
-) -> TextPreparationInput | None:
-    if context.catalog.model_key not in _MULTILINGUAL_TEXT_MODEL_KEYS:
-        return None
-    params = params_model.model_dump(mode="python")
-    custom_ids = _text_resource_dataset_ids(
-        params.get("custom_dictionary_dataset_ids"),
-        field_name="custom_dictionary_dataset_ids",
-    )
-    stopword_ids = _text_resource_dataset_ids(
-        params.get("stopword_dataset_ids"),
-        field_name="stopword_dataset_ids",
-    )
-    if set(custom_ids) & set(stopword_ids):
-        raise ValidationError(
-            "A text resource Dataset cannot be both a custom dictionary and a stopword list."
-        )
-    return TextPreparationInput.model_validate(
-        {
-            "tokenizer_profile": params.get("preparation_profile"),
-            "phrase_mode": params.get("phrase_mode"),
-            **{name: params[name] for name in TextProcessingOptions.model_fields if name in params},
-            "custom_dictionary_resources": [
-                _stage_text_resource(dataset_service, context, dataset_id)
-                for dataset_id in custom_ids
-            ],
-            "stopword_resources": [
-                _stage_text_resource(dataset_service, context, dataset_id)
-                for dataset_id in stopword_ids
-            ],
-        }
-    )
-
-
-def _text_resource_dataset_ids(value: object, *, field_name: str) -> list[int]:
-    if value is None:
-        return []
-    if not isinstance(value, list) or any(
-        type(item) is not int or item < 1 for item in value
-    ):
-        raise ValidationError(f"{field_name} must contain registered Dataset ids.")
-    if len(value) != len(set(value)):
-        raise ValidationError(f"{field_name} cannot contain duplicate Dataset ids.")
-    return value
-
-
-def _stage_text_resource(
-    dataset_service: DatasetService,
-    context: _TrainingContext,
-    dataset_id: int,
-) -> StagedTextResourceInput:
-    dataset = dataset_service.get_dataset(dataset_id)
-    if dataset.project_id != context.project_id:
-        raise ValidationError(
-            "Text preparation resources must belong to the training project."
-        )
-    source_path = Path(dataset.source_path)
-    if not source_path.is_file():
-        raise DatasetSourceMissingError("Text preparation resource source file is missing.")
-    inspection = dataset_service.inspect_source_file(
-        InspectDatasetInput(source_path=str(source_path.resolve()))
-    )
-    if inspection.column_count != 1 or not 1 <= inspection.row_count <= _MAX_TEXT_RESOURCE_ROWS:
-        raise ValidationError(
-            "Each text preparation resource must contain one term column and 1-20,000 rows."
-        )
-    digest = hashlib.sha256()
-    with source_path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return StagedTextResourceInput(
-        dataset_id=dataset.id,
-        absolute_path=str(source_path.resolve()),
-        source_sha256=digest.hexdigest(),
-    )
-
-
 def build_dataset_snapshot(
     dataset: DatasetRow,
     inspection: DatasetInspection,
 ) -> DatasetSnapshotFact:
     source_path = Path(dataset.source_path)
-    source_digest = hashlib.sha256()
     with source_path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            source_digest.update(chunk)
+        source_digest = hashlib.file_digest(source, "sha256")
     schema_payload = {
         "source_format": inspection.source_format.value,
         "columns": [

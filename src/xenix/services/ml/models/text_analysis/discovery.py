@@ -59,7 +59,6 @@ from .._text_helpers import (
 )
 
 from .discovery_params import (
-    _MultilingualDiscoveryParamsBase as _MultilingualDiscoveryParamsBase,
     MultilingualTextClusteringParams as MultilingualTextClusteringParams,
     MultilingualTextRetrievalParams as MultilingualTextRetrievalParams,
     MultilingualTextTopicModelingParams as MultilingualTextTopicModelingParams,

@@ -6,12 +6,13 @@ from typing import Any, Literal
 import joblib
 import numpy as np
 import pandas as pd
-from pydantic import Field, PositiveInt, field_validator
+from pydantic import Field
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
 from .....exceptions import ValidationError
 from ....data_tokenization_contracts import TextProcessingOptions
+from ...contracts import MultilingualTextParams
 from ....storage.models import ProblemKind
 from ...contracts import (
     ApplySummary,
@@ -77,23 +78,11 @@ from .classification_evidence import (
 _TEXT_RANDOM_STATE = 42
 
 
-class MultilingualTextClassificationParams(TextProcessingOptions):
+class MultilingualTextClassificationParams(MultilingualTextParams, TextProcessingOptions):
     stopword_policy: Literal["none", "business"] = Field(default="none", description="None retains meaning-bearing words; business enables the built-in stopword list.")
     minimum_token_length: int = Field(default=1, ge=1, le=20, description="1 retains Chinese single-character words, including negation and actions.")
-    preparation_profile: Literal["multilingual_business_v1"] = "multilingual_business_v1"
-    phrase_mode: Literal["unigram", "unigram_bigram"] = "unigram"
-    max_features: int = Field(default=5000, ge=200, le=50000)
     minimum_document_frequency: int = Field(default=1, ge=1, le=20)
     class_weight: Literal["balanced", "none"] = "balanced"
-    custom_dictionary_dataset_ids: list[PositiveInt] = Field(default_factory=list, max_length=4)
-    stopword_dataset_ids: list[PositiveInt] = Field(default_factory=list, max_length=4)
-
-    @field_validator("custom_dictionary_dataset_ids", "stopword_dataset_ids")
-    @classmethod
-    def _resource_dataset_ids_must_be_unique(cls, values: list[int]) -> list[int]:
-        if len(set(values)) != len(values):
-            raise ValueError("Text preparation Dataset IDs cannot contain duplicates.")
-        return values
 
 
 class MultilingualTextClassifier:

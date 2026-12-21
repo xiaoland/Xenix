@@ -4,7 +4,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 import joblib
 import numpy as np
@@ -19,6 +19,7 @@ from ..contracts import (
     CandidateMetrics,
     EvaluateTaskRequest,
     FitTaskRequest,
+    MultilingualTextParams,
     HyperparameterTuningTaskRequest,
 )
 from ..dataset_loader import load_dataset
@@ -41,23 +42,9 @@ from ..text_preparation import (
 )
 
 
-class _TextPreparationParameters(Protocol):
-    @property
-    def preparation_profile(self) -> str: ...
-
-    @property
-    def phrase_mode(self) -> str: ...
-
-    @property
-    def custom_dictionary_dataset_ids(self) -> list[int]: ...
-
-    @property
-    def stopword_dataset_ids(self) -> list[int]: ...
-
-
 def _text_preparation_input(
     request: FitTaskRequest | HyperparameterTuningTaskRequest,
-    params: _TextPreparationParameters,
+    params: MultilingualTextParams,
 ) -> TextPreparationInput:
     prepared_input = request.text_preparation
     if prepared_input is None:

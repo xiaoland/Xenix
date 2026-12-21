@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from .._text_helpers import _TextPreparationParameters as _TextDiscoveryParams
 from .classification import (
     MultilingualTextClassificationParams,
     MultilingualTextClassificationService,
@@ -25,5 +24,4 @@ __all__ = [
     "MultilingualTextSimilarityService",
     "MultilingualTextTopicModelingParams",
     "MultilingualTextTopicModelingService",
-    "_TextDiscoveryParams",
 ]

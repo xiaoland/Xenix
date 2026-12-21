@@ -21,7 +21,7 @@ from ..analysis_profile import (
     MAX_PROFILE_FIELD_LIMIT,
 )
 from ..cleaning.contracts import CleanOperation
-from ..data_tokenization_contracts import TOKEN_OUTPUT_DESCRIPTION, TokenOutput
+from ..data_tokenization_contracts import TOKEN_OUTPUT_DESCRIPTION, TextResourceSelection, TokenOutput
 from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS, LookupMode
 from ..audit_contracts import ExecutionRationale
 
@@ -83,7 +83,7 @@ class DataCleanMetadataInput(AgentToolInput):
     groups: list[RequiredString] | None = None
 
 
-class DataTokenizeInput(AgentToolInput):
+class DataTokenizeInput(TextResourceSelection, AgentToolInput):
     explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_id: PositiveInt
     name: OptionalString | None = None
@@ -109,20 +109,6 @@ class DataTokenizeInput(AgentToolInput):
         description="Chinese or multilingual preparation; only multilingual supports phrases and resource Datasets.",
     )
     phrase_mode: Literal["unigram", "unigram_bigram"] = "unigram"
-    custom_dictionary_dataset_ids: Annotated[
-        list[PositiveInt],
-        Field(max_length=4),
-    ] = Field(
-        default_factory=list,
-        description="One-column custom term Datasets.",
-    )
-    stopword_dataset_ids: Annotated[
-        list[PositiveInt],
-        Field(max_length=4),
-    ] = Field(
-        default_factory=list,
-        description="One-column stopword Datasets.",
-    )
 
     @model_validator(mode="after")
     def _selector_forms_do_not_overlap(self) -> DataTokenizeInput:
@@ -132,12 +118,6 @@ class DataTokenizeInput(AgentToolInput):
             raise ValueError("data.tokenize requires text_column or text_column_index.")
         if self.id_columns is not None and self.id_column_indexes is not None:
             raise ValueError("data.tokenize accepts either id_columns or id_column_indexes, not both.")
-        if len(set(self.custom_dictionary_dataset_ids)) != len(self.custom_dictionary_dataset_ids) or len(
-            set(self.stopword_dataset_ids)
-        ) != len(self.stopword_dataset_ids):
-            raise ValueError("Text preparation Dataset references cannot contain duplicates.")
-        if set(self.custom_dictionary_dataset_ids) & set(self.stopword_dataset_ids):
-            raise ValueError("A Dataset cannot be both a custom dictionary and a stopword list.")
         if self.tokenizer_profile == "zh_business_v1" and (
             self.phrase_mode != "unigram" or self.custom_dictionary_dataset_ids or self.stopword_dataset_ids
         ):

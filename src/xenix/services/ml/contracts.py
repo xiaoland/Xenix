@@ -7,7 +7,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...exceptions import ValidationError
-from ..data_tokenization_contracts import TextPreparationInput
+from ..data_tokenization_contracts import PhraseMode, TextPreparationInput, TextResourceSelection
 from ..storage.models import MLTaskType
 from .clustering_contracts import ClusteringEvaluationFacts
 from .column_roles import ColumnRoleBinding, columns_for
@@ -67,6 +67,14 @@ class DatasetSnapshotFact(BaseModel):
     schema_digest: str
     # Identity migration must not reshuffle a retained training/evaluation split.
     sampling_fingerprint: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class MultilingualTextParams(TextResourceSelection):
+    """Models accepting these parameters require staged text preparation even with empty dictionaries."""
+
+    preparation_profile: Literal["multilingual_business_v1"] = "multilingual_business_v1"
+    phrase_mode: PhraseMode = "unigram"
+    max_features: int = Field(default=5000, ge=200, le=50000)
 
 
 class ForecastOptions(BaseModel):

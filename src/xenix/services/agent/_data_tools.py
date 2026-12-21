@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ...exceptions import ValidationError
 from ..data_cleaning import (
     CleanDatasetInput,
     CleaningMetadata,
     cleaning_operation_metadata,
 )
-from ..data_tokenization_contracts import StagedTextResourceInput, TokenizeDatasetInput
+from ..data_tokenization_contracts import TokenizeDatasetInput
 from ..data_transform import (
     DataQueryInput,
     DatasetSqlBinding,
@@ -23,7 +21,6 @@ from ..dataset_contracts import (
     DatasetDerivationSourceInput,
     PublishDatasetInput,
 )
-from ..dataset_inspection import InspectDatasetInput
 from ..dataset_publication import integrate_datasets
 from ..llm.tool_protocol import (
     ToolExecutionContext,
@@ -31,6 +28,7 @@ from ..llm.tool_protocol import (
 )
 from ..llm.xenix_table_text import render_xenix_table_tool_result
 from ..ml_service import CreateColumnBindingInput
+from ..text_resources import stage_text_resources
 from ._tool_common import raise_if_cancelled
 from .tool_inputs import (
     DataCleanInput,
@@ -181,16 +179,10 @@ class DataTools:
     ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
         dataset = self._dataset_service.get_dataset(input_data.dataset_id)
-        custom_dictionary_resources = self._staged_text_resources(
-            input_data.custom_dictionary_dataset_ids,
-            project_id=dataset.project_id,
+        resources = stage_text_resources(
+            self._dataset_service, input_data, project_id=dataset.project_id, purpose="tokenization",
         )
-        stopword_resources = self._staged_text_resources(
-            input_data.stopword_dataset_ids,
-            project_id=dataset.project_id,
-        )
-        default_name = f"{dataset.name} tokenized"
-        name = input_data.name or default_name
+        name = input_data.name or f"{dataset.name} tokenized"
         tokenize_result = self._data_tokenization_service.tokenize_dataset(
             TokenizeDatasetInput(
                 source_path=dataset.source_path,
@@ -202,8 +194,7 @@ class DataTools:
                 output=input_data.output,
                 tokenizer_profile=input_data.tokenizer_profile,
                 phrase_mode=input_data.phrase_mode,
-                custom_dictionary_resources=custom_dictionary_resources,
-                stopword_resources=stopword_resources,
+                **resources,
             )
         )
         row_count = tokenize_result.report["output_row_count"]
@@ -347,42 +338,6 @@ class DataTools:
                 "model_task_kind": binding.model_task_kind,
             },
         )
-
-    def _staged_text_resources(
-        self,
-        dataset_ids: list[int],
-        *,
-        project_id: int,
-    ) -> list[StagedTextResourceInput]:
-        resources: list[StagedTextResourceInput] = []
-        for dataset_id in dataset_ids:
-            dataset = self._dataset_service.get_dataset(dataset_id)
-            if dataset.project_id != project_id:
-                raise ValidationError(
-                    "Text preparation resources must belong to the input Dataset project."
-                )
-            source_path = Path(dataset.source_path)
-            if not source_path.is_file():
-                raise ValidationError("Text preparation resource source file is missing.")
-            inspection = self._dataset_service.inspect_source_file(
-                InspectDatasetInput(source_path=str(source_path.resolve()))
-            )
-            if inspection.column_count != 1 or not 1 <= inspection.row_count <= 20_000:
-                raise ValidationError(
-                    "Each text preparation resource must contain one term column and 1-20,000 rows."
-                )
-            digest = hashlib.sha256()
-            with source_path.open("rb") as source:
-                for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                    digest.update(chunk)
-            resources.append(
-                StagedTextResourceInput(
-                    dataset_id=dataset.id,
-                    absolute_path=str(source_path.resolve()),
-                    source_sha256=digest.hexdigest(),
-                )
-            )
-        return resources
 
     def _resolve_sql_bindings(
         self,

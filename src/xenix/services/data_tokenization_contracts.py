@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 
 ColumnIndex = Annotated[int, Field(strict=True, ge=0)]
@@ -16,6 +16,29 @@ TOKEN_OUTPUT_DESCRIPTION = (
     "columns if present. token_rows emits one row per word. Identifier columns cannot use its generated names "
     + ", ".join(TOKEN_ROW_FIELDS) + "."
 )
+
+
+def _check_resource_ids(dictionary_ids: list[int], stopword_ids: list[int]) -> None:
+    if len(dictionary_ids) != len(set(dictionary_ids)) or len(stopword_ids) != len(set(stopword_ids)):
+        raise ValueError("Text preparation resource Dataset IDs cannot contain duplicates.")
+    if set(dictionary_ids) & set(stopword_ids):
+        raise ValueError("A text resource Dataset cannot be both a custom dictionary and a stopword list.")
+
+
+class TextResourceSelection(BaseModel):
+    """Ordered, disjoint references. Resolve files only once the owning project is known."""
+
+    custom_dictionary_dataset_ids: list[PositiveInt] = Field(
+        default_factory=list, max_length=4, description="One-column custom term Datasets.",
+    )
+    stopword_dataset_ids: list[PositiveInt] = Field(
+        default_factory=list, max_length=4, description="One-column stopword Datasets.",
+    )
+
+    @model_validator(mode="after")
+    def _distinct_resources(self) -> Self:
+        _check_resource_ids(self.custom_dictionary_dataset_ids, self.stopword_dataset_ids)
+        return self
 
 
 class StagedTextResourceInput(BaseModel):
@@ -55,10 +78,7 @@ class TextPreparationInput(TextProcessingOptions):
     def _resource_dataset_roles_must_be_unambiguous(self) -> Self:
         dictionary_ids = [resource.dataset_id for resource in self.custom_dictionary_resources]
         stopword_ids = [resource.dataset_id for resource in self.stopword_resources]
-        if len(dictionary_ids) != len(set(dictionary_ids)) or len(stopword_ids) != len(set(stopword_ids)):
-            raise ValueError("Text preparation resource Dataset IDs cannot contain duplicates.")
-        if set(dictionary_ids) & set(stopword_ids):
-            raise ValueError("A text resource Dataset cannot be both a custom dictionary and a stopword list.")
+        _check_resource_ids(dictionary_ids, stopword_ids)
         return self
 
 
