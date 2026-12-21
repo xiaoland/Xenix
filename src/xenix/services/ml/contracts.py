@@ -174,6 +174,13 @@ class EvaluateTaskRequest(TaskRequestBase):
     task_type: ClassVar[MLTaskType] = MLTaskType.EVALUATE
     evaluate_model: EvaluateModelPayload
 
+    @classmethod
+    def from_training(
+        cls, *, task_id: int, training: dict[str, object], model: EvaluateModelPayload
+    ) -> EvaluateTaskRequest:
+        """Reuse the frozen dataset and policy. Evaluation reads the fitted artifacts, never staged dictionaries."""
+        return cls.model_validate({**training, "task_id": task_id, "evaluate_model": model, "text_preparation": None})
+
     @property
     def model_key(self) -> str:
         return self.evaluate_model.model_key

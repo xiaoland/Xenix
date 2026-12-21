@@ -12,11 +12,12 @@ from ...exceptions import (
 )
 from ..dataset_inspection import DatasetInspection, InspectDatasetInput
 from ..dataset_service import DatasetService
-from ..ml.contracts import DatasetSnapshotFact
+from ..ml.contracts import DatasetSnapshotFact, FitTaskRequest, HyperparameterTuningTaskRequest
 from ..ml.evaluation_policy import get_default_policy
 from ..ml.registry import get_model_catalog_entry, get_model_service
 from ..ml.trained_model_metadata import parse_trained_model_metadata
 from ..ml.types import ApplyMode
+from ..storage.identity import reserve_ids
 from ..storage.models import (
     DatasetColumnBindingRow,
     DatasetRow,
@@ -39,7 +40,7 @@ from .contracts import (
     _ApplyContext,
     _TrainingContext,
 )
-from .preparation import build_dataset_snapshot
+from .preparation import build_dataset_snapshot, build_training_request, validate_model_runtime_admission
 
 
 class ModelInputs:
@@ -97,18 +98,18 @@ class ModelInputs:
     def for_training(
         self,
         input_data: FitWithEvaluateInput | TuneWithEvaluateInput,
-    ) -> _TrainingContext:
+    ) -> FitTaskRequest | HyperparameterTuningTaskRequest:
         """Resolve the current model against the saved role names and the original dataset snapshot."""
         if not input_data.binding_id:
             raise ValidationError("Training requires a column binding.")
         binding = self.get_column_binding(input_data.binding_id)
-        catalog = get_model_catalog_entry(input_data.model_key)
+        model = get_model_service(input_data.model_key)
+        catalog = model.catalog_entry()
         roles = normalize_role_bindings(binding.role_bindings, train_role_schema=catalog.train_role_schema)
         dataset, inspection = self._inspect_dataset(binding.dataset_id)
         snapshot = self._verified_snapshot(binding, dataset, inspection)
         validate_role_columns(roles, [column.name for column in inspection.columns], stored=True)
-        model = get_model_service(input_data.model_key)
-        return _TrainingContext(
+        context = _TrainingContext(
             project_id=dataset.project_id,
             dataset=dataset,
             run_name=(input_data.run_name or "").strip() or dataset.name,
@@ -122,6 +123,27 @@ class ModelInputs:
             ),
             inspection=inspection,
             dataset_snapshot=snapshot,
+        )
+
+        if isinstance(input_data, FitWithEvaluateInput):
+            validate_model_runtime_admission(context)
+        elif not catalog.supports_hyperparameter_tuning:
+            raise ValidationError(f"Model '{input_data.model_key}' does not support hyperparameter tuning.")
+        try:
+            parameters = (
+                model.validate_params(input_data.params)
+                if isinstance(input_data, FitWithEvaluateInput)
+                else model.validate_param_grid(input_data.param_grid)
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+
+        return build_training_request(
+            task_id=reserve_ids(self._session_factory)[0],
+            context=context,
+            parameters=parameters,
+            tuning=isinstance(input_data, TuneWithEvaluateInput),
+            dataset_service=self._dataset_service,
         )
 
     def for_apply(self, input_data: ApplyWithFilesInput) -> _ApplyContext:

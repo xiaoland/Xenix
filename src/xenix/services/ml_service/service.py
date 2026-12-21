@@ -17,16 +17,10 @@ from ..dataset_service import DatasetService
 from ..ml.contracts import (
     ApplyModelPayload,
     ApplyTaskRequest,
-    FitTaskRequest,
-    ForecastOptions,
-    HyperparameterTuningPayload,
-    HyperparameterTuningTaskRequest,
-    ManualTrainingPayload,
-    TaskContinuationPlan,
     TaskLogEntry,
 )
-from ..ml.registry import get_model_catalog_entry, get_model_service, list_model_catalog
-from ..ml.types import ApplyMode, ModelCatalogEntry, ModelFamily
+from ..ml.registry import get_model_catalog_entry, list_model_catalog
+from ..ml.types import ApplyMode, ModelCatalogEntry
 from ..ml_task_service import CancelMLTaskInput, MLTaskService
 from ..storage.identity import reserve_ids
 from ..storage.models import (
@@ -35,7 +29,6 @@ from ..storage.models import (
     MLTaskArtifactRow,
     MLTaskRow,
     MLTaskStatus,
-    MLTaskType,
     TrainedModelRow,
 )
 from ..storage.repositories import (
@@ -55,10 +48,7 @@ from .contracts import (
 from .model_inputs import ModelInputs
 from .preparation import (
     build_apply_input_files,
-    build_text_preparation_input,
-    build_trained_model_context,
     materialize_inline_apply_rows,
-    validate_model_runtime_admission,
 )
 from .submission import TaskSubmission
 
@@ -113,81 +103,13 @@ class MLService:
         return self._inputs.get_column_binding(binding_id)
 
     def fit_with_evaluate(self, input_data: FitWithEvaluateInput) -> MLTaskRow:
-        context = self._inputs.for_training(input_data)
-        validate_model_runtime_admission(context)
-        model_service = get_model_service(input_data.model_key)
-        try:
-            params_model = model_service.validate_params(input_data.params)
-        except Exception as exc:
-            raise ValidationError(str(exc)) from exc
-
-        request = FitTaskRequest(
-            task_id=reserve_ids(self._session_factory)[0],
-            project_id=context.project_id,
-            dataset_id=context.dataset.id,
-            dataset_source_path=context.dataset.source_path,
-            evaluation_kind=context.catalog.evaluation_kind,
-            train_role_bindings=context.train_role_bindings,
-            evaluation_policy=context.evaluation_policy,
-            dataset_snapshot=context.dataset_snapshot,
-            forecast_options=(
-                ForecastOptions.model_validate(params_model.model_dump(mode="python"))
-                if context.catalog.model_family is ModelFamily.FORECASTING
-                else None
-            ),
-            text_preparation=build_text_preparation_input(
-                self._dataset_service,
-                context,
-                params_model,
-            ),
-            continuation_plan=(
-                TaskContinuationPlan(next_operation=MLTaskType.EVALUATE.value)
-                if context.catalog.supports_evaluation
-                else None
-            ),
-            manual_training=ManualTrainingPayload(
-                model_key=input_data.model_key,
-                params=params_model.model_dump(mode="json", by_alias=True),
-            ),
-            trained_model_context=build_trained_model_context(context),
-        )
+        """Validate parameters and stage any text resources before scheduling a manual fit."""
+        request = self._inputs.for_training(input_data)
         return self._submission.submit(request, origin=input_data.origin)
 
     def tune_with_evaluate(self, input_data: TuneWithEvaluateInput) -> MLTaskRow:
-        context = self._inputs.for_training(input_data)
-        if not context.catalog.supports_hyperparameter_tuning:
-            raise ValidationError(f"Model '{input_data.model_key}' does not support hyperparameter tuning.")
-        model_service = get_model_service(input_data.model_key)
-        try:
-            param_grid_model = model_service.validate_param_grid(input_data.param_grid)
-        except Exception as exc:
-            raise ValidationError(str(exc)) from exc
-
-        request = HyperparameterTuningTaskRequest(
-            task_id=reserve_ids(self._session_factory)[0],
-            project_id=context.project_id,
-            dataset_id=context.dataset.id,
-            dataset_source_path=context.dataset.source_path,
-            evaluation_kind=context.catalog.evaluation_kind,
-            train_role_bindings=context.train_role_bindings,
-            evaluation_policy=context.evaluation_policy,
-            dataset_snapshot=context.dataset_snapshot,
-            forecast_options=(
-                ForecastOptions.model_validate(param_grid_model.model_dump(mode="python"))
-                if context.catalog.model_family is ModelFamily.FORECASTING
-                else None
-            ),
-            continuation_plan=(
-                TaskContinuationPlan(next_operation=MLTaskType.EVALUATE.value)
-                if context.catalog.supports_evaluation
-                else None
-            ),
-            hyperparameter_tuning=HyperparameterTuningPayload(
-                model_key=input_data.model_key,
-                param_grid=param_grid_model.model_dump(mode="json", by_alias=True),
-            ),
-            trained_model_context=build_trained_model_context(context),
-        )
+        """Validate the search grid and schedule tuning with the same evaluation policy as a manual fit."""
+        request = self._inputs.for_training(input_data)
         return self._submission.submit(request, origin=input_data.origin)
 
     def bulk_tune_with_evaluate(self, input_data: BulkTuneWithEvaluateInput) -> list[MLTaskRow]:

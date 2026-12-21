@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from xenix.exceptions import ValidationError
-from xenix.services.ml.contracts import DatasetSnapshotFact, FitTaskRequest, ManualTrainingPayload
+from xenix.services.ml.contracts import (
+    DatasetSnapshotFact,
+    EvaluateModelPayload,
+    EvaluateTaskRequest,
+    FitTaskRequest,
+    ManualTrainingPayload,
+)
 from xenix.services.ml.evaluation_policy import EvaluationKind, get_default_policy
 from xenix.services.ml.types import ColumnRoleKind, ModelRoleDefinition, ModelRoleSchema
 from xenix.services.ml_service.column_binding import normalize_role_bindings, validate_role_columns
@@ -40,7 +46,25 @@ def test_worker_and_retained_contract_remember_selection_order_and_role_kind() -
         evaluation_policy=get_default_policy(EvaluationKind.CLASSIFICATION),
         manual_training=ManualTrainingPayload(model_key="classification.logistic_regression"),
     )
-    saved = task.model_dump(mode="json")["train_role_bindings"]
+    training = task.model_dump(mode="json")
+    training["text_preparation"] = {"obsolete_resource_path": "training-only"}
+    evaluation = EvaluateTaskRequest.from_training(
+        task_id=7,
+        training=training,
+        model=EvaluateModelPayload(
+            trained_model_id=5,
+            model_key=task.model_key,
+            trained_model_artifact_path="model",
+            holdout_artifact_path="holdout",
+        ),
+    )
+    assert evaluation.task_id == 7 and training["task_id"] == 1
+    assert evaluation.dataset_snapshot == task.dataset_snapshot
+    assert evaluation.evaluation_policy == task.evaluation_policy
+    assert evaluation.train_role_bindings == roles
+    assert evaluation.text_preparation is None
+    assert "manual_training" not in evaluation.model_dump()
+    saved = training["train_role_bindings"]
     assert saved[0] == {
         "role": "feature",
         "columns": ["area", "price"],

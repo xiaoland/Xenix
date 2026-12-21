@@ -85,19 +85,9 @@ class TaskSubmission:
     def _submit_follow_up_evaluation(self, task: MLTaskRow) -> None:
         if not requires_evaluation(task):
             return
-        request_payload = task.request_payload
         model = self._evaluation_model(task)
-        evaluate_request = EvaluateTaskRequest(
-            task_id=reserve_ids(self._session_factory)[0],
-            project_id=request_payload["project_id"],
-            dataset_id=request_payload["dataset_id"],
-            dataset_source_path=request_payload["dataset_source_path"],
-            evaluation_kind=request_payload["evaluation_kind"],
-            train_role_bindings=request_payload["train_role_bindings"],
-            evaluation_policy=request_payload["evaluation_policy"],
-            dataset_snapshot=request_payload["dataset_snapshot"],
-            forecast_options=request_payload.get("forecast_options"),
-            evaluate_model=model,
+        evaluate_request = EvaluateTaskRequest.from_training(
+            task_id=reserve_ids(self._session_factory)[0], training=task.request_payload, model=model
         )
         origin = (
             ExecutionOrigin(

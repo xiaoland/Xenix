@@ -3,7 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+
+from pydantic import BaseModel
 
 from ...config import AppPaths
 from ...exceptions import DatasetSourceMissingError, ValidationError
@@ -18,9 +19,17 @@ from ..dataset_service import DatasetService
 from ..ml.contracts import (
     ApplyInputFile,
     DatasetSnapshotFact,
+    FitTaskRequest,
+    ForecastOptions,
+    HyperparameterTuningPayload,
+    HyperparameterTuningTaskRequest,
+    ManualTrainingPayload,
+    TaskContinuationPlan,
+    TrainingTaskRequest,
 )
 from ..ml.trained_model_metadata import TrainedModelContextPayload
-from ..storage.models import DatasetRow
+from ..ml.types import ModelFamily
+from ..storage.models import DatasetRow, MLTaskType
 from .contracts import ApplySourceInput, InlineApplyRowsInput, _TrainingContext
 
 _MULTILINGUAL_TEXT_MODEL_KEYS = frozenset(
@@ -47,7 +56,51 @@ def validate_model_runtime_admission(context: _TrainingContext) -> None:
         )
 
 
-def build_trained_model_context(context: _TrainingContext) -> TrainedModelContextPayload:
+def build_training_request(
+    *,
+    task_id: int,
+    context: _TrainingContext,
+    parameters: BaseModel,
+    tuning: bool,
+    dataset_service: DatasetService,
+) -> FitTaskRequest | HyperparameterTuningTaskRequest:
+    """Both operations freeze identical dataset, publication and evaluation contracts before enqueueing."""
+    catalog = context.catalog
+    shared = TrainingTaskRequest(
+        task_id=task_id,
+        project_id=context.project_id,
+        dataset_id=context.dataset.id,
+        dataset_source_path=context.dataset.source_path,
+        evaluation_kind=catalog.evaluation_kind,
+        train_role_bindings=context.train_role_bindings,
+        evaluation_policy=context.evaluation_policy,
+        dataset_snapshot=context.dataset_snapshot,
+        forecast_options=(
+            ForecastOptions.model_validate(parameters.model_dump(mode="python"))
+            if catalog.model_family is ModelFamily.FORECASTING
+            else None
+        ),
+        continuation_plan=(
+            TaskContinuationPlan(next_operation=MLTaskType.EVALUATE.value)
+            if catalog.supports_evaluation
+            else None
+        ),
+        trained_model_context=_trained_model_context(context),
+    )
+    payload = parameters.model_dump(mode="json", by_alias=True)
+    if tuning:
+        return HyperparameterTuningTaskRequest(
+            **dict(shared),
+            hyperparameter_tuning=HyperparameterTuningPayload(model_key=catalog.model_key, param_grid=payload),
+        )
+    shared.text_preparation = _text_preparation_input(dataset_service, context, parameters)
+    return FitTaskRequest(
+        **dict(shared),
+        manual_training=ManualTrainingPayload(model_key=catalog.model_key, params=payload),
+    )
+
+
+def _trained_model_context(context: _TrainingContext) -> TrainedModelContextPayload:
     return TrainedModelContextPayload(
         run_name=context.run_name,
         dataset_name=context.dataset.name,
@@ -65,10 +118,10 @@ def build_trained_model_context(context: _TrainingContext) -> TrainedModelContex
     )
 
 
-def build_text_preparation_input(
+def _text_preparation_input(
     dataset_service: DatasetService,
     context: _TrainingContext,
-    params_model: Any,
+    params_model: BaseModel,
 ) -> TextPreparationInput | None:
     if context.catalog.model_key not in _MULTILINGUAL_TEXT_MODEL_KEYS:
         return None
@@ -102,7 +155,7 @@ def build_text_preparation_input(
     )
 
 
-def _text_resource_dataset_ids(value: Any, *, field_name: str) -> list[int]:
+def _text_resource_dataset_ids(value: object, *, field_name: str) -> list[int]:
     if value is None:
         return []
     if not isinstance(value, list) or any(
@@ -268,7 +321,7 @@ def _normalize_inline_header_index_map(header_index_map: dict[str, int]) -> dict
     return normalized
 
 
-def _normalize_inline_cell(value: Any) -> str | None:
+def _normalize_inline_cell(value: object) -> str | None:
     if value is None:
         return None
     if isinstance(value, (str, int, float, bool)):
