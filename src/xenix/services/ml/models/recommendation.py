@@ -25,6 +25,7 @@ from ..dataset_loader import load_dataset
 from ..evaluation import build_evaluation_comparison
 from ..preparation import dataset_snapshot_digest
 from ..recommendation_evidence import (
+    RatingColumns,
     RecommendationEngineConfig,
     RecommendationEvaluationContext,
     RecommendationRankingMetrics,
@@ -127,19 +128,10 @@ class CollaborativeTopKRecommendationService(ModelServiceBase):
     @classmethod
     def fit(cls, request: FitTaskRequest, task_dir: Path) -> FitTaskResult:
         dataframe = load_dataset(Path(request.dataset_source_path))
-        params = CollaborativeTopKRecommendationParams.model_validate(
-            cls.validate_params(request.manual_training.params)
-        )
-        user_column = request.required_column("user")
-        item_column = request.required_column("item")
-        rating_column = request.required_column("rating")
-        time_column = request.optional_column("time")
+        params = cls.params_model.model_validate(request.manual_training.params)
         fitted = fit_recommendation_engine(
             dataframe,
-            user_column=user_column,
-            item_column=item_column,
-            rating_column=rating_column,
-            time_column=time_column,
+            columns=RatingColumns.from_request(request),
             source_dataset_snapshot_digest=dataset_snapshot_digest(request.dataset_snapshot),
             config=_engine_config(params),
         )

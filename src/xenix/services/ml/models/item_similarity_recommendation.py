@@ -23,6 +23,7 @@ from ..contracts import (
     HyperparameterTuningTaskResult,
 )
 from ..dataset_loader import load_dataset
+from ..recommendation_preparation import RatingColumns
 from ..types import (
     ColumnRoleKind,
     EvaluationKind,
@@ -97,17 +98,9 @@ class ItemSimilarityRecommendationService(ModelServiceBase):
     @classmethod
     def fit(cls, request: FitTaskRequest, task_dir: Path) -> FitTaskResult:
         dataframe = load_dataset(Path(request.dataset_source_path))
-        params = cls.validate_params(request.manual_training.params)
-        user_column = request.required_column("user")
-        item_column = request.required_column("item")
-        rating_column = request.required_column("rating")
-        recommendations = _build_recommendations(
-            dataframe,
-            user_column=user_column,
-            item_column=item_column,
-            rating_column=rating_column,
-            params=ItemSimilarityRecommendationParams.model_validate(params),
-        )
+        params = cls.params_model.model_validate(request.manual_training.params)
+        columns = RatingColumns.from_request(request)
+        recommendations = _build_recommendations(dataframe, columns=columns, params=params)
 
         model_artifact_path = task_dir / "models" / f"{cls.key.replace('.', '_')}.joblib"
         export_artifact_path = task_dir / "output" / "item_recommendations.csv"
@@ -117,9 +110,9 @@ class ItemSimilarityRecommendationService(ModelServiceBase):
         joblib.dump(
             {
                 "model_key": cls.key,
-                "user_column": user_column,
-                "item_column": item_column,
-                "rating_column": rating_column,
+                "user_column": columns.user,
+                "item_column": columns.item,
+                "rating_column": columns.rating,
                 "params": params.model_dump(mode="json"),
                 "recommendations": recommendations.to_dict(orient="records"),
             },
@@ -137,8 +130,8 @@ class ItemSimilarityRecommendationService(ModelServiceBase):
             result_summary={
                 "result_count": int(len(recommendations.index)),
                 "recommendation_count": int(len(recommendations.index)),
-                "unique_user_count": int(dataframe[user_column].nunique(dropna=True)),
-                "unique_item_count": int(dataframe[item_column].nunique(dropna=True)),
+                "unique_user_count": int(dataframe[columns.user].nunique(dropna=True)),
+                "unique_item_count": int(dataframe[columns.item].nunique(dropna=True)),
             },
         )
 
@@ -214,14 +207,10 @@ class ItemSimilarityRecommendationService(ModelServiceBase):
 def _build_recommendations(
     dataframe: pd.DataFrame,
     *,
-    user_column: str,
-    item_column: str,
-    rating_column: str,
+    columns: RatingColumns,
     params: ItemSimilarityRecommendationParams,
 ) -> pd.DataFrame:
-    rating_pivot, item_rating_counts = _prepare_item_ratings(
-        dataframe, user_column=user_column, item_column=item_column, rating_column=rating_column,
-    )
+    rating_pivot, item_rating_counts = _prepare_item_ratings(dataframe, columns)
     item_values = rating_pivot.columns.tolist()
     item_labels = [str(item) for item in item_values]
     item_to_index = {item: index for index, item in enumerate(item_labels)}
@@ -274,25 +263,25 @@ def _build_recommendations(
 
 
 def _prepare_item_ratings(
-    dataframe: pd.DataFrame, *, user_column: str, item_column: str, rating_column: str,
+    dataframe: pd.DataFrame, columns: RatingColumns,
 ) -> tuple[pd.DataFrame, pd.Series]:
-    for column in (user_column, item_column, rating_column):
+    for column in columns.names:
         if column not in dataframe.columns:
             raise ValidationError(f"Recommendation column is missing: {column}.")
 
-    working = dataframe.loc[:, [user_column, item_column, rating_column]].copy()
-    working[rating_column] = pd.to_numeric(working[rating_column], errors="coerce")
-    working = working.dropna(subset=[user_column, item_column, rating_column])
+    working = dataframe.loc[:, columns.names].copy()
+    working[columns.rating] = pd.to_numeric(working[columns.rating], errors="coerce")
+    working = working.dropna(subset=columns.names)
     if working.empty:
         raise ValidationError("Recommendation model requires at least one valid user-item-rating row.")
 
     rating_pivot = working.pivot_table(
-        index=user_column,
-        columns=item_column,
-        values=rating_column,
+        index=columns.user,
+        columns=columns.item,
+        values=columns.rating,
         aggfunc="mean",
     )
-    item_rating_counts = working.groupby(item_column)[rating_column].count()
+    item_rating_counts = working.groupby(columns.item)[columns.rating].count()
     return rating_pivot, item_rating_counts
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -16,6 +16,36 @@ from .recommendation_contracts import (
 )
 
 
+if TYPE_CHECKING:
+    from .contracts import FitTaskRequest
+
+
+@dataclass(frozen=True)
+class RatingColumns:
+    """The roles are named throughout preparation, holdout selection, training and evidence replay."""
+
+    user: str
+    item: str
+    rating: str
+    time: str | None = None
+
+    @classmethod
+    def from_request(cls, request: FitTaskRequest) -> RatingColumns:
+        return cls(
+            user=request.required_column("user"),
+            item=request.required_column("item"),
+            rating=request.required_column("rating"),
+            time=request.optional_column("time"),
+        )
+
+    @property
+    def names(self) -> list[str]:
+        names = [self.user, self.item, self.rating]
+        if self.time is not None:
+            names.append(self.time)
+        return names
+
+
 @dataclass(frozen=True)
 class RecommendationEngineConfig:
     top_k: int
@@ -25,48 +55,82 @@ class RecommendationEngineConfig:
 
 
 @dataclass(frozen=True)
-class _PreparedInteractions:
+class PreparedRatings:
+    """One interaction per user and item, tied to the exact snapshot and policy that admitted it."""
+
     interactions: pd.DataFrame
-    facts_seed: dict[str, Any]
+    columns: RatingColumns
+    config: RecommendationEngineConfig
+    source_dataset_snapshot_digest: str
+    source_row_count: int
+    dropped_missing_identity_count: int
+    dropped_non_finite_rating_count: int
+    collapsed_duplicate_row_count: int
+
+    def facts(self, *, candidate_item_count: int) -> RecommendationPreparationFacts:
+        """The candidate count comes from the training side of the split, never from held-out items."""
+        interactions, columns, config = self.interactions, self.columns, self.config
+        payload = {
+            "policy_key": PREPARATION_POLICY,
+            "source_dataset_snapshot_digest": self.source_dataset_snapshot_digest,
+            "interaction_digest": _interaction_digest(interactions, columns),
+            "config": {
+                "min_user_interactions": config.min_user_interactions,
+                "min_item_interactions": config.min_item_interactions,
+                "positive_rating_threshold": config.positive_rating_threshold,
+            },
+        }
+        return RecommendationPreparationFacts(
+            source_row_count=self.source_row_count,
+            admitted_interaction_count=len(interactions),
+            dropped_missing_identity_count=self.dropped_missing_identity_count,
+            dropped_non_finite_rating_count=self.dropped_non_finite_rating_count,
+            collapsed_duplicate_row_count=self.collapsed_duplicate_row_count,
+            user_count=int(interactions[columns.user].nunique()),
+            item_count=int(interactions[columns.item].nunique()),
+            positive_interaction_count=int(
+                (interactions[columns.rating] >= config.positive_rating_threshold).sum()
+            ),
+            candidate_item_count=candidate_item_count,
+            min_user_interactions=config.min_user_interactions,
+            min_item_interactions=config.min_item_interactions,
+            positive_rating_threshold=config.positive_rating_threshold,
+            time_column_present=columns.time is not None,
+            preparation_digest=_digest(payload),
+        )
 
 
 def prepare_explicit_ratings(
     dataframe: pd.DataFrame,
     *,
-    user_column: str,
-    item_column: str,
-    rating_column: str,
-    time_column: str | None,
+    columns: RatingColumns,
     source_dataset_snapshot_digest: str,
     config: RecommendationEngineConfig,
-) -> _PreparedInteractions:
-    columns = [user_column, item_column, rating_column]
-    if time_column is not None:
-        columns.append(time_column)
-    missing = [column for column in columns if column not in dataframe.columns]
+) -> PreparedRatings:
+    names = columns.names
+    missing = [column for column in names if column not in dataframe.columns]
     if missing:
         raise ValueError(f"Recommendation columns are missing: {', '.join(missing)}.")
 
-    source_row_count = len(dataframe)
-    working = dataframe.loc[:, columns].copy()
-    normalized_users = working[user_column].map(_normalize_identity)
-    normalized_items = working[item_column].map(_normalize_identity)
+    working = dataframe.loc[:, names].copy()
+    normalized_users = working[columns.user].map(_normalize_identity)
+    normalized_items = working[columns.item].map(_normalize_identity)
     missing_identity = normalized_users.isna() | normalized_items.isna()
-    numeric_ratings = pd.to_numeric(working[rating_column], errors="coerce")
+    numeric_ratings = pd.to_numeric(working[columns.rating], errors="coerce")
     non_finite_rating = ~np.isfinite(numeric_ratings.to_numpy(dtype=float, na_value=np.nan))
     admitted_mask = ~missing_identity & ~non_finite_rating
     dropped_missing_identity_count = int(missing_identity.sum())
     dropped_non_finite_rating_count = int((~missing_identity & non_finite_rating).sum())
     working = working.loc[admitted_mask].copy()
-    working[user_column] = normalized_users.loc[admitted_mask].astype(str)
-    working[item_column] = normalized_items.loc[admitted_mask].astype(str)
-    working[rating_column] = numeric_ratings.loc[admitted_mask].astype(float)
+    working[columns.user] = normalized_users.loc[admitted_mask].astype(str)
+    working[columns.item] = normalized_items.loc[admitted_mask].astype(str)
+    working[columns.rating] = numeric_ratings.loc[admitted_mask].astype(float)
     if working.empty:
         raise ValueError("Recommendation training requires valid explicit ratings.")
 
-    if time_column is not None:
+    if columns.time is not None:
         parsed_time = pd.to_datetime(
-            working[time_column],
+            working[columns.time],
             format="mixed",
             errors="coerce",
             utc=True,
@@ -75,47 +139,40 @@ def prepare_explicit_ratings(
             raise ValueError(
                 "The declared recommendation time column contains missing or invalid timestamps."
             )
-        working[time_column] = parsed_time
+        working[columns.time] = parsed_time
 
-    group_columns = [user_column, item_column]
-    deduplicated_count = int(working.groupby(group_columns, sort=False).ngroups)
-    collapsed_duplicate_row_count = len(working) - deduplicated_count
-    aggregations: dict[str, Any] = {rating_column: "mean"}
-    if time_column is not None:
-        aggregations[time_column] = "max"
+    group_columns = [columns.user, columns.item]
+    admitted_count = len(working)
+    aggregations = {columns.rating: "mean"}
+    if columns.time is not None:
+        aggregations[columns.time] = "max"
     working = working.groupby(group_columns, as_index=False, sort=True).agg(aggregations)
     working = working.sort_values(group_columns, kind="stable").reset_index(drop=True)
-    if int((working[rating_column] >= config.positive_rating_threshold).sum()) == 0:
+    if int((working[columns.rating] >= config.positive_rating_threshold).sum()) == 0:
         raise ValueError("No rating meets the configured positive-rating threshold.")
 
-    return _PreparedInteractions(
+    return PreparedRatings(
         interactions=working,
-        facts_seed={
-            "source_row_count": source_row_count,
-            "dropped_missing_identity_count": dropped_missing_identity_count,
-            "dropped_non_finite_rating_count": dropped_non_finite_rating_count,
-            "collapsed_duplicate_row_count": collapsed_duplicate_row_count,
-            "source_dataset_snapshot_digest": source_dataset_snapshot_digest,
-            "user_column": user_column,
-            "item_column": item_column,
-            "rating_column": rating_column,
-        },
+        columns=columns,
+        config=config,
+        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
+        source_row_count=len(dataframe),
+        dropped_missing_identity_count=dropped_missing_identity_count,
+        dropped_non_finite_rating_count=dropped_non_finite_rating_count,
+        collapsed_duplicate_row_count=admitted_count - len(working),
     )
 
 
 def split_positive_holdout(
-    interactions: pd.DataFrame,
-    *,
-    time_column: str | None,
-    source_dataset_snapshot_digest: str,
-    config: RecommendationEngineConfig,
+    prepared: PreparedRatings,
 ) -> tuple[pd.DataFrame, pd.DataFrame, RecommendationSplitFacts]:
-    user_column, item_column, rating_column = interactions.columns[:3]
-    provisional_indices = _provisional_holdouts(interactions, time_column, source_dataset_snapshot_digest, config)
+    """Hold out at most one positive per eligible user, keeping only training-supported items."""
+    interactions, columns, config = prepared.interactions, prepared.columns, prepared.config
+    provisional_indices = _provisional_holdouts(prepared)
     if not provisional_indices:
         raise ValueError("Recommendation evaluation requires at least one eligible user holdout.")
     provisional_train = interactions.drop(index=provisional_indices)
-    provisional_support = provisional_train.groupby(item_column)[user_column].nunique()
+    provisional_support = provisional_train.groupby(columns.item)[columns.user].nunique()
     catalog = {
         str(item)
         for item, support in provisional_support.items()
@@ -124,51 +181,45 @@ def split_positive_holdout(
     holdout_indices = [
         index
         for index in provisional_indices
-        if str(interactions.at[index, item_column]) in catalog
+        if str(interactions.at[index, columns.item]) in catalog
     ]
     if not holdout_indices:
         raise ValueError(
             "Recommendation evaluation has no held-out positive item in the training-side catalog."
         )
     train = interactions.drop(index=holdout_indices).reset_index(drop=True)
-    holdout = interactions.loc[holdout_indices].sort_values(user_column).reset_index(drop=True)
+    holdout = interactions.loc[holdout_indices].sort_values(columns.user).reset_index(drop=True)
     facts = _build_split_facts(
         train,
         holdout,
-        columns=(user_column, item_column, rating_column, time_column),
-        policy_key=LATEST_HOLDOUT_POLICY if time_column is not None else HASH_HOLDOUT_POLICY,
-        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
+        columns=columns,
+        source_dataset_snapshot_digest=prepared.source_dataset_snapshot_digest,
         top_k=config.top_k,
     )
     return train, holdout, facts
 
 
-def _provisional_holdouts(
-    interactions: pd.DataFrame,
-    time_column: str | None,
-    source_dataset_snapshot_digest: str,
-    config: RecommendationEngineConfig,
-) -> list[int]:
-    user_column, item_column, rating_column = interactions.columns[:3]
+def _provisional_holdouts(prepared: PreparedRatings) -> list[int]:
+    interactions, columns, config = prepared.interactions, prepared.columns, prepared.config
     provisional_indices: list[int] = []
-    for user, user_frame in interactions.groupby(user_column, sort=True):
+    for user, user_frame in interactions.groupby(columns.user, sort=True):
         if len(user_frame) < config.min_user_interactions:
             continue
         positive = user_frame.loc[
-            user_frame[rating_column] >= config.positive_rating_threshold
+            user_frame[columns.rating] >= config.positive_rating_threshold
         ]
         if positive.empty:
             continue
         candidates = positive
-        if time_column is not None:
-            latest_time = positive[time_column].max()
-            candidates = positive.loc[positive[time_column] == latest_time]
+        if columns.time is not None:
+            latest_time = positive[columns.time].max()
+            candidates = positive.loc[positive[columns.time] == latest_time]
         selected = min(
             candidates.index,
             key=lambda index: _holdout_hash(
-                source_dataset_snapshot_digest,
+                prepared.source_dataset_snapshot_digest,
                 str(user),
-                str(interactions.at[index, item_column]),
+                str(interactions.at[index, columns.item]),
             ),
         )
         provisional_indices.append(int(selected))
@@ -179,30 +230,16 @@ def _build_split_facts(
     train: pd.DataFrame,
     holdout: pd.DataFrame,
     *,
-    columns: tuple[str, str, str, str | None],
-    policy_key: str,
+    columns: RatingColumns,
     source_dataset_snapshot_digest: str,
     top_k: int,
 ) -> RecommendationSplitFacts:
-    user_column, item_column, rating_column, time_column = columns
-    eligible_users = set(holdout[user_column].astype(str))
-    train_users = set(train[user_column].astype(str))
-    train_digest = _interaction_digest(
-        train,
-        user_column,
-        item_column,
-        rating_column,
-        time_column,
-    )
-    holdout_digest = _interaction_digest(
-        holdout,
-        user_column,
-        item_column,
-        rating_column,
-        time_column,
-    )
+    eligible_users = set(holdout[columns.user].astype(str))
+    train_users = set(train[columns.user].astype(str))
+    train_digest = _interaction_digest(train, columns)
+    holdout_digest = _interaction_digest(holdout, columns)
     return RecommendationSplitFacts(
-        policy_key=policy_key,
+        policy_key=LATEST_HOLDOUT_POLICY if columns.time is not None else HASH_HOLDOUT_POLICY,
         source_dataset_snapshot_digest=source_dataset_snapshot_digest,
         eligible_user_count=len(eligible_users),
         train_interaction_count=len(train),
@@ -222,70 +259,20 @@ def _build_split_facts(
     )
 
 
-def _finalize_preparation_facts(
-    seed: dict[str, Any],
-    *,
-    interactions: pd.DataFrame,
-    candidate_item_count: int,
-    config: RecommendationEngineConfig,
-    time_column_present: bool,
-) -> RecommendationPreparationFacts:
-    user_column = str(seed["user_column"])
-    item_column = str(seed["item_column"])
-    rating_column = str(seed["rating_column"])
-    payload = {
-        "policy_key": PREPARATION_POLICY,
-        "source_dataset_snapshot_digest": seed["source_dataset_snapshot_digest"],
-        "interaction_digest": _interaction_digest(
-            interactions,
-            user_column,
-            item_column,
-            rating_column,
-            interactions.columns[3] if time_column_present else None,
-        ),
-        "config": {
-            "min_user_interactions": config.min_user_interactions,
-            "min_item_interactions": config.min_item_interactions,
-            "positive_rating_threshold": config.positive_rating_threshold,
-        },
-    }
-    return RecommendationPreparationFacts(
-        source_row_count=int(seed["source_row_count"]),
-        admitted_interaction_count=len(interactions),
-        dropped_missing_identity_count=int(seed["dropped_missing_identity_count"]),
-        dropped_non_finite_rating_count=int(seed["dropped_non_finite_rating_count"]),
-        collapsed_duplicate_row_count=int(seed["collapsed_duplicate_row_count"]),
-        user_count=int(interactions[user_column].nunique()),
-        item_count=int(interactions[item_column].nunique()),
-        positive_interaction_count=int(
-            (interactions[rating_column] >= config.positive_rating_threshold).sum()
-        ),
-        candidate_item_count=candidate_item_count,
-        min_user_interactions=config.min_user_interactions,
-        min_item_interactions=config.min_item_interactions,
-        positive_rating_threshold=config.positive_rating_threshold,
-        time_column_present=time_column_present,
-        preparation_digest=_digest(payload),
-    )
-
-
 def _interaction_digest(
     dataframe: pd.DataFrame,
-    user_column: str,
-    item_column: str,
-    rating_column: str,
-    time_column: str | None,
+    columns: RatingColumns,
 ) -> str:
     values = []
-    ordered = dataframe.sort_values([user_column, item_column], kind="stable")
+    ordered = dataframe.sort_values([columns.user, columns.item], kind="stable")
     for row in ordered.to_dict(orient="records"):
-        value: dict[str, Any] = {
-            "user": str(row[user_column]),
-            "item": str(row[item_column]),
-            "rating": float(row[rating_column]).hex(),
+        value: dict[str, str] = {
+            "user": str(row[columns.user]),
+            "item": str(row[columns.item]),
+            "rating": float(row[columns.rating]).hex(),
         }
-        if time_column is not None:
-            value["time"] = pd.Timestamp(row[time_column]).isoformat()
+        if columns.time is not None:
+            value["time"] = pd.Timestamp(row[columns.time]).isoformat()
         values.append(value)
     return _digest(values)
 

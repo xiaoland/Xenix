@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import joblib
@@ -25,6 +26,7 @@ from xenix.services.ml.models.recommendation import CollaborativeTopKRecommendat
 from xenix.services.ml.recommendation_evidence import (
     HASH_HOLDOUT_POLICY,
     LATEST_HOLDOUT_POLICY,
+    RatingColumns,
     RecommendationEngineConfig,
     RetainedRecommendationAnalyzer,
     fit_recommendation_engine,
@@ -115,10 +117,7 @@ def _ratings() -> pd.DataFrame:
 def _fit(*, with_time: bool = True):
     return fit_recommendation_engine(
         _ratings(),
-        user_column="user_id",
-        item_column="item_id",
-        rating_column="rating",
-        time_column="event_time" if with_time else None,
+        columns=RatingColumns(user="user_id", item="item_id", rating="rating", time="event_time" if with_time else None),
         source_dataset_snapshot_digest=SOURCE_DIGEST,
         config=CONFIG,
     )
@@ -155,19 +154,16 @@ def test_engine_builds_deterministic_same_truth_ranking_evidence() -> None:
 def test_latest_positive_holdout_is_recomputable_and_never_silently_hashes() -> None:
     prepared = prepare_explicit_ratings(
         _ratings(),
-        user_column="user_id",
-        item_column="item_id",
-        rating_column="rating",
-        time_column="event_time",
+        columns=RatingColumns(user="user_id", item="item_id", rating="rating", time="event_time"),
         source_dataset_snapshot_digest=SOURCE_DIGEST,
         config=CONFIG,
     )
-    _train, holdout, facts = split_positive_holdout(
-        prepared.interactions,
-        time_column="event_time",
-        source_dataset_snapshot_digest=SOURCE_DIGEST,
-        config=CONFIG,
-    )
+    _train, holdout, facts = split_positive_holdout(prepared)
+    reordered = replace(prepared, interactions=prepared.interactions[["event_time", "rating", "item_id", "user_id"]])
+    _, reordered_holdout, reordered_facts = split_positive_holdout(reordered)
+    assert reordered_facts == facts
+    assert reordered_holdout[holdout.columns].equals(holdout)
+    assert reordered.facts(candidate_item_count=3) == prepared.facts(candidate_item_count=3)
 
     assert facts.policy_key == LATEST_HOLDOUT_POLICY
     for row in holdout.to_dict(orient="records"):
@@ -182,10 +178,7 @@ def test_latest_positive_holdout_is_recomputable_and_never_silently_hashes() -> 
     with pytest.raises(ValueError, match="invalid timestamps"):
         fit_recommendation_engine(
             invalid,
-            user_column="user_id",
-            item_column="item_id",
-            rating_column="rating",
-            time_column="event_time",
+            columns=RatingColumns(user="user_id", item="item_id", rating="rating", time="event_time"),
             source_dataset_snapshot_digest=SOURCE_DIGEST,
             config=CONFIG,
         )
@@ -195,19 +188,13 @@ def test_hash_positive_holdout_is_versioned_and_deterministic_without_time() -> 
     dataframe = _ratings().drop(columns=["event_time"])
     first = fit_recommendation_engine(
         dataframe,
-        user_column="user_id",
-        item_column="item_id",
-        rating_column="rating",
-        time_column=None,
+        columns=RatingColumns(user="user_id", item="item_id", rating="rating", time=None),
         source_dataset_snapshot_digest=SOURCE_DIGEST,
         config=CONFIG,
     )
     second = fit_recommendation_engine(
         dataframe,
-        user_column="user_id",
-        item_column="item_id",
-        rating_column="rating",
-        time_column=None,
+        columns=RatingColumns(user="user_id", item="item_id", rating="rating", time=None),
         source_dataset_snapshot_digest=SOURCE_DIGEST,
         config=CONFIG,
     )

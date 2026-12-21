@@ -26,7 +26,7 @@ from .recommendation_contracts import (
 from .recommendation_preparation import (
     RecommendationEngineConfig as RecommendationEngineConfig,
     _build_split_facts,
-    _finalize_preparation_facts,
+    RatingColumns as RatingColumns,
     _normalize_identity,
     prepare_explicit_ratings as prepare_explicit_ratings,
     split_positive_holdout as split_positive_holdout,
@@ -120,54 +120,29 @@ class RecommendationFitEvidence:
 def fit_recommendation_engine(
     dataframe: pd.DataFrame,
     *,
-    user_column: str,
-    item_column: str,
-    rating_column: str,
-    time_column: str | None,
+    columns: RatingColumns,
     source_dataset_snapshot_digest: str,
     config: RecommendationEngineConfig,
 ) -> RecommendationFitEvidence:
     prepared = prepare_explicit_ratings(
         dataframe,
-        user_column=user_column,
-        item_column=item_column,
-        rating_column=rating_column,
-        time_column=time_column,
+        columns=columns,
         source_dataset_snapshot_digest=source_dataset_snapshot_digest,
         config=config,
     )
-    train, holdout, split = split_positive_holdout(
-        prepared.interactions,
-        time_column=time_column,
-        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
-        config=config,
-    )
-    evaluation_analyzer = build_retained_analyzer(
-        train,
-        user_column=user_column,
-        item_column=item_column,
-        rating_column=rating_column,
-        time_column=time_column,
-        config=config,
-    )
-    preparation = _finalize_preparation_facts(
-        prepared.facts_seed,
-        interactions=prepared.interactions,
-        candidate_item_count=len(evaluation_analyzer.candidate_items),
-        config=config,
-        time_column_present=time_column is not None,
-    )
+    train, holdout, split = split_positive_holdout(prepared)
+    evaluation_analyzer = build_retained_analyzer(train, columns=columns, config=config)
     context = RecommendationEvaluationContext(
         split=split,
-        preparation=preparation,
+        preparation=prepared.facts(candidate_item_count=len(evaluation_analyzer.candidate_items)),
         holdout_interactions=[
             RecommendationHoldoutInteraction(
-                user_id=str(row[user_column]),
-                item_id=str(row[item_column]),
-                rating=float(row[rating_column]),
+                user_id=str(row[columns.user]),
+                item_id=str(row[columns.item]),
+                rating=float(row[columns.rating]),
                 event_time=(
-                    pd.Timestamp(row[time_column]).isoformat()
-                    if time_column is not None
+                    pd.Timestamp(row[columns.time]).isoformat()
+                    if columns.time is not None
                     else None
                 ),
             )
@@ -175,14 +150,7 @@ def fit_recommendation_engine(
         ],
     )
     facts = recompute_recommendation_evaluation(evaluation_analyzer, context)
-    final_analyzer = build_retained_analyzer(
-        prepared.interactions,
-        user_column=user_column,
-        item_column=item_column,
-        rating_column=rating_column,
-        time_column=time_column,
-        config=config,
-    )
+    final_analyzer = build_retained_analyzer(prepared.interactions, columns=columns, config=config)
     full_recommendations = final_analyzer.recommend_users(sorted(final_analyzer.user_seen))
     return RecommendationFitEvidence(
         evaluation_analyzer=evaluation_analyzer,
@@ -201,8 +169,7 @@ def recompute_recommendation_evaluation(
     recomputed_split = _build_split_facts(
         analyzer.interactions,
         holdout,
-        columns=(analyzer.user_column, analyzer.item_column, analyzer.rating_column, analyzer.time_column),
-        policy_key=context.split.policy_key,
+        columns=RatingColumns(analyzer.user_column, analyzer.item_column, analyzer.rating_column, analyzer.time_column),
         source_dataset_snapshot_digest=context.split.source_dataset_snapshot_digest,
         top_k=analyzer.config.top_k,
     )
@@ -293,13 +260,10 @@ def _holdout_frame(
 def build_retained_analyzer(
     interactions: pd.DataFrame,
     *,
-    user_column: str,
-    item_column: str,
-    rating_column: str,
-    time_column: str | None,
+    columns: RatingColumns,
     config: RecommendationEngineConfig,
 ) -> RetainedRecommendationAnalyzer:
-    support_series = interactions.groupby(item_column)[user_column].nunique()
+    support_series = interactions.groupby(columns.item)[columns.user].nunique()
     item_support = {str(item): int(support) for item, support in support_series.items()}
     candidate_items = tuple(
         sorted(
@@ -311,8 +275,8 @@ def build_retained_analyzer(
     if not candidate_items:
         raise ValueError("No item meets the configured recommendation support threshold.")
     candidate_set = set(candidate_items)
-    candidate_frame = interactions.loc[interactions[item_column].isin(candidate_set)]
-    mean_ratings = candidate_frame.groupby(item_column)[rating_column].mean().to_dict()
+    candidate_frame = interactions.loc[interactions[columns.item].isin(candidate_set)]
+    mean_ratings = candidate_frame.groupby(columns.item)[columns.rating].mean().to_dict()
     maximum_support = max(item_support[item] for item in candidate_items)
     popularity_scores = {
         item: float(item_support[item] / maximum_support) for item in candidate_items
@@ -327,29 +291,20 @@ def build_retained_analyzer(
             ),
         )
     )
-    user_seen = {
-        str(user): frozenset(str(item) for item in frame[item_column])
-        for user, frame in interactions.groupby(user_column, sort=True)
-    }
     user_ratings = {
         str(user): {
-            str(row[item_column]): float(row[rating_column])
+            str(row[columns.item]): float(row[columns.rating])
             for row in frame.to_dict(orient="records")
         }
-        for user, frame in interactions.groupby(user_column, sort=True)
+        for user, frame in interactions.groupby(columns.user, sort=True)
     }
-    item_similarity = _build_item_similarity(
-        interactions,
-        user_column=user_column,
-        item_column=item_column,
-        rating_column=rating_column,
-        candidate_items=candidate_items,
-    )
+    user_seen = {user: frozenset(ratings) for user, ratings in user_ratings.items()}
+    item_similarity = _build_item_similarity(interactions, columns=columns, candidate_items=candidate_items)
     return RetainedRecommendationAnalyzer(
-        user_column=user_column,
-        item_column=item_column,
-        rating_column=rating_column,
-        time_column=time_column,
+        user_column=columns.user,
+        item_column=columns.item,
+        rating_column=columns.rating,
+        time_column=columns.time,
         config=config,
         interactions=interactions.copy(),
         candidate_items=candidate_items,
@@ -391,15 +346,13 @@ def popularity_recommendations(
 def _build_item_similarity(
     interactions: pd.DataFrame,
     *,
-    user_column: str,
-    item_column: str,
-    rating_column: str,
+    columns: RatingColumns,
     candidate_items: tuple[str, ...],
 ) -> dict[tuple[str, str], float]:
     pivot = interactions.pivot_table(
-        index=user_column,
-        columns=item_column,
-        values=rating_column,
+        index=columns.user,
+        columns=columns.item,
+        values=columns.rating,
         aggfunc="mean",
     )
     centered = pivot.sub(pivot.mean(axis=1), axis=0)
