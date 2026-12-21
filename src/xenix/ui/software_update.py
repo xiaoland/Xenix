@@ -168,33 +168,15 @@ class SoftwareUpdateController(QObject):
         *,
         interactive: bool,
     ) -> None:
-        if self._closing:
+        if self._closing or not interactive:
             return
         if status.state is UpdateState.UNAVAILABLE:
-            if interactive:
-                show_message(
-                "info",
-                    self._parent_window,
-                    self.tr("Updates"),
-                    self.tr("Updates are unavailable in this build."),
-                )
+            show_message("info", self._parent_window, self.tr("Updates"), self.tr("Updates are unavailable in this build."))
         elif status.state is UpdateState.IDLE:
-            if interactive:
-                show_message(
-                "info",
-                    self._parent_window,
-                    self.tr("Updates"),
-                    self.tr("Xenix is up to date."),
-                )
+            show_message("info", self._parent_window, self.tr("Updates"), self.tr("Xenix is up to date."))
         elif status.state is UpdateState.FAILED:
-            if interactive:
-                show_message(
-                "warning",
-                    self._parent_window,
-                    self.tr("Updates"),
-                    status.message,
-                )
-        elif status.state is UpdateState.UPDATE_AVAILABLE and interactive:
+            show_message("warning", self._parent_window, self.tr("Updates"), status.message)
+        elif status.state is UpdateState.UPDATE_AVAILABLE:
             confirmed = confirm_action(
                 self._parent_window,
                 self.tr("Update available"),
@@ -211,7 +193,7 @@ class SoftwareUpdateController(QObject):
                     ),
                     interactive=True,
                 )
-        elif status.state is UpdateState.READY and interactive:
+        elif status.state is UpdateState.READY:
             confirmed = confirm_action(
                 self._parent_window,
                 self.tr("Update ready"),
@@ -238,7 +220,7 @@ class SoftwareUpdateController(QObject):
         self._target_version = target_version
         dialog = QProgressDialog("", "", 0, 100, self._parent_window)
         dialog.setObjectName("softwareUpdateProgressDialog")
-        dialog.setWindowModality(Qt.NonModal)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
         dialog.setMinimumDuration(0)
         dialog.setCancelButton(None)
         dialog.setAutoClose(False)

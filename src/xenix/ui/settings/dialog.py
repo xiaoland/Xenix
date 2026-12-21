@@ -25,7 +25,7 @@ from ...config import AppPaths
 from ...exceptions import report_exception
 from ...i18n import LANGUAGE_NAMES, TranslationManager
 from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
-from ...services.ai_settings import AISettings, AISettingsService
+from ...services.ai_settings import AISettings, AISettingsChange, AISettingsService
 from ...services.knowledge_indexes import KnowledgeIndexRequests
 from ...services.ml.worker_settings import MLWorkerSettingsService
 from ...services.paddle_ocr import PaddleOcrDeploymentPort
@@ -383,23 +383,8 @@ class SettingsDialog(QDialog):
         if self._managed_models:
             self._save_managed_shortcuts(shortcuts)
             return
-        knowledge = self._embedding_settings.current_settings()
-        if knowledge.enabled and not knowledge.fq_model_key:
-            show_message(
-                "warning",
-                self, self.tr("Settings"), self.tr("Select an embedding model to enable text vectors."),
-            )
-            return
-        rebuild_choice = "none"
-        try:
-            settings = AISettings(
-                providers=self._provider_editor.current_providers(),
-                conversation=self._conversation_settings.current_settings(),
-                knowledge=knowledge,
-            )
-        except Exception as exc:
-            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            show_message("warning", self, self.tr("Settings"), str(exc))
+        settings = self._edited_settings()
+        if settings is None:
             return
         try:
             change = self._ai_settings_service.plan_change(
@@ -408,6 +393,7 @@ class SettingsDialog(QDialog):
         except Exception as exc:
             report_exception(exc)
             return
+        rebuild_choice = "none"
         if change.enqueue_vector_rebuild is not None:
             rebuild_choice = self._confirm_embedding_compatibility_change()
             if rebuild_choice == "cancel":
@@ -420,6 +406,31 @@ class SettingsDialog(QDialog):
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             show_message("warning", self, self.tr("Settings"), str(exc))
             return
+        self._apply_saved_settings(settings, shortcuts, change, rebuild=rebuild_choice == "rebuild")
+
+    def _edited_settings(self) -> AISettings | None:
+        knowledge = self._embedding_settings.current_settings()
+        if knowledge.enabled and not knowledge.fq_model_key:
+            show_message(
+                "warning",
+                self, self.tr("Settings"), self.tr("Select an embedding model to enable text vectors."),
+            )
+            return None
+        try:
+            return AISettings(
+                providers=self._provider_editor.current_providers(),
+                conversation=self._conversation_settings.current_settings(),
+                knowledge=knowledge,
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
+            show_message("warning", self, self.tr("Settings"), str(exc))
+            return None
+
+    def _apply_saved_settings(
+        self, settings: AISettings, shortcuts: ConversationShortcuts, change: AISettingsChange, *, rebuild: bool,
+    ) -> None:
+        """Notify consumers and optionally enqueue a rebuild only after both writes succeed."""
         refresh_conversation = shortcuts != self._saved_shortcuts or change.conversation_choices_changed
         self._saved_settings = settings
         self._saved_shortcuts = shortcuts
@@ -427,7 +438,7 @@ class SettingsDialog(QDialog):
             self.agent_settings_saved.emit()
         if change.embedding_changed:
             self.embedding_settings_saved.emit()
-        if rebuild_choice == "rebuild" and change.enqueue_vector_rebuild is not None:
+        if rebuild and change.enqueue_vector_rebuild is not None:
             try:
                 change.enqueue_vector_rebuild()
             except Exception as exc:
