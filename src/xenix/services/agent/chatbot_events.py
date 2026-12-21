@@ -20,7 +20,7 @@ from ..dataset_contracts import DatasetSourcePresentation
 from ..llm.conversation_models import ConversationSnapshot
 from ..llm.messages import blocks_from_payload, blocks_to_json
 from ..llm.tool_protocol import canonical_tool_result_value
-from ..storage.models import ConversationMessageKind, ConversationMessageRow
+from ..storage.models import ConversationMessageKind, ConversationMessageRow, ConversationToolResultStatus
 from .tool_presentations import ToolPresentation, tool_presentation_for_name
 
 
@@ -362,6 +362,17 @@ def _safe_file_name(value: Any) -> str | None:
     return leaf[:512] if leaf and leaf not in {".", ".."} else None
 
 
+def _tool_outcome(
+    result: ConversationToolResultStatus | None, presentation: ToolPresentation,
+) -> tuple[ChatbotEventStatus, str]:
+    """A call without a terminal result still owns its pending label."""
+    if result is None:
+        return ChatbotEventStatus.PENDING, presentation.pending_summary
+    if result is ConversationToolResultStatus.FAILED:
+        return ChatbotEventStatus.FAILED, f"Failed to {presentation.failure_action}"
+    if result is ConversationToolResultStatus.CANCELLED:
+        return ChatbotEventStatus.CANCELLED, presentation.cancellation_summary
+    return ChatbotEventStatus.COMPLETED, presentation.success_summary
 
 
 def project_tool_chatbot_event(
@@ -370,24 +381,18 @@ def project_tool_chatbot_event(
     tool_presentation_lookup: ToolPresentationLookup | None = None,
 ) -> ChatbotEvent:
     tool_name = _tool_name(tool_call)
-    result_status = result_message.result_status.value if result_message and result_message.result_status else None
-    if not result_status and result_message is not None and result_message.error_summary:
-        result_status = "failed"
-    status = {
-        "failed": ChatbotEventStatus.FAILED,
-        "cancelled": ChatbotEventStatus.CANCELLED,
-        "succeeded": ChatbotEventStatus.COMPLETED,
-    }.get(result_status or "", ChatbotEventStatus.PENDING)
+    result_status = result_message.result_status if result_message is not None else None
+    if result_status is None and result_message is not None and result_message.error_summary:
+        result_status = ConversationToolResultStatus.FAILED
     presentation = tool_presentation(tool_name, tool_presentation_lookup=tool_presentation_lookup)
+    status, summary = _tool_outcome(result_status, presentation)
     call_id = tool_call.id
     source_ids = [call_id]
     if result_message is not None:
         source_ids.append(result_message.id)
     result_value = _canonical_result_value(result_message, result_status)
-    payload = result_value if isinstance(result_value, dict) else None
-    summary = presentation.summary_for(result_status or "pending")
-    if status is ChatbotEventStatus.COMPLETED and isinstance(payload, dict):
-        summary = _tool_summary_from_payload(tool_name, payload) or summary
+    if status is ChatbotEventStatus.COMPLETED and isinstance(result_value, dict):
+        summary = _tool_summary_from_payload(tool_name, result_value) or summary
     return ChatbotEvent(
         id=str(call_id), kind=ChatbotEventKind.TOOL,
         sequence_index=tool_call.sequence_index,

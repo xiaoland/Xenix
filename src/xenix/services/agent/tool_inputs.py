@@ -307,5 +307,5 @@ class AgentSkillActivateInput(AgentToolInput):
 
 
 class AgentSkillResourceInput(AgentToolInput):
-    skill_name: RequiredString = Field(description="Active skill owning the resource.")
+    skill_name: RequiredString = Field(description="Skill owning the resource. Reading its guidance first is optional.")
     path: RequiredString = Field(description="Path from the skill's resource index.")

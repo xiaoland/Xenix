@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -15,6 +14,7 @@ from ..llm.tool_protocol import (
     ToolSuccess,
 )
 from .tool_inputs import AgentSkillActivateInput, AgentSkillResourceInput
+from .tool_results import SkillGuidance, SkillResource, SkillResourceKind
 
 
 AGENT_SKILL_ACTIVATE_TOOL_NAME = "agent.skill.activate"
@@ -34,6 +34,30 @@ class AgentSkill:
     body: str
     metadata: dict[str, Any] = field(default_factory=dict)
     resources: dict[str, dict[str, str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class _ResourceReader:
+    kind: SkillResourceKind
+    name: str
+    provider_name: str
+    description: str
+
+
+_RESOURCE_READERS = (
+    _ResourceReader(
+        kind="references",
+        name=AGENT_SKILL_READ_REFERENCE_TOOL_NAME,
+        provider_name=AGENT_SKILL_READ_REFERENCE_PROVIDER_NAME,
+        description="Read a Skill reference by name and path; reading its guidance first is optional.",
+    ),
+    _ResourceReader(
+        kind="assets",
+        name=AGENT_SKILL_READ_ASSET_TOOL_NAME,
+        provider_name=AGENT_SKILL_READ_ASSET_PROVIDER_NAME,
+        description="Read a Skill template or example by name and path; reading its guidance first is optional.",
+    ),
+)
 
 
 class AgentSkillCatalog:
@@ -89,7 +113,7 @@ class AgentSkillCatalog:
         def activate(
             input_data: AgentSkillActivateInput,
             _context: ToolExecutionContext,
-        ) -> ToolSuccess:
+        ) -> ToolSuccess[SkillGuidance]:
             return ToolSuccess(self.activate(input_data.name))
 
         return AgentTool(
@@ -106,108 +130,48 @@ class AgentSkillCatalog:
     def resource_tools(self) -> list[AgentTool[AgentSkillResourceInput]]:
         skills = self.list_skills()
         tools: list[AgentTool[AgentSkillResourceInput]] = []
-        if any(skill.resources.get("references") for skill in skills):
-            tools.append(
-                self._resource_tool(
-                    tool_name=AGENT_SKILL_READ_REFERENCE_TOOL_NAME,
-                    provider_name=AGENT_SKILL_READ_REFERENCE_PROVIDER_NAME,
-                    description=(
-                        "Read a Skill reference by name and path; reading its guidance first is optional."
-                    ),
-                    skill_names=[skill.name for skill in skills if skill.resources.get("references")],
-                    resource_reader=self.read_reference,
-                )
-            )
-        if any(skill.resources.get("assets") for skill in skills):
-            tools.append(
-                self._resource_tool(
-                    tool_name=AGENT_SKILL_READ_ASSET_TOOL_NAME,
-                    provider_name=AGENT_SKILL_READ_ASSET_PROVIDER_NAME,
-                    description=(
-                        "Read a Skill template or example by name and path; reading its guidance first is optional."
-                    ),
-                    skill_names=[skill.name for skill in skills if skill.resources.get("assets")],
-                    resource_reader=self.read_asset,
-                )
-            )
+        for reader in _RESOURCE_READERS:
+            names = tuple(skill.name for skill in skills if skill.resources.get(reader.kind))
+            if names:
+                tools.append(self._resource_tool(reader, names))
         return tools
 
     def _resource_tool(
-        self,
-        *,
-        tool_name: str,
-        provider_name: str,
-        description: str,
-        skill_names: list[str],
-        resource_reader: Callable[..., dict[str, Any]],
+        self, reader: _ResourceReader, skill_names: tuple[str, ...],
     ) -> AgentTool[AgentSkillResourceInput]:
         def read_resource(
             input_data: AgentSkillResourceInput,
             _context: ToolExecutionContext,
-        ) -> ToolSuccess:
-            return ToolSuccess(
-                resource_reader(
-                    skill_name=input_data.skill_name,
-                    path=input_data.path,
-                )
-            )
+        ) -> ToolSuccess[SkillResource]:
+            return ToolSuccess(self.read_resource(
+                kind=reader.kind, skill_name=input_data.skill_name, path=input_data.path,
+            ))
 
         return AgentTool(
-            name=tool_name,
-            provider_name=provider_name,
-            description=description,
+            name=reader.name,
+            provider_name=reader.provider_name,
+            description=reader.description,
             input_model=AgentSkillResourceInput,
             implementation=read_resource,
-            provider_field_enums=(("skill_name", tuple(skill_names)),),
+            provider_field_enums=(("skill_name", skill_names),),
         )
 
-    def activate(self, skill_name: str) -> dict[str, Any]:
-        normalized = skill_name.strip()
-        skill = self._skills.get(normalized)
+    def _skill(self, skill_name: str) -> AgentSkill:
+        skill = self._skills.get(skill_name.strip())
         if skill is None:
             raise NotFoundError(f"Agent Skill '{skill_name}' was not found.")
+        return skill
+
+    def activate(self, skill_name: str) -> SkillGuidance:
+        skill = self._skill(skill_name)
         return {
             "skill_name": skill.name,
             "instructions": skill.body,
             "resources": {key: sorted(value) for key, value in skill.resources.items()},
         }
 
-    def read_reference(
-        self,
-        *,
-        skill_name: str,
-        path: str,
-    ) -> dict[str, Any]:
-        return self._read_resource(
-            kind="references",
-            skill_name=skill_name,
-            path=path,
-        )
-
-    def read_asset(
-        self,
-        *,
-        skill_name: str,
-        path: str,
-    ) -> dict[str, Any]:
-        return self._read_resource(
-            kind="assets",
-            skill_name=skill_name,
-            path=path,
-        )
-
-    def _read_resource(
-        self,
-        *,
-        kind: str,
-        skill_name: str,
-        path: str,
-    ) -> dict[str, Any]:
-        normalized_skill_name = skill_name.strip()
-        skill = self._skills.get(normalized_skill_name)
-        if skill is None:
-            raise NotFoundError(f"Agent Skill '{skill_name}' was not found.")
-
+    def read_resource(self, *, kind: SkillResourceKind, skill_name: str, path: str) -> SkillResource:
+        skill = self._skill(skill_name)
         normalized_path = _normalize_resource_path(path)
         resources = skill.resources.get(kind, {})
         content = resources.get(normalized_path)

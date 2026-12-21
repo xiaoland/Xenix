@@ -9,9 +9,46 @@ from ..analysis_graph.contracts import VegaLiteMetadata, WordCloudMetadata
 from ..cleaning.reports import CleaningReport
 from ..data_tokenization_contracts import TokenizationReport
 from ..data_transform import DataQueryResult, SqlColumn, TransformReport
+from ..knowledge_service import RetrievalMode
 
 
 type TableResult[Payload] = str | Payload
+
+
+class KnowledgeExcerpt(TypedDict):
+    """只对外提供来源名称、有限摘录与可选位置，不暴露本地路径或内部标识。"""
+
+    source: str
+    excerpt: str
+    location: NotRequired[str]
+
+
+class KnowledgeLookupResult(TypedDict):
+    """mode 是实际检索方式，空列表表示检索成功但无匹配。"""
+
+    mode: RetrievalMode
+    results: list[KnowledgeExcerpt]
+
+
+type SkillResourceKind = Literal["references", "assets"]
+
+
+class SkillGuidance(TypedDict):
+    """读取说明和相对路径目录，不激活业务工具。"""
+
+    skill_name: str
+    instructions: str
+    resources: dict[str, list[str]]
+
+
+class SkillResource(TypedDict):
+    """可直接按技能名和目录内路径读取，大小按 UTF-8 字节计。"""
+
+    skill_name: str
+    kind: SkillResourceKind
+    path: str
+    content: str
+    size_bytes: int
 
 
 class SkippedCleaning(TypedDict):
