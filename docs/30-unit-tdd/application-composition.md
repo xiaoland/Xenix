@@ -28,8 +28,12 @@ flowchart TD
 从 [`Workspace`](../../src/xenix/application_services.py) 看一个项目内可执行的操作。桌面入口把每个窗口用到的接口交给它，无界面入口在应用生命周期内复用同一工作区。两条路径都通过 [`build_runtime_services`](../../src/xenix/runtime_composition.py) 装配。
 
 - [对话](../../src/xenix/services/agent/contracts.py) 的流式提交先报告附件准备进度，再用快照确认追加。停止后仍接收最终快照。标题更新可晚于提交结束，不能用来判断下一轮是否可提交。
+- [消息提交](../../src/xenix/services/llm/conversation.py) 在准备附件前用 `claim_user_submission` 认领会话。`append_user_message` 同时登记新消息和附件，重复提交只返回快照，重复释放认领也不会影响下一次提交。
 - [数据](../../src/xenix/services/dataset_contracts.py) 区分登记新文件和引用已有数据。桌面与 HTTP 都用 `dataset_attachment` 从托管副本取得附件信息，原文件可用性只影响打开来源。
-- [训练和评估](../../src/xenix/services/ml/contracts.py) 的请求类型决定任务类型。[MLService](../../src/xenix/services/ml_service/service.py) 按训练或调参请求中的后续计划衔接评估，在调度前把评估任务关联到已发布的模型。
+- [列选择](../../src/xenix/services/tabular_schema.py) 由 `TabularSchema.resolve_indexes` 按数据表头解析。训练任务创建时把选择固定为 [`ColumnRoleBinding`](../../src/xenix/services/ml/column_roles.py)，执行器和已发布模型按角色取列，列的物理顺序不代表业务含义。
+- [训练和评估](../../src/xenix/services/ml/contracts.py) 通过 `TrainingTaskRequest` 共享训练与调参的数据快照和后续计划。[MLService](../../src/xenix/services/ml_service/service.py) 在模型发布后衔接评估，`EvaluateTaskRequest.from_training` 沿用快照，文本处理读取已训练的模型资源，不再依赖临时词典。
+- [工具结果](../../src/xenix/services/agent/tool_results.py) 定义对话可见的数据回执、查询表、模型目录、训练结果和任务状态。工具调用方根据回执中的引用访问成果。
+- [成果查询](../../src/xenix/services/audit_contracts.py) 先确定范围，再用 `OutputFilter` 缩小结果。`ThreadScope` 包含本会话生成和明确引用的成果，`ProjectScope` 按生成会话当前所属项目归集。
 - [任务中心](../../src/xenix/services/job_scheduler.py) 通过 `JobActions` 发起操作，从 `JobQueryService` 读取状态。[知识库队列](../../src/xenix/services/knowledge_workspace_service.py) 通过 `KnowledgeTaskActions` 把重试送给实际失败的阶段，合并显示的导入记录仍使用原导入编号。
 
 自部署版从同一份 AI 设置解析对话和向量模型，向量会话在操作期间固定连接和模型配置。消费版通过 `ManagedRuntime` 一次提供账户模型、向量设置、本地计算和自动 OCR 服务。
@@ -79,5 +83,7 @@ Expected validation, cancellation, and unavailable optional resources retain the
 Existing verification includes `tests/ui/test_exception_dialog.py` and the background-loading routes in `tests/ui/test_knowledge_background_loading.py`; source owns exact signatures and callback mechanics.
 
 `tests/runtime/test_application_lifetime.py`, `tests/runtime/test_lazy_services.py`, and the scheduler/Knowledge integration routes in the Job contract verify the local invariants. [Desktop composition acceptance](../../tests/runtime/test_application_composition.py) starts the actual desktop graph in a separate Qt process. It follows a local text file through scheduled import, derivation, index building, and retrieval, then checks that the completed work appears in the inspector’s Background tasks tab. `pdm run smoke --isolated` exercises the broader desktop integration. After changing import paths, run the packaged gate to cover frozen discovery and worker imports.
+
+后台任务与知识库队列共用 [`AsyncRead`](../../src/xenix/ui/async_read.py)。切换查询用 `submit` 丢弃旧结果，轮询用 `refresh` 合并等待中的刷新并保留本次结果。隐藏时调用 `invalidate`，关闭底层服务前调用 `shutdown` 等待读取结束。
 
 成果目录和详情使用 AuditQueryService。后台任务页使用 JobQueryService 查询任务，并复用 AuditQueryService 判断任务成果是否可用，两页通过任务及来源会话标识相互定位。数据栏通过 DatasetService 读取已登记数据的有界预览。ChatWorkspace 发出会话变化，主窗口据此切换检查栏的项目与会话上下文。新建分析按需从附件菜单打开数据选择，侧栏提供应用级后台任务入口。
