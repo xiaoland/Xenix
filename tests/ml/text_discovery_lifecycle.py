@@ -25,8 +25,10 @@ from xenix.services.ml_service import (
     MLService,
 )
 from xenix.services.ml_task_service import MLTaskService
-from xenix.services.storage import StorageBootstrapService
-from xenix.services.storage.models import MLTaskArtifactKind, MLTaskStatus
+from xenix.services.storage import StorageBootstrapService, StorageContext
+from xenix.services.storage.models import (
+    DatasetRow, MLTaskArtifactKind, MLTaskArtifactRow, MLTaskRow, MLTaskStatus, TrainedModelRow,
+)
 from xenix.services.ml.trained_model_metadata import parse_trained_model_metadata
 
 
@@ -49,7 +51,7 @@ class _InlineWorkerRunner:
 
 @dataclass
 class DiscoveryRuntime:
-    storage: Any
+    storage: StorageContext
     datasets: DatasetService
     tasks: MLTaskService
     ml: MLService
@@ -58,16 +60,16 @@ class DiscoveryRuntime:
 
 @dataclass(frozen=True)
 class CompletedLifecycle:
-    training_dataset: Any
-    apply_dataset: Any
-    fit_task: Any
+    training_dataset: DatasetRow
+    apply_dataset: DatasetRow
+    fit_task: MLTaskRow
     fit_payload: dict[str, Any]
     fit_result: FitTaskResult
     fit_frame: pd.DataFrame
-    trained_model: Any
-    evaluation_task_id: str
+    trained_model: TrainedModelRow
+    evaluation_task_id: int
     evaluation: EvaluateTaskResult
-    apply_task: Any
+    apply_task: MLTaskRow
     apply_payload: dict[str, Any]
     apply_frame: pd.DataFrame
     registered_source_digests: dict[Path, str]
@@ -96,8 +98,8 @@ def register_discovery_dataset(
     datasets: DatasetService,
     source: Path,
     *,
-    project_id: str | None = None,
-) -> Any:
+    project_id: int | None = None,
+) -> DatasetRow:
     return datasets.register_dataset(
         RegisterDatasetInput(
             source_path=str(source.resolve()),
@@ -109,10 +111,10 @@ def register_discovery_dataset(
 
 def _wait_for_terminal(
     tasks: MLTaskService,
-    task_id: str,
+    task_id: int,
     *,
     timeout: float = 60.0,
-) -> Any:
+) -> MLTaskRow:
     deadline = monotonic() + timeout
     while monotonic() < deadline:
         task = tasks.get_ml_task(task_id)
@@ -128,10 +130,10 @@ def _wait_for_terminal(
 
 def _wait_for_evaluation_id(
     ml: MLService,
-    trained_model_id: str,
+    trained_model_id: int,
     *,
     timeout: float = 60.0,
-) -> str:
+) -> int:
     deadline = monotonic() + timeout
     while monotonic() < deadline:
         trained_model = ml.get_trained_model(trained_model_id)
@@ -150,9 +152,9 @@ def sha256_file(path: Path) -> str:
 
 def _assert_public_artifact(
     runtime: DiscoveryRuntime,
-    task_id: str,
+    task_id: int,
     artifact_kind: MLTaskArtifactKind,
-) -> Any:
+) -> MLTaskArtifactRow:
     artifact = next(
         item
         for item in runtime.tasks.list_ml_task_artifacts(task_id)
@@ -163,7 +165,9 @@ def _assert_public_artifact(
     return artifact
 
 
-def _apply_text_discovery_model(runtime, trained_model, apply_dataset):
+def _apply_text_discovery_model(
+    runtime: DiscoveryRuntime, trained_model: TrainedModelRow, apply_dataset: DatasetRow,
+) -> tuple[MLTaskRow, dict[str, Any], DatasetRow, pd.DataFrame]:
     apply_task = runtime.ml.apply(
         ApplyWithFilesInput(
             trained_model_id=trained_model.id,
@@ -185,16 +189,16 @@ def _apply_text_discovery_model(runtime, trained_model, apply_dataset):
     return apply_task, apply_payload, apply_dataset_result, apply_frame
 
 
-def run_discovery_lifecycle(
-    runtime: DiscoveryRuntime,
-    *,
-    model_key: str,
-    training_fixture: Path,
-    apply_fixture: Path,
-    role_bindings: list[dict[str, Any]],
-    params: dict[str, Any],
-) -> CompletedLifecycle:
-    training_dataset = register_discovery_dataset(runtime.datasets, training_fixture)
+@dataclass(frozen=True)
+class DiscoveryCase:
+    model_key: str
+    training_fixture: Path
+    role_bindings: list[dict[str, Any]]
+    params: dict[str, Any]
+
+
+def run_discovery_lifecycle(runtime: DiscoveryRuntime, case: DiscoveryCase, apply_fixture: Path) -> CompletedLifecycle:
+    training_dataset = register_discovery_dataset(runtime.datasets, case.training_fixture)
     apply_dataset = register_discovery_dataset(
         runtime.datasets,
         apply_fixture,
@@ -207,16 +211,16 @@ def run_discovery_lifecycle(
     binding = runtime.ml.create_column_binding(
         CreateColumnBindingInput(
             dataset_id=training_dataset.id,
-            model_key=model_key,
-            role_bindings=role_bindings,
+            model_key=case.model_key,
+            role_bindings=case.role_bindings,
         )
     )
     fit_task = runtime.ml.fit_with_evaluate(
         FitWithEvaluateInput(
             binding_id=binding.id,
-            run_name=f"Independent RT-T2 acceptance: {model_key}",
-            model_key=model_key,
-            params=params,
+            run_name=f"Independent RT-T2 acceptance: {case.model_key}",
+            model_key=case.model_key,
+            params=case.params,
         )
     )
     completed_fit = _wait_for_terminal(runtime.tasks, fit_task.id)
@@ -239,33 +243,7 @@ def run_discovery_lifecycle(
     evaluation = EvaluateTaskResult.model_validate(completed_evaluation.result_payload)
 
     apply_task, apply_payload, apply_dataset_result, apply_frame = _apply_text_discovery_model(runtime, trained_model, apply_dataset)
-
-
-    _assert_public_artifact(runtime, fit_task.id, MLTaskArtifactKind.EXPORT_FILE)
-    _assert_public_artifact(runtime, fit_task.id, MLTaskArtifactKind.TRAINING_REPORT)
-    _assert_public_artifact(runtime, evaluation_task_id, MLTaskArtifactKind.EVALUATION_REPORT)
-    apply_artifact = _assert_public_artifact(
-        runtime,
-        apply_task.id,
-        MLTaskArtifactKind.APPLY_RESULT,
-    )
-    assert apply_artifact.ready_to_open is True
-    resolved_apply = runtime.artifacts.resolve_uri(build_artifact_uri(apply_artifact.artifact_id))
-    assert resolved_apply.metadata_payload["training_dataset_id"] == training_dataset.id
-    assert resolved_apply.metadata_payload["source_dataset_ids"] == [apply_dataset.id]
-    assert resolved_apply.metadata_payload["result_dataset_id"] == apply_dataset_result.id
-
-    metadata = parse_trained_model_metadata(trained_model.metadata_payload)
-    assert metadata is not None
-    assert metadata.training_params == params
-    assert metadata.supports_evaluation is True
-    assert metadata.supports_apply is True
-    assert metadata.apply_mode == ApplyMode.ROWS.value
-    assert all(
-        sha256_file(path) == digest
-        for path, digest in registered_source_digests.items()
-    )
-    return CompletedLifecycle(
+    completed = CompletedLifecycle(
         training_dataset=training_dataset,
         apply_dataset=apply_dataset,
         fit_task=fit_task,
@@ -279,4 +257,35 @@ def run_discovery_lifecycle(
         apply_payload=apply_payload,
         apply_frame=apply_frame,
         registered_source_digests=registered_source_digests,
+    )
+    _assert_published_lifecycle(runtime, completed, apply_dataset_result, case.params)
+    return completed
+
+
+def _assert_published_lifecycle(
+    runtime: DiscoveryRuntime, completed: CompletedLifecycle, apply_dataset_result: DatasetRow, params: dict[str, Any],
+) -> None:
+    _assert_public_artifact(runtime, completed.fit_task.id, MLTaskArtifactKind.EXPORT_FILE)
+    _assert_public_artifact(runtime, completed.fit_task.id, MLTaskArtifactKind.TRAINING_REPORT)
+    _assert_public_artifact(runtime, completed.evaluation_task_id, MLTaskArtifactKind.EVALUATION_REPORT)
+    apply_artifact = _assert_public_artifact(
+        runtime,
+        completed.apply_task.id,
+        MLTaskArtifactKind.APPLY_RESULT,
+    )
+    assert apply_artifact.ready_to_open is True
+    resolved_apply = runtime.artifacts.resolve_uri(build_artifact_uri(apply_artifact.artifact_id))
+    assert resolved_apply.metadata_payload["training_dataset_id"] == completed.training_dataset.id
+    assert resolved_apply.metadata_payload["source_dataset_ids"] == [completed.apply_dataset.id]
+    assert resolved_apply.metadata_payload["result_dataset_id"] == apply_dataset_result.id
+
+    metadata = parse_trained_model_metadata(completed.trained_model.metadata_payload)
+    assert metadata is not None
+    assert metadata.training_params == params
+    assert metadata.supports_evaluation is True
+    assert metadata.supports_apply is True
+    assert metadata.apply_mode == ApplyMode.ROWS.value
+    assert all(
+        sha256_file(path) == digest
+        for path, digest in completed.registered_source_digests.items()
     )

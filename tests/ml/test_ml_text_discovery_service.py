@@ -20,6 +20,7 @@ from xenix.services.ml_service import (
 
 from .text_discovery_lifecycle import (
     CompletedLifecycle,
+    DiscoveryCase,
     open_discovery_runtime,
     register_discovery_dataset,
     run_discovery_lifecycle,
@@ -47,7 +48,7 @@ _COMMON_PARAMS = {
     "stopword_dataset_ids": [],
 }
 _MODEL_CASES = (
-    (
+    DiscoveryCase(
         _ACTIVE_CLUSTER_KEY,
         DISCOVERY_PATH,
         [
@@ -56,7 +57,7 @@ _MODEL_CASES = (
         ],
         {**_COMMON_PARAMS, "n_clusters": 3, "displayed_term_count": 6},
     ),
-    (
+    DiscoveryCase(
         _ACTIVE_TOPIC_KEY,
         DISCOVERY_PATH,
         [
@@ -65,7 +66,7 @@ _MODEL_CASES = (
         ],
         {**_COMMON_PARAMS, "topic_count": 3, "displayed_term_count": 6},
     ),
-    (
+    DiscoveryCase(
         _ACTIVE_RETRIEVAL_KEY,
         RETRIEVAL_PATH,
         [
@@ -117,37 +118,25 @@ def _assert_input_columns_preserved(output: pd.DataFrame, source: pd.DataFrame) 
 
 
 @pytest.mark.parametrize(
-    ("model_key", "training_fixture", "role_bindings", "params"),
+    "case",
     _MODEL_CASES,
     ids=("clustering", "topic", "retrieval-with-truth"),
 )
 def test_active_text_discovery_real_lifecycles_are_recomputable_and_public(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    model_key: str,
-    training_fixture: Path,
-    role_bindings: list[dict[str, Any]],
-    params: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: DiscoveryCase,
 ) -> None:
     runtime = open_discovery_runtime(monkeypatch, tmp_path)
     try:
-        completed = run_discovery_lifecycle(
-            runtime,
-            model_key=model_key,
-            training_fixture=training_fixture,
-            apply_fixture=APPLY_PATH,
-            role_bindings=role_bindings,
-            params=params,
-        )
-        assert completed.fit_result.model_key == model_key
-        assert completed.fit_result.params == params
-        assert completed.evaluation.model_key == model_key
+        completed = run_discovery_lifecycle(runtime, case, APPLY_PATH)
+        assert completed.fit_result.model_key == case.model_key
+        assert completed.fit_result.params == case.params
+        assert completed.evaluation.model_key == case.model_key
         assert completed.evaluation.baseline_evaluation is None
         assert completed.evaluation.comparison is None
 
-        if model_key == _ACTIVE_CLUSTER_KEY:
+        if case.model_key == _ACTIVE_CLUSTER_KEY:
             _assert_cluster_lifecycle(completed)
-        elif model_key == _ACTIVE_TOPIC_KEY:
+        elif case.model_key == _ACTIVE_TOPIC_KEY:
             _assert_topic_lifecycle(completed)
         else:
             _assert_retrieval_lifecycle(completed, relevance_truth=True)
@@ -420,17 +409,16 @@ def test_retrieval_without_admitted_truth_publishes_only_index_diagnostics(
     }).to_csv(queries, index=False)
     runtime = open_discovery_runtime(monkeypatch, tmp_path)
     try:
-        completed = run_discovery_lifecycle(
-            runtime,
+        case = DiscoveryCase(
             model_key=_ACTIVE_RETRIEVAL_KEY,
             training_fixture=DISCOVERY_PATH,
-            apply_fixture=queries,
             role_bindings=[
                 {"role": "text", "columns": ["text"]},
                 {"role": "document_id", "columns": ["document_id"]},
             ],
             params={**_COMMON_PARAMS, "top_k": 5, "minimum_similarity": 0.0},
         )
+        completed = run_discovery_lifecycle(runtime, case, queries)
         _assert_retrieval_lifecycle(completed, relevance_truth=False)
         top_hits = completed.apply_frame.loc[completed.apply_frame["rank"] == 1]
         assert list(zip(top_hits["input_row_number"], top_hits["matched_document_id"], strict=True)) == [
