@@ -3,22 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ...exceptions import NotFoundError, ValidationError
 from ..llm.tool_protocol import (
     ToolExecutionContext,
     ToolSuccess,
 )
-from ..ml.registry import get_model_catalog_entry, list_model_catalog
-from ..ml.types import ModelFamily
 from ..ml_service import (
     ApplySourceInput,
     ApplyWithFilesInput,
     FitWithEvaluateInput,
     MLTaskGroup,
     InlineApplyRowsInput as ServiceInlineApplyRowsInput,
-    TuneWithEvaluateInput,
 )
 from ..storage.models import (
     MLTaskArtifactKind,
@@ -26,11 +23,7 @@ from ..storage.models import (
     MLTaskType,
 )
 from ._model_feedback import training_feedback, training_result_summary
-from ._model_keys import (
-    model_catalog_payload,
-    normalize_model_keys,
-    normalize_model_mapping,
-)
+from ._model_requests import query_catalog, training_requests
 from ._tool_common import execution_origin, raise_if_cancelled
 from .tool_inputs import (
     ModelApplyInput,
@@ -42,6 +35,7 @@ from .tool_inputs import (
 )
 from .tool_results import (
     ApplyResult,
+    CatalogResult,
     PendingTasks,
     RunningTask,
     TaskQueryResult,
@@ -83,154 +77,43 @@ class ModelTools:
         self._ml_service = ml_service
         self._model_key_aliases = model_key_aliases
 
-    def _normalize_explanations(self, values: dict[str, str]) -> dict[str, str]:
-        explanations = {}
-        for name, explanation in values.items():
-            key = normalize_model_keys([name], self._model_key_aliases, field_name="explanations_by_model")[0]
-            if key in explanations:
-                raise ValidationError("Explain each selected model once; aliases must not duplicate a model.")
-            explanations[key] = explanation
-        return explanations
-
     def metadata(
         self,
         input_data: ModelMetadataInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess[dict[str, Any]]:
+    ) -> ToolSuccess[CatalogResult]:
         raise_if_cancelled(context)
-        detail_model_key: str | None = None
-        if input_data.model_key is not None:
-            detail_model_key = normalize_model_keys(
-                [input_data.model_key],
-                self._model_key_aliases,
-                field_name="model_key",
-            )[0]
-
-        detail_query = detail_model_key is not None
-
-        if detail_query:
-            assert detail_model_key is not None
-            catalog_entries = [get_model_catalog_entry(detail_model_key)]
-        else:
-            catalog_entries = list_model_catalog()
-
-        selected_model_family = (
-            ModelFamily(input_data.model_family)
-            if input_data.model_family is not None
-            else None
-        )
-        if selected_model_family is not None:
-            catalog_entries = [
-                entry for entry in catalog_entries if entry.model_family == selected_model_family
-            ]
-
-        catalog_entries = sorted(
-            catalog_entries,
-            key=lambda entry: (
-                entry.model_family.value,
-                entry.model_task_kind.value,
-                entry.evaluation_kind.value,
-                entry.problem_kind.value if entry.problem_kind is not None else "",
-                entry.recommendation_tier,
-                entry.model_key,
-            ),
-        )
-        include_param_grid_schema = input_data.include_param_grid_schema
-        include_details = detail_query or input_data.include_details or include_param_grid_schema
-        models = [
-            model_catalog_payload(
-                entry,
-                detail_query=include_details,
-                include_param_schema=include_details,
-                include_param_grid_schema=include_param_grid_schema,
-            )
-            for entry in catalog_entries
-        ]
-        payload = {
-            "model_keys": [model["model_key"] for model in models],
-            "models": models,
-        }
-        return ToolSuccess(value=payload)
+        return ToolSuccess(value=query_catalog(input_data, self._model_key_aliases))
 
     def train(
         self,
         input_data: ModelTrainInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess[TrainingResult | PendingTasks]:
-        raise_if_cancelled(context)
-        binding_id = input_data.binding_id
-        models = normalize_model_keys(
-            input_data.models,
-            self._model_key_aliases,
-            field_name="models",
-        )
-        params_by_model = normalize_model_mapping(
-            input_data.params_by_model,
-            self._model_key_aliases,
-            field_name="params_by_model",
-        )
-        unselected = params_by_model.keys() - models
-        if unselected:
-            raise ValidationError(f"params_by_model includes unselected models: {', '.join(sorted(unselected))}.")
-        binding = self._ml_service.get_column_binding(binding_id)
-        dataset_id = binding.dataset_id
-        explanations = self._normalize_explanations(input_data.explanations_by_model)
-        if set(explanations) != set(models):
-            raise ValidationError("explanations_by_model must explain every selected model exactly once.")
-        created_task_ids: list[int] = []
-        for model_key in models:
-            raise_if_cancelled(context)
-            created = self._ml_service.fit_with_evaluate(
-                FitWithEvaluateInput(
-                    origin=execution_origin(context, input_data, explanations[model_key]),
-                    binding_id=binding_id,
-                    run_name=input_data.run_name,
-                    model_key=model_key,
-                    params=dict(params_by_model.get(model_key) or {}),
-                )
-            )
-            created_task_ids.append(created.id)
-        return self._wait_for_training(dataset_id, created_task_ids, context, "training", MODEL_TRAIN_GRACE_SECONDS)
+        return self._run_training(input_data, context, "training", MODEL_TRAIN_GRACE_SECONDS)
 
     def hyper_train(
         self,
         input_data: ModelHyperTrainInput,
         context: ToolExecutionContext,
     ) -> ToolSuccess[TrainingResult | PendingTasks]:
-        raise_if_cancelled(context)
-        binding_id = input_data.binding_id
-        normalized_grids = normalize_model_mapping(
-            input_data.param_grids_by_model,
-            self._model_key_aliases,
-            field_name="param_grids_by_model",
-            require_hyperparameter_tuning=True,
-        )
-        binding = self._ml_service.get_column_binding(binding_id)
-        dataset_id = binding.dataset_id
-        explanations = self._normalize_explanations(input_data.explanations_by_model)
-        if set(explanations) != set(normalized_grids):
-            raise ValidationError("explanations_by_model must explain every selected model exactly once.")
-        created_task_ids: list[int] = []
-        for model_key, grid in normalized_grids.items():
-            raise_if_cancelled(context)
-            created = self._ml_service.tune_with_evaluate(
-                TuneWithEvaluateInput(
-                    origin=execution_origin(context, input_data, explanations[model_key]),
-                    binding_id=binding_id,
-                    run_name=input_data.run_name,
-                    model_key=model_key,
-                    param_grid=dict(grid),
-                )
-            )
-            created_task_ids.append(created.id)
-        return self._wait_for_training(
-            dataset_id, created_task_ids, context, "hyperparameter tuning", MODEL_HYPER_TRAIN_GRACE_SECONDS,
-        )
+        return self._run_training(input_data, context, "hyperparameter tuning", MODEL_HYPER_TRAIN_GRACE_SECONDS)
 
-    def _wait_for_training(
-        self, dataset_id: int, created_task_ids: list[int], context: ToolExecutionContext,
+    def _run_training(
+        self, inputs: ModelTrainInput | ModelHyperTrainInput, context: ToolExecutionContext,
         operation: str, timeout: float,
     ) -> ToolSuccess[TrainingResult | PendingTasks]:
+        raise_if_cancelled(context)
+        requests = training_requests(inputs, self._model_key_aliases, context)
+        binding = self._ml_service.get_column_binding(inputs.binding_id)
+        created_task_ids: list[int] = []
+        for request in requests:
+            raise_if_cancelled(context)
+            if isinstance(request, FitWithEvaluateInput):
+                created = self._ml_service.fit_with_evaluate(request)
+            else:
+                created = self._ml_service.tune_with_evaluate(request)
+            created_task_ids.append(created.id)
         training_result = self._ml_service.wait_for_training_models(
             created_task_ids,
             cancel_requested=context.cancel_requested,
@@ -246,7 +129,7 @@ class ModelTools:
                     "model.task.query."
                 ),
             )
-        return self._training_completion(dataset_id, training_result)
+        return self._training_completion(binding.dataset_id, training_result)
 
     def _training_completion(self, dataset_id: int, group: MLTaskGroup) -> ToolSuccess[TrainingResult]:
         tasks, trained_models = group.tasks, group.models

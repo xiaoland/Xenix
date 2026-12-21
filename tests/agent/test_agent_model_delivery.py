@@ -30,9 +30,38 @@ def _model_registry(app_paths, tmp_path: Path, ml_service) -> AgentToolRegistry:
     return registry
 
 
+def test_entire_tuning_grid_is_checked_before_scheduling(app_paths, tmp_path) -> None:
+    registry = _model_registry(app_paths, tmp_path, SimpleNamespace())
+    with pytest.raises(ValidationError) as caught:
+        registry.invoke(
+            tool_name="model.hyper_train",
+            arguments={
+                "binding_id": 110,
+                "param_grids_by_model": {"ridge": {"alpha": [1.0]}, "lasso": {"alpha": 0.1}},
+                "explanations_by_model": {"ridge": "First reason.", "lasso": "Second reason."},
+            },
+            context=ToolExecutionContext(thread_id=107, tool_call_message_id=108),
+        )
+    assert caught.value.error_code == "llm_tool_arguments_invalid"
+    assert caught.value.error_details["validation_errors"][0]["field"] == "param_grids_by_model.lasso.alpha"
+
+
 @pytest.mark.parametrize(
     ("tool_name", "arguments", "error"),
     [
+        (
+            "model.train",
+            {"models": ["ridge", "lasso"]},
+            "must explain every selected model exactly once",
+        ),
+        (
+            "model.hyper_train",
+            {
+                "param_grids_by_model": {"ridge": {"alpha": [1.0]}},
+                "explanations_by_model": {"ridge": "First reason.", "regression.ridge": "Second reason."},
+            },
+            "aliases must not duplicate a model",
+        ),
         (
             "model.train",
             {"models": ["ridge"], "params_by_model": {"ridge": {}, "regression.ridge": {}}},

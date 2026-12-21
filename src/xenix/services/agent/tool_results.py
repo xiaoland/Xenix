@@ -116,6 +116,37 @@ class ArtifactLink(TypedDict):
     uri: str
 
 
+class CatalogModel(TypedDict):
+    """单模型查询总是返回训练契约。按族查询可选详情，调参网格隐含详情。"""
+
+    model_key: str
+    display_name: str
+    description: str
+    problem_kind: str | None
+    evaluation_kind: str
+    model_family: str
+    model_task_kind: str
+    family: str
+    recommendation_tier: int
+    supports_fit: bool
+    supports_evaluation: bool
+    supports_apply: bool
+    apply_mode: str
+    supports_hyperparameter_tuning: bool
+    summary_metric_name: NotRequired[str | None]
+    requires_target: NotRequired[bool]
+    train_role_schema: NotRequired[dict[str, object]]
+    apply_role_schema: NotRequired[dict[str, object]]
+    result_contract: NotRequired[dict[str, object]]
+    param_schema: NotRequired[dict[str, object]]
+    param_grid_schema: NotRequired[dict[str, object] | None]
+
+
+class CatalogResult(TypedDict):
+    model_keys: list[str]
+    models: list[CatalogModel]
+
+
 class TrainingArtifact(ArtifactLink):
     ml_task_id: int
 

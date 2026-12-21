@@ -248,7 +248,7 @@ class ModelHyperTrainInput(AgentToolInput):
     explanations_by_model: dict[str, ExecutionRationale] = Field(description="One business explanation per selected model key, explaining why this model and important parameters fit the goal. Interpret results afterwards with audit.explain.")
     binding_id: PositiveInt = Field(description="Role binding returned by data.feature.select.")
     param_grids_by_model: Annotated[
-        dict[str, dict[str, Any]],
+        dict[str, dict[str, list[Any]]],
         Field(min_length=1),
     ]
     run_name: OptionalString = ""
