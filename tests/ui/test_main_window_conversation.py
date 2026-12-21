@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock, call
 
 import pytest
 from PySide6.QtCore import QEvent, QTimer, Qt
@@ -21,6 +21,7 @@ from xenix.services.agent.chatbot_events import (
     build_thinking_chatbot_event,
 )
 from xenix.services.agent.contracts import MessageDraft, MessageDraftAttachment
+from xenix.services.audit_contracts import OutputFilter, ThreadScope
 from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
 from xenix.ui.conversation.message_editor import UserMessageEditor
 from xenix.ui.conversation.shortcuts import ConversationShortcuts
@@ -205,8 +206,8 @@ def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: 
     qtbot.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(tasks_tab).center())
     assert jobs.isVisible() and jobs.window() is window and not results.isVisible()
     jobs.output_requested.emit(103, 101)
-    qtbot.waitUntil(lambda: any(call.args[0].thread_id == 101 and call.kwargs.get("task_id") == 103
-                               for call in audit.list_outputs.call_args_list))
+    task_results = call(ThreadScope(101), filters=OutputFilter(task_id=103), limit=ANY)
+    qtbot.waitUntil(lambda: task_results in audit.list_outputs.call_args_list)
     assert window.conversation_thread_id == 101 and results.isVisible()
 
 
