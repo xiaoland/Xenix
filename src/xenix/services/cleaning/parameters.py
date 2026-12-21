@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Mapping
 from typing import Any
 
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 from ...exceptions import ValidationError
-from ..tabular import resolve_tabular_column_index, resolve_tabular_schema
+from ..tabular_schema import resolve_tabular_column_index, resolve_tabular_schema
 from .catalog import Columns, Operation
+from .reports import DuplicateName
 
 
-def resolve_columns(frame: pd.DataFrame, operation: Operation, params: dict[str, Any]) -> list[str]:
+def resolve_columns(frame: pd.DataFrame, operation: Operation, params: Mapping[str, object]) -> list[str]:
     """列身份相对于本步输入。只有允许省略选择器的步骤才回退到当前全部列。"""
     if operation.columns is Columns.NONE:
         return []
@@ -29,7 +31,7 @@ def resolve_columns(frame: pd.DataFrame, operation: Operation, params: dict[str,
     return columns
 
 
-def _resolve_single_column(frame: pd.DataFrame, params: dict[str, Any], operation_name: str) -> str:
+def _resolve_single_column(frame: pd.DataFrame, params: Mapping[str, object], operation_name: str) -> str:
     active_keys = _active_reference_keys(
         params,
         ("column_index", "column_name", "column"),
@@ -40,17 +42,15 @@ def _resolve_single_column(frame: pd.DataFrame, params: dict[str, Any], operatio
         raise ValidationError(f"{operation_name}.params requires column_index or column_name.")
     key = active_keys[0]
     if key == "column_index":
-        return _column_at_index(
-            frame,
-            params.get(key),
-            f"{operation_name}.params.column_index",
+        return resolve_tabular_column_index(
+            resolve_tabular_schema(frame.columns), params.get(key), field_name=f"{operation_name}.params.column_index"
         )
     return _require_column(frame, str(params.get(key) or ""), f"{operation_name}.params.{key}")
 
 
 def _resolve_column_list_reference(
     frame: pd.DataFrame,
-    params: dict[str, Any],
+    params: Mapping[str, object],
     operation_name: str,
     *,
     required: bool,
@@ -67,22 +67,16 @@ def _resolve_column_list_reference(
         return [str(column) for column in frame.columns]
     key = active_keys[0]
     values = params.get(key)
+    if key == "column_indexes":
+        schema = resolve_tabular_schema(frame.columns)
+        return schema.resolve_indexes(values, field_name=f"{operation_name}.params.column_indexes")
     if not isinstance(values, list):
         raise ValidationError(f"{operation_name}.params.{key} must be a list.")
-    if key == "column_indexes":
-        if not values:
-            raise ValidationError(f"{operation_name}.params.column_indexes cannot be empty.")
-        return [_column_at_index(frame, value, f"{operation_name}.params.column_indexes") for value in values]
     return _require_columns(frame, values, f"{operation_name}.params.{key}")
 
 
-def _active_reference_keys(params: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
+def _active_reference_keys(params: Mapping[str, object], keys: tuple[str, ...]) -> list[str]:
     return [key for key in keys if key in params and params.get(key) is not None]
-
-
-def _column_at_index(frame: pd.DataFrame, value: Any, field_name: str) -> str:
-    schema = resolve_tabular_schema(frame.columns)
-    return resolve_tabular_column_index(schema, value, field_name=field_name)
 
 
 def normalize_column_name_base(
@@ -109,11 +103,11 @@ def normalize_column_name_base(
     return candidate, False
 
 
-def dedupe_normalized_names(bases: list[str]) -> tuple[list[str], list[dict[str, Any]]]:
+def dedupe_normalized_names(bases: list[str]) -> tuple[list[str], list[DuplicateName]]:
     used: set[str] = set()
     seen_by_base: dict[str, int] = {}
     names: list[str] = []
-    collisions: list[dict[str, Any]] = []
+    collisions: list[DuplicateName] = []
     for index, base in enumerate(bases):
         count = seen_by_base.get(base, 0) + 1
         seen_by_base[base] = count

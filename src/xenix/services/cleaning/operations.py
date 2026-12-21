@@ -4,20 +4,21 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
 
 from ...exceptions import ValidationError
-from .reports import CleaningReport, ValidationResult
 from . import catalog, parameters
+from .reports import CleaningReport, GeneratedName, ValidationResult
 
 
 def apply_operation(
     frame: pd.DataFrame,
     definition: catalog.Operation,
-    params: dict[str, Any],
+    params: Mapping[str, object],
     report: CleaningReport,
 ) -> pd.DataFrame:
     name = definition.name
@@ -67,7 +68,7 @@ def _apply_schema_operation(
     ascii_lower = options.ascii_lower
     original_columns = [str(column) for column in frame.columns]
     bases: list[str] = []
-    generated_empty: list[dict[str, Any]] = []
+    generated_empty: list[GeneratedName] = []
     for index, column in enumerate(original_columns):
         base, was_empty = parameters.normalize_column_name_base(column, index, ascii_lower=ascii_lower)
         bases.append(base)

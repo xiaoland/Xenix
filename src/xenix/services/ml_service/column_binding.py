@@ -8,7 +8,7 @@ from pydantic import ValidationError as SchemaError
 
 from ...exceptions import ValidationError
 from ..ml.types import ColumnRoleBinding, ColumnRoleKind, ModelRoleSchema
-from ..tabular import TabularSchema, resolve_tabular_column_index, resolve_tabular_schema
+from ..tabular_schema import TabularSchema, resolve_tabular_schema
 
 _COLUMN_NAME_NORMALIZATION_TRANSLATION = str.maketrans(
     {
@@ -74,12 +74,7 @@ def _parse_assignment(payload: object, schema: TabularSchema | None) -> ColumnRo
         if schema is None:
             raise ValidationError("Column indexes can only be resolved while creating a column binding.")
         label = str(payload.get("role") or "").strip() or "<unnamed>"
-        field = f"Column role '{label}' column_indexes"
-        if not isinstance(indexes, list):
-            raise ValidationError(f"{field} must be a list.")
-        if not indexes:
-            raise ValidationError(f"{field} cannot be empty.")
-        columns = [resolve_tabular_column_index(schema, index, field_name=field) for index in indexes]
+        columns = schema.resolve_indexes(indexes, field_name=f"Column role '{label}' column_indexes")
         payload = {**payload, "columns": columns}
     elif payload.get("columns") is None:
         raise ValidationError("Column role bindings require columns or column_indexes.")

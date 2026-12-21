@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, NotRequired, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError as InputError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
+from pydantic import ValidationError as InputError
 
 from ...exceptions import ValidationError
 
@@ -108,7 +110,7 @@ class Operation:
     changes_columns: bool = False
     numeric_only: bool = False
 
-    def parse_options(self, params: dict[str, Any]) -> Options:
+    def parse_options(self, params: Mapping[str, object]) -> Options:
         try:
             return self.options.model_validate(params)
         except InputError as exc:
@@ -189,13 +191,47 @@ def cleaning_operation_group_names() -> tuple[str, ...]:
     return tuple(GROUPS)
 
 
-def cleaning_operation_metadata(groups: list[str] | None = None) -> dict[str, Any]:
+class ColumnReference(TypedDict):
+    index_base: Literal[0]
+    names_only_after: list[str]
+    single: str
+    multiple: str
+
+
+class OperationHint(TypedDict):
+    operation: str
+    summary: str
+    params: list[str]
+
+
+class GroupHint(TypedDict):
+    group: str
+    summary: str
+    operations: list[OperationHint]
+
+
+class InvalidGroup(TypedDict):
+    group: str
+    error_code: Literal["unknown_group"]
+
+
+class CleaningMetadata(TypedDict):
+    """Selected groups carry full hints. group_names always advertises the full catalog."""
+
+    column_reference: ColumnReference
+    groups: list[GroupHint]
+    group_names: list[str]
+    operation_count: int
+    invalid_groups: NotRequired[list[InvalidGroup]]
+
+
+def cleaning_operation_metadata(groups: list[str] | None = None) -> CleaningMetadata:
     """Return fresh routing hints; unknown groups are reported alongside valid ones."""
     names = list(dict.fromkeys(str(group or "").strip() for group in groups or ()))
     names = [name for name in names if name] or list(GROUPS)
     selected = [name for name in names if name in GROUPS]
     invalid = [name for name in names if name not in GROUPS]
-    result: dict[str, Any] = {
+    result: CleaningMetadata = {
         "column_reference": {
             "index_base": 0,
             "names_only_after": [op.name for op in OPERATIONS.values() if op.changes_columns],

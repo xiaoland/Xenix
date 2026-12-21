@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from ...exceptions import ValidationError
 from ..data_cleaning import (
     CleanDatasetInput,
+    CleaningMetadata,
     cleaning_operation_metadata,
 )
 from ..data_tokenization_contracts import StagedTextResourceInput, TokenizeDatasetInput
@@ -163,7 +164,7 @@ class DataTools:
         self,
         input_data: DataCleanMetadataInput,
         context: ToolExecutionContext,
-    ) -> ToolSuccess[dict[str, Any]]:
+    ) -> ToolSuccess[CleaningMetadata]:
         raise_if_cancelled(context)
         groups: list[str] = (
             list(input_data.groups)
