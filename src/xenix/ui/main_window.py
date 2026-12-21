@@ -82,6 +82,7 @@ def _workbench_header(
         header_layout.addWidget(account_button, 0, 2, Qt.AlignmentFlag.AlignRight)
     return header
 
+
 class MainWindow(QMainWindow):
     """Application shell: window chrome, main-area layout, navigation, child lifecycle.
 
@@ -120,16 +121,6 @@ class MainWindow(QMainWindow):
         identify(self._find_button, "workbench.search")
         self._find_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self._find_shortcut.activated.connect(self._find_analysis)
-        self._settings_button = QPushButton(parent=self)
-        self._settings_button.setIcon(icon("ph.gear"))
-        self._settings_button.clicked.connect(self._open_settings)
-        self._knowledge_button = QPushButton(parent=self)
-        self._knowledge_button.setIcon(icon("ph.books"))
-        self._knowledge_button.clicked.connect(self._open_knowledge_workspace)
-        self._tasks_button = QPushButton(parent=self)
-        self._tasks_button.setIcon(icon("ph.clipboard-text"))
-        self._tasks_button.setCheckable(True)
-        self._tasks_button.clicked.connect(self._toggle_background_tasks)
 
         self._history_panel = HistoryPanel(
             history_port,
@@ -142,20 +133,6 @@ class MainWindow(QMainWindow):
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = windows.inspector(self)
         self._inspector.hide()
-        self._inspect_button = QPushButton(self)
-        self._inspect_button.setIcon(icon("ph.layout"))
-        self._inspect_button.setCheckable(True)
-        self._inspect_button.clicked.connect(self._toggle_inspector)
-        style_button(self._inspect_button, "quiet", compact=True)
-        identify(self._inspect_button, "workbench.inspect")
-        self._conversation_title = QLabel(self)
-        self._conversation_title.setTextFormat(Qt.TextFormat.PlainText)
-        self._conversation_title.setMinimumWidth(0)
-        self._conversation_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        style_text(self._conversation_title, "heading")
-        self._project_context = QPushButton(self)
-        style_button(self._project_context, "quiet", compact=True, align_left=True)
-        identify(self._project_context, "workbench.conversation.project")
         self._chat_workspace = ChatWorkspace(
             services=conversation,
             history_panel=self._history_panel,
@@ -166,7 +143,6 @@ class MainWindow(QMainWindow):
         )
 
         self._connect_feature_navigation()
-        self._assign_semantic_identities()
         self.resize(1200, 780)
         self._setup_ui()
         self.retranslate_ui()
@@ -189,7 +165,6 @@ class MainWindow(QMainWindow):
         self._project_page.analysis_requested.connect(self._chat_workspace.start_analysis)
         self._project_page.overview_requested.connect(self._toggle_inspector)
         self._project_page.data_requested.connect(self._inspect_dataset)
-        self._project_context.clicked.connect(self._back_to_project)
         self._thread_detail_view.composer.project_selected.connect(self._chat_workspace.choose_draft_project)
         self._thread_detail_view.composer.attachment_menu_opening.connect(self._check_attachable_data)
         self._thread_detail_view.composer.data_requested.connect(self._choose_data)
@@ -219,6 +194,64 @@ class MainWindow(QMainWindow):
 
     # Shell, layout, navigation ----------------------------------------------
 
+    def _install_sidebar_actions(self) -> None:
+        self._settings_button = QPushButton(parent=self)
+        self._settings_button.setIcon(icon("ph.gear"))
+        self._settings_button.clicked.connect(self._open_settings)
+        self._knowledge_button = QPushButton(parent=self)
+        self._knowledge_button.setIcon(icon("ph.books"))
+        self._knowledge_button.clicked.connect(self._open_knowledge_workspace)
+        self._tasks_button = QPushButton(parent=self)
+        self._tasks_button.setIcon(icon("ph.clipboard-text"))
+        self._tasks_button.setCheckable(True)
+        self._tasks_button.clicked.connect(self._toggle_background_tasks)
+
+        identify(self._settings_button, "main.header.settings")
+        identify(self._knowledge_button, "main.header.knowledge")
+        identify(self._tasks_button, "workbench.background-tasks")
+
+        utilities = QHBoxLayout()
+        utilities.setSpacing(0)
+        for button in (self._knowledge_button, self._tasks_button, self._settings_button):
+            style_button(button, "quiet", compact=True, align_left=True)
+            style_text(button, "caption")
+            button.setIconSize(QSize(14, 14))
+            utilities.addWidget(button)
+        utilities.addStretch(1)
+        sidebar_layout = self._history_panel.layout()
+        assert isinstance(sidebar_layout, QVBoxLayout)
+        sidebar_layout.addLayout(utilities)
+
+    def _install_conversation_header(self, conversation: QWidget) -> None:
+        self._inspect_button = QPushButton(self)
+        self._inspect_button.setIcon(icon("ph.layout"))
+        self._inspect_button.setCheckable(True)
+        self._inspect_button.clicked.connect(self._toggle_inspector)
+        style_button(self._inspect_button, "quiet", compact=True)
+        identify(self._inspect_button, "workbench.inspect")
+        self._conversation_title = QLabel(self)
+        self._conversation_title.setTextFormat(Qt.TextFormat.PlainText)
+        self._conversation_title.setMinimumWidth(0)
+        self._conversation_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        style_text(self._conversation_title, "heading")
+        self._project_context = QPushButton(self)
+        style_button(self._project_context, "quiet", compact=True, align_left=True)
+        identify(self._project_context, "workbench.conversation.project")
+        self._project_context.clicked.connect(self._back_to_project)
+        heading = QHBoxLayout()
+        heading.setContentsMargins(0, 0, 0, 0)
+        labels = QVBoxLayout()
+        labels.setSpacing(0)
+        self._project_context.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        labels.addWidget(self._project_context)
+        labels.addWidget(self._conversation_title)
+        heading.addLayout(labels, 1)
+        heading.addWidget(self._inspect_button)
+        self._conversation_header = QWidget(conversation)
+        self._conversation_header.setFixedHeight(60)
+        self._conversation_header.setLayout(heading)
+        identify(self._conversation_header, "workbench.conversation.header")
+
     def _setup_ui(self) -> None:
         root = QWidget(self)
         root.setObjectName("mainWindowRoot")
@@ -239,19 +272,7 @@ class MainWindow(QMainWindow):
             QSplitter#workbenchSidebarSplitter::handle:hover,
             QSplitter#workbenchSidebarSplitter::handle:pressed {{ background: {COLORS.control_border}; }}
         """)
-        utilities = QHBoxLayout()
-        utilities.setSpacing(0)
-        for button in (self._knowledge_button, self._tasks_button, self._settings_button):
-            style_button(button, "quiet", compact=True, align_left=True)
-            style_text(button, "caption")
-            button.setIconSize(QSize(14, 14))
-        utilities.addWidget(self._knowledge_button)
-        utilities.addWidget(self._tasks_button)
-        utilities.addWidget(self._settings_button)
-        utilities.addStretch(1)
-        sidebar_layout = self._history_panel.layout()
-        assert isinstance(sidebar_layout, QVBoxLayout)
-        sidebar_layout.addLayout(utilities)
+        self._install_sidebar_actions()
         content_splitter.addWidget(self._history_panel)
         self._splitter = QSplitter(Qt.Orientation.Horizontal, content_splitter)
         self._splitter.setChildrenCollapsible(False)
@@ -261,21 +282,9 @@ class MainWindow(QMainWindow):
         self._conversation_page = QWidget(self._workbench)
         work_area = QHBoxLayout(self._conversation_page)
         work_area.setContentsMargins(20, 0, 20, GEOMETRY.panel_padding)
-        heading = QHBoxLayout()
-        heading.setContentsMargins(0, 0, 0, 0)
-        labels = QVBoxLayout()
-        labels.setSpacing(0)
-        self._project_context.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        labels.addWidget(self._project_context)
-        labels.addWidget(self._conversation_title)
-        heading.addLayout(labels, 1)
-        heading.addWidget(self._inspect_button)
         conversation = QWidget(self._conversation_page)
         conversation.setMaximumWidth(GEOMETRY.conversation_width)
-        self._conversation_header = QWidget(conversation)
-        self._conversation_header.setFixedHeight(60)
-        self._conversation_header.setLayout(heading)
-        identify(self._conversation_header, "workbench.conversation.header")
+        self._install_conversation_header(conversation)
 
         column = QVBoxLayout(conversation)
         column.setContentsMargins(0, 0, 0, 0)
@@ -472,11 +481,6 @@ class MainWindow(QMainWindow):
         project_id = self._chat_workspace.conversation_project_id
         if project_id is not None:
             self._show_project(project_id)
-
-    def _assign_semantic_identities(self) -> None:
-        identify(self._settings_button, "main.header.settings")
-        identify(self._knowledge_button, "main.header.knowledge")
-        identify(self._tasks_button, "workbench.background-tasks")
 
     def _open_settings(
         self,

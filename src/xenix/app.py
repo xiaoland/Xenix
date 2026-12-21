@@ -130,6 +130,15 @@ class _StartupPresentation:
             splash.deleteLater()
             self.app.processEvents()
 
+    def present(self, window: MainWindow, *, show: bool, hold_ms: int) -> None:
+        """Complete the splash even when the caller only wants a constructed window."""
+        self.ready(hold_ms)
+        if show:
+            step_start = time.perf_counter()
+            window.show()
+            self.app.processEvents()
+            _emit_startup_timing("window.show", step_start)
+
     def ready(self, hold_ms: int) -> None:
         self.stage(StartupStage.READY)
         if self._splash is not None and hold_ms > 0:
@@ -464,62 +473,49 @@ def build_main_window(
     on_services_ready: Callable[[ApplicationServices], None] | None = None,
     consumer_session: ConsumerSession | None = None,
 ) -> tuple[QApplication, MainWindow]:
+    """Bind runtime cleanup before presenting the desktop. On failure close everything assembled so far."""
     build_start = time.perf_counter()
     _emit_startup_timing("build_main_window.start")
     app, paths, translation_manager = _create_startup_shell()
     startup = _StartupPresentation(app, show if show_splash is None else show_splash)
-    startup_scope = None
-    startup_span_active = False
     lifetime = ApplicationLifetime()
     try:
         paths = _prepare_runtime(paths, startup, show=show)
         startup.stage(StartupStage.INITIALIZING_LOGGING)
         step_start = time.perf_counter()
         log_path = _configure_startup_logging(paths, lifetime)
-        startup_scope = start_span("app.startup")
-        startup_scope.__enter__()
-        startup_span_active = True
-        install_desktop_exception_hooks(app)
-        _emit_startup_timing("logging_observability.initialize", step_start)
-        startup.retranslate()
-        context = _initialize_desktop_storage(paths, startup, lifetime, show=show)
+        with start_span("app.startup"):
+            install_desktop_exception_hooks(app)
+            _emit_startup_timing("logging_observability.initialize", step_start)
+            startup.retranslate()
+            context = _initialize_desktop_storage(paths, startup, lifetime, show=show)
 
-        startup.stage(StartupStage.LOADING_WORKBENCH)
-        step_start = time.perf_counter()
-        from .application_composition import build_workbench_window
-
-        window = build_workbench_window(
-            paths=paths,
-            context=context,
-            translation_manager=translation_manager,
-            log_path=log_path,
-            lifetime=lifetime,
-            on_services_ready=on_services_ready,
-            consumer_session=consumer_session,
-        )
-        _emit_startup_timing("workbench.construct", step_start)
-        _bind_runtime_shutdown(app, window, lifetime)
-
-        startup.ready(splash_hold_ms)
-        if show:
+            startup.stage(StartupStage.LOADING_WORKBENCH)
             step_start = time.perf_counter()
-            window.show()
-            app.processEvents()
-            _emit_startup_timing("window.show", step_start)
+            from .application_composition import build_workbench_window
 
-        LOGGER.info("Xenix native shell started")
-        record_counter("xenix.app.startup.count", attributes={"status": "succeeded"})
-        startup_scope.__exit__(None, None, None)
-        startup_span_active = False
+            window = build_workbench_window(
+                paths=paths,
+                context=context,
+                translation_manager=translation_manager,
+                log_path=log_path,
+                lifetime=lifetime,
+                on_services_ready=on_services_ready,
+                consumer_session=consumer_session,
+            )
+            _emit_startup_timing("workbench.construct", step_start)
+            _bind_runtime_shutdown(app, window, lifetime)
+
+            startup.present(window, show=show, hold_ms=splash_hold_ms)
+
+            LOGGER.info("Xenix native shell started")
+            record_counter("xenix.app.startup.count", attributes={"status": "succeeded"})
         if flush_startup_observability:
             flush_observability()
         _emit_startup_timing("build_main_window.total", build_start)
         return app, window
     except Exception:
         record_counter("xenix.app.startup.count", attributes={"status": "failed"})
-        if startup_span_active and startup_scope is not None:
-            startup_scope.__exit__(*sys.exc_info())
-            startup_span_active = False
         lifetime.close()
         startup.close()
         raise
