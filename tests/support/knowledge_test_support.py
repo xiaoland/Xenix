@@ -17,7 +17,6 @@ from xenix.services.storage.identity import allocate_ids
 from xenix.services.storage.models import (
     KnowledgeDocumentRow,
     KnowledgeUnitRow,
-    utc_now,
 )
 from xenix.services.storage.repositories.knowledge import KnowledgeRepository
 
@@ -27,9 +26,6 @@ def seed_knowledge_text(
     *,
     title: str,
     text: str,
-    document_id: str | None = None,
-    source_artifact_id: str | None = None,
-    library_id: str = "global",
 ) -> KnowledgeDocumentRow:
     """Seed a retrieval projection for focused tests without adding a product writer."""
 
@@ -47,31 +43,16 @@ def seed_knowledge_text(
     repository = KnowledgeRepository()
     session_factory = service._session_factory  # noqa: SLF001 - explicit test seam
     with session_factory() as session:
-        document = repository.get_document(session, document_id) if document_id else None
-        generation_id = allocate_ids(session.connection())[0]
-        if document is None:
-            document = repository.create_document(
-                session,
-                KnowledgeDocumentRow(
-                    id=document_id or allocate_ids(session.connection())[0],
-                    library_id=library_id,
-                    title=normalized_title,
-                    source_artifact_id=source_artifact_id,
-                    canonical_generation_id=generation_id,
-                    retrieval_generation_id=generation_id,
-                    retrieval_status="ready",
-                ),
-            )
-        else:
-            document.title = normalized_title
-            document.source_artifact_id = source_artifact_id
-            document.canonical_generation_id = generation_id
-            document.retrieval_generation_id = generation_id
-            document.retrieval_status = "ready"
-            document.active = True
-            document.updated_at = utc_now()
-            session.add(document)
-
+        generation_id, document_id = allocate_ids(session.connection(), 2)
+        document = repository.create_document(
+            session,
+            KnowledgeDocumentRow(
+                id=document_id, title=normalized_title,
+                canonical_generation_id=generation_id,
+                retrieval_generation_id=generation_id,
+                retrieval_status="ready",
+            ),
+        )
         rows = [
             KnowledgeUnitRow(
                 document_id=document.id,
