@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from typing import Any, TypedDict, Unpack
+from typing import Any, Protocol
 
 import numpy as np
 import pandas as pd
@@ -82,57 +81,38 @@ def label_map_facts(mapping: dict[int, int]) -> ClusterLabelMapFacts:
     return ClusterLabelMapFacts(entries=entries, digest=_digest([entry.model_dump() for entry in entries]))
 
 
-class _ClusteringPolicyOptions(TypedDict, total=False):
-    stability_seeds: Sequence[int]
-    stability_sample_fraction: float
-    null_seeds: Sequence[int]
-    minimum_segment_proportion: float
-    max_profile_features: int
+class SparseFeatures(Protocol):
+    def toarray(self) -> np.ndarray: ...
 
 
-@dataclass(frozen=True)
-class _ClusteringPolicy:
-    stability_seeds: Sequence[int] = STABILITY_SEEDS
-    stability_sample_fraction: float = 0.8
-    null_seeds: Sequence[int] = NULL_SEEDS
-    minimum_segment_proportion: float = 0.05
-    max_profile_features: int = 20
+class ClusterEstimator(Protocol):
+    def fit_predict(self, features: np.ndarray, /) -> np.ndarray: ...
+
+
+type FeatureMatrix = np.ndarray | SparseFeatures
+type EstimatorFactory = Callable[[int], ClusterEstimator]
 
 
 def build_clustering_evidence(
     *,
     raw_features: pd.DataFrame,
-    transformed_features: Any,
+    transformed_features: FeatureMatrix,
     display_labels: Sequence[int] | np.ndarray,
     label_mapping: dict[int, int],
-    estimator_factory: Callable[[int], Any],
-    **policy_options: Unpack[_ClusteringPolicyOptions],
+    estimator_factory: EstimatorFactory,
 ) -> ClusteringEvaluationFacts:
     """Recompute bounded clustering trust evidence from assignments and features."""
 
-    policy = _ClusteringPolicy(**policy_options)
     labels = np.asarray(display_labels, dtype=np.int64)
-    matrix = _as_dense_finite_matrix(transformed_features)
-    if len(raw_features) != len(labels) or matrix.shape[0] != len(labels):
+    space = PreparedClusterSpace(transformed_features)
+    if len(raw_features) != len(labels) or space.row_count != len(labels):
         raise ValueError("Raw features, transformed features, and labels must align by row.")
 
-    quality = compute_quality(matrix, labels)
-    stability = compute_stability(
-        matrix,
-        estimator_factory,
-        seeds=policy.stability_seeds,
-        sample_fraction=policy.stability_sample_fraction,
-    )
-    null_baseline = compute_null_baseline(matrix, labels, quality, seeds=policy.null_seeds)
-    sizes = compute_cluster_sizes(
-        labels,
-        minimum_segment_proportion=policy.minimum_segment_proportion,
-    )
-    profiles, limitations = compute_original_scale_profiles(
-        raw_features,
-        labels,
-        max_features=policy.max_profile_features,
-    )
+    quality = space.quality(labels)
+    stability = space.stability(estimator_factory)
+    null_baseline = space.null_baseline(labels, quality)
+    sizes = compute_cluster_sizes(labels)
+    profiles, limitations = compute_original_scale_profiles(raw_features, labels)
     limitations.append(
         "Stability refits the model on five 80% subsamples in the retained prepared "
         "feature space; preprocessing is held fixed."
@@ -163,93 +143,145 @@ def build_clustering_evidence(
     )
 
 
-def compute_quality(
-    transformed_features: Any,
-    display_labels: Sequence[int] | np.ndarray,
-) -> ClusteringQualityFacts:
-    matrix = _as_dense_finite_matrix(transformed_features)
-    labels = np.asarray(display_labels, dtype=np.int64)
-    evaluated_mask = labels != -1
-    evaluated_matrix = matrix[evaluated_mask]
-    evaluated_labels = labels[evaluated_mask]
-    noise_count = int((~evaluated_mask).sum())
-    cluster_count = int(len(np.unique(evaluated_labels)))
-    evaluated_count = int(len(evaluated_labels))
-    reason = _metric_unavailable_reason(evaluated_count, cluster_count)
-    if reason is not None:
+class PreparedClusterSpace:
+    """Validate the prepared matrix once. Refits and label permutations share its exact row order."""
+
+    def __init__(self, values: FeatureMatrix) -> None:
+        if hasattr(values, "toarray"):
+            values = values.toarray()
+        matrix = np.asarray(values, dtype=np.float64)
+        if matrix.ndim != 2:
+            raise ValueError("Transformed features must be a two-dimensional matrix.")
+        if not np.isfinite(matrix).all():
+            raise ValueError("Transformed features must contain only finite values.")
+        self._matrix = matrix
+
+    @property
+    def row_count(self) -> int:
+        return self._matrix.shape[0]
+
+    def quality(
+        self,
+        display_labels: Sequence[int] | np.ndarray,
+    ) -> ClusteringQualityFacts:
+        matrix = self._matrix
+        labels = np.asarray(display_labels, dtype=np.int64)
+        evaluated_mask = labels != -1
+        evaluated_matrix = matrix[evaluated_mask]
+        evaluated_labels = labels[evaluated_mask]
+        noise_count = int((~evaluated_mask).sum())
+        cluster_count = int(len(np.unique(evaluated_labels)))
+        evaluated_count = int(len(evaluated_labels))
+        reason = _metric_unavailable_reason(evaluated_count, cluster_count)
+        if reason is not None:
+            return ClusteringQualityFacts(
+                evaluated_row_count=evaluated_count,
+                noise_row_count=noise_count,
+                cluster_count=cluster_count,
+                unavailable_reason=reason,
+            )
         return ClusteringQualityFacts(
+            silhouette=float(silhouette_score(evaluated_matrix, evaluated_labels)),
+            calinski_harabasz=float(
+                calinski_harabasz_score(evaluated_matrix, evaluated_labels)
+            ),
+            davies_bouldin=float(davies_bouldin_score(evaluated_matrix, evaluated_labels)),
             evaluated_row_count=evaluated_count,
             noise_row_count=noise_count,
             cluster_count=cluster_count,
-            unavailable_reason=reason,
         )
-    return ClusteringQualityFacts(
-        silhouette=float(silhouette_score(evaluated_matrix, evaluated_labels)),
-        calinski_harabasz=float(
-            calinski_harabasz_score(evaluated_matrix, evaluated_labels)
-        ),
-        davies_bouldin=float(davies_bouldin_score(evaluated_matrix, evaluated_labels)),
-        evaluated_row_count=evaluated_count,
-        noise_row_count=noise_count,
-        cluster_count=cluster_count,
-    )
 
+    def stability(
+        self,
+        estimator_factory: EstimatorFactory,
+        *,
+        seeds: Sequence[int] = STABILITY_SEEDS,
+        sample_fraction: float = 0.8,
+    ) -> ClusteringStabilityFacts:
+        matrix = self._matrix
+        row_count = matrix.shape[0]
+        sample_size = min(row_count, max(2, int(np.floor(row_count * sample_fraction))))
+        runs: list[tuple[np.ndarray, np.ndarray]] = []
+        run_digests: list[dict[str, Any]] = []
+        for seed in seeds:
+            random = np.random.default_rng(seed)
+            indices = np.sort(random.choice(row_count, size=sample_size, replace=False))
+            estimator = estimator_factory(int(seed))
+            labels = np.asarray(estimator.fit_predict(matrix[indices]), dtype=np.int64)
+            runs.append((indices, labels))
+            run_digests.append(
+                {
+                    "seed": int(seed),
+                    "indices": _digest([int(value) for value in indices]),
+                    "labels": _digest([int(value) for value in labels]),
+                }
+            )
 
-def compute_stability(
-    transformed_features: Any,
-    estimator_factory: Callable[[int], Any],
-    *,
-    seeds: Sequence[int] = STABILITY_SEEDS,
-    sample_fraction: float = 0.8,
-) -> ClusteringStabilityFacts:
-    matrix = _as_dense_finite_matrix(transformed_features)
-    row_count = matrix.shape[0]
-    sample_size = min(row_count, max(2, int(np.floor(row_count * sample_fraction))))
-    runs: list[tuple[np.ndarray, np.ndarray]] = []
-    run_digests: list[dict[str, Any]] = []
-    for seed in seeds:
-        random = np.random.default_rng(seed)
-        indices = np.sort(random.choice(row_count, size=sample_size, replace=False))
-        estimator = estimator_factory(int(seed))
-        labels = np.asarray(estimator.fit_predict(matrix[indices]), dtype=np.int64)
-        runs.append((indices, labels))
-        run_digests.append(
+        agreements = _stability_agreements(runs)
+        digest = _digest(
             {
-                "seed": int(seed),
-                "indices": _digest([int(value) for value in indices]),
-                "labels": _digest([int(value) for value in labels]),
+                "protocol": STABILITY_PROTOCOL,
+                "sample_fraction": sample_fraction,
+                "runs": run_digests,
+                "agreements": agreements,
             }
         )
-
-    agreements = _stability_agreements(runs)
-    digest = _digest(
-        {
-            "protocol": STABILITY_PROTOCOL,
-            "sample_fraction": sample_fraction,
-            "runs": run_digests,
-            "agreements": agreements,
-        }
-    )
-    if not agreements:
+        if not agreements:
+            return ClusteringStabilityFacts(
+                sample_fraction=sample_fraction,
+                seeds=[int(seed) for seed in seeds],
+                run_count=len(runs),
+                comparison_count=0,
+                unavailable_reason=(
+                    ClusteringMetricUnavailableReason.INSUFFICIENT_STABILITY_OVERLAP
+                ),
+                digest=digest,
+            )
         return ClusteringStabilityFacts(
             sample_fraction=sample_fraction,
             seeds=[int(seed) for seed in seeds],
             run_count=len(runs),
-            comparison_count=0,
-            unavailable_reason=(
-                ClusteringMetricUnavailableReason.INSUFFICIENT_STABILITY_OVERLAP
-            ),
+            comparison_count=len(agreements),
+            mean_adjusted_rand_index=float(np.mean(agreements)),
+            minimum_adjusted_rand_index=float(np.min(agreements)),
             digest=digest,
         )
-    return ClusteringStabilityFacts(
-        sample_fraction=sample_fraction,
-        seeds=[int(seed) for seed in seeds],
-        run_count=len(runs),
-        comparison_count=len(agreements),
-        mean_adjusted_rand_index=float(np.mean(agreements)),
-        minimum_adjusted_rand_index=float(np.min(agreements)),
-        digest=digest,
-    )
+
+    def null_baseline(
+        self,
+        display_labels: Sequence[int] | np.ndarray,
+        quality: ClusteringQualityFacts | None = None,
+        *,
+        seeds: Sequence[int] = NULL_SEEDS,
+    ) -> ClusteringNullBaselineFacts:
+        labels = np.asarray(display_labels, dtype=np.int64)
+        candidate = quality or self.quality(labels)
+        if candidate.silhouette is None:
+            return ClusteringNullBaselineFacts(
+                run_count=0,
+                unavailable_reason=candidate.unavailable_reason,
+                digest=_digest({"protocol": NULL_PROTOCOL, "reason": candidate.unavailable_reason}),
+            )
+
+        scores: list[float] = []
+        for seed in seeds:
+            permuted = np.random.default_rng(seed).permutation(labels)
+            permuted_quality = self.quality(permuted)
+            if permuted_quality.silhouette is not None:
+                scores.append(permuted_quality.silhouette)
+        if not scores:
+            return ClusteringNullBaselineFacts(
+                run_count=0,
+                unavailable_reason=ClusteringMetricUnavailableReason.FEWER_THAN_TWO_CLUSTERS,
+                digest=_digest({"protocol": NULL_PROTOCOL, "scores": []}),
+            )
+        median = float(np.median(scores))
+        return ClusteringNullBaselineFacts(
+            run_count=len(scores),
+            median_silhouette=median,
+            candidate_margin=float(candidate.silhouette - median),
+            digest=_digest({"protocol": NULL_PROTOCOL, "seeds": list(seeds), "scores": scores}),
+        )
 
 
 def _stability_agreements(runs: list[tuple[np.ndarray, np.ndarray]]) -> list[float]:
@@ -275,44 +307,6 @@ def _stability_agreements(runs: list[tuple[np.ndarray, np.ndarray]]) -> list[flo
                 )
             )
     return agreements
-
-
-def compute_null_baseline(
-    transformed_features: Any,
-    display_labels: Sequence[int] | np.ndarray,
-    quality: ClusteringQualityFacts | None = None,
-    *,
-    seeds: Sequence[int] = NULL_SEEDS,
-) -> ClusteringNullBaselineFacts:
-    matrix = _as_dense_finite_matrix(transformed_features)
-    labels = np.asarray(display_labels, dtype=np.int64)
-    candidate = quality or compute_quality(matrix, labels)
-    if candidate.silhouette is None:
-        return ClusteringNullBaselineFacts(
-            run_count=0,
-            unavailable_reason=candidate.unavailable_reason,
-            digest=_digest({"protocol": NULL_PROTOCOL, "reason": candidate.unavailable_reason}),
-        )
-
-    scores: list[float] = []
-    for seed in seeds:
-        permuted = np.random.default_rng(seed).permutation(labels)
-        permuted_quality = compute_quality(matrix, permuted)
-        if permuted_quality.silhouette is not None:
-            scores.append(permuted_quality.silhouette)
-    if not scores:
-        return ClusteringNullBaselineFacts(
-            run_count=0,
-            unavailable_reason=ClusteringMetricUnavailableReason.FEWER_THAN_TWO_CLUSTERS,
-            digest=_digest({"protocol": NULL_PROTOCOL, "scores": []}),
-        )
-    median = float(np.median(scores))
-    return ClusteringNullBaselineFacts(
-        run_count=len(scores),
-        median_silhouette=median,
-        candidate_margin=float(candidate.silhouette - median),
-        digest=_digest({"protocol": NULL_PROTOCOL, "seeds": list(seeds), "scores": scores}),
-    )
 
 
 def compute_cluster_sizes(
@@ -463,17 +457,6 @@ def _metric_unavailable_reason(
     if cluster_count >= evaluated_count:
         return ClusteringMetricUnavailableReason.CLUSTER_PER_EVALUATED_ROW
     return None
-
-
-def _as_dense_finite_matrix(values: Any) -> np.ndarray:
-    if hasattr(values, "toarray"):
-        values = values.toarray()
-    matrix = np.asarray(values, dtype=np.float64)
-    if matrix.ndim != 2:
-        raise ValueError("Transformed features must be a two-dimensional matrix.")
-    if not np.isfinite(matrix).all():
-        raise ValueError("Transformed features must contain only finite values.")
-    return matrix
 
 
 def _optional_float(value: Any) -> float | None:
