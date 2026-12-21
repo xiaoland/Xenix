@@ -83,6 +83,24 @@ class AuditSummary(BaseModel):
     membership: AuditMembership = "generated"
 
 
+@dataclass(frozen=True, kw_only=True)
+class OutputFilter:
+    """只筛选当前范围内的成果。搜索匹配标题或引用键，不会扩大可见范围。"""
+
+    membership: AuditMembership | None = None
+    category: str = ""
+    task_id: int | None = None
+    search: str = ""
+
+    def matches(self, summary: AuditSummary) -> bool:
+        return (
+            (self.membership is None or summary.membership == self.membership)
+            and (not self.category or summary.category == self.category)
+            and (self.task_id is None or summary.task_id == self.task_id)
+            and self.search.strip().casefold() in f"{summary.title} {summary.reference.key}".casefold()
+        )
+
+
 class AuditExplanation(BaseModel):
     id: int
     text: str

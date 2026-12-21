@@ -15,7 +15,9 @@ from xenix.services.audit_contracts import (
     AuditFile,
     AuditInput,
     AuditReference,
+    AuditScope,
     AuditSummary,
+    OutputFilter,
     CatalogScope,
     ThreadScope,
 )
@@ -140,7 +142,9 @@ class SyntheticAudit:
             ),
         }
 
-    def list_outputs(self, scope, *, category="", search="", limit=50, task_id=None, membership=None):
+    def list_outputs(
+        self, scope: AuditScope, *, filters: OutputFilter | None = None, limit: int = 50, offset: int = 0,
+    ) -> list[AuditSummary]:
         if self.fail:
             raise RuntimeError("Synthetic evidence read failed")
         if self.variant == "empty-and-error" or scope is CatalogScope.EMPTY:
@@ -154,14 +158,9 @@ class SyntheticAudit:
             items += [self.details["dataset:101"].summary.model_copy(update={"thread_id": 202, "membership": "referenced"})]
         elif scope is CatalogScope.ALL:
             items += [self.details["dataset:101"].summary]
-        return [
-            item.model_copy(deep=True)
-            for item in items
-            if (not category or item.category == category)
-            and search.casefold() in item.title.casefold()
-            and (task_id is None or item.task_id == task_id)
-            and (membership is None or item.membership == membership)
-        ][:limit]
+        start = max(0, offset)
+        selected = [item for item in items if filters is None or filters.matches(item)]
+        return [item.model_copy(deep=True) for item in selected[start : start + max(1, limit)]]
 
     def get_detail(self, reference, *, thread_id=None):
         return self.details[reference.key].model_copy(deep=True)

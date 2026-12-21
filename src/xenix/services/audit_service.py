@@ -24,6 +24,7 @@ from .audit_contracts import (
     AuditScope,
     AuditSummary,
     CatalogScope,
+    OutputFilter,
     ProjectScope,
     ThreadScope,
 )
@@ -46,6 +47,18 @@ def _require_record[Record](rows: dict[int, Record], reference: AuditReference) 
     return record
 
 
+def _thread_membership(catalog: AuditCatalog, summary: AuditSummary, thread_id: int) -> AuditMembership | None:
+    """目录和解释写入共用归属判定。成果本身或生成任务被引用时都能找到它。"""
+    if summary.thread_id == thread_id:
+        return "generated"
+    reference = summary.reference
+    if (reference.kind, reference.id) in catalog.references:
+        return "referenced"
+    if summary.task_id is not None and ("task", summary.task_id) in catalog.references:
+        return "referenced"
+    return None
+
+
 class AuditQueryService:
     """从领域记录读取成果和来源。目录按范围筛选，详情可沿输入引用跨会话追溯。"""
 
@@ -57,12 +70,9 @@ class AuditQueryService:
         self,
         scope: AuditScope,
         *,
-        category: str = "",
-        search: str = "",
+        filters: OutputFilter | None = None,
         limit: int = 50,
-        task_id: int | None = None,
         offset: int = 0,
-        membership: AuditMembership | None = None,
     ) -> list[AuditSummary]:
         """先按生成或引用关系归类，再筛选和分页。项目与全局目录只展示生成关系。"""
         if scope is CatalogScope.EMPTY:
@@ -72,28 +82,19 @@ class AuditQueryService:
             catalog = self._repository.catalog(session, thread_id, details=False)
 
         summaries = []
-        term = search.strip().casefold()
         for reference in self._outputs(catalog):
             summary = _summary(catalog, reference)
             if isinstance(scope, ProjectScope):
                 thread = catalog.threads.get(summary.thread_id) if summary.thread_id is not None else None
                 if thread is None or thread.project_id != scope.project_id:
                     continue
-            elif isinstance(scope, ThreadScope) and summary.thread_id != scope.thread_id:
-                if (reference.kind, reference.id) not in catalog.references and (
-                    summary.task_id is None or ("task", summary.task_id) not in catalog.references
-                ):
+            elif isinstance(scope, ThreadScope):
+                membership = _thread_membership(catalog, summary, scope.thread_id)
+                if membership is None:
                     continue
-                summary.membership = "referenced"
-            if membership is not None and summary.membership != membership:
-                continue
-            if category and summary.category != category:
-                continue
-            if task_id is not None and summary.task_id != task_id:
-                continue
-            if term not in f"{summary.title} {reference.key}".casefold():
-                continue
-            summaries.append(summary)
+                summary.membership = membership
+            if filters is None or filters.matches(summary):
+                summaries.append(summary)
         summaries.sort(key=lambda item: (item.created_at, item.reference.key), reverse=True)
         start = max(0, offset)
         return summaries[start : start + max(1, limit)]
@@ -380,11 +381,7 @@ class AuditExplanationService:
             if thread_id not in catalog.threads:
                 raise NotFoundError("The authoring conversation no longer exists.")
             summary = _summary(catalog, reference)
-            if (
-                summary.thread_id != thread_id
-                and (reference.kind, reference.id) not in catalog.references
-                and ("task", summary.task_id) not in catalog.references
-            ):
+            if _thread_membership(catalog, summary, thread_id) is None:
                 raise ValidationError(f"'{reference.key}' is not associated with this conversation.")
             if summary.status in {"pending", "running"}:
                 raise ValidationError("Wait for this task to finish before interpreting its result.")

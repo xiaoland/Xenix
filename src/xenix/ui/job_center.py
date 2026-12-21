@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..exceptions import report_exception
-from ..services.audit_contracts import CatalogScope, ThreadScope
+from ..services.audit_contracts import CatalogScope, OutputFilter, ThreadScope
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
@@ -394,7 +394,7 @@ class JobCenterView(QWidget):
         if (job.domain is JobDomain.ML and source is not None and audit is not None
                 and (changed_job or not self._outputs_read.busy)):
             self._outputs_read.submit(lambda: bool(audit.list_outputs(
-                ThreadScope(source), task_id=job.raw_reference, limit=1,
+                ThreadScope(source), filters=OutputFilter(task_id=job.raw_reference), limit=1,
             )))
 
     def set_thread_id(self, thread_id: int | None) -> None:

@@ -6,7 +6,7 @@ from sqlmodel import select
 
 from xenix.exceptions import ValidationError
 from xenix.services.artifact_service import ArtifactService, RegisterArtifactInput
-from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, CatalogScope, ExecutionOrigin, ThreadScope
+from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, CatalogScope, ExecutionOrigin, OutputFilter, ThreadScope
 from xenix.services.audit_service import AuditExplanationService, AuditQueryService
 from xenix.services.job_service import JobQueryService
 from xenix.services.knowledge_task_query import KnowledgeTaskQueryService
@@ -306,13 +306,17 @@ def test_reused_model_explanation_is_attributed_to_new_conversation(storage, rec
     query = AuditQueryService(storage.session_factory)
     original = query.list_outputs(ThreadScope(201))
     assert [(item.reference, item.membership) for item in original] == [(recorded_model, "generated")]
-    assert query.list_outputs(ThreadScope(201), membership="referenced") == []
+    assert query.list_outputs(ThreadScope(201), filters=OutputFilter(membership="referenced")) == []
     items = query.list_outputs(ThreadScope(202))
     assert items[0].membership == "referenced"
     assert items[0].thread_id == 201
-    assert not query.list_outputs(ThreadScope(202), membership="generated", limit=1)
+    selected = OutputFilter(membership="referenced", task_id=103, category="model", search="  MoDeL: ")
+    assert query.list_outputs(ThreadScope(202), filters=selected, limit=1) == items[:1]
+    assert not query.list_outputs(ThreadScope(202), filters=selected, offset=1)
+    assert not query.list_outputs(ThreadScope(201), filters=selected)
+    assert not query.list_outputs(ThreadScope(202), filters=OutputFilter(membership="generated"), limit=1)
     assert [item.reference for item in query.list_outputs(
-        ThreadScope(202), membership="referenced", limit=1,
+        ThreadScope(202), filters=OutputFilter(membership="referenced"), limit=1,
     )] == [recorded_model]
     AuditExplanationService(storage.session_factory).explain(
         recorded_model,

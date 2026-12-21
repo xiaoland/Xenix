@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from ..exceptions import NotFoundError, report_exception
 from ..services.artifact_service import ResolvedArtifact
 from ..services.audit_contracts import (
-    AuditDetail, AuditMembership, AuditReference, AuditScope, AuditSummary, CatalogScope, ThreadScope,
+    AuditDetail, AuditMembership, AuditReference, AuditScope, AuditSummary, CatalogScope, OutputFilter, ThreadScope,
 )
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
@@ -269,9 +269,8 @@ class ResultsView(QWidget):
         membership: AuditMembership | None = None
         if isinstance(scope, ThreadScope) and task_id is None:
             membership = self._membership.currentData()
-        self._list_read.submit(lambda: self._service.list_outputs(
-            scope, category=category, search=search, limit=limit, task_id=task_id, membership=membership,
-        ))
+        filters = OutputFilter(category=category, search=search, task_id=task_id, membership=membership)
+        self._list_read.submit(lambda: self._service.list_outputs(scope, filters=filters, limit=limit))
         if not self._catalog_state.text():
             self._catalog_state.setText(self.tr("Loading results…"))
         self._list_loading = True
