@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ..data_cleaning import (
     CleanDatasetInput,
@@ -16,11 +16,7 @@ from ..data_transform import (
     DatasetSqlBinding,
     DataTransformInput,
 )
-from ..dataset_contracts import (
-    DatasetDerivationInput,
-    DatasetDerivationSourceInput,
-    PublishDatasetInput,
-)
+from ..dataset_contracts import PublishDatasetInput
 from ..dataset_publication import integrate_datasets
 from ..llm.tool_protocol import (
     ToolExecutionContext,
@@ -29,6 +25,7 @@ from ..llm.tool_protocol import (
 from ..llm.xenix_table_text import render_xenix_table_tool_result
 from ..ml_service import CreateColumnBindingInput
 from ..text_resources import stage_text_resources
+from ._data_derivation import dataset_derivation
 from ._tool_common import raise_if_cancelled
 from .tool_inputs import (
     DataCleanInput,
@@ -77,20 +74,14 @@ class DataTools:
         context: ToolExecutionContext,
     ) -> ToolSuccess[TableResult[DatasetReceipt]]:
         raise_if_cancelled(context)
-        source = DatasetDerivationInput(
-            operation_name="data.integrate",
-            agent_explanation=input_data.explanation,
-            inputs=[DatasetDerivationSourceInput(dataset_id=key) for key in input_data.dataset_ids],
-            parameters_payload=input_data.model_dump(mode="json", exclude={"dataset_ids", "explanation"}, exclude_none=True),
-        )
-        payload = self._register_generated_dataset_result(
-            context,
-            output_path=integrate_datasets(self._paths, self._dataset_service, source),
+        source = dataset_derivation(input_data, context)
+        payload = self._publish(PublishDatasetInput(
+            output_path=integrate_datasets(self._paths, self._dataset_service, source).resolve(),
             name=input_data.name or "Integrated dataset",
             summary="Integrated dataset created.",
             derivation=source,
             metadata_payload={"input_dataset_ids": input_data.dataset_ids},
-        )
+        ))
         payload["input_dataset_ids"] = input_data.dataset_ids
         return self._tabular_tool_success("data.integrate", payload)
 
@@ -128,28 +119,16 @@ class DataTools:
         clean_result = self._data_cleaning_service.clean_dataset(clean_input)
         row_count_before = clean_result.report["row_count_before"]
         row_count_after = clean_result.report["row_count_after"]
-        payload = self._register_generated_dataset_result(
-            context,
-            output_path=Path(clean_result.output_path),
+        payload = self._publish(PublishDatasetInput(
+            output_path=Path(clean_result.output_path).resolve(),
             name=name,
             summary=(
                 f"Whole-Dataset cleaned result created. Rows: {row_count_before} -> {row_count_after}. "
                 "This business transformation is not holdout-safe learned model preparation."
             ),
-            derivation=DatasetDerivationInput(
-                operation_name="data.clean",
-                agent_explanation=input_data.explanation,
-                inputs=[
-                    DatasetDerivationSourceInput(dataset_id=dataset.id, alias="input")
-                ],
-                parameters_payload=input_data.model_dump(
-                    mode="json",
-                    exclude={"dataset_id", "explanation"},
-                    exclude_none=True,
-                ),
-            ),
+            derivation=dataset_derivation(input_data, context),
             metadata_payload={"cleaning_report": clean_result.report},
-        )
+        ))
         payload["row_count_before"] = row_count_before
         payload["row_count_after"] = row_count_after
         payload["source_dataset_id"] = dataset.id
@@ -164,13 +143,8 @@ class DataTools:
         context: ToolExecutionContext,
     ) -> ToolSuccess[CleaningMetadata]:
         raise_if_cancelled(context)
-        groups: list[str] = (
-            list(input_data.groups)
-            if input_data.groups is not None
-            else []
-        )
-        payload = cleaning_operation_metadata(groups)
-        return ToolSuccess(value=payload)
+        groups: list[str] = list(input_data.groups or [])
+        return ToolSuccess(value=cleaning_operation_metadata(groups))
 
     def tokenize(
         self,
@@ -198,45 +172,14 @@ class DataTools:
             )
         )
         row_count = tokenize_result.report["output_row_count"]
-        payload = self._register_generated_dataset_result(
-            context,
-            output_path=Path(tokenize_result.output_path),
+        payload = self._publish(PublishDatasetInput(
+            output_path=Path(tokenize_result.output_path).resolve(),
             name=name,
             summary=f"Tokenized dataset created. Rows: {row_count}.",
-            derivation=DatasetDerivationInput(
-                operation_name="data.tokenize",
-                agent_explanation=input_data.explanation,
-                inputs=[
-                    DatasetDerivationSourceInput(dataset_id=dataset.id, alias="input"),
-                    *[
-                        DatasetDerivationSourceInput(
-                            dataset_id=dataset_id,
-                            alias="custom_dictionary",
-                        )
-                        for dataset_id in input_data.custom_dictionary_dataset_ids
-                    ],
-                    *[
-                        DatasetDerivationSourceInput(
-                            dataset_id=dataset_id,
-                            alias="stopwords",
-                        )
-                        for dataset_id in input_data.stopword_dataset_ids
-                    ],
-                ],
-                parameters_payload=input_data.model_dump(
-                    mode="json",
-                    exclude={
-                        "dataset_id",
-                        "custom_dictionary_dataset_ids",
-                        "stopword_dataset_ids",
-                        "explanation",
-                    },
-                    exclude_none=True,
-                ),
-            ),
-            compatibility_parent_dataset_id=dataset.id,
+            derivation=dataset_derivation(input_data, context),
+            derived_from_dataset_id=dataset.id,
             metadata_payload={"tokenization_report": tokenize_result.report},
-        )
+        ))
         payload["row_count"] = row_count
         payload["tokenization_report"] = tokenize_result.report
         return self._tabular_tool_success("data.tokenize", payload)
@@ -280,32 +223,16 @@ class DataTools:
                 column_reference=input_data.column_reference,
             )
         )
-        payload = self._register_generated_dataset_result(
-            context,
-            output_path=Path(transform_result.output_path),
+        payload = self._publish(PublishDatasetInput(
+            output_path=Path(transform_result.output_path).resolve(),
             name=name,
             summary=f"Transformed dataset created. Rows: {transform_result.row_count}.",
-            derivation=DatasetDerivationInput(
-                operation_name="data.transform",
-                inputs=[
-                    DatasetDerivationSourceInput(
-                        dataset_id=binding.dataset_id,
-                        alias=binding.alias,
-                    )
-                    for binding in bindings
-                ],
-                parameters_payload=input_data.model_dump(
-                    mode="json",
-                    exclude={"datasets", "explanation"},
-                    exclude_none=True,
-                ),
-                agent_explanation=input_data.explanation,
-            ),
+            derivation=dataset_derivation(input_data, context),
             metadata_payload={
                 "transform_report": transform_result.transform_report,
                 "input_dataset_ids": input_dataset_ids,
             },
-        )
+        ))
         payload["row_count"] = transform_result.row_count
         payload["columns"] = transform_result.columns
         payload["transform_report"] = transform_result.transform_report
@@ -366,25 +293,7 @@ class DataTools:
         )
         return ToolSuccess(value=rendered if rendered is not None else payload)
 
-    def _register_generated_dataset_result(
-        self,
-        context: ToolExecutionContext,
-        *,
-        output_path: Path,
-        name: str,
-        summary: str,
-        derivation: DatasetDerivationInput,
-        compatibility_parent_dataset_id: int | None = None,
-        metadata_payload: dict[str, Any] | None = None,
-    ) -> DatasetReceipt:
-        request = PublishDatasetInput(
-            output_path=output_path.resolve(), name=name, summary=summary,
-            derivation=derivation.model_copy(update={
-                "tool_call_message_id": context.tool_call_message_id, "origin_thread_id": context.thread_id,
-            }),
-            derived_from_dataset_id=compatibility_parent_dataset_id,
-            metadata_payload=metadata_payload or {},
-        )
+    def _publish(self, request: PublishDatasetInput) -> DatasetReceipt:
         published = self._preprocessing_worker_runner.publish(request, self._paths)
         return DatasetReceipt(
             dataset_id=published.dataset_id, artifact_id=published.artifact_id,
