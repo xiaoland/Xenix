@@ -6,7 +6,7 @@ immutable package identity, channel, runtime, and pinned release tools.
 `%LOCALAPPDATA%\Xenix` remains user-state authority and is not the Velopack
 installation root.
 
-Windows Setup must stay below 300,000,000 bytes. Knowledge OCR and the semantic search engine are separate immutable artifacts. OCR is installed when the user chooses local OCR setup. The vector engine is installed for the first eligible index operation, a search requiring a matching existing index, or replay of an older Arrow-backed evaluation sample.
+Packaging reports the exact Windows Setup size and warns at 300,000,000 bytes for both editions. The target is advisory. Publication still verifies file lengths and hashes against the manifest. Interactive answers ship with the desktop for offline use. Knowledge OCR and the semantic search engine are separate immutable artifacts. OCR is installed when the user chooses local OCR setup. The vector engine is installed for the first eligible index operation, a search requiring a matching existing index, or replay of an older Arrow-backed evaluation sample.
 
 ## Promotion and Release Authority
 

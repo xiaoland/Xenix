@@ -95,8 +95,8 @@ def main() -> int:
     prune_missing_assets(output)
     for setup in output.glob("*-Setup.exe"):
         print(f"Windows Setup: {setup.name} ({setup.stat().st_size:,} bytes)")
-        if args.edition == "consumer" and setup.stat().st_size >= 300_000_000:
-            raise RuntimeError("Consumer Setup must be smaller than 300,000,000 bytes.")
+        if setup.stat().st_size >= 300_000_000:
+            print("::warning::Windows Setup reached the 300 MB size target. Review the bundled components.")
     return 0
 
 

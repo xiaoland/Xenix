@@ -34,7 +34,6 @@ FEED_PUBLICATION_ORDER = (
 MANIFEST_SCHEMA_VERSION = 4
 RELEASE_PROTOCOL_VERSION = 1
 ARTIFACT_TYPES = {"desktop_release", "update_feed", "knowledge_ocr_runtime", "knowledge_vector_runtime"}
-SETUP_SIZE_LIMIT = 300_000_000
 _COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 _STABLE_SEMVER_PATTERN = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
@@ -226,10 +225,6 @@ def partition_artifacts(
     ]
     if len(setups) != 1:
         raise RuntimeError("Release must contain exactly one Windows Setup.")
-    if setups[0]["bytes"] >= SETUP_SIZE_LIMIT:
-        raise RuntimeError(
-            f"Windows Setup is {setups[0]['bytes']} bytes, must be smaller than {SETUP_SIZE_LIMIT} bytes."
-        )
     if set(feeds) != FEED_NAMES or any(
         item["type"] != "update_feed" for item in feeds.values()
     ):
