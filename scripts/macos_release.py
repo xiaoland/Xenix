@@ -4,7 +4,7 @@ from __future__ import annotations
 import base64
 from collections.abc import Mapping
 
-from scripts.release_urls import public_url
+from scripts.release_urls import public_url, validate_consumer_api
 
 EDITIONS = ("self-hosted", "consumer")
 ARCHITECTURES = ("arm64", "x86_64")
@@ -25,7 +25,7 @@ def sparkle_settings(env: Mapping[str, str], edition: str, arch: str, consumer_u
         if public and not env.get("XENIX_MAC_SIGN_IDENTITY", "").startswith("Developer ID Application: "):
             raise ValueError("Public macOS builds require a Developer ID Application identity")
         if edition == "consumer":
-            public_url(consumer_url)
+            validate_consumer_api(consumer_url, env if preview else {})
     key = env.get("XENIX_SPARKLE_PUBLIC_KEY", "").strip()
     if not key and not (public or preview):
         return {}

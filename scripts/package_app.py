@@ -318,10 +318,10 @@ def main() -> int:
         consumer_url = normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
         release_environment["RELEASES_OSS_PUBLIC_URL"] = os.environ.get("XENIX_CONSUMER_UPDATE_FEED", "")
         if sys.platform == "win32" and os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
-            from scripts.release_urls import public_url
+            from scripts.release_urls import public_url, validate_consumer_api
             from scripts.windows_release import windows_release
 
-            public_url(consumer_url)
+            validate_consumer_api(consumer_url, os.environ)
             origin = public_url(os.environ.get("RELEASES_OSS_PUBLIC_URL", ""))
             target = windows_release(args.edition)
             release_environment["RELEASES_OSS_PUBLIC_URL"] = f"{origin}/{target.subdirectory}".rstrip("/")

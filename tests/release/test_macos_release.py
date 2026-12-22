@@ -131,7 +131,7 @@ def test_sparkle_signatures_with_disposable_key(tmp_path):
         key.public_key().verify(signature, b"tampered")
 
 
-def test_preview_needs_production_api_and_sparkle_but_no_apple_identity():
+def test_preview_requires_explicit_api_and_sparkle_but_no_apple_identity():
     env = {
         "XENIX_MAC_PREVIEW_BUILD": "1",
         "XENIX_SPARKLE_PUBLIC_KEY": PUBLIC_KEY,
@@ -147,6 +147,13 @@ def test_preview_needs_production_api_and_sparkle_but_no_apple_identity():
             sparkle_settings(env | {key: ""}, "consumer", "arm64", api)
     with pytest.raises(ValueError):
         sparkle_settings(env, "consumer", "arm64", "http://127.0.0.1:8788")
+    local = "http://127.0.0.1:8788"
+    rehearsal = {"XENIX_LOCAL_API_PREVIEW": "1", "XENIX_CONSUMER_API_URL": local}
+    assert sparkle_settings(env | rehearsal, "consumer", "arm64", local)["SUEnableAutomaticChecks"]
+    with pytest.raises(ValueError):
+        sparkle_settings(ENV | rehearsal, "consumer", "arm64", local)
+    with pytest.raises(ValueError):
+        sparkle_settings(env | rehearsal, "consumer", "arm64", "http://127.0.0.1:9000")
     with pytest.raises(ValueError):
         sparkle_settings(env, "self-hosted", "arm64", api)
 

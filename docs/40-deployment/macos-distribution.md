@@ -53,7 +53,7 @@ done
 
 预览版通过 [Native Release](../../.github/workflows/native-release.yml) 的版本标签和主线检查。应用使用临时签名，Sparkle 用长期 Ed25519 密钥验证更新源和镜像。首次打开可能需要在「系统设置 → 隐私与安全性」中选择「仍要打开」。下载页提供 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。出现损坏或恶意软件警告时应停止安装。
 
-1. 在受保护的 `native-release` 环境中配置 `XENIX_CONSUMER_API_URL`、`RELEASES_OSS_PUBLIC_URL`、OSS 凭据、`XENIX_SPARKLE_PUBLIC_KEY` 和 Secret `XENIX_SPARKLE_PRIVATE_KEY`。密钥生成和备份见下节。禁止使用日常 CI 的一次性密钥或本地 API 地址。
+1. 在受保护的 `native-release` 环境中配置 `XENIX_CONSUMER_API_URL`、`RELEASES_OSS_PUBLIC_URL`、OSS 凭据、`XENIX_SPARKLE_PUBLIC_KEY` 和 Secret `XENIX_SPARKLE_PRIVATE_KEY`。密钥生成和备份见下节。禁止使用日常 CI 的一次性密钥。仅在验证分发链路且线上账号服务未开放时，可使用 [本地 API 预览配置](windows-distribution.md#本地-api-预览)。
 2. 设置仓库变量 `XENIX_MAC_PREVIEW_ENABLED=true`。同时启用 `XENIX_MAC_RELEASE_ENABLED` 时只执行正式发布。两个架构都要通过原生测试、打包冒烟和离线重启。
 3. [发布脚本](../../scripts/publish_macos.py) 的 `--preview` 只接受两个消费版镜像。它只读挂载并验证应用标识、签名、版本、架构、更新源和内置公钥，签署并校验 DMG 和 appcast，验证已有更新源的签名后依次发布不可变镜像、下载别名、更新源。挂载使用系统默认临时目录，避免将 `TMPDIR` 指向拒绝挂载的外置卷。已公证的更新源不能被预览包覆盖。
 4. 使用作业摘要中的 `XENIX_CONSUMER_MAC_PREVIEW_URL` 配置网站，指向 `RELEASES_OSS_PUBLIC_URL` 下的 `macos/consumer` 目录。部署网站后，后续升级沿用同一地址。设备按自己的架构获取 `<arch>/appcast.xml`。

@@ -44,6 +44,10 @@ contains this supported workflow/protocol. The local preflight is mandatory:
 tagging a pre-protocol commit can produce no remote workflow run rather than a
 remote rejection.
 
+## 本地 API 预览
+
+仅在官网明确说明账号服务未开放的分发演练中，将受保护环境的 `XENIX_LOCAL_API_PREVIEW` 设为 `1`，同时显式设置 `XENIX_CONSUMER_API_URL=http://127.0.0.1:8788`。此地址指向用户自己的机器，仅限 Windows 消费版和未公证的 Mac 消费版，更新源仍要求公网 HTTPS。发布完成即移除预览开关。上线账号服务时设置公网 HTTPS 地址，发布新版本并更新官网提示。
+
 ## One-Tag Release Procedure
 
 ### Select and review the release

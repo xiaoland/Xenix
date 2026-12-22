@@ -119,7 +119,8 @@ def test_failed_freeze_keeps_release_settings_and_timestamps_out_of_source(tmp_p
     assert main.stat().st_mtime_ns == before
 
 
-def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch):
+@pytest.mark.parametrize("rehearsal", [True, False])
+def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, rehearsal):
     import runpy
     from types import SimpleNamespace
 
@@ -138,7 +139,10 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch):
     with pytest.raises(ValueError, match="public HTTPS"):
         package_app.main()
 
-    monkeypatch.setenv("XENIX_CONSUMER_API_URL", "https://api.example.invalid")
+    if rehearsal:
+        monkeypatch.setenv("XENIX_LOCAL_API_PREVIEW", "1")
+    else:
+        monkeypatch.setenv("XENIX_CONSUMER_API_URL", "https://api.example.invalid")
     monkeypatch.setattr(package_app, "_stage_sources", lambda *_: None)
     monkeypatch.setattr(package_app, "_prepare_knowledge_ocr_catalog", lambda *a, **kw: None)
     monkeypatch.setattr(package_app, "_write_windows_version_info", lambda *a, **kw: None)

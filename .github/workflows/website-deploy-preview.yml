@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   deploy-preview:
+    if: vars.XENIX_CONSUMER_DOWNLOAD_URL != ''
     runs-on: ubuntu-latest
     environment: preview
     defaults:

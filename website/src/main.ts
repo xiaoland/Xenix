@@ -114,6 +114,7 @@ app.innerHTML = `
       <div class="download-copy">
         <h2 id="download-title">获取软件</h2>
         <p id="download-platforms" aria-live="polite">正在查询可下载的版本…</p>
+        <p>当前版本可在本地使用。账号登录、购买和云端模型服务暂未开放。</p>
         <div class="mac-guide" hidden>
           <p>Mac 预览版尚未通过 Apple 公证，首次打开可能需要手动允许。安装后，应用会自动检查更新。</p>
           <details>

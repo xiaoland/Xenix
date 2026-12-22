@@ -30,7 +30,7 @@ polars_datas = (
 )
 skill_catalog = src_root / "xenix" / "services" / "agent" / "skills" / "catalog.json"
 prepared = project_root / ".runtime" / "answer-ui"
-answer_runtime = [
+answer_runtime = [] if macos else [
     (str(prepared / "worker.cjs"), "xenix/answer-ui"),
     (str(prepared / "node_modules"), "xenix/answer-ui/node_modules"),
 ]

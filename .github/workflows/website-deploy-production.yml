@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   deploy-production:
+    if: vars.XENIX_CONSUMER_DOWNLOAD_URL != '' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: production
     defaults:
