@@ -15,12 +15,17 @@ from xenix.services.audit_contracts import (
     AuditFile,
     AuditInput,
     AuditReference,
+    AuditScope,
     AuditSummary,
+    OutputFilter,
+    CatalogScope,
+    ThreadScope,
 )
 from xenix.services.job_service import JobDomain, JobItem, JobStatus
 from xenix.services.ml.contracts import TaskLogEntry
-from xenix.ui.audit_center import AuditCenterDialog
-from xenix.ui.job_center import JobCenterDialog
+from xenix.ui.job_center import JobCenterView
+from xenix.ui.results_view import ResultsView
+from xenix.ui.workbench_inspector import WorkbenchInspector
 
 from .contracts import ScenarioHandle, ScenarioSpec
 
@@ -31,9 +36,30 @@ class SyntheticAudit:
     def __init__(self, variant="model-explained"):
         self.variant = variant
         self.fail = False
+        self.details = self._base_evidence()
+        if variant == "awaiting-interpretation":
+            self.details["model:105"].explanations = []
+        if variant == "history-incomplete":
+            detail = self.details["model:105"]
+            detail.summary.rationale = None
+            detail.summary.thread_available = False
+            detail.summary.thread_title = None
+            detail.explanations = []
+            detail.effective_parameters = None
+            detail.files[0].available = False
+        if variant == "wide-en":
+            detail = self.details["model:105"]
+            detail.summary.title = "Regional demand forecast"
+            detail.summary.rationale = "Start with an interpretable baseline and a fixed holdout for fair comparison."
+            detail.explanations[
+                0
+            ].text = "Average error on 20 held-out records is 12.4 units. Check high-error regions and recent promotions before using this forecast for purchasing. This does not establish future seasonal accuracy."
+
+    @staticmethod
+    def _base_evidence() -> dict[str, AuditDetail]:
         model = AuditSummary(
             reference=AuditReference(kind="model", id=105),
-            title="区域需求预测 · 线性回归",
+            title="区域需求预测（线性回归）",
             category="model",
             created_at=NOW,
             thread_id=201,
@@ -62,7 +88,7 @@ class SyntheticAudit:
             thread_available=True,
             rationale="比较各区域销量趋势，帮助发现补货节奏的差异。",
         )
-        self.details = {
+        return {
             "model:105": AuditDetail(
                 summary=model,
                 submitted_parameters={"test_size": 0.2},
@@ -115,47 +141,33 @@ class SyntheticAudit:
                 files=[AuditFile(artifact_id=110, title="趋势图.svg", available=True)],
             ),
         }
-        if variant == "awaiting-interpretation":
-            self.details["model:105"].explanations = []
-        if variant == "history-incomplete":
-            detail = self.details["model:105"]
-            detail.summary.rationale = None
-            detail.summary.thread_available = False
-            detail.summary.thread_title = None
-            detail.explanations = []
-            detail.effective_parameters = None
-            detail.files[0].available = False
-        if variant == "wide-en":
-            detail = self.details["model:105"]
-            detail.summary.title = "Regional demand forecast"
-            detail.summary.rationale = "Start with an interpretable baseline and a fixed holdout for fair comparison."
-            detail.explanations[
-                0
-            ].text = "Average error on 20 held-out records is 12.4 units. Check high-error regions and recent promotions before using this forecast for purchasing. This does not establish future seasonal accuracy."
 
-    def list_outputs(self, scope, *, category="", search="", limit=50, task_id=None):
+    def list_outputs(
+        self, scope: AuditScope, *, filters: OutputFilter | None = None, limit: int = 50, offset: int = 0,
+    ) -> list[AuditSummary]:
         if self.fail:
             raise RuntimeError("Synthetic evidence read failed")
-        if self.variant == "empty-and-error" or (not scope.all_threads and scope.thread_id is None):
+        if self.variant == "empty-and-error" or scope is CatalogScope.EMPTY:
             return []
         key = {"dataset-lineage": "dataset:102", "chart-limits": "artifact:110"}.get(self.variant, "model:105")
         items = [self.details[key].summary]
-        if scope.all_threads:
+        if self.variant == "multiple-results":
+            items += [self.details["artifact:110"].summary.model_copy(update={"task_id": 103})]
+            items += [self.details["dataset:102"].summary]
+        if self.variant == "referenced-result":
+            items += [self.details["dataset:101"].summary.model_copy(update={"thread_id": 202, "membership": "referenced"})]
+        elif scope is CatalogScope.ALL:
             items += [self.details["dataset:101"].summary]
-        return [
-            item.model_copy(deep=True)
-            for item in items
-            if (not category or item.category == category)
-            and search.casefold() in item.title.casefold()
-            and (task_id is None or item.task_id == task_id)
-        ][:limit]
+        start = max(0, offset)
+        selected = [item for item in items if filters is None or filters.matches(item)]
+        return [item.model_copy(deep=True) for item in selected[start : start + max(1, limit)]]
 
     def get_detail(self, reference, *, thread_id=None):
         return self.details[reference.key].model_copy(deep=True)
 
 
 class SyntheticJobs:
-    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=None):
+    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=CatalogScope.ALL):
         base = JobItem(
             reference="ml:103",
             raw_reference=103,
@@ -203,9 +215,8 @@ class SyntheticJobs:
             item
             for item in items
             if (
-                scope is None
-                or scope.all_threads
-                or (scope.thread_id is not None and item.thread_id == scope.thread_id)
+                scope is CatalogScope.ALL
+                or (isinstance(scope, ThreadScope) and item.thread_id == scope.thread_id)
             )
             and (domain is None or item.domain == domain)
             and (status is None or item.status == status)
@@ -240,30 +251,36 @@ def _translate(dialog, locale="zh_CN"):
 
 
 def build_audit(_context, *, variant):
-    dialog = AuditCenterDialog(service=SyntheticAudit(variant), thread_id=201)
+    view = ResultsView(service=SyntheticAudit(variant), preview=lambda *_: None, thread_id=201)
+    if variant != "empty-and-error":
+        reference = {
+            "dataset-lineage": AuditReference(kind="dataset", id=102),
+            "chart-limits": AuditReference(kind="artifact", id=110),
+        }.get(variant, AuditReference(kind="model", id=105))
+        view.focus_reference(reference)
     return ScenarioHandle(
-        dialog,
-        lambda: not dialog._list_loading and not dialog._detail_loading,
-        _translate(dialog, "en_US" if variant == "wide-en" else "zh_CN"),
+        view,
+        lambda: not view._list_loading and not view._detail_loading,
+        _translate(view, "en_US" if variant == "wide-en" else "zh_CN"),
     )
 
 
 def build_jobs(_context, *, variant):
     service = SyntheticJobs()
-    dialog = JobCenterDialog(service, ml_service=service, thread_id=201)
+    view = JobCenterView(
+        service, ml_service=service, thread_id=None if variant == "session-and-global" else 201,
+    )
     if variant == "running-and-failed":
-        dialog._focus_reference = "ml:106"
-    if variant == "session-and-global":
-        dialog._scope_filter.setCurrentIndex(1)
-    return ScenarioHandle(dialog, lambda: dialog._load is None and not dialog._details_read.busy, _translate(dialog))
+        view.focus_task(106)
+    return ScenarioHandle(view, lambda: not view.loading, _translate(view))
 
 
 AUDIT_SCENARIOS = tuple(
     ScenarioSpec(
         id=f"audit.{variant}",
-        title=f"Audit · {variant}",
-        description="Production Audit Center with synthetic recorded evidence.",
-        viewport_width=800 if variant == "compact-zh" else 1280 if variant == "wide-en" else 1100,
+        title=f"Audit ({variant})",
+        description="Production result details with synthetic recorded evidence.",
+        viewport_width=280 if variant == "compact-zh" else 420 if variant == "wide-en" else 330,
         viewport_height=600 if variant == "compact-zh" else 800 if variant == "wide-en" else 740,
         font_family="Microsoft YaHei",
         locale_name="en_US" if variant == "wide-en" else "zh_CN",
@@ -282,9 +299,9 @@ AUDIT_SCENARIOS = tuple(
 ) + tuple(
     ScenarioSpec(
         id=f"jobs.{variant}",
-        title=f"Jobs · {variant}",
+        title=f"Background tasks ({variant})",
         description="Production Job Center with scoped synthetic tasks and logs.",
-        viewport_width=1100,
+        viewport_width=330,
         viewport_height=740,
         font_family="Microsoft YaHei",
         locale_name="zh_CN",
@@ -295,37 +312,31 @@ AUDIT_SCENARIOS = tuple(
 
 
 def build_navigation(_context):
-    from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
-
     service = SyntheticJobs()
-    root = JobCenterDialog(service, ml_service=service, thread_id=201)
-    coordinator = AuxiliaryWindowCoordinator(
-        root,
-        settings_factory=lambda owner: None,
-        knowledge_factory=None,
-        job_center_factory=lambda owner: root,
-        audit_center_factory=lambda owner, thread: AuditCenterDialog(
-            service=SyntheticAudit(), thread_id=thread, parent=owner
-        ),
+    audit = SyntheticAudit()
+    artifacts = SimpleNamespace(resolve_uri=lambda _uri: SimpleNamespace(
+        absolute_path="report.txt", mime_type="text/plain",
+    ))
+    root = WorkbenchInspector(
+        audit, artifacts, SimpleNamespace(),
+        lambda owner: JobCenterView(service, ml_service=service, audit=audit, parent=owner),
     )
-    coordinator.set_thread_id(201)
-    coordinator.show_jobs()
-    root._scenario_coordinator = coordinator
-    translated_stop = _translate(root)
-
-    def stop():
-        coordinator.shutdown()
-        translated_stop()
-
-    return ScenarioHandle(root, lambda: root._load is None and not root._details_read.busy, stop)
+    root.set_context(thread_id=201, project_id=None)
+    root.task_results_requested.connect(lambda task_id, _thread: root.show_task_results(task_id))
+    root.task_requested.connect(lambda task_id, _thread: root.show_task(task_id))
+    root.show_task(103)
+    jobs = root._jobs_view
+    return ScenarioHandle(
+        root, lambda: not jobs.loading, _translate(root),
+    )
 
 
 AUDIT_SCENARIOS += (
     ScenarioSpec(
         id="centers.navigation",
         title="Center navigation",
-        description="Production coordinator routes tasks to outputs and back.",
-        viewport_width=1100,
+        description="Production inspector routes background tasks to their results and back.",
+        viewport_width=330,
         viewport_height=740,
         font_family="Microsoft YaHei",
         locale_name="zh_CN",

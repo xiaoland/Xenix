@@ -73,6 +73,120 @@ def _wait_for_evaluation_metadata(
     raise AssertionError(f"Forecast model {trained_model_id} did not receive {expected}")
 
 
+def _assert_forecast_evaluation_and_model_metadata(artifacts, fit_params, fit_payload, ml, tasks, trained_model):
+    evaluation_task_id = _wait_for_evaluation_metadata(ml, trained_model.id).evaluation_ml_task_id
+    assert evaluation_task_id is not None
+    completed_evaluation = _wait_for_terminal(tasks, evaluation_task_id)
+    assert completed_evaluation.status is MLTaskStatus.SUCCEEDED, completed_evaluation.error_summary
+    evaluation = EvaluateTaskResult.model_validate(completed_evaluation.result_payload)
+    assert evaluation.evaluation_kind is EvaluationKind.FORECASTING
+    assert evaluation.forecast_evaluation is not None
+    assert evaluation.forecast_evaluation.split.fold_identity_digest == fit_payload["forecast_split_facts"][
+        "fold_identity_digest"
+    ]
+    assert evaluation.forecast_evaluation.preparation.preparation_digest == fit_payload[
+        "forecast_preparation_facts"
+    ]["preparation_digest"]
+    assert evaluation.comparison.primary_metric_name == "mae"
+    assert evaluation.evaluation.primary_metric_name == "mae"
+    assert evaluation.baseline_evaluation.primary_metric_name == "mae"
+    assert evaluation.forecast_evaluation.intervals.coverage_guaranteed is False
+
+    evaluation_artifact = next(
+        artifact
+        for artifact in tasks.list_ml_task_artifacts(evaluation_task_id)
+        if artifact.artifact_kind is MLTaskArtifactKind.EVALUATION_REPORT
+    )
+    assert evaluation_artifact.ready_to_open is True
+    assert evaluation_artifact.artifact_id is not None
+    resolved_evaluation_artifact = artifacts.resolve_uri(
+        build_artifact_uri(evaluation_artifact.artifact_id)
+    )
+    assert resolved_evaluation_artifact.exists is True
+    assert resolved_evaluation_artifact.ready_to_open is True
+    assert resolved_evaluation_artifact.metadata_payload["ml_task_id"] == evaluation_task_id
+
+    # The completion listener publishes the model summary after the task commits.
+    metadata = _wait_for_evaluation_metadata(ml, trained_model.id, require_metrics=True)
+    assert metadata.model_family == "forecasting"
+    assert metadata.model_task_kind == "forecaster"
+    assert metadata.evaluation_kind == "forecasting"
+    assert metadata.supports_evaluation is True
+    assert metadata.supports_apply is True
+    assert metadata.apply_mode == "future_horizon"
+    assert metadata.forecast_options == {
+        "horizon": 4,
+        "seasonal_period": 4,
+        "frequency": "weekly",
+        "interval_level": 0.8,
+        "rolling_windows": 3,
+    }
+    assert metadata.evaluation_model_training_scope == "chronological_training_prefixes"
+    assert metadata.apply_model_training_scope == "all_observed_history"
+    assert metadata.evaluation_ml_task_id == evaluation_task_id
+    assert metadata.evaluation_facts_authority == "ml_task_result"
+    assert metadata.evaluation_primary_metric_name == evaluation.evaluation.primary_metric_name
+    assert metadata.training_params == fit_params
+
+
+def _assert_forecast_apply_lineage(artifacts, datasets, ml, tasks, trained_model, training_dataset):
+    apply_task = ml.apply(
+        ApplyWithFilesInput(
+            trained_model_id=trained_model.id,
+            horizon=4,
+        )
+    )
+    completed_apply = _wait_for_terminal(tasks, apply_task.id)
+    assert completed_apply.status is MLTaskStatus.SUCCEEDED, completed_apply.error_summary
+    apply_payload = completed_apply.result_payload or {}
+    assert apply_payload["source_dataset_ids"] == [training_dataset.id]
+    assert apply_payload["source_artifact_ids"] == []
+    assert apply_payload["row_count"] == 8
+    assert apply_payload["input_file_count"] == 0
+    assert apply_payload["prediction_column_name"] == "forecast"
+
+    result_dataset = datasets.get_dataset(apply_payload["result_dataset_id"])
+    assert result_dataset.derived_from_dataset_id == training_dataset.id
+    assert result_dataset.ml_task_id == apply_task.id
+    result_inspection = datasets.inspect_source_file(
+        InspectDatasetInput(source_path=result_dataset.source_path)
+    )
+    assert result_inspection.row_count == 8
+    result_frame = pd.read_parquet(result_dataset.source_path)
+    assert [column["name"] for column in apply_payload["columns"]] == result_frame.columns.tolist()
+    assert all(column["type"] for column in apply_payload["columns"])
+    assert result_frame.columns.tolist() == [
+        "region",
+        "forecast_time",
+        "forecast",
+        "lower_bound",
+        "upper_bound",
+        "model_key",
+        "interval_method",
+        "interval_level",
+        "horizon",
+    ]
+    assert result_frame[["region", "forecast_time"]].duplicated().sum() == 0
+    assert result_frame["region"].tolist() == ["north"] * 4 + ["south"] * 4
+    assert result_frame.groupby("region", sort=False)["forecast_time"].apply(list).map(
+        lambda values: values == sorted(values)
+    ).all()
+    assert (result_frame["lower_bound"] <= result_frame["forecast"]).all()
+    assert (result_frame["forecast"] <= result_frame["upper_bound"]).all()
+
+    apply_artifact = next(
+        artifact
+        for artifact in tasks.list_ml_task_artifacts(apply_task.id)
+        if artifact.artifact_kind is MLTaskArtifactKind.APPLY_RESULT
+    )
+    assert apply_artifact.artifact_id is not None
+    resolved_apply_artifact = artifacts.resolve_uri(build_artifact_uri(apply_artifact.artifact_id))
+    assert resolved_apply_artifact.exists is True
+    assert resolved_apply_artifact.metadata_payload["training_dataset_id"] == training_dataset.id
+    assert resolved_apply_artifact.metadata_payload["source_dataset_ids"] == [training_dataset.id]
+    assert resolved_apply_artifact.metadata_payload["result_dataset_id"] == result_dataset.id
+
+
 def test_holt_winters_public_lifecycle_preserves_temporal_evidence_and_lineage(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -137,115 +251,9 @@ def test_holt_winters_public_lifecycle_preserves_temporal_evidence_and_lineage(
 
     trained_model = ml.get_trained_model_by_ml_task(fit_task.id)
     assert trained_model is not None
-    evaluation_task_id = _wait_for_evaluation_metadata(ml, trained_model.id).evaluation_ml_task_id
-    assert evaluation_task_id is not None
-    completed_evaluation = _wait_for_terminal(tasks, evaluation_task_id)
-    assert completed_evaluation.status is MLTaskStatus.SUCCEEDED, completed_evaluation.error_summary
-    evaluation = EvaluateTaskResult.model_validate(completed_evaluation.result_payload)
-    assert evaluation.evaluation_kind is EvaluationKind.FORECASTING
-    assert evaluation.forecast_evaluation is not None
-    assert evaluation.forecast_evaluation.split.fold_identity_digest == fit_payload["forecast_split_facts"][
-        "fold_identity_digest"
-    ]
-    assert evaluation.forecast_evaluation.preparation.preparation_digest == fit_payload[
-        "forecast_preparation_facts"
-    ]["preparation_digest"]
-    assert evaluation.comparison.primary_metric_name == "mae"
-    assert evaluation.evaluation.primary_metric_name == "mae"
-    assert evaluation.baseline_evaluation.primary_metric_name == "mae"
-    assert evaluation.forecast_evaluation.intervals.coverage_guaranteed is False
+    _assert_forecast_evaluation_and_model_metadata(artifacts, fit_params, fit_payload, ml, tasks, trained_model)
 
-    evaluation_artifact = next(
-        artifact
-        for artifact in tasks.list_ml_task_artifacts(evaluation_task_id)
-        if artifact.artifact_kind is MLTaskArtifactKind.EVALUATION_REPORT
-    )
-    assert evaluation_artifact.ready_to_open is True
-    assert evaluation_artifact.artifact_id is not None
-    resolved_evaluation_artifact = artifacts.resolve_uri(
-        build_artifact_uri(evaluation_artifact.artifact_id)
-    )
-    assert resolved_evaluation_artifact.exists is True
-    assert resolved_evaluation_artifact.ready_to_open is True
-    assert resolved_evaluation_artifact.metadata_payload["ml_task_id"] == evaluation_task_id
-
-    # The completion listener publishes the model summary after the task commits.
-    metadata = _wait_for_evaluation_metadata(ml, trained_model.id, require_metrics=True)
-    assert metadata.model_family == "forecasting"
-    assert metadata.model_task_kind == "forecaster"
-    assert metadata.evaluation_kind == "forecasting"
-    assert metadata.supports_evaluation is True
-    assert metadata.supports_apply is True
-    assert metadata.apply_mode == "future_horizon"
-    assert metadata.forecast_options == {
-        "horizon": 4,
-        "seasonal_period": 4,
-        "frequency": "weekly",
-        "interval_level": 0.8,
-        "rolling_windows": 3,
-    }
-    assert metadata.evaluation_model_training_scope == "chronological_training_prefixes"
-    assert metadata.apply_model_training_scope == "all_observed_history"
-    assert metadata.evaluation_ml_task_id == evaluation_task_id
-    assert metadata.evaluation_facts_authority == "ml_task_result"
-    assert metadata.evaluation_primary_metric_name == evaluation.evaluation.primary_metric_name
-    assert metadata.training_params == fit_params
-
-    apply_task = ml.apply(
-        ApplyWithFilesInput(
-            trained_model_id=trained_model.id,
-            horizon=4,
-        )
-    )
-    completed_apply = _wait_for_terminal(tasks, apply_task.id)
-    assert completed_apply.status is MLTaskStatus.SUCCEEDED, completed_apply.error_summary
-    apply_payload = completed_apply.result_payload or {}
-    assert apply_payload["source_dataset_ids"] == [training_dataset.id]
-    assert apply_payload["source_artifact_ids"] == []
-    assert apply_payload["row_count"] == 8
-    assert apply_payload["input_file_count"] == 0
-    assert apply_payload["prediction_column_name"] == "forecast"
-
-    result_dataset = datasets.get_dataset(apply_payload["result_dataset_id"])
-    assert result_dataset.derived_from_dataset_id == training_dataset.id
-    assert result_dataset.ml_task_id == apply_task.id
-    result_inspection = datasets.inspect_source_file(
-        InspectDatasetInput(source_path=result_dataset.source_path)
-    )
-    assert result_inspection.row_count == 8
-    result_frame = pd.read_parquet(result_dataset.source_path)
-    assert [column["name"] for column in apply_payload["columns"]] == result_frame.columns.tolist()
-    assert all(column["type"] for column in apply_payload["columns"])
-    assert result_frame.columns.tolist() == [
-        "region",
-        "forecast_time",
-        "forecast",
-        "lower_bound",
-        "upper_bound",
-        "model_key",
-        "interval_method",
-        "interval_level",
-        "horizon",
-    ]
-    assert result_frame[["region", "forecast_time"]].duplicated().sum() == 0
-    assert result_frame["region"].tolist() == ["north"] * 4 + ["south"] * 4
-    assert result_frame.groupby("region", sort=False)["forecast_time"].apply(list).map(
-        lambda values: values == sorted(values)
-    ).all()
-    assert (result_frame["lower_bound"] <= result_frame["forecast"]).all()
-    assert (result_frame["forecast"] <= result_frame["upper_bound"]).all()
-
-    apply_artifact = next(
-        artifact
-        for artifact in tasks.list_ml_task_artifacts(apply_task.id)
-        if artifact.artifact_kind is MLTaskArtifactKind.APPLY_RESULT
-    )
-    assert apply_artifact.artifact_id is not None
-    resolved_apply_artifact = artifacts.resolve_uri(build_artifact_uri(apply_artifact.artifact_id))
-    assert resolved_apply_artifact.exists is True
-    assert resolved_apply_artifact.metadata_payload["training_dataset_id"] == training_dataset.id
-    assert resolved_apply_artifact.metadata_payload["source_dataset_ids"] == [training_dataset.id]
-    assert resolved_apply_artifact.metadata_payload["result_dataset_id"] == result_dataset.id
+    _assert_forecast_apply_lineage(artifacts, datasets, ml, tasks, trained_model, training_dataset)
 
     assert sha256(Path(training_dataset.source_path).read_bytes()).hexdigest() == source_before
     storage.engine.dispose()

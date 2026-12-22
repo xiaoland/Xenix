@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -24,15 +23,23 @@ from pydantic import (
 )
 
 from ..config import AppPaths
-from ..exceptions import ValidationError, report_exception
+from ..exceptions import report_exception
 from .ai_providers import AIProtocol as EmbeddingDialect
+from .embedding_protocol import (
+    MAX_EMBEDDING_DIMENSIONS as MAX_EMBEDDING_DIMENSIONS,
+)
+from .embedding_protocol import (
+    EmbeddingValidationError as EmbeddingValidationError,
+)
+from .embedding_protocol import (
+    parse_embeddings_response,
+)
 
 SETTINGS_FILE_NAME = "embedding_settings.json"
 EMBEDDING_SETTINGS_FILE_NAME = SETTINGS_FILE_NAME
 TEXT_PREPARATION_VERSION = "nfkc-trim-v1"
 EMBEDDING_ADAPTER_VERSION = "openai-compatible-v1"
 MAX_EMBEDDING_TEXT_CHARS = 12_000
-MAX_EMBEDDING_DIMENSIONS = 65_536
 DEFAULT_EMBEDDING_BATCH_SIZE = 20
 
 _MAX_RESPONSE_BYTES = 32 * 1024 * 1024
@@ -88,8 +95,8 @@ class EmbeddingSettings(BaseModel):
         return _normalize_base_url(value)
 
 
-class EmbeddingValidationError(ValidationError):
-    """A bounded embedding-domain failure safe to show outside the adapter."""
+class ManagedEmbeddingError(EmbeddingValidationError):
+    """A translated, account-safe gateway message containing no provider response data."""
 
 
 class EmbeddingSettingsSource(Protocol):
@@ -113,7 +120,7 @@ class EmbeddingSettingsService:
             raw_payload = self._settings_path.read_text(encoding="utf-8")
             payload = json.loads(raw_payload)
             settings = EmbeddingSettings.model_validate(payload)
-        except (OSError, UnicodeError, json.JSONDecodeError, PydanticValidationError):
+        except OSError, UnicodeError, json.JSONDecodeError, PydanticValidationError:
             invalid = True
             settings = None
         if invalid or settings is None:
@@ -132,7 +139,7 @@ class EmbeddingSettingsService:
                 validated.model_dump_json(indent=2),
                 encoding="utf-8",
             )
-        except (OSError, UnicodeError, PydanticValidationError):
+        except OSError, UnicodeError, PydanticValidationError:
             failed = True
         if failed:
             raise EmbeddingValidationError(
@@ -180,7 +187,9 @@ class EmbeddingSession(Protocol):
 
 @runtime_checkable
 class EmbeddingService(Protocol):
-    def freeze(self) -> EmbeddingSession | None: ...
+    def freeze(self) -> EmbeddingSession | None:
+        """一次构建或查询共用一个配置快照。未启用返回 None，后续设置变更从下次冻结生效。"""
+        ...
 
     def configured_profile(self) -> EmbeddingProfile | None: ...
 
@@ -214,7 +223,7 @@ class OpenAICompatibleEmbeddingService:
         return _OpenAICompatibleEmbeddingSession(
             _service=self,
             _settings=settings,
-            profile=_profile_from_settings(settings),
+            profile=embedding_profile_from_settings(settings),
         )
 
     def configured_profile(self) -> EmbeddingProfile | None:
@@ -250,7 +259,7 @@ class OpenAICompatibleEmbeddingService:
                 resolved_dimensions = len(output_batch[0])
             vectors.extend(output_batch)
 
-        profile = _profile_from_settings(settings)
+        profile = embedding_profile_from_settings(settings)
         return EmbeddingBatch(profile=profile, vectors=tuple(vectors))
 
     def _settings_snapshot(self) -> EmbeddingSettings:
@@ -304,7 +313,7 @@ class OpenAICompatibleEmbeddingService:
                 ensure_ascii=False,
                 separators=(",", ":"),
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeError):
+        except TypeError, ValueError, UnicodeError:
             pass
         if request_body is None:
             raise EmbeddingValidationError(
@@ -312,23 +321,7 @@ class OpenAICompatibleEmbeddingService:
                 error_code="embedding_request_invalid_input",
             )
 
-        headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
-        api_key = settings.api_key.strip()
-        if api_key:
-            invalid_api_key = "\r" in api_key or "\n" in api_key
-            try:
-                api_key.encode("latin-1")
-            except UnicodeError:
-                invalid_api_key = True
-            if invalid_api_key:
-                raise EmbeddingValidationError(
-                    "Embedding API key cannot be used as an HTTP credential.",
-                    error_code="embedding_api_key_invalid",
-                )
-            headers["Authorization"] = f"Bearer {api_key}"
+        headers = _request_headers(settings)
 
         http_request: urllib.request.Request | None = None
         try:
@@ -347,7 +340,7 @@ class OpenAICompatibleEmbeddingService:
                 error_code="embedding_request_invalid",
             )
         response_payload = self._post_json(http_request, timeout_seconds=settings.timeout_seconds)
-        return _parse_embeddings_response(
+        return parse_embeddings_response(
             response_payload,
             expected_count=len(texts),
             expected_dimensions=expected_dimensions,
@@ -381,7 +374,7 @@ class OpenAICompatibleEmbeddingService:
                 error_details={"status_code": status_code} if status_code is not None else None,
                 retryable=status_code in {408, 409, 425, 429, 500, 502, 503, 504},
             )
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except urllib.error.URLError, TimeoutError, OSError:
             failure = EmbeddingValidationError(
                 "Embedding provider is unavailable.",
                 error_code="embedding_provider_unavailable",
@@ -402,19 +395,35 @@ class OpenAICompatibleEmbeddingService:
                 error_code="embedding_response_invalid_size",
             )
 
-        invalid_json = False
         try:
-            decoded = raw_body.decode("utf-8")
-            payload = json.loads(decoded)
-        except (UnicodeError, ValueError, json.JSONDecodeError):
-            invalid_json = True
-            payload = None
-        if invalid_json:
+            return json.loads(raw_body.decode("utf-8"))
+        except UnicodeError, ValueError:
+            pass
+        raise EmbeddingValidationError(
+            "Embedding provider returned invalid JSON.",
+            error_code="embedding_response_invalid_json",
+        )
+
+
+def _request_headers(settings: EmbeddingSettings) -> dict[str, str]:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    api_key = settings.api_key.strip()
+    if api_key:
+        invalid_api_key = "\r" in api_key or "\n" in api_key
+        try:
+            api_key.encode("latin-1")
+        except UnicodeError:
+            invalid_api_key = True
+        if invalid_api_key:
             raise EmbeddingValidationError(
-                "Embedding provider returned invalid JSON.",
-                error_code="embedding_response_invalid_json",
+                "Embedding API key cannot be used as an HTTP credential.",
+                error_code="embedding_api_key_invalid",
             )
-        return payload
+        headers["Authorization"] = f"Bearer {api_key}"
+    return headers
 
 
 def _prepare_texts(texts: Sequence[str]) -> list[str]:
@@ -463,113 +472,18 @@ def _read_bounded_response(response: Any) -> Any:
     return response.read(_MAX_RESPONSE_BYTES + 1)
 
 
-def _parse_embeddings_response(
-    payload: Any,
-    *,
-    expected_count: int,
-    expected_dimensions: int | None,
-) -> list[tuple[float, ...]]:
-    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
-        raise EmbeddingValidationError(
-            "Embedding provider returned an invalid response shape.",
-            error_code="embedding_response_invalid_shape",
-        )
+def embedding_profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
+    """从已校验的配置生成向量空间标识。供应商标识、协议、规范化地址、模型或维度变化会使索引失配。
 
-    data = payload["data"]
-    if len(data) != expected_count:
-        raise EmbeddingValidationError(
-            "Embedding provider returned an unexpected result count.",
-            error_code="embedding_response_count_mismatch",
-            error_details={"expected_count": expected_count, "actual_count": len(data)},
-        )
-
-    by_index: dict[int, tuple[float, ...]] = {}
-    dimensions_seen: set[int] = set()
-    for item in data:
-        if not isinstance(item, dict):
-            raise EmbeddingValidationError(
-                "Embedding provider returned an invalid result item.",
-                error_code="embedding_response_invalid_item",
-            )
-
-        index = item.get("index")
-        if (
-            not isinstance(index, int)
-            or isinstance(index, bool)
-            or index < 0
-            or index >= expected_count
-            or index in by_index
-        ):
-            raise EmbeddingValidationError(
-                "Embedding provider returned an invalid result index.",
-                error_code="embedding_response_invalid_index",
-            )
-
-        raw_vector = item.get("embedding")
-        if not isinstance(raw_vector, list) or not raw_vector:
-            raise EmbeddingValidationError(
-                "Embedding provider returned an invalid vector.",
-                error_code="embedding_response_invalid_vector",
-            )
-
-        vector: list[float] = []
-        for coordinate in raw_vector:
-            if not isinstance(coordinate, (int, float)) or isinstance(coordinate, bool):
-                raise EmbeddingValidationError(
-                    "Embedding provider returned a non-numeric vector.",
-                    error_code="embedding_response_invalid_vector_type",
-                )
-            try:
-                numeric_coordinate = float(coordinate)
-            except (OverflowError, TypeError, ValueError):
-                raise EmbeddingValidationError(
-                    "Embedding provider returned a non-numeric vector.",
-                    error_code="embedding_response_invalid_vector_type",
-                ) from None
-            if not math.isfinite(numeric_coordinate):
-                raise EmbeddingValidationError(
-                    "Embedding provider returned a non-finite vector.",
-                    error_code="embedding_response_non_finite",
-                )
-            vector.append(numeric_coordinate)
-
-        normalized_vector = tuple(vector)
-        by_index[index] = normalized_vector
-        dimensions_seen.add(len(normalized_vector))
-
-    if len(dimensions_seen) != 1:
-        raise EmbeddingValidationError(
-            "Embedding provider returned mixed vector dimensions.",
-            error_code="embedding_response_mixed_dimensions",
-        )
-    actual_dimensions = next(iter(dimensions_seen))
-    if actual_dimensions > MAX_EMBEDDING_DIMENSIONS:
-        raise EmbeddingValidationError(
-            "Embedding provider returned an oversized vector.",
-            error_code="embedding_response_dimension_too_large",
-            error_details={"maximum_dimensions": MAX_EMBEDDING_DIMENSIONS},
-        )
-    if expected_dimensions is not None and actual_dimensions != expected_dimensions:
-        raise EmbeddingValidationError(
-            "Embedding provider returned an unexpected vector dimension.",
-            error_code="embedding_response_dimension_mismatch",
-            error_details={
-                "expected_dimensions": expected_dimensions,
-                "actual_dimensions": actual_dimensions,
-            },
-        )
-
-    return [by_index[index] for index in range(expected_count)]
-
-
-def _profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
+    标识包含适配器、编码、指纹格式和文本预处理版本，排除密钥、超时、批量大小和启用开关。
+    """
     fingerprint_payload = {
         "schema": _PROFILE_SCHEMA,
         "adapter_version": EMBEDDING_ADAPTER_VERSION,
-        "provider_key": unicodedata.normalize("NFKC", settings.provider_key).strip(),
+        "provider_key": settings.provider_key,
         "dialect": settings.dialect.value,
-        "base_url": _normalize_base_url(settings.base_url),
-        "model": unicodedata.normalize("NFKC", settings.model).strip(),
+        "base_url": settings.base_url,
+        "model": settings.model,
         "dimensions": settings.dimensions,
         "encoding_format": _ENCODING_FORMAT,
         "text_preparation_version": TEXT_PREPARATION_VERSION,
@@ -586,13 +500,6 @@ def _profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
         dimensions=settings.dimensions,
         profile_fingerprint=sha256(encoded).hexdigest(),
     )
-
-
-def embedding_profile_from_settings(settings: EmbeddingSettings) -> EmbeddingProfile:
-    """Return the non-secret vector-space identity for validated settings."""
-
-    validated = EmbeddingSettings.model_validate(settings)
-    return _profile_from_settings(validated)
 
 
 def _embeddings_endpoint(base_url: str) -> str:

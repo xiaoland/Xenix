@@ -5,6 +5,7 @@ import math
 import pandas as pd
 
 from .ml.recommendation_evidence import (
+    RatingColumns,
     RecommendationEngineConfig,
     fit_recommendation_engine,
     recompute_recommendation_evaluation,
@@ -31,10 +32,7 @@ def run_recommendation_packaged_smoke() -> None:
 
     fitted = fit_recommendation_engine(
         pd.DataFrame(rows),
-        user_column="account",
-        item_column="product",
-        rating_column="rating",
-        time_column="event_time",
+        columns=RatingColumns(user="account", item="product", rating="rating", time="event_time"),
         source_dataset_snapshot_digest="packaged-recommendation-smoke",
         config=RecommendationEngineConfig(
             top_k=2,

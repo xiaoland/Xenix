@@ -71,8 +71,8 @@ class AssociationRulesModelService(ModelServiceBase):
     @classmethod
     def fit(cls, request: FitTaskRequest, task_dir: Path) -> FitTaskResult:
         dataframe = load_dataset(Path(request.dataset_source_path))
-        item_columns = _role_columns(request.train_role_bindings, "item")
-        transactions = _transactions_from_columns(dataframe, item_columns)
+        item_columns = request.columns_for("item")
+        transactions = [basket for _, basket in _numbered_transactions(dataframe, item_columns)]
         params = cls.validate_params(request.manual_training.params)
         rules = cls._mine_rules(transactions, params)
 
@@ -132,8 +132,7 @@ class AssociationRulesModelService(ModelServiceBase):
                 raise ValidationError(
                     f"Apply input '{input_file.file_name}' is missing required columns: {', '.join(missing)}."
                 )
-            transactions = _transactions_from_columns(dataframe, item_columns)
-            for row_index, basket in enumerate(transactions, start=1):
+            for row_index, basket in _numbered_transactions(dataframe, item_columns):
                 basket_set = set(basket)
                 candidates = [
                     rule
@@ -274,21 +273,14 @@ class MlxtendAssociationRulesService(AssociationRulesModelService):
         return _rules_frame(rows)
 
 
-def _role_columns(role_bindings: list[dict[str, Any]], role: str) -> list[str]:
-    for binding in role_bindings:
-        if binding.get("role") == role and isinstance(binding.get("columns"), list):
-            return [str(column) for column in binding["columns"]]
-    return []
-
-
-def _transactions_from_columns(dataframe: pd.DataFrame, item_columns: list[str]) -> list[list[str]]:
+def _numbered_transactions(dataframe: pd.DataFrame, item_columns: list[str]) -> list[tuple[int, list[str]]]:
     if not item_columns:
         raise ValidationError("Association rules require at least one item column.")
     missing = [column for column in item_columns if column not in dataframe.columns]
     if missing:
         raise ValidationError(f"Association item columns are missing: {', '.join(missing)}.")
-    transactions: list[list[str]] = []
-    for row in dataframe.loc[:, item_columns].itertuples(index=False, name=None):
+    transactions: list[tuple[int, list[str]]] = []
+    for row_number, row in enumerate(dataframe.loc[:, item_columns].itertuples(index=False, name=None), start=1):
         basket: list[str] = []
         seen: set[str] = set()
         for value in row:
@@ -300,7 +292,7 @@ def _transactions_from_columns(dataframe: pd.DataFrame, item_columns: list[str])
             basket.append(item)
             seen.add(item)
         if basket:
-            transactions.append(basket)
+            transactions.append((row_number, basket))
     if not transactions:
         raise ValidationError("Association rules require at least one non-empty transaction.")
     return transactions

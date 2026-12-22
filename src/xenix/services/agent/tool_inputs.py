@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
+from ..analysis_graph.contracts import GraphSpec
 from ..analysis_profile import (
     DEFAULT_CORRELATION_COLUMN_LIMIT,
     DEFAULT_NUMERIC_SUMMARY_LIMIT,
@@ -19,8 +20,10 @@ from ..analysis_profile import (
     MAX_NUMERIC_SUMMARY_LIMIT,
     MAX_PROFILE_FIELD_LIMIT,
 )
-from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS
-from ..audit_contracts import ExplanationText
+from ..cleaning.contracts import CleanOperation
+from ..data_tokenization_contracts import TOKEN_OUTPUT_DESCRIPTION, TextResourceSelection, TokenOutput
+from ..knowledge_service import MAX_KNOWLEDGE_QUERY_CHARS, LookupMode
+from ..audit_contracts import ExecutionRationale
 
 
 RequiredString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -35,76 +38,14 @@ class AgentToolInput(BaseModel):
 
 
 class DataIntegrateInput(AgentToolInput):
-    explanation: ExplanationText = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
+    explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_ids: Annotated[list[PositiveInt], Field(min_length=2)]
     name: OptionalString | None = None
 
 
-class WordCloudSpec(AgentToolInput):
-    title: str | None = None
-    word_field: str | None = Field(
-        default=None,
-        description="Term column; defaults to word.",
-    )
-    count_field: str | None = Field(
-        default=None,
-        description="Positive frequency column; defaults to count.",
-    )
-    top_n: Annotated[int, Field(ge=20, le=80)] | None = Field(
-        default=None,
-        description="Number of top terms; defaults to 80.",
-    )
-    width: Annotated[int, Field(ge=200, le=1600)] | None = Field(
-        default=None,
-        description="Width in pixels.",
-    )
-    height: Annotated[int, Field(ge=160, le=1200)] | None = Field(
-        default=None,
-        description="Height in pixels.",
-    )
-    prefer_horizontal: Annotated[float, Field(ge=0.8, le=1.0)] | None = Field(
-        default=None,
-        description="Horizontal term fraction; defaults to 0.85.",
-    )
-    font_size_range: Annotated[list[float], Field(min_length=2, max_length=2)] | None = Field(
-        default=None,
-        description="[min, max] font size; defaults to [12, 56], or [10, 42] for dense clouds.",
-    )
-    color_mode: Literal["rank_tier", "field"] | None = Field(
-        default=None,
-        description="rank_tier colors by frequency; field colors by an existing category column.",
-    )
-    color_field: str | None = Field(
-        default=None,
-        description="Category column required for field coloring.",
-    )
-    palette: list[str] | None = Field(
-        default=None,
-        description="Colors for rank tiers or categories.",
-    )
-
-
-class AnalysisGraphInput(AgentToolInput):
-    explanation: ExplanationText = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
+class AnalysisGraphInput(GraphSpec, AgentToolInput):
+    explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_id: PositiveInt
-    spec: dict[str, Any] | None = Field(
-        default=None,
-        description=(
-            "Vega-Lite JSON. Xenix supplies data; omit data and datasets."
-        ),
-    )
-    wordcloud_spec: WordCloudSpec | None = Field(
-        default=None,
-        description=(
-            "Word cloud from term-frequency columns, not raw sentences. Use exactly one of spec or wordcloud_spec."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def _exactly_one_graph_mode(self) -> AnalysisGraphInput:
-        if (self.spec is None) == (self.wordcloud_spec is None):
-            raise ValueError("analysis.graph requires exactly one of spec or wordcloud_spec.")
-        return self
 
 
 class AnalysisProfileInput(AgentToolInput):
@@ -128,21 +69,11 @@ class AnalysisProfileInput(AgentToolInput):
     )
 
 
-class CleaningOperationInput(AgentToolInput):
-    operation: RequiredString = Field(description="Operation name from data.clean.metadata.")
-    params: dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "Operation parameters for the current intermediate table. Select columns by names or indexes, not both."
-        ),
-    )
-
-
 class DataCleanInput(AgentToolInput):
-    explanation: ExplanationText = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
+    explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_id: PositiveInt
     name: OptionalString | None = None
-    operations: list[CleaningOperationInput] = Field(
+    operations: list[CleanOperation] = Field(
         default_factory=list,
         description="Runs left-to-right on the preceding operation's result.",
     )
@@ -152,8 +83,8 @@ class DataCleanMetadataInput(AgentToolInput):
     groups: list[RequiredString] | None = None
 
 
-class DataTokenizeInput(AgentToolInput):
-    explanation: ExplanationText = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
+class DataTokenizeInput(TextResourceSelection, AgentToolInput):
+    explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     dataset_id: PositiveInt
     name: OptionalString | None = None
     text_column: RequiredString | None = Field(
@@ -172,29 +103,12 @@ class DataTokenizeInput(AgentToolInput):
         default=None,
         description="Zero-based source-column positions for identifiers.",
     )
-    output: Literal["token_text", "token_rows"] = Field(
-        default="token_text",
-        description="token_text appends segmented text to source rows; token_rows emits one token per row.",
-    )
+    output: TokenOutput = Field(default="token_text", description=TOKEN_OUTPUT_DESCRIPTION)
     tokenizer_profile: Literal["zh_business_v1", "multilingual_business_v1"] = Field(
         default="zh_business_v1",
         description="Chinese or multilingual preparation; only multilingual supports phrases and resource Datasets.",
     )
     phrase_mode: Literal["unigram", "unigram_bigram"] = "unigram"
-    custom_dictionary_dataset_ids: Annotated[
-        list[PositiveInt],
-        Field(max_length=4),
-    ] = Field(
-        default_factory=list,
-        description="One-column custom term Datasets.",
-    )
-    stopword_dataset_ids: Annotated[
-        list[PositiveInt],
-        Field(max_length=4),
-    ] = Field(
-        default_factory=list,
-        description="One-column stopword Datasets.",
-    )
 
     @model_validator(mode="after")
     def _selector_forms_do_not_overlap(self) -> DataTokenizeInput:
@@ -204,12 +118,6 @@ class DataTokenizeInput(AgentToolInput):
             raise ValueError("data.tokenize requires text_column or text_column_index.")
         if self.id_columns is not None and self.id_column_indexes is not None:
             raise ValueError("data.tokenize accepts either id_columns or id_column_indexes, not both.")
-        if len(set(self.custom_dictionary_dataset_ids)) != len(self.custom_dictionary_dataset_ids) or len(
-            set(self.stopword_dataset_ids)
-        ) != len(self.stopword_dataset_ids):
-            raise ValueError("Text preparation Dataset references cannot contain duplicates.")
-        if set(self.custom_dictionary_dataset_ids) & set(self.stopword_dataset_ids):
-            raise ValueError("A Dataset cannot be both a custom dictionary and a stopword list.")
         if self.tokenizer_profile == "zh_business_v1" and (
             self.phrase_mode != "unigram" or self.custom_dictionary_dataset_ids or self.stopword_dataset_ids
         ):
@@ -244,7 +152,7 @@ class DataTransformInput(AgentToolInput):
         description="names uses source headers; indexes uses c0, c1, ... in source-column order.",
     )
     name: OptionalString | None = None
-    explanation: ExplanationText = Field(description="Business rationale and important tradeoffs saved in the audit. Interpret actual results afterwards with audit.explain.")
+    explanation: ExecutionRationale = Field(description="Business rationale and important tradeoffs saved in the audit. Interpret actual results afterwards with audit.explain.")
 
 
 class RoleBindingInput(AgentToolInput):
@@ -302,7 +210,7 @@ class ModelMetadataInput(AgentToolInput):
 
 
 class ModelTrainInput(AgentToolInput):
-    explanations_by_model: dict[str, ExplanationText] = Field(description="One business explanation per selected model key, explaining why this model and important parameters fit the goal. Interpret results afterwards with audit.explain.")
+    explanations_by_model: dict[str, ExecutionRationale] = Field(description="One business explanation per selected model key, explaining why this model and important parameters fit the goal. Interpret results afterwards with audit.explain.")
     binding_id: PositiveInt = Field(description="Role binding returned by data.feature.select.")
     models: Annotated[list[RequiredString], Field(min_length=1)] = Field(
         description=(
@@ -317,10 +225,10 @@ class ModelTrainInput(AgentToolInput):
 
 
 class ModelHyperTrainInput(AgentToolInput):
-    explanations_by_model: dict[str, ExplanationText] = Field(description="One business explanation per selected model key, explaining why this model and important parameters fit the goal. Interpret results afterwards with audit.explain.")
+    explanations_by_model: dict[str, ExecutionRationale] = Field(description="One business explanation per selected model key, explaining why this model and important parameters fit the goal. Interpret results afterwards with audit.explain.")
     binding_id: PositiveInt = Field(description="Role binding returned by data.feature.select.")
     param_grids_by_model: Annotated[
-        dict[str, dict[str, Any]],
+        dict[str, dict[str, list[Any]]],
         Field(min_length=1),
     ]
     run_name: OptionalString = ""
@@ -337,7 +245,7 @@ class InlineApplyRowsInput(AgentToolInput):
 
 
 class ModelApplyInput(AgentToolInput):
-    explanation: ExplanationText = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
+    explanation: ExecutionRationale = Field(description="Explain the business purpose, important choices and limitations in the user's language. Saved with the output; interpret actual results afterwards with audit.explain.")
     trained_model_id: PositiveInt
     input_sources: list[int | str] = Field(
         default_factory=list,
@@ -382,7 +290,7 @@ class KnowledgeLookupInput(AgentToolInput):
             max_length=MAX_KNOWLEDGE_QUERY_CHARS,
         ),
     ] = Field(description="Business question or search terms.")
-    mode: Literal["auto", "keyword", "semantic", "hybrid"] = Field(
+    mode: LookupMode = Field(
         default="auto",
         description="auto selects an available retrieval mode.",
     )
@@ -399,5 +307,5 @@ class AgentSkillActivateInput(AgentToolInput):
 
 
 class AgentSkillResourceInput(AgentToolInput):
-    skill_name: RequiredString = Field(description="Active skill owning the resource.")
+    skill_name: RequiredString = Field(description="Skill owning the resource. Reading its guidance first is optional.")
     path: RequiredString = Field(description="Path from the skill's resource index.")

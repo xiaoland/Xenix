@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from collections.abc import Mapping
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -12,6 +13,7 @@ from sklearn.pipeline import Pipeline
 
 from ...storage.models import ProblemKind
 from ..clustering_evidence import (
+    ClusterEstimator,
     ClusteringEvaluationFacts,
     apply_label_mapping,
     build_clustering_evidence,
@@ -83,7 +85,7 @@ class TrustworthyClusteringMixin:
         cls,
         dataframe: pd.DataFrame,
         feature_columns: list[str],
-        params: BaseModel | dict[str, Any],
+        params: BaseModel | Mapping[str, object],
     ) -> ClusteringFitEvidence:
         if not feature_columns:
             raise ValueError("Select at least one input column for clustering.")
@@ -102,7 +104,7 @@ class TrustworthyClusteringMixin:
         display_labels = apply_label_mapping(raw_labels, label_mapping)
         transformed = estimator.named_steps["preprocess"].transform(features)
 
-        def estimator_factory(seed: int) -> Any:
+        def estimator_factory(seed: int) -> ClusterEstimator:
             stability_kwargs = dict(estimator_kwargs)
             if "random_state" in cls.params_model.model_fields:
                 stability_kwargs["random_state"] = seed

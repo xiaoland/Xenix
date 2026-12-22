@@ -2,12 +2,16 @@ from __future__ import annotations
 from tests.support.paths import FIXTURES_ROOT
 
 from hashlib import sha256
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, current_thread
 from time import monotonic, sleep
 from typing import Any
 
 import polars as pl
 import pytest
+from sqlalchemy import event
+from sqlmodel import select
 
 
 from xenix.config import ensure_app_dirs, get_app_paths
@@ -23,8 +27,12 @@ from xenix.services.ml_service import (
     FitWithEvaluateInput,
     MLService,
 )
-from xenix.services.ml_task_service import MLTaskService
+from xenix.services.ml_task_service import CreateMLTaskInput, FailMLTaskInput, MLTaskService
+from xenix.services.job_scheduler import JobScheduler
+from xenix.services.ml_job_handler import MLJobHandler
 from xenix.services.storage import StorageBootstrapService
+from xenix.services.storage.layout import dataset_model_dir
+from xenix.services.storage.models import ArtifactRow, JobDomain, JobRow, JobStatus
 from xenix.services.storage.models import MLTaskArtifactKind, MLTaskStatus, MLTaskType
 from xenix.services.ml.trained_model_metadata import parse_trained_model_metadata
 
@@ -139,45 +147,161 @@ def _fit(
     return completed
 
 
-def test_kmeans_service_fit_evaluate_assignment_and_apply_lineage(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+@pytest.fixture
+def scheduled_clustering(storage, app_paths):
+    datasets = DatasetService(storage.session_factory, app_paths)
+    tasks = MLTaskService(storage.session_factory, app_paths, worker_runner=_InlineWorkerRunner())
+    scheduler = JobScheduler(storage.session_factory, [MLJobHandler(tasks)])
+    ml = MLService(app_paths, storage.session_factory, datasets, tasks, scheduler)
+    dataset = _register_dataset(datasets, TRAIN_PATH)
+    binding = _binding(ml, dataset.id, "clustering.kmeans")
+    scheduler.start()
+    try:
+        yield tasks, scheduler, ml, FitWithEvaluateInput(binding_id=binding.id, model_key="clustering.kmeans")
+    finally:
+        scheduler.shutdown()
+
+
+@pytest.mark.parametrize("winner", [MLTaskStatus.CANCELLED, MLTaskStatus.FAILED, "publication_error"])
+def test_unsuccessful_fit_leaves_no_published_results_or_followup(
+    scheduled_clustering, app_paths, storage, monkeypatch, winner,
 ) -> None:
-    assert sha256(TRAIN_PATH.read_bytes()).hexdigest() == TRAIN_SHA256
-    assert sha256(APPLY_PATH.read_bytes()).hexdigest() == APPLY_SHA256
-    storage, datasets, tasks, ml = _services(monkeypatch, tmp_path)
-    training_dataset = _register_dataset(datasets, TRAIN_PATH)
-    apply_dataset = _register_dataset(
-        datasets,
-        APPLY_PATH,
-        project_id=training_dataset.project_id,
-    )
-    training_source_digest = sha256(Path(training_dataset.source_path).read_bytes()).hexdigest()
-    apply_source_digest = sha256(Path(apply_dataset.source_path).read_bytes()).hexdigest()
+    tasks, scheduler, ml, request = scheduled_clustering
+    if winner == "publication_error":
+        def reject_registration(*args, **kwargs):
+            raise TimeoutError()
 
+        monkeypatch.setattr(tasks._artifact_service, "register_artifact_in_session", reject_registration)
+        task = ml.fit_with_evaluate(request)
+    else:
+        prepared, resume = Event(), Event()
+        prepare = tasks._results.prepare
+
+        def pause_after_staging(*args, **kwargs):
+            result = prepare(*args, **kwargs)
+            prepared.set()
+            assert resume.wait(20)
+            return result
+
+        monkeypatch.setattr(tasks._results, "prepare", pause_after_staging)
+        task = ml.fit_with_evaluate(request)
+        try:
+            assert prepared.wait(20)
+            assert list(app_paths.temp.glob(f"ml-finalize-{task.id}-*/*.parquet"))
+            if winner is MLTaskStatus.CANCELLED:
+                scheduler.request_cancel(JobDomain.ML, task.id)
+            else:
+                with pytest.raises(ValidationError, match="failure summary cannot be empty"):
+                    tasks.fail_ml_task(FailMLTaskInput(ml_task_id=task.id, error_summary="  "))
+                tasks.fail_ml_task(FailMLTaskInput(ml_task_id=task.id, error_summary="task failed"))
+        finally:
+            resume.set()
+
+    assert scheduler.wait_idle(20)
+    final = tasks.get_ml_task(task.id)
+    expected = MLTaskStatus.FAILED if winner == "publication_error" else winner
+    assert final.status is expected
+    if winner == "publication_error":
+        assert final.error_summary == "TimeoutError"
+    assert final.result_payload is None
+    assert tasks.list_ml_task_artifacts(task.id) == []
+    assert ml.get_trained_model_by_ml_task(task.id) is None
+    assert [row.id for row in tasks.list_dataset_ml_tasks(task.dataset_id)] == [task.id]
+    assert not list(dataset_model_dir(app_paths, task.dataset_id).glob("*"))
+    assert not list((app_paths.state / "datasets" / "derived").glob("*.parquet"))
+    assert not list(app_paths.temp.glob(f"ml-finalize-{task.id}-*"))
     with storage.session_factory() as session:
-        conversation = ConversationThreadRow(title="Customer segments")
-        session.add(conversation)
-        session.commit()
-        origin = ExecutionOrigin(thread_id=conversation.id, explanation="Group customers by purchasing behavior to plan segment-specific campaigns.")
-    binding = _binding(ml, training_dataset.id, "clustering.kmeans")
-    completed_fit = _fit(
-        ml,
-        tasks,
-        binding_id=binding.id,
-        model_key="clustering.kmeans",
-        params={"n_clusters": 3, "n_init": 20, "max_iter": 300, "random_state": 42},
-        origin=origin,
-    )
-    fit_payload = completed_fit.result_payload or {}
-    assignment_dataset = datasets.get_dataset(fit_payload["result_dataset_id"])
-    assert assignment_dataset.derived_from_dataset_id == training_dataset.id
-    assert assignment_dataset.ml_task_id == completed_fit.id
-    assignment_frame = pl.read_parquet(assignment_dataset.source_path)
-    assert assignment_frame.height == 78
-    assert assignment_frame.columns[-1] == "cluster_id"
-    assert assignment_frame["cluster_id"].n_unique() == 3
+        assert session.exec(select(ArtifactRow)).all() == []
+        job = session.exec(select(JobRow)).one()
+        assert job.status is JobStatus(expected.value) and job.error_summary == final.error_summary
+    assert DatasetService(storage.session_factory, app_paths).list_derived_datasets(task.dataset_id) == []
 
+
+def test_fit_wins_cancellation_during_its_publication_transaction(
+    scheduled_clustering, app_paths, storage, monkeypatch,
+) -> None:
+    tasks, scheduler, ml, request = scheduled_clustering
+    publishing, cancel_update, resume = Event(), Event(), Event()
+    complete = tasks._complete_row
+
+    def pause_before_commit(session, row, payload, artifacts):
+        result = complete(session, row, payload, artifacts)
+        if row.task_type is MLTaskType.FIT:
+            publishing.set()
+            assert resume.wait(20)
+        return result
+
+    def observe_cancel_update(conn, cursor, statement, parameters, context, executemany):
+        if current_thread().name.startswith("cancel-ml") and statement.startswith("UPDATE ml_task "):
+            cancel_update.set()
+
+    monkeypatch.setattr(tasks, "_complete_row", pause_before_commit)
+    event.listen(storage.engine, "before_cursor_execute", observe_cancel_update)
+    try:
+        task = ml.fit_with_evaluate(request)
+        with ThreadPoolExecutor(thread_name_prefix="cancel-ml") as pool:
+            try:
+                assert publishing.wait(20)
+                cancellation = pool.submit(scheduler.request_cancel, JobDomain.ML, task.id)
+                assert cancel_update.wait(5)
+            finally:
+                resume.set()
+            cancellation.result(timeout=10)
+    finally:
+        event.remove(storage.engine, "before_cursor_execute", observe_cancel_update)
+    assert scheduler.wait_idle(20)
+    final = tasks.get_ml_task(task.id)
+    assert final.status is MLTaskStatus.SUCCEEDED
+    payload = final.result_payload
+    model = ml.get_trained_model_by_ml_task(task.id)
+    assert model.id == payload["trained_model_id"] and Path(model.artifact_path).is_file()
+    dataset = DatasetService(storage.session_factory, app_paths).get_dataset(payload["result_dataset_id"])
+    assert dataset.ml_task_id == task.id and Path(dataset.source_path).is_file()
+    assert all(Path(a.absolute_path).is_file() for a in tasks.list_ml_task_artifacts(task.id))
+    evaluation_id = parse_trained_model_metadata(model.metadata_payload).evaluation_ml_task_id
+    assert tasks.get_ml_task(evaluation_id).status is MLTaskStatus.SUCCEEDED
+    assert tasks.run_task(task.id).result_payload == payload
+    assert scheduler.wait_idle(20)
+    with storage.session_factory() as session:
+        jobs = session.exec(select(JobRow)).all()
+        assert {job.reference: job.status for job in jobs} == {
+            task.id: JobStatus.SUCCEEDED, evaluation_id: JobStatus.SUCCEEDED,
+        }
+
+
+def test_public_cancel_stops_queued_and_legacy_ml_tasks(scheduled_clustering, storage, monkeypatch) -> None:
+    tasks, scheduler, ml, request = scheduled_clustering
+    entered, resume = Event(), Event()
+    worker = tasks._worker_runner.run
+
+    def pause_worker(*args, **kwargs):
+        entered.set()
+        assert resume.wait(20)
+        return worker(*args, **kwargs)
+
+    monkeypatch.setattr(tasks._worker_runner, "run", pause_worker)
+    active = ml.fit_with_evaluate(request)
+    try:
+        assert entered.wait(20)
+        queued = ml.fit_with_evaluate(request)
+        assert ml.cancel_task(queued.id).status is MLTaskStatus.CANCELLED
+        with storage.session_factory() as session:
+            job = session.exec(select(JobRow).where(JobRow.reference == queued.id)).one()
+            assert job.status is JobStatus.CANCELLED and job.started_at is None
+        legacy = tasks.create_ml_task(CreateMLTaskInput(project_id=active.project_id, task_type=MLTaskType.FIT))
+        assert ml.cancel_task(legacy.id).status is MLTaskStatus.CANCELLED
+        assert ml.cancel_task(active.id).status is MLTaskStatus.CANCELLED
+    finally:
+        resume.set()
+    assert scheduler.wait_idle(20)
+    with storage.session_factory() as session:
+        jobs = session.exec(select(JobRow)).all()
+        assert {job.reference: job.status for job in jobs} == {
+            active.id: JobStatus.CANCELLED, queued.id: JobStatus.CANCELLED,
+        }
+
+
+def _assert_published_clustering_evidence(completed_fit, ml, origin, tasks):
     fit_artifacts = tasks.list_ml_task_artifacts(completed_fit.id)
     training_report = next(
         artifact
@@ -217,6 +341,49 @@ def test_kmeans_service_fit_evaluate_assignment_and_apply_lineage(
     assert evaluation_report.ready_to_open is True
     assert evaluation_report.artifact_id
     assert Path(evaluation_report.absolute_path).is_file()
+    return trained_model
+
+
+def test_kmeans_service_fit_evaluate_assignment_and_apply_lineage(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    assert sha256(TRAIN_PATH.read_bytes()).hexdigest() == TRAIN_SHA256
+    assert sha256(APPLY_PATH.read_bytes()).hexdigest() == APPLY_SHA256
+    storage, datasets, tasks, ml = _services(monkeypatch, tmp_path)
+    training_dataset = _register_dataset(datasets, TRAIN_PATH)
+    apply_dataset = _register_dataset(
+        datasets,
+        APPLY_PATH,
+        project_id=training_dataset.project_id,
+    )
+    training_source_digest = sha256(Path(training_dataset.source_path).read_bytes()).hexdigest()
+    apply_source_digest = sha256(Path(apply_dataset.source_path).read_bytes()).hexdigest()
+
+    with storage.session_factory() as session:
+        conversation = ConversationThreadRow(title="Customer segments")
+        session.add(conversation)
+        session.commit()
+        origin = ExecutionOrigin(thread_id=conversation.id, explanation="Group customers by purchasing behavior to plan segment-specific campaigns.")
+    binding = _binding(ml, training_dataset.id, "clustering.kmeans")
+    completed_fit = _fit(
+        ml,
+        tasks,
+        binding_id=binding.id,
+        model_key="clustering.kmeans",
+        params={"n_clusters": 3, "n_init": 20, "max_iter": 300, "random_state": 42},
+        origin=origin,
+    )
+    fit_payload = completed_fit.result_payload or {}
+    assignment_dataset = datasets.get_dataset(fit_payload["result_dataset_id"])
+    assert assignment_dataset.derived_from_dataset_id == training_dataset.id
+    assert assignment_dataset.ml_task_id == completed_fit.id
+    assignment_frame = pl.read_parquet(assignment_dataset.source_path)
+    assert assignment_frame.height == 78
+    assert assignment_frame.columns[-1] == "cluster_id"
+    assert assignment_frame["cluster_id"].n_unique() == 3
+
+    trained_model = _assert_published_clustering_evidence(completed_fit, ml, origin, tasks)
 
     training_apply = ml.apply(
         ApplyWithFilesInput(

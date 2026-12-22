@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QFormLayout, QLabel, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ...services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
-from ..ocr_deployment_tasks import OcrInstallTask, OcrStatusTask, PaddleOcrDeploymentPort
+from ...services.paddle_ocr import PaddleOcrDeploymentPort, PaddleOcrState, PaddleOcrStatus
+from ..dialogs import show_message
+from ..design import style_button, style_text
+from ..ocr_deployment_tasks import OcrInstallTask, OcrStatusTask
 from ..semantic_identity import identify
 
 
@@ -28,12 +30,16 @@ class OcrSettings(QWidget):
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
         self._setup_button = QPushButton()
+        style_text(self._title_label, "heading")
+        style_button(self._setup_button)
         identify(self._setup_button, "settings.knowledge.ocr.setup")
-        layout = QFormLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addRow(self._title_label)
-        layout.addRow(self._status_label)
-        layout.addRow(self._setup_button)
+        header = QHBoxLayout()
+        header.addWidget(self._title_label, 1)
+        header.addWidget(self._setup_button)
+        layout.addLayout(header)
+        layout.addWidget(self._status_label)
         self._setup_button.clicked.connect(self._install)
         self.retranslate_ui()
 
@@ -125,7 +131,8 @@ class OcrSettings(QWidget):
             return
         self._render_status()
         if status.state is PaddleOcrState.FAILED:
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("SettingsDialog", "Local OCR Setup Failed"),
                 self._failure_message(status.reason_code),

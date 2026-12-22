@@ -197,6 +197,26 @@ def test_snapshot_counts_layout_items_toward_node_budget(qtbot: QtBot, monkeypat
     assert len(snapshot["layout"]["items"]) < 20
 
 
+def test_snapshot_shares_the_last_node_between_layout_items_and_recursion(qtbot: QtBot, monkeypatch) -> None:
+    root = QWidget()
+    qtbot.addWidget(root)
+    layout = QVBoxLayout(root)
+    layout.addLayout(QHBoxLayout())
+
+    # Root widget and two layouts use the first three ownership nodes.
+    monkeypatch.setattr(snapshot_module, "MAX_UI_SNAPSHOT_NODES", 3)
+    snapshot = capture_ui_snapshot(root)
+    assert snapshot["ownership"]["truncated"] is True
+    assert snapshot["layout"] is None
+
+    # Only the layout root and its item still fit. The child must not consume a sixth node.
+    monkeypatch.setattr(snapshot_module, "MAX_UI_SNAPSHOT_NODES", 5)
+    tree = capture_ui_snapshot(root)["layout"]
+    assert tree is not None and tree["truncated"] is True
+    assert tree["items"][0]["kind"] == "layout"
+    assert "child_layout" not in tree["items"][0]
+
+
 def test_artifact_index_is_bounded_by_count(qtbot: QtBot, tmp_path, monkeypatch) -> None:
     root = _artifact_widget(qtbot)
     root.show()

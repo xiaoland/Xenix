@@ -42,7 +42,7 @@ def main() -> int:
             scenario_id=scenario.id,
             policy=CapturePolicy.SYNTHETIC,
         )
-        print(json.dumps({"output": str(destination), "manifest": manifest}, ensure_ascii=False))
+        print(json.dumps({"output": str(destination), "manifest": manifest}))
         return 0
     finally:
         handle.close()

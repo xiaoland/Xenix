@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796152138744,
+      "tag": "0000_modern_the_hand",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797061587049,
+      "tag": "0001_consumer_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797080927908,
+      "tag": "0002_commerce",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797081377994,
+      "tag": "0003_stripe_merge_guard",
+      "breakpoints": true
+    }
+  ]
+}

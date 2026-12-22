@@ -5,20 +5,45 @@ import shutil
 import traceback
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any, Protocol
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 from ..config import AppPaths
-from ..exceptions import ValidationError, report_exception
+from ..exceptions import ValidationError
+from .dataset_contracts import PublishDatasetInput, PublishedDataset
+from .dataset_sql_contracts import DataTransformInput, DataTransformResult
 
 
-class PreprocessingWorkerRunner(Protocol):
-    def run(self, operation: str, payload: dict[str, Any], *, paths: AppPaths) -> dict[str, Any]:
-        """Run one preprocessing operation and return a JSON-serializable payload."""
+if TYPE_CHECKING:
+    from .cleaning.contracts import CleanDatasetInput, CleanDatasetResult
+
+type Operation = Literal["data.clean", "data.transform", "data.register_generated_dataset"]
 
 
-class LocalPreprocessingWorkerRunner:
-    def run(self, operation: str, payload: dict[str, Any], *, paths: AppPaths) -> dict[str, Any]:
+class PreprocessingWorkerRunner(ABC):
+    """Typed preprocessing commands. Only this adapter and its child exchange serialized payloads."""
+
+    def clean(self, request: CleanDatasetInput, paths: AppPaths) -> CleanDatasetResult:
+        from .cleaning.contracts import CleanDatasetResult
+
+        result = self._exchange("data.clean", request.model_dump(mode="json"), paths)
+        return CleanDatasetResult.model_validate(result)
+
+    def transform(self, request: DataTransformInput, paths: AppPaths) -> DataTransformResult:
+        result = self._exchange("data.transform", request.model_dump(mode="json"), paths)
+        return DataTransformResult.model_validate(result)
+
+    def publish(self, request: PublishDatasetInput, paths: AppPaths) -> PublishedDataset:
+        result = self._exchange("data.register_generated_dataset", request.model_dump(mode="json"), paths)
+        return PublishedDataset.model_validate(result)
+
+    @abstractmethod
+    def _exchange(self, operation: Operation, payload: dict[str, Any], paths: AppPaths) -> dict[str, Any]: ...
+
+
+class LocalPreprocessingWorkerRunner(PreprocessingWorkerRunner):
+    def _exchange(self, operation: Operation, payload: dict[str, Any], paths: AppPaths) -> dict[str, Any]:
         task_dir = paths.temp / "preprocessing-worker" / uuid4().hex
         task_dir.mkdir(parents=True, exist_ok=True)
         request_path = task_dir / "request.json"
@@ -57,9 +82,9 @@ class LocalPreprocessingWorkerRunner:
             shutil.rmtree(task_dir, ignore_errors=True)
 
 
-class InlinePreprocessingWorkerRunner:
-    def run(self, operation: str, payload: dict[str, Any], *, paths: AppPaths) -> dict[str, Any]:
-        return execute_preprocessing_worker_operation(operation, payload, paths)
+class InlinePreprocessingWorkerRunner(PreprocessingWorkerRunner):
+    def _exchange(self, operation: Operation, payload: dict[str, Any], paths: AppPaths) -> dict[str, Any]:
+        return _execute(operation, payload, paths)
 
 
 def run_preprocessing_worker_task(task_dir: str) -> None:
@@ -68,7 +93,7 @@ def run_preprocessing_worker_task(task_dir: str) -> None:
     try:
         request = json.loads((task_path / "request.json").read_text(encoding="utf-8"))
         paths = _app_paths_from_payload(request["paths"])
-        result = execute_preprocessing_worker_operation(
+        result = _execute(
             str(request["operation"]),
             dict(request.get("payload") or {}),
             paths,
@@ -97,93 +122,29 @@ def run_preprocessing_worker_task(task_dir: str) -> None:
         )
 
 
-def execute_preprocessing_worker_operation(
+def _execute(
     operation: str,
     payload: dict[str, Any],
     paths: AppPaths,
 ) -> dict[str, Any]:
     if operation == "data.transform":
-        from .data_transform import DataQueryTransformService, DataTransformInput
+        from .dataset_sql_engine import DatasetSqlEngine
 
-        input_data = DataTransformInput.model_validate(payload.get("input"))
-        result = DataQueryTransformService(
-            paths, worker_runner=InlinePreprocessingWorkerRunner()
-        )._transform_in_process(input_data)
-        return result.model_dump(mode="json")
+        request = DataTransformInput.model_validate(payload)
+        return DatasetSqlEngine().transform(request, paths).model_dump(mode="json")
 
     if operation == "data.clean":
         from .cleaning.contracts import CleanDatasetInput
         from .cleaning.engine import clean_dataset
 
-        input_data = CleanDatasetInput.model_validate(payload.get("input"))
-        result = clean_dataset(input_data, paths)
-        return result.model_dump(mode="json")
+        return clean_dataset(CleanDatasetInput.model_validate(payload), paths).model_dump(mode="json")
 
     if operation == "data.register_generated_dataset":
-        return _register_generated_dataset(payload, paths)
+        from .dataset_publication import publish_dataset
+
+        return publish_dataset(PublishDatasetInput.model_validate(payload), paths).model_dump(mode="json")
 
     raise ValidationError(f"Unsupported preprocessing worker operation: {operation}.")
-
-
-def _register_generated_dataset(payload: dict[str, Any], paths: AppPaths) -> dict[str, Any]:
-    from .artifact_service import ArtifactService
-    from .dataset_export_service import DatasetExportService
-    from .dataset_inspection import InspectDatasetInput
-    from .dataset_service import (
-        DatasetDerivationInput,
-        DatasetService,
-        RegisterDatasetInput,
-    )
-    from .storage import StorageBootstrapService
-
-    output_path = Path(str(payload.get("output_path") or "")).expanduser()
-    if not output_path.is_absolute():
-        raise ValidationError("Generated dataset output path must be absolute.")
-    name = str(payload.get("name") or "").strip()
-    if not name:
-        raise ValidationError("Generated dataset name cannot be empty.")
-
-    context = StorageBootstrapService().initialize(paths)
-    dataset_service = DatasetService(context.session_factory, paths)
-    artifact_service = ArtifactService(context.session_factory)
-    dataset_export_service = DatasetExportService(
-        paths=paths,
-        dataset_service=dataset_service,
-        artifact_service=artifact_service,
-    )
-
-    inspection = dataset_service.inspect_source_file(InspectDatasetInput(source_path=str(output_path.resolve())))
-    inspection_payload = inspection.model_dump(mode="json", exclude={"source_path"})
-    dataset = dataset_service.register_dataset(
-        RegisterDatasetInput(
-            source_path=str(output_path.resolve()),
-            name=name,
-            derived_from_dataset_id=payload.get("derived_from_dataset_id"),
-            derivation=DatasetDerivationInput.model_validate(payload.get("derivation")),
-        )
-    )
-    try:
-        export_artifact = dataset_export_service.materialize_dataset_export_artifact(
-            dataset.id,
-            metadata_payload=payload.get("metadata_payload")
-            if isinstance(payload.get("metadata_payload"), dict)
-            else None,
-        )
-    except Exception as exc:
-        report_exception(exc)
-        try:
-            dataset_service.discard_unreferenced_dataset(dataset.id)
-        except Exception as exc:
-            report_exception(exc)
-            pass
-        raise
-
-    return {
-        "dataset_id": dataset.id,
-        "artifact_id": export_artifact.artifact_id,
-        "summary": str(payload.get("summary") or ""),
-        "inspection": inspection_payload,
-    }
 
 
 def _app_paths_payload(paths: AppPaths) -> dict[str, str]:
@@ -210,12 +171,6 @@ def _app_paths_from_payload(payload: dict[str, str]) -> AppPaths:
         artifacts=Path(payload["artifacts"]),
         resources=Path(payload["resources"]),
     )
-
-
-def _optional_string(value: object) -> str | None:
-    if isinstance(value, str) and value.strip():
-        return value
-    return None
 
 
 def _worker_exception(result: dict[str, Any]) -> Exception:

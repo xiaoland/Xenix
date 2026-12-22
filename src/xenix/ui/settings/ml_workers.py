@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QEvent, Signal
-from PySide6.QtWidgets import QFormLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ...services.ml.worker_settings import MLWorkerKind, MLWorkerSettingsService
+from ..design import style_button, style_text
 from ..semantic_identity import identify
 from ..ssh_worker_setup_wizard import SshWorkerSetupWizard
 
@@ -28,13 +29,17 @@ class MLWorkers(QWidget):
         self._summary_label = QLabel()
         self._summary_label.setWordWrap(True)
         self._setup_button = QPushButton()
+        style_text(self._title_label, "heading")
+        style_button(self._setup_button)
         identify(self._setup_button, "settings.ml-workers.add-ssh")
 
-        layout = QFormLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addRow(self._title_label)
-        layout.addRow(self._summary_label)
-        layout.addRow(self._setup_button)
+        header = QHBoxLayout()
+        header.addWidget(self._title_label, 1)
+        header.addWidget(self._setup_button)
+        layout.addLayout(header)
+        layout.addWidget(self._summary_label)
         self._setup_button.clicked.connect(self._open_ssh_worker_wizard)
         self.retranslate_ui()
 

@@ -5,17 +5,21 @@ import time
 from concurrent.futures import Future
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
+from xenix import __version__
 from xenix.config import ensure_app_dirs, get_app_paths
-from xenix.i18n import TranslationManager
+from xenix.i18n import TranslationManager, resolve_startup_locale
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
 from xenix.services.ml.worker_settings import MLWorkerSettingsService
+from xenix.ui.about_dialog import AboutDialog
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
-from xenix.ui.settings import SettingsDialog, SettingsTab
+from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 
 
 def _overview(state: str, *, unit_count: int) -> KnowledgeIndexOverview:
@@ -41,13 +45,15 @@ def _build_dialog(
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
     paths = ensure_app_dirs(get_app_paths())
     dialog = SettingsDialog(
-        paths,
-        paths.logs / "xenix.log",
-        paths.state / "xenix.db",
-        TranslationManager(qapp, paths),
+        SettingsEnvironment(
+            paths,
+            paths.logs / "xenix.log",
+            paths.state / "xenix.db",
+            TranslationManager(qapp, paths),
+        ),
         AISettingsService(paths),
         MLWorkerSettingsService(paths),
-        knowledge_index_service=index_service,
+        SettingsCapabilities(knowledge_index=index_service),
     )
     return dialog
 
@@ -83,6 +89,12 @@ def test_settings_controls_have_stable_unique_semantic_identities(
     )
     for semantic_id in expected_ids:
         assert find_control(dialog, semantic_id) is not None
+    dialog.show()
+    assert dialog.height() >= 500
+    dialog.show_tab(SettingsTab.ML_WORKERS)
+    assert not find_control(dialog, "settings.save").isVisible()
+    dialog.show_tab(SettingsTab.AI)
+    assert find_control(dialog, "settings.save").isVisible()
     dialog.close()
     dialog.shutdown()
 
@@ -106,6 +118,44 @@ def test_shortcut_tab_records_and_persists_a_key_combination(
     )
     dialog.close()
     dialog.shutdown()
+
+
+def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, app_paths, qtbot):
+    dialog = SettingsDialog(
+        SettingsEnvironment(
+            app_paths,
+            app_paths.logs / "xenix.log",
+            app_paths.state / "xenix.db",
+            TranslationManager(qapp, app_paths),
+        ),
+        AISettingsService(app_paths),
+        MLWorkerSettingsService(app_paths),
+        SettingsCapabilities(managed_models=True),
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    editor = dialog._shortcut_settings
+    path = app_paths.config / SHORTCUT_SETTINGS_FILE
+    try:
+        assert not dialog._save_button.isEnabled() and not editor.defaults.isVisible()
+        editor.steer_editor.setKeySequence(editor.send_editor.keySequence())
+        assert dialog._feedback.text() and not dialog._save_button.isEnabled()
+        editor.steer_editor.setKeySequence(QKeySequence("Alt+Return"))
+        assert not dialog._feedback.text() and dialog._save_button.isEnabled()
+        dialog._save_button.click()
+        assert dialog._feedback.isVisible() and dialog._feedback.text() == dialog.tr("Saved")
+        assert not dialog._save_button.isEnabled()
+        editor.defaults.click()
+        assert editor.current_settings() == ConversationShortcuts()
+        assert not dialog._feedback.text()
+        assert ConversationShortcuts.load(path).steer == "Alt+Return"
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
+        assert not dialog._save_button.isVisible()
+        dialog.show_tab(SettingsTab.SHORTCUTS)
+        dialog._save_button.click()
+        assert ConversationShortcuts.load(path) == ConversationShortcuts()
+    finally:
+        dialog.shutdown()
 
 
 def test_settings_dialog_opens_before_index_status_finishes(
@@ -153,12 +203,15 @@ def test_settings_dialog_opens_before_index_status_finishes(
         assert indexes.calls == 0
 
         dialog.show()
+        qapp.processEvents()
+        assert indexes.calls == 0
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
 
         qtbot.waitUntil(indexes.entered.is_set, timeout=3_000)
         assert dialog.isVisible()
         assert indexes.calls == 1
         assert indexes.thread_id != main_thread_id
-        assert dialog._index_status._status_label.text() == dialog.tr(
+        assert dialog._index_status._hint.isVisible() and dialog._index_status._hint.text() == dialog.tr(
             "Checking Knowledge index status"
         )
         assert not dialog._index_status._rebuild_button.isEnabled()
@@ -227,6 +280,7 @@ def test_settings_dialog_discards_status_from_previous_activation(
     )
     qtbot.addWidget(dialog)
     try:
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
         dialog.show()
         qtbot.waitUntil(indexes.entered[0].is_set, timeout=3_000)
 
@@ -293,6 +347,7 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
     )
     fallback.daemon = True
     try:
+        dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
         dialog.show()
         qtbot.waitUntil(lambda: indexes.calls == 1, timeout=3_000)
 
@@ -309,3 +364,84 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
             indexes.future.set_result(_overview("ready", unit_count=67))
         dialog.close()
         dialog.shutdown()
+
+
+def test_about_keeps_local_paths_behind_diagnostics_and_preserves_update_action(qtbot, app_paths):
+    log = app_paths.logs / "xenix.log"
+    dialog = AboutDialog(paths=app_paths, log_path=log, db_path=app_paths.state / "xenix.db", software_updates_available=True)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog._version.isVisible() and __version__ in dialog._version.text()
+    assert not dialog._details.isVisible()
+    with qtbot.waitSignal(dialog.software_update_requested):
+        dialog._check_updates_button.click()
+    dialog.set_update_operation_active(True)
+    dialog._details_button.click()
+    assert not dialog._check_updates_button.isEnabled()
+    assert dialog._open_logs_button.isVisible()
+    assert any(w.text() == str(log) and w.isReadOnly() and w.isVisible() for w in dialog.findChildren(QLineEdit))
+    dialog._details_button.click()
+    assert not dialog._open_logs_button.isVisible()
+
+
+@pytest.mark.parametrize("managed", [True, False])
+def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed):
+    from tests.support.ui_queries import find_control
+
+    manager = TranslationManager(qapp, app_paths)
+    dialog = SettingsDialog(
+        SettingsEnvironment(
+            app_paths,
+            app_paths.logs / "xenix.log",
+            app_paths.state / "xenix.db",
+            manager,
+        ),
+        AISettingsService(app_paths),
+        MLWorkerSettingsService(app_paths),
+        SettingsCapabilities(managed_models=managed),
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    languages = find_control(dialog, "settings.general.language", QComboBox)
+    save = find_control(dialog, "settings.save", QPushButton)
+    steer = find_control(dialog, "settings.shortcuts.steer", QKeySequenceEdit)
+    custom = QKeySequence("Alt+Return")
+    steer.setKeySequence(custom)
+    try:
+        for code, name, label, attachments in (
+            ("zh_TW", "繁體中文", "儲存", "3 個附件"),
+            ("ja_JP", "日本語", "保存", "添付ファイル 3 件"),
+            ("zh_CN", "简体中文", "保存", "3 个附件"),
+            ("en_US", "English", "Save", "3 attachment(s)"),
+        ):
+            index = languages.findData(code)
+            assert index >= 0 and languages.itemText(index) == name
+            languages.setCurrentIndex(index)
+            assert save.text() == label and manager.current_locale() == code
+            assert steer.keySequence() == custom
+            assert steer.findChild(QLineEdit).text() == custom.toString(QKeySequence.SequenceFormat.NativeText)
+            assert qapp.translate("MessageQueuePanel", "%n attachment(s)", None, 3) == attachments
+            assert resolve_startup_locale(app_paths, system_locale="de_DE") == code
+    finally:
+        dialog.shutdown()
+        manager.set_locale("en_US", persist=False)
+
+
+@pytest.mark.parametrize(("system", "expected"), [
+    ("zh-Hant", "zh_TW"), ("zh-HK", "zh_TW"), ("zh_MO", "zh_TW"), ("zh-Hans", "zh_CN"),
+    ("zh-SG", "zh_CN"), ("ja", "ja_JP"), ("ja-JP", "ja_JP"), ("fr_FR", "en_US"),
+])
+def test_first_launch_follows_system_language(app_paths, system, expected):
+    assert resolve_startup_locale(app_paths, system_locale=system) == expected
+
+
+def test_locale_follows_the_active_application_translator(qapp, app_paths):
+    first, other = TranslationManager(qapp, app_paths), TranslationManager(qapp, app_paths)
+    try:
+        first.set_locale("ja_JP", persist=False)
+        other.set_locale("zh_TW", persist=False)
+        assert first.current_locale() == "zh_TW"
+        first.set_locale("ja_JP", persist=False)
+        assert qapp.translate("ConsumerAccountButton", "My account") == "マイアカウント"
+    finally:
+        first.set_locale("en_US", persist=False)

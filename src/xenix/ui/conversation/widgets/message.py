@@ -1,22 +1,25 @@
-"""Chat message rendering, including the black user-message card path."""
+"""Chat message rendering and the custom-painted user-message card."""
 
 from __future__ import annotations
 
 import secrets
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QTextDocument, QTextOption
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QHideEvent, QPainter, QTextDocument, QTextOption
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QProgressBar,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ...icons import icon
+from ... import motion
+from ...design import COLORS, GEOMETRY, style_button, style_panel, style_text
+from ...icons import EDIT_OUTLINE_ICON, icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify
 from ..presentation import ArtifactResolver, ChatbotBlock, render_content_blocks
@@ -24,15 +27,14 @@ from .artifacts import ArtifactPreviewDocument
 from .common import _propagate_geometry_change
 from .text import AutoHeightTextBrowser
 
-USER_MESSAGE_BACKGROUND = QColor("#000000")
-USER_MESSAGE_FOREGROUND = QColor("#ffffff")
-USER_MESSAGE_DOCUMENT_STYLE_SHEET = """
-body, p, li, pre, code, table, thead, tbody, tr, td, th {
-    color: #ffffff;
-}
-a {
-    color: #ffffff;
-}
+USER_MESSAGE_BACKGROUND = QColor(COLORS.user_message)
+USER_MESSAGE_DOCUMENT_STYLE_SHEET = f"""
+body, p, li, pre, code, table, thead, tbody, tr, td, th {{
+    color: {COLORS.ink};
+}}
+a {{
+    color: {COLORS.link};
+}}
 """.strip()
 
 
@@ -44,7 +46,11 @@ class UserMessageCard(QWidget):
 
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
-        painter.fillRect(self.rect(), USER_MESSAGE_BACKGROUND)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(USER_MESSAGE_BACKGROUND)
+        radius = GEOMETRY.panel_radius
+        painter.drawRoundedRect(QRectF(self.rect()), radius, radius)
         super().paintEvent(event)
 
 
@@ -162,6 +168,7 @@ class ChatMessageBubble(QFrame):
         self._source_attachment_targets: dict[str, str] = {}
         self._edit_button: QToolButton | None = None
         self._copy_button: QToolButton | None = None
+        self._copied: QTimer | None = None
         self.setObjectName("chatMessageRow")
 
         if author == "You":
@@ -171,6 +178,10 @@ class ChatMessageBubble(QFrame):
             card.setObjectName(self._card_object_name(author, blocks))
             card.setFrameShape(QFrame.StyledPanel)
             card.setAutoFillBackground(False)
+            if author != "Xenix":
+                style_panel(card, "subtle" if author == "System" else "surface", outline=False)
+            else:
+                card.setFrameShape(QFrame.Shape.NoFrame)
         self._card = card
 
         card_layout = QVBoxLayout(card)
@@ -182,9 +193,7 @@ class ChatMessageBubble(QFrame):
             author_label = QLabel(self._display_author())
             self._author_label = author_label
             author_label.setObjectName("chatMessageAuthor")
-            author_font = QFont(author_label.font())
-            author_font.setBold(True)
-            author_label.setFont(author_font)
+            style_text(author_label, "heading")
             card_layout.addWidget(author_label)
 
         self._blocks = list(blocks)
@@ -202,6 +211,7 @@ class ChatMessageBubble(QFrame):
             browser.setOpenLinks(False)
             browser.setOpenExternalLinks(False)
             browser.setFrameShape(QFrame.NoFrame)
+            browser.document().setDefaultStyleSheet(f"a {{ color: {COLORS.link}; }}")
             browser.anchorClicked.connect(self._handle_link_activated)
             browser.setHtml(self._render_blocks(blocks))
             card_layout.addWidget(browser)
@@ -223,7 +233,7 @@ class ChatMessageBubble(QFrame):
             footer.setSpacing(2)
             footer.addStretch(1)
             if author == "You":
-                self._edit_button = self._action_button("chat.message.edit", "ph.pencil-simple")
+                self._edit_button = self._action_button("chat.message.edit", EDIT_OUTLINE_ICON)
                 self._edit_button.clicked.connect(self.edit_requested.emit)
                 footer.addWidget(self._edit_button)
             self._copy_button = self._action_button("chat.message.copy", "ph.copy")
@@ -240,8 +250,29 @@ class ChatMessageBubble(QFrame):
         button.setIconSize(QSize(15, 15))
         button.setFixedSize(24, 24)
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        style_button(button, "quiet", compact=True)
         identify(button, identifier)
         return button
+
+    @property
+    def is_user_message(self) -> bool:
+        return self._author == "You"
+
+    def confirm_copy(self) -> None:
+        if self._copy_button is None:
+            return
+        if self._copied is None:
+            self._copied = QTimer(self)
+            self._copied.setSingleShot(True)
+            self._copied.timeout.connect(self._translate_actions)
+        self._copied.start(1350)
+        self._translate_actions()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        if self._copied is not None and self._copied.isActive():
+            self._copied.stop()
+            self._translate_actions()
+        super().hideEvent(event)
 
     def _translate_actions(self) -> None:
         if self._edit_button is not None:
@@ -249,9 +280,10 @@ class ChatMessageBubble(QFrame):
             self._edit_button.setAccessibleName(label)
             self._edit_button.setToolTip(label)
         if self._copy_button is not None:
-            label = self.tr("Copy")
-            self._copy_button.setAccessibleName(label)
-            self._copy_button.setToolTip(label)
+            copied = self._copied is not None and self._copied.isActive()
+            self._copy_button.setIcon(icon("ph.check", color=COLORS.success) if copied else icon("ph.copy"))
+            self._copy_button.setAccessibleName(self.tr("Copy"))
+            self._copy_button.setToolTip(self.tr("Copied") if copied else self.tr("Copy"))
 
     def _card_object_name(self, author: str, blocks: list[ChatbotBlock]) -> str:
         if author == "You":
@@ -289,6 +321,35 @@ class ChatMessageBubble(QFrame):
         elif self._card.objectName() == "chatMessageSystem":
             self._card.setMaximumWidth(max(320, int(width * 0.78)))
 
+    _answer_progress: QProgressBar | None = None
+
+    def set_answer_progress(self, active: bool) -> None:
+        if active and self._answer_progress is None:
+            progress = identify(QProgressBar(), "chat.answer.generating")
+            if motion.duration(self, 200):
+                progress.setRange(0, 0)
+            else:
+                progress.setRange(0, 1)
+                progress.setValue(1)
+            progress.setTextVisible(False)
+            progress.setFixedHeight(5)
+            self._card.layout().addWidget(progress)
+            self._answer_progress = progress
+        if self._answer_progress is not None:
+            self._answer_progress.setVisible(active)
+            if active:
+                self._show_answer_progress()
+
+    def _show_answer_progress(self) -> None:
+        assert self._answer_progress is not None
+        title = self.tr("Building interactive answer…")
+        self._answer_progress.setAccessibleName(title)
+        self._browser.setHtml(title)
+
+    def attach_answer(self, panel: QWidget) -> None:
+        self._card.layout().addWidget(panel)
+        panel.show()
+
     def set_blocks(self, blocks: list[ChatbotBlock]) -> None:
         self._blocks = list(blocks)
         self._browser.setHtml(self._render_blocks(self._blocks))
@@ -298,6 +359,8 @@ class ChatMessageBubble(QFrame):
         if self._author_label is not None:
             self._author_label.setText(self._display_author())
         self._browser.setHtml(self._render_blocks(self._blocks))
+        if self._answer_progress is not None and not self._answer_progress.isHidden():
+            self._show_answer_progress()
 
     def _source_attachment_target(self, block: ChatbotBlock) -> str | None:
         if not block.is_openable:

@@ -8,14 +8,33 @@ from .config import AppPaths
 
 
 def run_smoke_checks(paths: AppPaths) -> None:
+    from .services.forecast_packaged_smoke import run_forecasting_packaged_smoke
+    from .services.knowledge_packaged_smoke import run_knowledge_packaged_smoke
+    from .services.recommendation_packaged_smoke import run_recommendation_packaged_smoke
+    from .services.text_classification_packaged_smoke import run_text_classification_packaged_smoke
+    from .services.text_discovery_packaged_smoke import run_text_discovery_packaged_smoke
+
+    import sys
+
+    if sys.platform == "win32":
+        _check_answer_runtime()
+    _check_tabular_runtime(paths)
+    _check_graph_rendering(paths)
+    _check_xgboost()
+    run_forecasting_packaged_smoke()
+    run_recommendation_packaged_smoke()
+    run_text_classification_packaged_smoke()
+    run_text_discovery_packaged_smoke()
+    run_knowledge_packaged_smoke(paths)
+
+
+def _check_tabular_runtime(paths: AppPaths) -> None:
     import pandas as pd
     import polars as pl
     from polars._cpu_check import get_runtime_repr
 
-    from .services.analysis_graph import AnalysisGraphService, GraphDatasetInput
     from .services.data_transform import DataQueryInput, DataQueryTransformService, DatasetSqlBinding
     from .services.dataset_inspection import detect_source_format
-    from .services.ml.models.regression import XGBoostRegressionService
     from .services.ml.text_preparation import _read_term_values
     from .services.tabular import load_tabular_frame
 
@@ -33,7 +52,7 @@ def run_smoke_checks(paths: AppPaths) -> None:
             bindings=[
                 DatasetSqlBinding(
                     alias="input",
-            dataset_id=1,
+                    dataset_id=1,
                     source_path=str(duckdb_smoke_path.resolve()),
                 )
             ],
@@ -57,6 +76,10 @@ def run_smoke_checks(paths: AppPaths) -> None:
     xlsx_frame = load_tabular_frame(tabular_xlsx_smoke_path, detect_source_format(tabular_xlsx_smoke_path))
     if xlsx_frame.height != 2 or xlsx_frame.width != 2:
         raise RuntimeError("Polars Excel smoke read failed.")
+
+
+def _check_graph_rendering(paths: AppPaths) -> None:
+    from .services.analysis_graph import AnalysisGraphService, GraphDatasetInput
 
     graph_smoke_path = paths.temp / "graph-smoke.csv"
     graph_smoke_path.write_text("label,value\nA,1\nB,2\n", encoding="utf-8")
@@ -94,19 +117,41 @@ def run_smoke_checks(paths: AppPaths) -> None:
     if "<title>sales: 40</title>" not in wordcloud_svg or "Graph wordcloud smoke" not in wordcloud_svg:
         raise RuntimeError("Wordcloud smoke render failed.")
 
+
+def _check_xgboost() -> None:
+    from .services.ml.models.regression import XGBoostRegressionService
+
     xgboost_estimator = XGBoostRegressionService._build_estimator(n_estimators=2, max_depth=1, learning_rate=0.5)
     xgboost_estimator.fit([[0.0], [1.0], [2.0], [3.0]], [0.0, 1.0, 2.0, 3.0])
     if len(xgboost_estimator.predict([[1.5]])) != 1:
         raise RuntimeError("XGBoost packaged runtime smoke fit failed.")
 
-    from .services.forecast_packaged_smoke import run_forecasting_packaged_smoke
-    from .services.knowledge_packaged_smoke import run_knowledge_packaged_smoke
-    from .services.recommendation_packaged_smoke import run_recommendation_packaged_smoke
-    from .services.text_classification_packaged_smoke import run_text_classification_packaged_smoke
-    from .services.text_discovery_packaged_smoke import run_text_discovery_packaged_smoke
 
-    run_forecasting_packaged_smoke()
-    run_recommendation_packaged_smoke()
-    run_text_classification_packaged_smoke()
-    run_text_discovery_packaged_smoke()
-    run_knowledge_packaged_smoke(paths)
+def _check_answer_runtime() -> None:
+    """Exercise the packaged Node, compiler, WebAssembly guest and native draft boundary."""
+    from PySide6.QtCore import QEventLoop
+    from PySide6.QtWidgets import QPushButton
+
+    from .services.answer_ui import InteractiveAnswer
+    from .ui.conversation.answer_panel import AnswerPanel
+
+    loop = QEventLoop()
+    panel = AnswerPanel(InteractiveAnswer("Smoke", 'function Answer(){return <Draft text="Review"/>}'), None)
+    drafts: list[str] = []
+    panel.draft_requested.connect(drafts.append)
+    panel.start()
+    try:
+        if panel.worker is not None and panel.status == "loading":
+            panel.worker.failed.connect(lambda _: loop.quit())
+            panel.worker.rendered.connect(lambda _: loop.quit())
+            loop.exec()
+        if panel.status != "ready":
+            raise RuntimeError(f"Interactive answer smoke failed: {panel.status}")
+        for button in panel.findChildren(QPushButton):
+            if button.accessibleIdentifier() == "chat.answer.draft":
+                button.click()
+        if drafts != ["Review"]:
+            raise RuntimeError("Interactive follow-up was not editable")
+    finally:
+        panel.stop()
+        panel.deleteLater()

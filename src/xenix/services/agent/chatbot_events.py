@@ -16,8 +16,12 @@ from pydantic import model_serializer
 from sqlmodel import Field, SQLModel
 
 from ...exceptions import report_exception
+from ..dataset_contracts import DatasetSourcePresentation
+from ..llm.conversation_models import ConversationSnapshot
 from ..llm.messages import blocks_from_payload, blocks_to_json
 from ..llm.tool_protocol import canonical_tool_result_value
+from ..storage.models import ConversationMessageKind, ConversationMessageRow, ConversationToolResultStatus
+from ..answer_ui import InteractiveAnswer
 from .tool_presentations import ToolPresentation, tool_presentation_for_name
 
 
@@ -55,6 +59,7 @@ class ChatbotEvent(SQLModel):
     # Consumers decide whether a value is user-visible; the Harness must not
     # turn an Assistant Message into a second, display-oriented serializer.
     text: str | None = None
+    interactive_answer: InteractiveAnswer | None = Field(default=None, exclude=True)
     reasoning: str | None = None
     refusal: str | None = None
     source_message_ids: list[int] = Field(default_factory=list)
@@ -69,7 +74,7 @@ class ChatbotEvent(SQLModel):
     detail_blocks: list[dict[str, Any]] = Field(default_factory=list)
 
     @model_serializer(mode="wrap")
-    def _serialize_without_ui_open_paths(self, handler) -> Any:
+    def _serialize_without_ui_open_paths(self, handler: Callable[[ChatbotEvent], Any]) -> Any:
         """Redact ephemeral source paths from every Pydantic serialization.
 
         The live in-process event still carries the path so the desktop bubble
@@ -82,10 +87,7 @@ class ChatbotEvent(SQLModel):
 
 
 ToolPresentationLookup = Callable[[str], ToolPresentation]
-# A source presentation is deliberately a loose read-only boundary.  The
-# DatasetService/Harness owns the concrete record; this module only copies the
-# bounded fields needed by the Chatbot UI and remains usable without it.
-SourceAttachmentLookup = Callable[[int], Mapping[str, Any] | Any | None]
+SourceAttachmentLookup = Callable[[int], DatasetSourcePresentation | None]
 
 
 def thinking_chatbot_event_id(pending_message_id: int) -> str:
@@ -139,32 +141,22 @@ def build_llm_connection_chatbot_event(
 
 
 def project_chatbot_events(
-    snapshot: Any,
+    snapshot: ConversationSnapshot,
     *, tool_presentation_lookup: ToolPresentationLookup | None = None,
 ) -> list[ChatbotEvent]:
     """Project final typed Messages; provisional sampling is intentionally hidden."""
-    messages = sorted(
-        (message for message in snapshot.messages
-         if _kind_value(getattr(message, "kind", None)) != "pending_llm_sampling"),
-        key=lambda message: getattr(message, "sequence_index", 0),
-    )
+    messages = sorted(snapshot.messages, key=lambda message: message.sequence_index)
     result_by_call = {
         message.tool_call_message_id: message
         for message in messages
-        if _kind_value(getattr(message, "kind", None)) == "tool_result"
-        and getattr(message, "tool_call_message_id", None)
+        if message.kind is ConversationMessageKind.TOOL_RESULT
     }
     events: list[ChatbotEvent] = []
     for message in messages:
-        kind = _kind_value(getattr(message, "kind", None))
-        if kind == "tool_result":
-            continue
-        if kind in {"user", "assistant", "client_control"}:
-            if kind == "client_control":
-                continue
+        if message.kind in {ConversationMessageKind.USER, ConversationMessageKind.ASSISTANT}:
             events.append(project_text_message_event(message))
-        elif kind == "tool_call":
-            result = result_by_call.get(getattr(message, "id", None))
+        elif message.kind is ConversationMessageKind.TOOL_CALL:
+            result = result_by_call.get(message.id)
             tool_name = _tool_name(message)
             internal = tool_name.startswith(("agent.skill.", "agent.tools.")) if tool_name else False
             if tool_name and (not internal or should_project_agent_context_tools()):
@@ -176,24 +168,24 @@ def project_chatbot_events(
 
 
 def project_text_message_event(
-    message: Any,
+    message: ConversationMessageRow,
 ) -> ChatbotEvent:
-    kind = _kind_value(getattr(message, "kind", None))
+    kind = message.kind
     author = ChatbotEventAuthor.USER if kind == "user" else ChatbotEventAuthor.ASSISTANT
     blocks = _message_blocks(message)
     return ChatbotEvent(
         id=str(message.id), kind=ChatbotEventKind.TEXT,
-        sequence_index=int(getattr(message, "sequence_index", 0)), author=author,
+        sequence_index=message.sequence_index, author=author,
         content_blocks=blocks,
-        text=_optional_text(getattr(message, "text", None)) if kind == "assistant" else None,
-        reasoning=_optional_text(getattr(message, "reasoning", None)) if kind == "assistant" else None,
-        refusal=_optional_text(getattr(message, "refusal", None)) if kind == "assistant" else None,
+        text=_optional_text(message.text) if kind == "assistant" else None,
+        reasoning=_optional_text(message.reasoning) if kind == "assistant" else None,
+        refusal=_optional_text(message.refusal) if kind == "assistant" else None,
         source_message_ids=[message.id],
     )
 
 
 def enrich_chatbot_events_with_source_attachments(
-    snapshot: Any,
+    snapshot: ConversationSnapshot,
     events: Iterable[ChatbotEvent],
     source_attachment_lookup: SourceAttachmentLookup,
 ) -> list[ChatbotEvent]:
@@ -205,11 +197,7 @@ def enrich_chatbot_events_with_source_attachments(
     so reopening a Thread cannot fail because an original file disappeared.
     """
 
-    canonical_user_ids = {
-        getattr(message, "id", None)
-        for message in getattr(snapshot, "messages", [])
-        if _kind_value(getattr(message, "kind", None)) == "user"
-    }
+    canonical_user_ids = {message.id for message in snapshot.messages if message.kind is ConversationMessageKind.USER}
     enriched: list[ChatbotEvent] = []
     for event in events:
         if (
@@ -300,34 +288,23 @@ def _project_source_attachments(
 
 def _source_attachment_block(
     dataset_id: int,
-    presentation: Mapping[str, Any] | Any | None,
+    presentation: DatasetSourcePresentation | None,
 ) -> dict[str, Any] | None:
     if presentation is None:
         return None
-
-    def value(name: str, default: Any = None) -> Any:
-        if isinstance(presentation, Mapping):
-            return presentation.get(name, default)
-        return getattr(presentation, name, default)
-
-    file_name = _safe_file_name(value("file_name"))
-    source_group_id = value("source_group_id", value("source_key"))
-    file_path = _bounded_file_path(value("file_path", value("open_path")))
-    is_openable = bool(value("is_openable", value("available", bool(file_path)))) and bool(file_path)
+    file_name = _safe_file_name(presentation.file_name)
     if not file_name:
         return None
-    block: dict[str, Any] = {
+    file_path = _bounded_file_path(presentation.open_path)
+    return {
         "type": "source_attachment",
         "dataset_id": dataset_id,
         "chatbot_source_projection": True,
-        "is_openable": is_openable,
+        "is_openable": presentation.is_openable and bool(file_path),
         "file_path": file_path,
+        "file_name": file_name,
+        "source_group_id": presentation.source_group_id,
     }
-    if file_name:
-        block["file_name"] = file_name
-    if source_group_id:
-        block["source_group_id"] = source_group_id
-    return block
 
 
 def _source_identity(block: Mapping[str, Any]) -> tuple[str, str | int] | None:
@@ -368,10 +345,10 @@ def _bounded_ui_text(value: Any, *, limit: int = 512) -> str | None:
     return value[:limit] if value else None
 
 
-def _bounded_file_path(value: Any, *, limit: int = 4096) -> str | None:
+def _bounded_file_path(value: str | None, *, limit: int = 4096) -> str | None:
     """Keep a UI capability path intact or drop it; never truncate it."""
 
-    if not isinstance(value, str):
+    if value is None:
         return None
     value = value.strip()
     if not value or len(value) > limit or any(char in value for char in "\r\n"):
@@ -387,35 +364,40 @@ def _safe_file_name(value: Any) -> str | None:
     return leaf[:512] if leaf and leaf not in {".", ".."} else None
 
 
+def _tool_outcome(
+    result: ConversationToolResultStatus | None, presentation: ToolPresentation,
+) -> tuple[ChatbotEventStatus, str]:
+    """A call without a terminal result still owns its pending label."""
+    if result is None:
+        return ChatbotEventStatus.PENDING, presentation.pending_summary
+    if result is ConversationToolResultStatus.FAILED:
+        return ChatbotEventStatus.FAILED, f"Failed to {presentation.failure_action}"
+    if result is ConversationToolResultStatus.CANCELLED:
+        return ChatbotEventStatus.CANCELLED, presentation.cancellation_summary
+    return ChatbotEventStatus.COMPLETED, presentation.success_summary
 
 
 def project_tool_chatbot_event(
-    tool_call: Any, *, request_message: Any | None = None,
-    result_message: Any | None = None,
+    tool_call: ConversationMessageRow, *,
+    result_message: ConversationMessageRow | None = None,
     tool_presentation_lookup: ToolPresentationLookup | None = None,
 ) -> ChatbotEvent:
     tool_name = _tool_name(tool_call)
-    result_status = _kind_value(getattr(result_message, "result_status", None)) if result_message else None
-    if not result_status and result_message is not None and getattr(result_message, "error_summary", None):
-        result_status = "failed"
-    status = {
-        "failed": ChatbotEventStatus.FAILED,
-        "cancelled": ChatbotEventStatus.CANCELLED,
-        "succeeded": ChatbotEventStatus.COMPLETED,
-    }.get(result_status, ChatbotEventStatus.PENDING)
+    result_status = result_message.result_status if result_message is not None else None
+    if result_status is None and result_message is not None and result_message.error_summary:
+        result_status = ConversationToolResultStatus.FAILED
     presentation = tool_presentation(tool_name, tool_presentation_lookup=tool_presentation_lookup)
+    status, summary = _tool_outcome(result_status, presentation)
     call_id = tool_call.id
     source_ids = [call_id]
     if result_message is not None:
         source_ids.append(result_message.id)
     result_value = _canonical_result_value(result_message, result_status)
-    payload = result_value if isinstance(result_value, dict) else None
-    summary = presentation.summary_for(result_status or "pending")
-    if status is ChatbotEventStatus.COMPLETED and isinstance(payload, dict):
-        summary = _tool_summary_from_payload(tool_name, payload) or summary
+    if status is ChatbotEventStatus.COMPLETED and isinstance(result_value, dict):
+        summary = _tool_summary_from_payload(tool_name, result_value) or summary
     return ChatbotEvent(
         id=str(call_id), kind=ChatbotEventKind.TOOL,
-        sequence_index=int(getattr(tool_call, "sequence_index", 0)),
+        sequence_index=tool_call.sequence_index,
         author=ChatbotEventAuthor.TOOL, status=status,
         source_message_ids=source_ids, tool_call_id=call_id,
         tool_name=tool_name, icon_key=presentation.icon_key, summary=summary,
@@ -437,34 +419,28 @@ def tool_presentation(tool_name: str, *, tool_presentation_lookup: ToolPresentat
     return (tool_presentation_lookup or tool_presentation_for_name)(tool_name)
 
 
-def _kind_value(value: Any) -> str:
-    return str(getattr(value, "value", value) or "").strip().lower()
-
-
-def _message_blocks(message: Any) -> list[dict[str, Any]]:
-    payload = getattr(message, "content_payload", None)
-    if isinstance(payload, dict):
-        blocks = blocks_from_payload(payload)
-        if blocks:
-            return blocks_to_json(blocks)
-        payload_text = payload.get("text")
-        if isinstance(payload_text, str) and payload_text:
-            return [{"type": "text", "text": payload_text}]
-    if _kind_value(getattr(message, "kind", None)) == "assistant":
+def _message_blocks(message: ConversationMessageRow) -> list[dict[str, Any]]:
+    blocks = blocks_from_payload(message.content_payload)
+    if blocks:
+        return blocks_to_json(blocks)
+    payload_text = message.content_payload.get("text")
+    if isinstance(payload_text, str) and payload_text:
+        return [{"type": "text", "text": payload_text}]
+    if message.kind is ConversationMessageKind.ASSISTANT:
         # Assistant text/reasoning/refusal are first-class event fields.  Do
         # not manufacture a second block representation from those columns.
         return []
-    blocks: list[dict[str, Any]] = []
-    text = getattr(message, "text", None)
-    reasoning = getattr(message, "reasoning", None)
-    refusal = getattr(message, "refusal", None)
+    fallback: list[dict[str, Any]] = []
+    text = message.text
+    reasoning = message.reasoning
+    refusal = message.refusal
     if isinstance(text, str) and text:
-        blocks.append({"type": "text", "text": text})
+        fallback.append({"type": "text", "text": text})
     if isinstance(reasoning, str) and reasoning:
-        blocks.append({"type": "reasoning", "text": reasoning})
+        fallback.append({"type": "reasoning", "text": reasoning})
     if isinstance(refusal, str) and refusal:
-        blocks.append({"type": "refusal", "text": refusal})
-    return blocks
+        fallback.append({"type": "refusal", "text": refusal})
+    return fallback
 
 
 def _optional_text(value: Any) -> str | None:
@@ -473,20 +449,20 @@ def _optional_text(value: Any) -> str | None:
     return value or None
 
 
-def _tool_name(message: Any) -> str:
-    payload = getattr(message, "content_payload", None)
-    if isinstance(payload, dict) and isinstance(payload.get("tool_name"), str):
-        return payload["tool_name"]
-    return str(getattr(message, "tool_id", "") or "")
+def _tool_name(message: ConversationMessageRow) -> str:
+    payload = message.content_payload
+    if isinstance(name := payload.get("tool_name"), str):
+        return name
+    return str(message.tool_id or "")
 
 
-def _canonical_result_value(message: Any | None, result_status: str | None) -> Any:
+def _canonical_result_value(message: ConversationMessageRow | None, result_status: str | None) -> Any:
     if message is None:
         return None
     return canonical_tool_result_value(
-        value=getattr(message, "value_payload", None),
+        value=message.value_payload,
         failed=result_status == "failed",
-        legacy_error_summary=getattr(message, "error_summary", None),
+        legacy_error_summary=message.error_summary,
     )
 
 
@@ -500,13 +476,13 @@ def _tool_summary_from_payload(tool_name: str, payload: dict[str, Any]) -> str |
     }.get(tool_name, "ML task running in background")
 
 
-def _tool_detail_blocks(tool_call: Any, result_value: Any, result_status: str | None) -> list[dict[str, Any]]:
+def _tool_detail_blocks(tool_call: ConversationMessageRow, result_value: Any, result_status: str | None) -> list[dict[str, Any]]:
     tool_name = _tool_name(tool_call)
     lines = [f"### {tool_name}", "", f"Status: `{result_status or 'pending'}`"]
-    content = getattr(tool_call, "content_payload", None) or {}
+    content = tool_call.content_payload or {}
     arguments = content.get("raw_arguments")
     if arguments is None:
-        arguments = _json_dump(getattr(tool_call, "arguments_payload", None) or {})
+        arguments = _json_dump(tool_call.arguments_payload or {})
     elif len(arguments) > 12000:
         arguments = arguments[:12000] + f"\n... <truncated {len(arguments) - 12000} chars>"
     lines.extend(["", "#### Arguments", "```json", arguments, "```"])

@@ -4,6 +4,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -20,6 +21,7 @@ from xenix.services.knowledge_service import (
     KnowledgeService,
 )
 from xenix.services.knowledge_task_query import KnowledgeTaskQueryService
+from xenix.services.knowledge_workspace_service import KnowledgeTaskActions
 from xenix.services.knowledge_vector_store import LanceKnowledgeVectorStore
 from xenix.services.storage.models import JobDomain
 from xenix.services.vector_runtime import VectorRuntimeUnavailable
@@ -118,7 +120,45 @@ def test_first_compatible_search_downloads_only_off_main_thread_and_rechecks_acc
     assert not embeddings.calls
 
 
-def test_download_progress_cancel_retry_and_reuse_after_activation(services, storage, monkeypatch):
+def test_switching_accounts_during_download_never_bills_the_replacement_session(
+    app_paths, storage, monkeypatch,
+):
+    from tests.support.consumer_http import loopback, sample
+    from xenix.consumer import AccountSession, ConsumerSession
+    from xenix.consumer_api import models
+    from xenix.consumer_gateway import ConsumerEmbeddingService, ConsumerEmbeddingSettings
+    from xenix.services.embedding_service import ManagedEmbeddingError
+
+    with loopback() as backend:
+        session = ConsumerSession(backend.url)
+        account = models.MeResponse.model_validate(sample("GET /v1/me"))
+        session.active = AccountSession(account, "a" * 43)
+        semantic = KnowledgeSemanticService(
+            storage.session_factory,
+            embedding_service=ConsumerEmbeddingService(ConsumerEmbeddingSettings(session)),
+            vector_store=LanceKnowledgeVectorStore(app_paths),
+        )
+        seed_knowledge_text(KnowledgeService(storage.session_factory), title="guide", text="umbrella rule")
+        installed = False
+
+        def install(*, download, **kwargs):
+            nonlocal installed
+            if installed:
+                return
+            if not download:
+                raise VectorRuntimeUnavailable()
+            session.active = AccountSession(account, "b" * 43)
+            installed = True
+
+        monkeypatch.setattr(vector_runtime, "mount_vector_runtime", install)
+        with ThreadPoolExecutor() as worker, pytest.raises(ManagedEmbeddingError) as error:
+            worker.submit(semantic.rebuild_generation).result()
+        assert installed and error.value.error_code == "session_invalid"
+        assert not backend.calls
+
+
+@pytest.mark.parametrize("cancel_via", ["scheduler", "workspace"])
+def test_download_progress_cancel_retry_and_reuse_after_activation(services, storage, monkeypatch, cancel_via):
     knowledge, semantic, embeddings = services
     seed_knowledge_text(knowledge, title="guide", text="umbrella restocking rule")
     generation = semantic.rebuild_generation()
@@ -159,12 +199,16 @@ def test_download_progress_cancel_retry_and_reuse_after_activation(services, sto
     scheduler.start()
     try:
         assert indexes.status().text_vector_state == "needs_attention"
+        assert not indexes.needs_vector_rebuild(embeddings.profile)
         task_id = indexes.enqueue_rebuild(["text_vector"], trigger="manual")
         assert entered.wait(timeout=10)
         (task,) = tasks.list_tasks()
         assert task.can_cancel and "50%" in task.target and "10.0 MB" in task.target
         assert scheduler.capabilities(JobDomain.KNOWLEDGE, task_id).can_cancel
-        scheduler.request_cancel(JobDomain.KNOWLEDGE, task_id)
+        if cancel_via == "workspace":
+            KnowledgeTaskActions(Mock(), Mock(), indexes).cancel(task)
+        else:
+            scheduler.request_cancel(JobDomain.KNOWLEDGE, task_id)
         release.set()
         assert scheduler.wait_idle(10)
         (task,) = tasks.list_tasks()

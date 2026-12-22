@@ -5,8 +5,16 @@ from threading import Event
 
 import pytest
 
-from xenix.services.agent import AgentHarnessStreamEvent, SubmitUserTurnInput
+from xenix.services.agent.contracts import AgentHarnessStreamEvent, LiveChatEvent, SubmitUserTurnInput
+from xenix.services.agent.chatbot_events import ChatbotEventStatus, build_thinking_chatbot_event
 from xenix.ui.conversation.execution import ThreadedSubmissionExecutor
+
+
+def _thinking() -> LiveChatEvent:
+    return LiveChatEvent(
+        kind="thinking", client_submission_id="generation-1", thread_id=101, pending_message_id=102,
+        chatbot_event=build_thinking_chatbot_event(pending_message_id=102, status=ChatbotEventStatus.IN_PROGRESS),
+    )
 
 
 def _submission(generation: str = "generation-1") -> SubmitUserTurnInput:
@@ -17,15 +25,15 @@ def test_threaded_executor_delivers_events_asynchronously() -> None:
     stream_started = Event()
     event_delivered = Event()
     received: list[AgentHarnessStreamEvent] = []
-    expected = AgentHarnessStreamEvent(kind="thinking", client_submission_id="generation-1")
+    expected = _thinking()
 
     def stream(_submission: SubmitUserTurnInput) -> Iterator[AgentHarnessStreamEvent]:
         stream_started.set()
         yield expected
 
-    executor = ThreadedSubmissionExecutor(stream)
+    executor = ThreadedSubmissionExecutor()
     executor.start(
-        _submission(), on_event=lambda event: (received.append(event), event_delivered.set()), on_failure=pytest.fail
+        _submission(), stream=stream, on_event=lambda event: (received.append(event), event_delivered.set()), on_failure=pytest.fail
     )
 
     assert stream_started.wait(1)
@@ -45,8 +53,8 @@ def test_threaded_executor_reports_failure_with_original_generation() -> None:
         failures.append((generation, failure))
         failure_delivered.set()
 
-    executor = ThreadedSubmissionExecutor(stream)
-    executor.start(_submission("generation-42"), on_event=pytest.fail, on_failure=on_failure)
+    executor = ThreadedSubmissionExecutor()
+    executor.start(_submission("generation-42"), stream=stream, on_event=pytest.fail, on_failure=on_failure)
 
     assert failure_delivered.wait(1)
     assert failures[0][0] == "generation-42"
@@ -63,12 +71,12 @@ def test_shutdown_suppresses_later_callbacks_and_rejects_new_work() -> None:
         stream_started.set()
         assert allow_yield.wait(1)
         try:
-            yield AgentHarnessStreamEvent(kind="thinking", client_submission_id="generation-1")
+            yield _thinking()
         finally:
             stream_finished.set()
 
-    executor = ThreadedSubmissionExecutor(stream)
-    executor.start(_submission(), on_event=lambda _event: callback_delivered.set(), on_failure=pytest.fail)
+    executor = ThreadedSubmissionExecutor()
+    executor.start(_submission(), stream=stream, on_event=lambda _event: callback_delivered.set(), on_failure=pytest.fail)
     assert stream_started.wait(1)
 
     executor.shutdown()
@@ -77,4 +85,4 @@ def test_shutdown_suppresses_later_callbacks_and_rejects_new_work() -> None:
     assert stream_finished.wait(1)
     assert not callback_delivered.is_set()
     with pytest.raises(RuntimeError, match="shut down"):
-        executor.start(_submission("generation-2"), on_event=pytest.fail, on_failure=pytest.fail)
+        executor.start(_submission("generation-2"), stream=stream, on_event=pytest.fail, on_failure=pytest.fail)

@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import threading
+import time
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 from sqlmodel import select
 
 from xenix.services.job_scheduler import JobCapabilities, JobOutcome, JobScheduler
+from xenix.services.knowledge_index_service import KnowledgeIndexKind, KnowledgeIndexService
+from xenix.services.knowledge_job_handlers import KnowledgeIndexHandler
 from xenix.services.storage.models import JobDomain, JobRow, JobStatus, utc_now
 
 
 class FakeHandler:
+    concurrency_limit = 1
+
     def __init__(self, domain=JobDomain.ML, *, kind=None, replay=False):
         self.domain = domain
         self.kind = kind
-        self.concurrency_limit = 1
         self.replay = replay
         self.runs = []
         self.cancels = []
@@ -94,6 +99,69 @@ def test_fifo_and_concurrency_share_one_budget_across_kinds(storage, scheduler_f
     assert _job(storage, JobDomain.KNOWLEDGE, "second").status is JobStatus.SUCCEEDED
 
 
+def test_unreadable_ml_capacity_allows_knowledge_dispatch_and_retries_ml(storage, scheduler_factory):
+    capacity_failed = threading.Event()
+    capacity_restored = threading.Event()
+
+    class MLHandler(FakeHandler):
+        @property
+        def concurrency_limit(self):
+            if capacity_restored.is_set():
+                return 1
+            capacity_failed.set()
+            raise ValueError("Unreadable ML worker settings")
+
+    ml = MLHandler()
+    knowledge = FakeHandler(JobDomain.KNOWLEDGE)
+    scheduler = scheduler_factory(ml, knowledge)
+    scheduler.enqueue(JobDomain.ML, "fit", 1)
+    scheduler.start()
+    assert capacity_failed.wait(5)
+    scheduler.enqueue(JobDomain.KNOWLEDGE, "import", 2)
+    assert knowledge.entered.wait(5)
+    deadline = time.monotonic() + 5
+    while _job(storage, JobDomain.KNOWLEDGE, 2).status is JobStatus.RUNNING and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert _job(storage, JobDomain.KNOWLEDGE, 2).status is JobStatus.SUCCEEDED
+    assert _job(storage, JobDomain.ML, 1).status is JobStatus.QUEUED
+    capacity_failed.clear()
+    assert capacity_failed.wait(5)
+    capacity_restored.set()
+    assert scheduler.wait_idle(5)
+    assert ml.runs == [1]
+    assert _job(storage, JobDomain.ML, 1).status is JobStatus.SUCCEEDED
+
+
+def test_queued_knowledge_index_rejects_cancel_and_finishes(storage):
+    blocker = FakeHandler(JobDomain.KNOWLEDGE, kind="import")
+    blocker.release.clear()
+    scheduler = JobScheduler(storage.session_factory, [blocker])
+    indexes = KnowledgeIndexService(
+        session_factory=storage.session_factory,
+        semantic_service=Mock(),
+        embedding_service=Mock(),
+        embedding_settings_source=Mock(),
+        scheduler=scheduler,
+    )
+    scheduler.register_handler(KnowledgeIndexHandler(indexes))
+    try:
+        scheduler.start()
+        scheduler.enqueue(JobDomain.KNOWLEDGE, "import", 1)
+        assert blocker.entered.wait(5)
+        task_id = indexes.enqueue_rebuild([KnowledgeIndexKind.KEYWORD], trigger="manual")
+        assert not scheduler.capabilities(JobDomain.KNOWLEDGE, task_id).can_cancel
+        assert not scheduler.request_cancel(JobDomain.KNOWLEDGE, task_id)
+        assert _job(storage, JobDomain.KNOWLEDGE, task_id).status is JobStatus.QUEUED
+        blocker.release.set()
+        assert scheduler.wait_idle(5)
+        assert indexes.job_outcome(task_id) == ("succeeded", None)
+        assert _job(storage, JobDomain.KNOWLEDGE, task_id).status is JobStatus.SUCCEEDED
+    finally:
+        blocker.release.set()
+        scheduler.shutdown()
+        indexes.shutdown()
+
+
 def test_cancel_is_scoped_to_domain_and_queued_work_never_runs(storage, scheduler_factory):
     ml = FakeHandler()
     knowledge = FakeHandler(JobDomain.KNOWLEDGE)
@@ -106,6 +174,9 @@ def test_cancel_is_scoped_to_domain_and_queued_work_never_runs(storage, schedule
     assert ml.runs == []
     assert ml.cancels == ["same-reference"]
     assert knowledge.runs == ["same-reference"]
+    for domain in (JobDomain.ML, JobDomain.KNOWLEDGE):
+        assert not scheduler.capabilities(domain, "same-reference").can_cancel
+        assert not scheduler.request_cancel(domain, "same-reference")
     assert _job(storage, JobDomain.ML, "same-reference").status is JobStatus.CANCELLED
     assert _job(storage, JobDomain.KNOWLEDGE, "same-reference").status is JobStatus.SUCCEEDED
 

@@ -1,0 +1,105 @@
+"""Render purchase offers, order history, and WeChat payment codes."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from functools import partial
+from io import BytesIO
+
+import segno
+from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (
+    QHBoxLayout, QLabel, QVBoxLayout,
+)
+
+from ..consumer import ConsumerSession
+from ..consumer_api import models
+from .consumer_account_widgets import (
+    _label, _price, _row, _time,
+)
+from .consumer_auth import account_error
+from .semantic_identity import identify, identify_repeated_item
+
+
+def quote_terms(quote: models.QuoteResponse) -> str:
+    if quote.kind == "plan":
+        return QCoreApplication.translate("ConsumerAccountDialog", "{days}-day plan, renew manually").format(days=quote.validDays)
+    if quote.validDays:
+        return QCoreApplication.translate("ConsumerAccountDialog", "Credit pack, valid for {days} days").format(days=quote.validDays)
+    return QCoreApplication.translate("ConsumerAccountDialog", "Credit pack, no expiry")
+
+def render_store(
+    layout: QVBoxLayout, quotes: list[models.QuoteResponse], session: ConsumerSession,
+    payment_mark: QPixmap, buy_quote: Callable[[models.QuoteResponse], None],
+) -> None:
+    if not quotes:
+        layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "No offers are available.")))
+        return
+    payment = QHBoxLayout()
+    mark = QLabel()
+    mark.setPixmap(payment_mark)
+    payment.addWidget(mark)
+    payment.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "Pay with WeChat"), "caption"), 1)
+    layout.addLayout(payment)
+    for quote in quotes:
+        quantity = QCoreApplication.translate("ConsumerAccountDialog", "{credits} credits").format(credits=f"{quote.credits:,}")
+        title = f"{quote.name} · {quantity}"
+        if quote.quoteId in session.checkout_keys:
+            title = QCoreApplication.translate("ConsumerAccountDialog", "Retry order") + " · " + title
+        buy = _row(title, _price(quote), partial(buy_quote, quote), quote_terms(quote))
+        layout.addWidget(identify_repeated_item(buy, role="account.buy", item_reference=quote.quoteId))
+    if session.active and session.active.account.planPeriods and any(q.kind == "plan" for q in quotes):
+        layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog",
+            "Renewals start after the current period. Credits become available when the new period starts."
+        ), "caption"))
+
+def order_status(order: models.OrderResponse) -> str:
+    return {
+        "pending_payment": QCoreApplication.translate("ConsumerAccountDialog", "Awaiting payment"), "closing": QCoreApplication.translate("ConsumerAccountDialog", "Closing"),
+        "closed": QCoreApplication.translate("ConsumerAccountDialog", "Closed"), "paid": QCoreApplication.translate("ConsumerAccountDialog", "Paid, applying credits"),
+        "fulfilled": QCoreApplication.translate("ConsumerAccountDialog", "Credits added") if order.quote.kind == "pack" else QCoreApplication.translate("ConsumerAccountDialog", "Plan purchased"), "refund_pending": QCoreApplication.translate("ConsumerAccountDialog", "Refund in progress"),
+        "refunded": QCoreApplication.translate("ConsumerAccountDialog", "Refunded"),
+    }[order.status]
+
+def render_orders(
+    layout: QVBoxLayout, orders: list[models.OrderResponse], open_order: Callable[[str], None],
+) -> None:
+    if not orders:
+        layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "No orders yet.")))
+        return
+    for order in orders:
+        summary = _time(order.createdAt) + " · " + order_status(order)
+        row = _row(order.quote.name, _price(order.quote), partial(open_order, order.id), summary)
+        layout.addWidget(identify_repeated_item(row, role="account.view-order", item_reference=order.id))
+
+
+def render_payment_code(layout: QVBoxLayout, order: models.OrderResponse) -> int | None:
+    expires = datetime.fromisoformat(order.expiresAt)
+    remaining = (expires - datetime.now(UTC)).total_seconds()
+    if remaining <= 0:
+        layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "Payment code expired. Checking the order status…")))
+        return None
+    if order.payment is None:
+        layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "Preparing payment code…")))
+        return None
+    try:
+        qr = segno.make_qr(order.payment.codeUrl)
+    except segno.DataOverflowError:
+        layout.addWidget(_label(account_error("invalid_response")))
+        return None
+    image = BytesIO()
+    qr.save(image, kind="png", scale=max(1, 166 // qr.symbol_size()[0]))
+    pixmap = QPixmap()
+    pixmap.loadFromData(image.getvalue())
+    code = identify(QLabel(), "account.payment-qr")
+    code.setPixmap(pixmap)
+    code.setAccessibleName(QCoreApplication.translate("ConsumerAccountDialog", "WeChat payment code"))
+    layout.addWidget(code, 0, Qt.AlignmentFlag.AlignHCenter)
+    local_expiry = expires.astimezone()
+    deadline = local_expiry.strftime("%H:%M" if local_expiry.date() == datetime.now().date() else "%Y-%m-%d %H:%M")
+    hint = _label(QCoreApplication.translate("ConsumerAccountDialog", "Scan with WeChat before {time}").format(time=deadline), "caption")
+    hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    layout.addWidget(hint)
+    return min(2_147_483_647, int(remaining * 1000) + 1)

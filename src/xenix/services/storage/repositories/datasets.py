@@ -19,9 +19,6 @@ from ..models import (
 
 
 class DatasetRepository:
-    def list_by_ml_tasks(self, session: Session, task_ids: Collection[int]) -> list[DatasetRow]:
-        return list(session.exec(select(DatasetRow).where(DatasetRow.ml_task_id.in_(task_ids))))
-
     def create(self, session: Session, row: DatasetRow) -> DatasetRow:
         session.add(row)
         session.flush()
@@ -202,7 +199,7 @@ class DatasetRepository:
 
     def list_derivation_input_ids(
         self, session: Session, dataset_id: int,
-    ) -> list[str]:
+    ) -> list[int]:
         statement = select(DatasetDerivationInputRow.input_dataset_id).where(
             DatasetDerivationInputRow.derivation_dataset_id == dataset_id,
         )

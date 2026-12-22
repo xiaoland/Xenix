@@ -9,7 +9,7 @@ This contract governs the unified background-work feed. It does not restate the 
 ## Identity and Authority
 
 - `JobRow` owns the unified scheduling record: a `(domain, reference)` pair is unique, where `domain` is `knowledge` or `ml` and `reference` is the domain's own stable identity.
-- The scheduler owns queueing, dispatch, concurrency, and `JobRow.status`. A domain handler owns its domain row lifecycle and reports only a terminal `JobOutcome`.
+- The scheduler owns queueing, dispatch, concurrency, and `JobRow.status`. A domain handler owns its domain row lifecycle and reports completion with a terminal `JobOutcome`.
 - Routing uses `(domain, kind)`. Knowledge import, content preparation, and index build have distinct handlers; the ML handler owns all kinds in its domain. Register the full graph before starting the scheduler; overlapping or late registrations are rejected instead of replacing an owner.
 - `enqueue` is idempotent: re-registering the same `(domain, reference)` returns the existing `JobRow` instead of creating a duplicate.
 - The job feed (`JobQueryService`) is read-only. Lifecycle authority deliberately remains with the originating Knowledge or ML service.
@@ -26,8 +26,12 @@ queued -> cancelled
 ```
 
 - Dispatch claims queued rows first-in, first-out by `(created_at, id)` and marks them running with `started_at`.
-- A handler exception becomes `failed` with an `error_summary`; the scheduler never infers success from a handler that raised.
+- Returning `JobDependency` releases the execution slot while the job stays running. After the same-domain prerequisite reaches any terminal state, the scheduler calls the handler again. The handler interprets the prerequisite’s result.
+- During shutdown a handler may raise `JobInterrupted` to leave the running job for domain recovery. Other handler exceptions become `failed` with an `error_summary`.
 - Concurrency is per domain. Knowledge work is serial (each Knowledge handler declares a limit of one); ML work uses the ML service's configured concurrent-task limit.
+- If a handler cannot read its concurrency limit, work for that domain stays queued while other domains continue to dispatch. The scheduler retries the capacity read after a delay even when no new work arrives.
+- ML dispatch takes the update coordinator's activity lease before claiming the scheduling row and releases it after recording the outcome. During an update handoff, an armed ML job stays queued and can run when the handoff is cancelled. Successful handoff and process exit follow the ML restart policy below. Knowledge dispatch follows its own replay policy.
+- A temporary SQLite write lock delays recording a completed job. The worker retries the outcome write while the scheduler is running and retains the ML activity lease throughout. An unrecoverable storage failure or shutdown during contention leaves a diagnostic in the application log.
 - Different kinds share the domain budget and FIFO ordering. If handlers declare different limits for the same domain, the smallest limit applies. Arming and cancellation use `(domain, reference)`, so references in unrelated domains cannot suppress each other's work. Unarmed historical ML jobs do not sit in front of newly admitted work.
 
 ## Restart and Recovery
@@ -40,7 +44,8 @@ Restart semantics are domain-specific, not a global rule:
 
 ## Cancellation
 
-- A queued job is cancelled directly by the scheduler (`queued -> cancelled`).
+- The scheduler checks the owning handler's `can_cancel` capability before changing the job or signalling its handler. A rejected request returns false and the job continues its existing lifecycle.
+- The scheduler marks an accepted queued cancellation as `cancelled` and calls the handler to cancel the domain work.
 - Cancellation and dispatch claim are serialized, and cancelling a terminal job has no effect.
 - A running job is delegated to its handler's `request_cancel`; the domain decides how to stop the work and the scheduler records the terminal outcome it reports.
 - Handlers advertise supported management actions via `JobCapabilities`; the feed and UI render only those actions.
@@ -62,5 +67,5 @@ Scheduling and recovery behavior is covered by `tests/runtime/test_job_scheduler
 
 ## 会话范围与执行详情
 
-JobQueryService 接收显式 AuditScope，范围过滤先于状态、文本和分页过滤；当前会话只包含直接发起的任务及继承来源的自动评估，无当前会话时为空，全局 Knowledge 任务仅在所有会话中显示。
-JobCenterDialog 集中显示任务记录与日志，并通过任务身份导航到审计产出；会话范围的来源所有权和窗口生命周期详见[审计中心契约](audit-center-contract.md)。
+JobQueryService 用 JobScope 区分无选中会话、指定会话和所有会话，先限定范围，再按状态和文本筛选并分页。当前会话只包含直接发起的任务及继承来源的自动评估，无当前会话时为空，全局 Knowledge 任务仅在所有会话中显示。
+JobCenterView 在工作台检查栏显示任务记录与日志，通过任务身份打开成果详情或该任务的成果列表。会话范围、成果可用性和导航见[成果追溯契约](audit-center-contract.md)。

@@ -1,0 +1,2803 @@
+{
+  "GET /healthz": {
+    "unavailable": {
+      "request": {},
+      "status": 503,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "service_unavailable",
+          "message": "服务暂不可用",
+          "requestId": "f5d0ea2f-b80b-4a45-b713-91bab47ea417"
+        }
+      }
+    },
+    "ok": {
+      "request": {},
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "status": "ok"
+      }
+    }
+  },
+  "GET /v1/catalog": {
+    "unavailable": {
+      "request": {},
+      "status": 503,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "service_unavailable",
+          "message": "服务暂不可用",
+          "requestId": "1bb706d6-421a-4ece-b654-669144e92206"
+        }
+      }
+    },
+    "available": {
+      "request": {},
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "items": [
+          {
+            "quoteId": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+            "productId": "pack",
+            "name": "体验积分包",
+            "kind": "pack",
+            "amount": 199,
+            "currency": "CNY",
+            "credits": 100,
+            "validDays": null,
+            "channels": [
+              "wechat"
+            ]
+          },
+          {
+            "quoteId": "e533af63-1124-41a7-b865-e2cc0fc73dbe",
+            "productId": "plan",
+            "name": "手动续购套餐",
+            "kind": "plan",
+            "amount": 199,
+            "currency": "CNY",
+            "credits": 100,
+            "validDays": 2,
+            "channels": [
+              "wechat"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "GET /v1/me": {
+    "revoked": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "d75b0c73-ba08-4961-a98b-3df972057118"
+        }
+      }
+    },
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "afa28a62-eb9c-4e0f-b949-7349b02304f2",
+        "email": "alice@example.com",
+        "credits": 60,
+        "subscription": null,
+        "billing": true,
+        "billingPortal": false,
+        "entitlements": {
+          "byok": false
+        },
+        "planPeriods": [],
+        "chat": true,
+        "embeddingDimensions": 2,
+        "embeddingProfile": "fixture-vectors-v1"
+      }
+    },
+    "renewal": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "67572c0c-aee0-4652-970d-4fed4967fc6e",
+        "email": "buyer@example.com",
+        "credits": 300,
+        "subscription": null,
+        "billing": true,
+        "billingPortal": false,
+        "entitlements": {
+          "byok": false
+        },
+        "planPeriods": [
+          {
+            "name": "手动续购套餐",
+            "startsAt": "2026-12-12T14:36:23.217Z",
+            "endsAt": "2026-12-14T14:36:23.217Z"
+          },
+          {
+            "name": "手动续购套餐",
+            "startsAt": "2026-12-14T14:36:23.217Z",
+            "endsAt": "2026-12-16T14:36:23.217Z"
+          }
+        ],
+        "chat": true,
+        "embeddingDimensions": 2,
+        "embeddingProfile": "fixture-vectors-v1"
+      }
+    }
+  },
+  "POST /v1/auth/challenges/{id}/verify": {
+    "legacy_claim_required": {
+      "request": {
+        "params": {
+          "id": "a0127a8a-06fd-4519-b93c-488e3543da27"
+        },
+        "body": {
+          "code": "706761"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "identity_conflict",
+          "message": "该身份需要认领或已绑定其他账号",
+          "requestId": "7b669316-8059-43fc-84b8-d5903999d353"
+        }
+      }
+    },
+    "wrong_code": {
+      "request": {
+        "params": {
+          "id": "578bba62-ee44-414f-a2c6-bb3828b3b5f5"
+        },
+        "body": {
+          "code": "000000"
+        }
+      },
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_proof",
+          "message": "身份证明无效",
+          "requestId": "0a0d55b4-cb98-4036-a587-2c6af4909ec5"
+        }
+      }
+    },
+    "expired": {
+      "request": {
+        "params": {
+          "id": "578bba62-ee44-414f-a2c6-bb3828b3b5f5"
+        },
+        "body": {
+          "code": "969521"
+        }
+      },
+      "status": 410,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "challenge_expired",
+          "message": "验证挑战已到期或已失效",
+          "requestId": "1dbd7902-a175-4731-8bb6-95ef12d45124"
+        }
+      }
+    },
+    "signed_in": {
+      "request": {
+        "params": {
+          "id": "586acc47-7fbb-4580-8bf8-60ae31d60329"
+        },
+        "body": {
+          "code": "562315"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "status": "signed_in",
+        "accountId": "afa28a62-eb9c-4e0f-b949-7349b02304f2",
+        "token": "TznENz_NObFOmOb7nbaKb2vs9ejIxfBIU15BWwe033A",
+        "expiresAt": "2026-12-19T13:24:17.411Z"
+      }
+    },
+    "signup_restricted": {
+      "request": {
+        "params": {
+          "id": "ad765b15-8dff-4814-8a8a-8dc1053449fc"
+        },
+        "body": {
+          "code": "803804"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "signup_restricted",
+          "message": "需要有效的注册邀请码",
+          "requestId": "1a4bc2be-7c7e-480f-ab19-59b86519ae72"
+        }
+      }
+    },
+    "wechat_pending": {
+      "request": {
+        "params": {
+          "id": "0c26a4f2-e4de-4e2d-83d1-d454a0f54be3"
+        },
+        "body": {
+          "claimToken": "HAVnDfFIhFy7hlO1xlHdC5CK0GfeGxhHM9rPGLnMZ1c"
+        }
+      },
+      "status": 202,
+      "contentType": "application/json",
+      "body": {
+        "status": "pending"
+      }
+    },
+    "bound": {
+      "request": {
+        "params": {
+          "id": "afc07ef3-b98d-41db-91fb-c674bfb0bfd0"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "code": "709862"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "status": "bound",
+        "identity": {
+          "id": "42b6d0c4-1f98-4973-96df-97f26e4bc2b1",
+          "kind": "sms",
+          "label": "+86***5678",
+          "verifiedAt": "2026-12-12T13:46:21.412Z"
+        }
+      }
+    },
+    "identity_conflict": {
+      "request": {
+        "params": {
+          "id": "65722a3c-2240-4c87-b4fb-6185cb97e762"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "code": "325678"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "identity_conflict",
+          "message": "该身份需要认领或已绑定其他账号",
+          "requestId": "b17cad0b-02a5-43b2-b778-2ba53740c914"
+        }
+      }
+    },
+    "proof": {
+      "request": {
+        "params": {
+          "id": "14eb590d-44cb-4389-9f53-bbc2a73ed18f"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "code": "315978"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "status": "verified",
+        "proof": "cxg_D6yO1YhBEotsC-Ca_mJeuXnzFQttD95EKCsyGkA",
+        "expiresAt": "2026-12-12T13:52:54.412Z"
+      }
+    }
+  },
+  "POST /v1/auth/challenges": {
+    "invalid": {
+      "request": {
+        "body": {}
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "请求格式无效",
+          "requestId": "c392b0e0-23d7-4d65-91f4-a13fdbb4c5a4"
+        }
+      }
+    },
+    "email": {
+      "request": {
+        "body": {
+          "purpose": "login",
+          "identity": {
+            "kind": "email",
+            "email": " Alice@example.com "
+          },
+          "inviteCode": "test-invitation"
+        }
+      },
+      "status": 201,
+      "contentType": "application/json",
+      "body": {
+        "challengeId": "578bba62-ee44-414f-a2c6-bb3828b3b5f5",
+        "expiresAt": "2026-12-12T13:28:17.411Z",
+        "retryAt": "2026-12-12T13:23:47.411Z"
+      }
+    },
+    "retry_wait": {
+      "request": {
+        "body": {
+          "purpose": "login",
+          "identity": {
+            "kind": "email",
+            "email": "alice@example.com"
+          },
+          "inviteCode": "test-invitation"
+        }
+      },
+      "status": 429,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "rate_limited",
+          "message": "操作过于频繁，请稍后再试",
+          "requestId": "cd9894d1-089e-4ee6-ac70-1b337d4d2934"
+        }
+      },
+      "retryAfter": 30
+    },
+    "delivery_unavailable": {
+      "request": {
+        "body": {
+          "purpose": "login",
+          "identity": {
+            "kind": "email",
+            "email": "alice@example.com"
+          }
+        }
+      },
+      "status": 503,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "delivery_unavailable",
+          "message": "暂时无法发送验证码或发起授权",
+          "requestId": "613c5533-281f-4296-8347-cb2176dc1c8d"
+        }
+      }
+    },
+    "sms": {
+      "request": {
+        "body": {
+          "purpose": "login",
+          "identity": {
+            "kind": "sms",
+            "phone": "13812345678"
+          },
+          "inviteCode": "test-invitation"
+        }
+      },
+      "status": 201,
+      "contentType": "application/json",
+      "body": {
+        "challengeId": "93779ecf-d3d8-4010-9ed9-57555b5c9fda",
+        "expiresAt": "2026-12-12T13:29:17.411Z",
+        "retryAt": "2026-12-12T13:24:47.411Z"
+      }
+    },
+    "wechat": {
+      "request": {
+        "body": {
+          "purpose": "login",
+          "identity": {
+            "kind": "wechat"
+          },
+          "inviteCode": "test-invitation"
+        }
+      },
+      "status": 201,
+      "contentType": "application/json",
+      "body": {
+        "challengeId": "0c26a4f2-e4de-4e2d-83d1-d454a0f54be3",
+        "expiresAt": "2026-12-12T13:29:48.411Z",
+        "retryAt": "2026-12-12T13:25:18.411Z",
+        "authorizationUrl": "http://127.0.0.1:8788/__dev/auth/wechat/authorize?state=vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc",
+        "claimToken": "HAVnDfFIhFy7hlO1xlHdC5CK0GfeGxhHM9rPGLnMZ1c"
+      }
+    },
+    "bind": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "purpose": "bind",
+          "identity": {
+            "kind": "sms",
+            "phone": "+8613912345678"
+          }
+        }
+      },
+      "status": 201,
+      "contentType": "application/json",
+      "body": {
+        "challengeId": "afc07ef3-b98d-41db-91fb-c674bfb0bfd0",
+        "expiresAt": "2026-12-12T13:51:21.412Z",
+        "retryAt": "2026-12-12T13:46:51.412Z"
+      }
+    },
+    "reauth": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "purpose": "reauth",
+          "identityId": "35c490f1-357a-4235-9d7b-ac92b237af7f",
+          "scope": {
+            "action": "revoke_session",
+            "targetId": "82127e82-f320-4d2e-880f-753cae12c605"
+          }
+        }
+      },
+      "status": 201,
+      "contentType": "application/json",
+      "body": {
+        "challengeId": "14eb590d-44cb-4389-9f53-bbc2a73ed18f",
+        "expiresAt": "2026-12-12T13:52:54.412Z",
+        "retryAt": "2026-12-12T13:48:24.412Z"
+      }
+    }
+  },
+  "GET /__dev/auth/outbox/{id}": {
+    "delivered": {
+      "request": {
+        "params": {
+          "id": "578bba62-ee44-414f-a2c6-bb3828b3b5f5"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "code": "969521",
+        "expiresAt": "2026-12-12T13:28:17.411Z"
+      }
+    },
+    "missing": {
+      "request": {
+        "params": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "f88227a1-55d1-4896-b94a-54c3a8904984"
+        }
+      }
+    }
+  },
+  "POST /__dev/auth/delivery/{kind}": {
+    "configured": {
+      "request": {
+        "params": {
+          "kind": "email"
+        },
+        "body": {
+          "result": "timeout"
+        }
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    },
+    "invalid": {
+      "request": {
+        "params": {
+          "kind": "email"
+        },
+        "body": {
+          "result": "bad"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "请求格式无效",
+          "requestId": "0d7200b5-aaad-407d-9d4b-f4e02ea0043d"
+        }
+      }
+    }
+  },
+  "GET /__dev/auth/wechat/authorize": {
+    "ready": {
+      "request": {
+        "query": {
+          "state": "vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "state": "vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc"
+      }
+    },
+    "unknown_state": {
+      "request": {
+        "query": {
+          "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "61830053-c266-4c29-a0b4-6171ee68b030"
+        }
+      }
+    }
+  },
+  "POST /__dev/auth/wechat/authorize": {
+    "unknown_state": {
+      "request": {
+        "body": {
+          "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "result": "denied"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "c5f71ba3-2621-42b8-8c16-e23826e138b9"
+        }
+      }
+    },
+    "approved": {
+      "request": {
+        "body": {
+          "state": "vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc",
+          "result": "approved",
+          "subject": "fake_wechat_user"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "callbackUrl": "http://127.0.0.1:8788/v1/auth/wechat/callback?state=vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc&code=D6TKwJt5xNZSZv_QRrsaXg1J51u2P3C8Z38a_JrbZnU"
+      }
+    }
+  },
+  "GET /v1/auth/wechat/callback": {
+    "invalid": {
+      "request": {
+        "query": {
+          "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "code": "fake"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_callback",
+          "message": "微信授权回调无效",
+          "requestId": "02099e04-d424-440e-a66d-07d1646a6cff"
+        }
+      }
+    },
+    "unavailable": {
+      "request": {
+        "query": {
+          "state": "vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc",
+          "code": "fhi7C2X-X3Lwm9O_dxdOWRhKL24bmoidQxpKgevBWr8"
+        }
+      },
+      "status": 503,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "identity_provider_unavailable",
+          "message": "身份服务暂不可用，请稍后重试",
+          "requestId": "8e7a078e-f427-4033-8dc5-5c166598a523"
+        }
+      }
+    },
+    "approved": {
+      "request": {
+        "query": {
+          "state": "vJc0wig-UIB7roKjuBTxUYQtp8xEV0aoxInofuk37sc",
+          "code": "D6TKwJt5xNZSZv_QRrsaXg1J51u2P3C8Z38a_JrbZnU"
+        }
+      },
+      "status": 200,
+      "contentType": "text/html",
+      "body": "<!doctype html><meta charset=\"utf-8\"><title>Xenix</title><p>微信授权已完成，可以返回 Xenix。</p>"
+    }
+  },
+  "GET /v1/me/identities": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "identities": [
+          {
+            "id": "35c490f1-357a-4235-9d7b-ac92b237af7f",
+            "kind": "email",
+            "label": "a***@example.com",
+            "verifiedAt": "2026-12-12T13:24:17.411Z"
+          }
+        ]
+      }
+    },
+    "unauthorized": {
+      "request": {},
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "90ea1f08-4c8c-482e-a833-02b66cbaf7ba"
+        }
+      }
+    }
+  },
+  "GET /v1/auth/sessions": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "sessions": [
+          {
+            "id": "82127e82-f320-4d2e-880f-753cae12c605",
+            "createdAt": "2026-12-12T13:47:23.412Z",
+            "expiresAt": "2026-12-19T13:47:23.412Z",
+            "current": false
+          },
+          {
+            "id": "92705edc-8cbb-4fcb-b369-267cc1214acc",
+            "createdAt": "2026-12-12T13:24:17.411Z",
+            "expiresAt": "2026-12-19T13:24:17.411Z",
+            "current": true
+          }
+        ]
+      }
+    },
+    "unauthorized": {
+      "request": {},
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "0c431c51-27af-4edb-aec0-f9887dc81c81"
+        }
+      }
+    }
+  },
+  "DELETE /v1/auth/sessions/{id}": {
+    "proof_required": {
+      "request": {
+        "params": {
+          "id": "82127e82-f320-4d2e-880f-753cae12c605"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "reauth_required",
+          "message": "请重新验证身份",
+          "requestId": "ac670f9b-7f34-4ba9-a985-ac6e1a1a4dcd"
+        }
+      }
+    },
+    "revoked": {
+      "request": {
+        "params": {
+          "id": "82127e82-f320-4d2e-880f-753cae12c605"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-reauth-proof": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    }
+  },
+  "DELETE /v1/me/identities/{id}": {
+    "wrong_scope": {
+      "request": {
+        "params": {
+          "id": "42b6d0c4-1f98-4973-96df-97f26e4bc2b1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-reauth-proof": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "reauth_required",
+          "message": "请重新验证身份",
+          "requestId": "4fce0bbe-efb9-4a5d-992a-c7990bbe08e2"
+        }
+      }
+    },
+    "unlinked": {
+      "request": {
+        "params": {
+          "id": "42b6d0c4-1f98-4973-96df-97f26e4bc2b1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-reauth-proof": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    },
+    "last_identity": {
+      "request": {
+        "params": {
+          "id": "35c490f1-357a-4235-9d7b-ac92b237af7f"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-reauth-proof": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "last_identity",
+          "message": "账号至少需要保留一个登录身份",
+          "requestId": "e8212857-0cc1-49e0-932e-149ae806bff0"
+        }
+      }
+    }
+  },
+  "POST /v1/chat/completions": {
+    "session_revoked": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "dccd4699-bd75-4fe0-85bf-b77f5f868d81"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ]
+        }
+      },
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "dccd4699-bd75-4fe0-85bf-b77f5f868d81"
+        }
+      },
+      "echoedRequestId": "dccd4699-bd75-4fe0-85bf-b77f5f868d81"
+    },
+    "stream": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "76d81827-0d68-446b-8bdb-f880b73c7914"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": false
+          },
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "inspect",
+                "parameters": {
+                  "type": "object"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "body": [
+        {
+          "data": {
+            "id": "chatcmpl_test",
+            "object": "chat.completion.chunk",
+            "created": 100,
+            "model": "chat",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": null,
+                "delta": {
+                  "tool_calls": [
+                    {
+                      "index": 0,
+                      "id": "call_fixture",
+                      "type": "function",
+                      "function": {
+                        "name": "inspect",
+                        "arguments": "{}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "data": {
+            "id": "chatcmpl_test",
+            "object": "chat.completion.chunk",
+            "created": 100,
+            "model": "chat",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": "stop",
+                "delta": {}
+              }
+            ]
+          }
+        },
+        {
+          "data": {
+            "id": "chatcmpl_test",
+            "object": "chat.completion.chunk",
+            "created": 100,
+            "model": "chat",
+            "choices": [],
+            "usage": {
+              "prompt_tokens": 2,
+              "completion_tokens": 2,
+              "total_tokens": 4
+            }
+          }
+        },
+        {
+          "data": "[DONE]"
+        }
+      ],
+      "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+    },
+    "duplicate": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "76d81827-0d68-446b-8bdb-f880b73c7914"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": false
+          },
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "inspect",
+                "parameters": {
+                  "type": "object"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "request_already_accepted",
+          "message": "该请求已被接收",
+          "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914",
+          "statusUrl": "/v1/ai/requests/76d81827-0d68-446b-8bdb-f880b73c7914"
+        }
+      },
+      "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+    },
+    "json": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "8b529dcf-ac08-4a32-a131-3fc0f289a816"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "chatcmpl_test",
+        "object": "chat.completion",
+        "created": 100,
+        "model": "chat",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "model response"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 2,
+          "completion_tokens": 2,
+          "total_tokens": 4
+        }
+      },
+      "echoedRequestId": "8b529dcf-ac08-4a32-a131-3fc0f289a816"
+    },
+    "too_large": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "0fd3e4f8-8fc2-4d8c-b4a5-86e6f1d517b5"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 65,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ]
+        }
+      },
+      "status": 413,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "request_too_large",
+          "message": "请求超过大小或用量上限",
+          "requestId": "0fd3e4f8-8fc2-4d8c-b4a5-86e6f1d517b5"
+        }
+      },
+      "echoedRequestId": "0fd3e4f8-8fc2-4d8c-b4a5-86e6f1d517b5"
+    },
+    "stream_error": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "2a9b68d1-1e5f-41e6-9a80-0596c34a9cbd"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ],
+          "stream": true
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "body": [
+        {
+          "data": {
+            "id": "chatcmpl_test",
+            "object": "chat.completion.chunk",
+            "created": 100,
+            "model": "chat",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": null,
+                "delta": {
+                  "tool_calls": [
+                    {
+                      "index": 0,
+                      "id": "call_fixture",
+                      "type": "function",
+                      "function": {
+                        "name": "inspect",
+                        "arguments": "{}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "data": {
+            "id": "chatcmpl_test",
+            "object": "chat.completion.chunk",
+            "created": 100,
+            "model": "chat",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": "stop",
+                "delta": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "error",
+          "data": {
+            "error": {
+              "code": "model_failed",
+              "message": "模型调用未完成",
+              "requestId": "2a9b68d1-1e5f-41e6-9a80-0596c34a9cbd"
+            }
+          }
+        }
+      ],
+      "echoedRequestId": "2a9b68d1-1e5f-41e6-9a80-0596c34a9cbd"
+    },
+    "upstream_failed": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "05e10565-493c-4384-98ae-903e35f30437"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ],
+          "stream": true
+        }
+      },
+      "status": 502,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "model_failed",
+          "message": "模型调用未完成",
+          "requestId": "05e10565-493c-4384-98ae-903e35f30437"
+        }
+      },
+      "echoedRequestId": "05e10565-493c-4384-98ae-903e35f30437"
+    },
+    "insufficient_credits": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "ea36be76-4040-4a75-96b5-0f74fb70c373"
+        },
+        "body": {
+          "model": "chat",
+          "max_tokens": 4,
+          "messages": [
+            {
+              "role": "user",
+              "content": "CONTENT_MUST_NOT_PERSIST_182D"
+            }
+          ]
+        }
+      },
+      "status": 402,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "insufficient_credits",
+          "message": "可用积分不足",
+          "requestId": "ea36be76-4040-4a75-96b5-0f74fb70c373"
+        }
+      },
+      "echoedRequestId": "ea36be76-4040-4a75-96b5-0f74fb70c373"
+    }
+  },
+  "DELETE /v1/auth/session": {
+    "revoked": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    },
+    "already_revoked": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "a3548c9b-c6f8-477b-b2e2-4561b7e6f1ea"
+        }
+      }
+    }
+  },
+  "DELETE /v1/auth/sessions": {
+    "proof_required": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "reauth_required",
+          "message": "请重新验证身份",
+          "requestId": "d6f97b24-75f9-4b1d-ad6a-49baf4ab6a6d"
+        }
+      }
+    },
+    "revoked": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-reauth-proof": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    }
+  },
+  "GET /v1/wallet": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "available": 60,
+        "buckets": {
+          "free": 60,
+          "purchase": 0,
+          "subscription": 0,
+          "opening": 0
+        },
+        "nextExpiryAt": "2026-12-13T13:24:17.411Z"
+      }
+    },
+    "unauthorized": {
+      "request": {},
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "130a250c-246f-460b-816c-92c9b4a88899"
+        }
+      }
+    }
+  },
+  "GET /v1/ai/requests/{requestId}": {
+    "settled": {
+      "request": {
+        "params": {
+          "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914",
+        "operation": "chat",
+        "model": "chat",
+        "state": "settled",
+        "charged": 3,
+        "inputTokens": 2,
+        "outputTokens": 2,
+        "outcome": "completed",
+        "acceptedAt": "2026-12-12T13:49:58.412Z",
+        "finishedAt": "2026-12-12T13:49:58.412Z"
+      },
+      "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+    },
+    "missing": {
+      "request": {
+        "params": {
+          "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+        }
+      },
+      "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+    },
+    "released": {
+      "request": {
+        "params": {
+          "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92",
+        "operation": "embedding",
+        "model": "embedding",
+        "state": "released",
+        "charged": 0,
+        "inputTokens": null,
+        "outputTokens": null,
+        "outcome": "model_failed",
+        "acceptedAt": "2026-12-12T13:49:58.413Z",
+        "finishedAt": "2026-12-12T13:49:58.413Z"
+      },
+      "echoedRequestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
+    },
+    "reserved": {
+      "request": {
+        "params": {
+          "requestId": "12e2131a-38db-4ffa-854a-efe968201c55"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "requestId": "12e2131a-38db-4ffa-854a-efe968201c55",
+        "operation": "chat",
+        "model": "chat",
+        "state": "reserved",
+        "charged": 0,
+        "inputTokens": null,
+        "outputTokens": null,
+        "outcome": null,
+        "acceptedAt": "2026-12-12T13:49:58.413Z",
+        "finishedAt": null
+      },
+      "echoedRequestId": "12e2131a-38db-4ffa-854a-efe968201c55"
+    }
+  },
+  "POST /v1/embeddings": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "12c22c10-114b-4e96-bc37-9d7117f8adb5"
+        },
+        "body": {
+          "model": "embedding",
+          "input": "CONTENT_MUST_NOT_PERSIST_182D"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "object": "list",
+        "model": "embedding",
+        "data": [
+          {
+            "object": "embedding",
+            "index": 0,
+            "embedding": [
+              0.1,
+              0.2
+            ]
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 2,
+          "total_tokens": 2
+        }
+      },
+      "echoedRequestId": "12c22c10-114b-4e96-bc37-9d7117f8adb5"
+    },
+    "duplicate": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "12c22c10-114b-4e96-bc37-9d7117f8adb5"
+        },
+        "body": {
+          "model": "embedding",
+          "input": "CONTENT_MUST_NOT_PERSIST_182D"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "request_already_accepted",
+          "message": "该请求已被接收",
+          "requestId": "12c22c10-114b-4e96-bc37-9d7117f8adb5",
+          "statusUrl": "/v1/ai/requests/12c22c10-114b-4e96-bc37-9d7117f8adb5"
+        }
+      },
+      "echoedRequestId": "12c22c10-114b-4e96-bc37-9d7117f8adb5"
+    },
+    "invalid_model": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "81df0913-a030-4ce2-b1a3-98d2e40ca789"
+        },
+        "body": {
+          "model": "upstream",
+          "input": "CONTENT_MUST_NOT_PERSIST_182D"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "请求格式无效",
+          "requestId": "81df0913-a030-4ce2-b1a3-98d2e40ca789"
+        }
+      },
+      "echoedRequestId": "81df0913-a030-4ce2-b1a3-98d2e40ca789"
+    },
+    "upstream_failed": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
+        },
+        "body": {
+          "model": "embedding",
+          "input": "CONTENT_MUST_NOT_PERSIST_182D"
+        }
+      },
+      "status": 502,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "model_failed",
+          "message": "模型调用未完成",
+          "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
+        }
+      },
+      "echoedRequestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
+    },
+    "insufficient_credits": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "x-request-id": "f0373d40-fb66-4e3d-9ab5-0fabe07ee579"
+        },
+        "body": {
+          "model": "embedding",
+          "input": "CONTENT_MUST_NOT_PERSIST_182D"
+        }
+      },
+      "status": 402,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "insufficient_credits",
+          "message": "可用积分不足",
+          "requestId": "f0373d40-fb66-4e3d-9ab5-0fabe07ee579"
+        }
+      },
+      "echoedRequestId": "f0373d40-fb66-4e3d-9ab5-0fabe07ee579"
+    }
+  },
+  "GET /v1/usage": {
+    "page": {
+      "request": {
+        "query": {
+          "limit": "1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "items": [
+          {
+            "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92",
+            "operation": "embedding",
+            "model": "embedding",
+            "state": "released",
+            "charged": 0,
+            "inputTokens": null,
+            "outputTokens": null,
+            "outcome": "model_failed",
+            "acceptedAt": "2026-12-12T13:49:58.413Z",
+            "finishedAt": "2026-12-12T13:49:58.413Z"
+          }
+        ],
+        "nextCursor": "MjAyNi0xMi0xMlQxMzo0OTo1OC40MTNafmZkMDAwM2E1LWExYTMtNGYzNi1hYWU0LWNjNjBkNGY0MzI4NA"
+      }
+    },
+    "invalid_cursor": {
+      "request": {
+        "query": {
+          "cursor": "*"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_cursor",
+          "message": "分页参数无效",
+          "requestId": "9b98e651-a701-44a0-8221-26136870dbd7"
+        }
+      }
+    }
+  },
+  "GET /v1/wallet/entries": {
+    "page": {
+      "request": {
+        "query": {
+          "limit": "1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "items": [
+          {
+            "reference": "8af76999-e187-4064-8834-8e5c05675c7b",
+            "lotId": "0858981e-7467-4c48-bbad-dd4126d3b106",
+            "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92",
+            "action": "release",
+            "reason": "release",
+            "amount": 1,
+            "source": {
+              "type": "signup",
+              "reference": "afa28a62-eb9c-4e0f-b949-7349b02304f2",
+              "bucket": "free"
+            },
+            "id": "18",
+            "createdAt": "2026-12-12T13:49:58.413Z"
+          }
+        ],
+        "nextCursor": "MTg"
+      }
+    },
+    "invalid_cursor": {
+      "request": {
+        "query": {
+          "cursor": "*"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_cursor",
+          "message": "分页参数无效",
+          "requestId": "4f71b7d2-590e-4004-8ae4-ac09449c3d44"
+        }
+      }
+    }
+  },
+  "POST /v1/billing/checkout": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "kind": "topup"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "url": "https://checkout.stripe.com/test-fixture"
+      }
+    },
+    "invalid_kind": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "kind": "wrong"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "请求格式无效",
+          "requestId": "30877ca4-e00c-4b52-a72e-7b51be73338b"
+        }
+      }
+    }
+  },
+  "POST /v1/billing/portal": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "url": "https://billing.stripe.com/test-fixture"
+      }
+    },
+    "no_customer": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "b014b4ad-27d0-4115-a077-3d03b754fab2"
+        }
+      }
+    }
+  },
+  "POST /v1/billing/webhook": {
+    "invalid_signature": {
+      "request": {
+        "headers": {
+          "stripe-signature": "invalid"
+        },
+        "body": "{}"
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_signature",
+          "message": "回调签名无效",
+          "requestId": "7ce05067-2e7a-4262-a33a-5543eb563c6a"
+        }
+      }
+    },
+    "accepted": {
+      "request": {
+        "headers": {
+          "stripe-signature": "t=1797081798,v1=bfff1fb634fe771d920aaf17d4e95f348f7d9f66824d60fa742593fc5c0e7929"
+        },
+        "body": "{\"id\":\"evt_fixture\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"id\":\"cs_old\",\"mode\":\"payment\",\"payment_status\":\"paid\",\"metadata\":{\"xenixAccountId\":\"10000000-0000-4000-8000-000000000001\"}}}}"
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "received": true
+      }
+    }
+  },
+  "POST /v1/payments/webhooks/stripe": {
+    "invalid_signature": {
+      "request": {
+        "headers": {
+          "stripe-signature": "invalid"
+        },
+        "body": "{}"
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_signature",
+          "message": "回调签名无效",
+          "requestId": "f14d95d2-9e8e-4b35-b5fc-14a0cf589e49"
+        }
+      }
+    },
+    "legacy": {
+      "request": {
+        "headers": {
+          "stripe-signature": "t=1797081798,v1=bfff1fb634fe771d920aaf17d4e95f348f7d9f66824d60fa742593fc5c0e7929"
+        },
+        "body": "{\"id\":\"evt_fixture\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"id\":\"cs_old\",\"mode\":\"payment\",\"payment_status\":\"paid\",\"metadata\":{\"xenixAccountId\":\"10000000-0000-4000-8000-000000000001\"}}}}"
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "received": true
+      }
+    }
+  },
+  "PUT /v1/admin/catalog/products/{id}": {
+    "forbidden": {
+      "request": {
+        "params": {
+          "id": "pack"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "ba040760-0eed-4189-8e17-4f88326d6a87"
+        },
+        "body": {
+          "kind": "pack",
+          "name": "体验积分包",
+          "active": true,
+          "reason": "隔离联调"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "forbidden",
+          "message": "需要运营权限",
+          "requestId": "2530bdb4-cd90-4826-b933-788dc22c73a6"
+        }
+      }
+    },
+    "pack": {
+      "request": {
+        "params": {
+          "id": "pack"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "ba040760-0eed-4189-8e17-4f88326d6a87"
+        },
+        "body": {
+          "kind": "pack",
+          "name": "体验积分包",
+          "active": true,
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "pack",
+        "auditId": "de04484c-cfbb-4c4e-8a26-5831604eaee6"
+      }
+    },
+    "plan": {
+      "request": {
+        "params": {
+          "id": "plan"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "0e532d38-4f78-42e5-b8cb-7866c34365c0"
+        },
+        "body": {
+          "kind": "plan",
+          "name": "手动续购套餐",
+          "active": true,
+          "reason": "隔离联调",
+          "family": "test"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "plan",
+        "auditId": "460bb0f9-e547-47fc-9604-d65eb21704c7"
+      }
+    }
+  },
+  "POST /v1/admin/catalog/products/{id}/quotes": {
+    "pack": {
+      "request": {
+        "params": {
+          "id": "pack"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "b5b4000a-e154-4efc-a5a3-13e70ee13e8a"
+        },
+        "body": {
+          "version": 1,
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+        "auditId": "76ada550-3a3a-4ee6-ab0b-e00b3174e53f"
+      }
+    },
+    "duplicate": {
+      "request": {
+        "params": {
+          "id": "pack"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "c297236a-1de8-45f7-bbf7-8283ed0ffb49"
+        },
+        "body": {
+          "version": 1,
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "version_conflict",
+          "message": "该版本或生效时间已存在",
+          "requestId": "be690a8a-2fc7-45f9-9cc3-8887398a2c13"
+        }
+      }
+    },
+    "plan": {
+      "request": {
+        "params": {
+          "id": "plan"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "ee3eeb3a-a275-421c-9758-f78474aa2ab3"
+        },
+        "body": {
+          "version": 1,
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": 2,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "e533af63-1124-41a7-b865-e2cc0fc73dbe",
+        "auditId": "dbe70e61-01bc-4ff1-8bf7-c8c516db6121"
+      }
+    }
+  },
+  "POST /v1/admin/credit-grant-policies": {
+    "published": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "57e89e0f-0a07-4763-bdf3-85429b15eec7"
+        },
+        "body": {
+          "plan": "signup",
+          "version": 3,
+          "credits": 7,
+          "expiresAfterSeconds": 600,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "bcf1a4c0-5b7f-4ecd-bd75-b512b3e9f8e9",
+        "auditId": "46d80506-aad8-455a-9c8d-1b37d167dfc1"
+      }
+    },
+    "conflict": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "7466f889-aa27-44d4-9ef3-1d5339f7940f"
+        },
+        "body": {
+          "plan": "signup",
+          "version": 3,
+          "credits": 7,
+          "expiresAfterSeconds": 600,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "version_conflict",
+          "message": "该版本或生效时间已存在",
+          "requestId": "4872bc03-9df6-4468-a457-789ecd13fce2"
+        }
+      }
+    }
+  },
+  "POST /v1/admin/model-rates": {
+    "published": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "73cd21fe-c71a-41ae-ae16-2927da681813"
+        },
+        "body": {
+          "model": "chat",
+          "operation": "chat",
+          "version": 3,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "inputPerMillion": 1000000,
+          "outputPerMillion": 1000000,
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "a2f2dea5-e8e8-4ffc-8170-7852a1e5b9ef",
+        "auditId": "fa22cc89-755d-4f7e-a13a-3f62134ce4ec"
+      }
+    },
+    "invalid_policy": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "0d1d4eb5-fcf5-4eef-992b-03ef981792a1"
+        },
+        "body": {
+          "model": "embedding",
+          "operation": "chat",
+          "version": 3,
+          "effectiveAt": "2026-12-12T14:06:05.415Z",
+          "inputPerMillion": 1000000,
+          "outputPerMillion": 1000000,
+          "reason": "隔离联调"
+        }
+      },
+      "status": 422,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_policy",
+          "message": "配置与商品或模型不匹配",
+          "requestId": "2143e985-9e08-4191-b3b3-c7a4896c5949"
+        }
+      }
+    }
+  },
+  "GET /v1/admin/audit": {
+    "latest": {
+      "request": {
+        "query": {
+          "limit": "1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "items": [
+          {
+            "id": "fa22cc89-755d-4f7e-a13a-3f62134ce4ec",
+            "actor": "test-operator",
+            "action": "rate",
+            "reference": "chat",
+            "reason": "隔离联调",
+            "createdAt": "2026-12-12T14:06:05.416Z",
+            "before": null,
+            "after": {
+              "id": "a2f2dea5-e8e8-4ffc-8170-7852a1e5b9ef",
+              "model": "chat",
+              "version": 3,
+              "operation": "chat",
+              "effectiveAt": "2026-12-12T14:06:05.415Z",
+              "inputPerMillion": 1000000,
+              "outputPerMillion": 1000000
+            }
+          }
+        ],
+        "nextCursor": "MjAyNi0xMi0xMlQxNDowNjowNS40MTZafmZhMjJjYzg5LTc1NWQtNGY3ZS1hMTNhLTNmNjIxMzRjZTRlYw"
+      }
+    },
+    "forbidden": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "forbidden",
+          "message": "需要运营权限",
+          "requestId": "1142069c-cc87-4112-ab37-91e41fc352e3"
+        }
+      }
+    }
+  },
+  "POST /v1/orders": {
+    "pending": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "656d60ea-e3b3-4f5d-a454-04e045c694a2"
+        },
+        "body": {
+          "quoteId": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+          "channel": "wechat"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "168874a7-1a39-4394-9bdb-15eede516a6e",
+        "status": "pending_payment",
+        "quote": {
+          "quoteId": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+          "productId": "pack",
+          "name": "体验积分包",
+          "kind": "pack",
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:06:05.416Z",
+        "expiresAt": "2026-12-12T14:36:05.416Z",
+        "payment": {
+          "type": "qr",
+          "codeUrl": "weixin://wxpay/bizpayurl?pr=TEST168874a71a3943949bdb15eede516a6e"
+        }
+      }
+    },
+    "conflict": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "656d60ea-e3b3-4f5d-a454-04e045c694a2"
+        },
+        "body": {
+          "quoteId": "e533af63-1124-41a7-b865-e2cc0fc73dbe",
+          "channel": "wechat"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "idempotency_conflict",
+          "message": "请求标识已用于其他操作",
+          "requestId": "dc1fcd6c-66c4-4a8e-8702-3f5f921804d9"
+        }
+      }
+    },
+    "quote_changed": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "2e4fac6c-3a02-469c-a72d-3032ba2fdd86"
+        },
+        "body": {
+          "quoteId": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+          "channel": "wechat"
+        }
+      },
+      "status": 409,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "quote_changed",
+          "message": "报价已变更，请重新选择",
+          "requestId": "c569cc3e-1221-4788-803b-736bf775c6e1"
+        }
+      }
+    },
+    "creating": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "622c1539-df69-4b62-816a-c299686b4247"
+        },
+        "body": {
+          "quoteId": "d3c729b9-1c5b-43da-8821-17bd0273690a",
+          "channel": "wechat"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "3dc95ce9-5450-4a99-b1e9-48079288fc79",
+        "status": "pending_payment",
+        "quote": {
+          "quoteId": "d3c729b9-1c5b-43da-8821-17bd0273690a",
+          "productId": "pack",
+          "name": "体验积分包",
+          "kind": "pack",
+          "amount": 299,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:06:10.616Z",
+        "expiresAt": "2026-12-12T14:36:10.616Z",
+        "payment": null
+      }
+    }
+  },
+  "GET /v1/orders/{id}": {
+    "isolated": {
+      "request": {
+        "params": {
+          "id": "168874a7-1a39-4394-9bdb-15eede516a6e"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "b7dfd9c0-6804-4986-90c1-2a1894aac317"
+        }
+      }
+    },
+    "fulfilled": {
+      "request": {
+        "params": {
+          "id": "168874a7-1a39-4394-9bdb-15eede516a6e"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "168874a7-1a39-4394-9bdb-15eede516a6e",
+        "status": "fulfilled",
+        "quote": {
+          "quoteId": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+          "productId": "pack",
+          "name": "体验积分包",
+          "kind": "pack",
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:06:05.416Z",
+        "expiresAt": "2026-12-12T14:36:05.416Z",
+        "payment": null
+      }
+    },
+    "closed": {
+      "request": {
+        "params": {
+          "id": "e32d5794-b2d0-4ad1-9437-7f22ca990ce1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "e32d5794-b2d0-4ad1-9437-7f22ca990ce1",
+        "status": "closed",
+        "quote": {
+          "quoteId": "d3c729b9-1c5b-43da-8821-17bd0273690a",
+          "productId": "pack",
+          "name": "体验积分包",
+          "kind": "pack",
+          "amount": 299,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:06:12.716Z",
+        "expiresAt": "2026-12-12T14:36:12.716Z",
+        "payment": null
+      }
+    },
+    "refund_pending": {
+      "request": {
+        "params": {
+          "id": "6d89fcbf-650e-4a99-a257-5e2297ee5692"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "6d89fcbf-650e-4a99-a257-5e2297ee5692",
+        "status": "refund_pending",
+        "quote": {
+          "quoteId": "e533af63-1124-41a7-b865-e2cc0fc73dbe",
+          "productId": "plan",
+          "name": "手动续购套餐",
+          "kind": "plan",
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": 2,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:36:23.217Z",
+        "expiresAt": "2026-12-12T15:06:23.217Z",
+        "payment": null
+      }
+    },
+    "refunded": {
+      "request": {
+        "params": {
+          "id": "6d89fcbf-650e-4a99-a257-5e2297ee5692"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "6d89fcbf-650e-4a99-a257-5e2297ee5692",
+        "status": "refunded",
+        "quote": {
+          "quoteId": "e533af63-1124-41a7-b865-e2cc0fc73dbe",
+          "productId": "plan",
+          "name": "手动续购套餐",
+          "kind": "plan",
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": 2,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:36:23.217Z",
+        "expiresAt": "2026-12-12T15:06:23.217Z",
+        "payment": null
+      }
+    },
+    "paid": {
+      "request": {
+        "params": {
+          "id": "d3f8cb0f-5aff-4a79-81bb-acccb9554e2d"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "d3f8cb0f-5aff-4a79-81bb-acccb9554e2d",
+        "status": "paid",
+        "quote": {
+          "quoteId": "e533af63-1124-41a7-b865-e2cc0fc73dbe",
+          "productId": "plan",
+          "name": "手动续购套餐",
+          "kind": "plan",
+          "amount": 199,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": 2,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:36:33.717Z",
+        "expiresAt": "2026-12-12T15:06:33.717Z",
+        "payment": null
+      }
+    }
+  },
+  "POST /v1/orders/{id}/close": {
+    "isolated": {
+      "request": {
+        "params": {
+          "id": "168874a7-1a39-4394-9bdb-15eede516a6e"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "20ddef8f-c26b-4ab3-9fa2-93144a05af54"
+        }
+      }
+    },
+    "paid_first": {
+      "request": {
+        "params": {
+          "id": "3dc95ce9-5450-4a99-b1e9-48079288fc79"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "3dc95ce9-5450-4a99-b1e9-48079288fc79",
+        "status": "fulfilled",
+        "quote": {
+          "quoteId": "d3c729b9-1c5b-43da-8821-17bd0273690a",
+          "productId": "pack",
+          "name": "体验积分包",
+          "kind": "pack",
+          "amount": 299,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:06:10.616Z",
+        "expiresAt": "2026-12-12T14:36:10.616Z",
+        "payment": null
+      }
+    },
+    "closing": {
+      "request": {
+        "params": {
+          "id": "e32d5794-b2d0-4ad1-9437-7f22ca990ce1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "e32d5794-b2d0-4ad1-9437-7f22ca990ce1",
+        "status": "closing",
+        "quote": {
+          "quoteId": "d3c729b9-1c5b-43da-8821-17bd0273690a",
+          "productId": "pack",
+          "name": "体验积分包",
+          "kind": "pack",
+          "amount": 299,
+          "currency": "CNY",
+          "credits": 100,
+          "validDays": null,
+          "channels": [
+            "wechat"
+          ]
+        },
+        "createdAt": "2026-12-12T14:06:12.716Z",
+        "expiresAt": "2026-12-12T14:36:12.716Z",
+        "payment": null
+      }
+    }
+  },
+  "GET /v1/orders": {
+    "cursor": {
+      "request": {
+        "query": {
+          "cursor": "bad"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_cursor",
+          "message": "分页参数无效",
+          "requestId": "baf53581-b1c8-4c90-8c83-6470f9cdf808"
+        }
+      }
+    },
+    "mine": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "items": [
+          {
+            "id": "168874a7-1a39-4394-9bdb-15eede516a6e",
+            "status": "pending_payment",
+            "quote": {
+              "quoteId": "6b9c7583-11cb-4945-a5ff-c043b1476097",
+              "productId": "pack",
+              "name": "体验积分包",
+              "kind": "pack",
+              "amount": 199,
+              "currency": "CNY",
+              "credits": 100,
+              "validDays": null,
+              "channels": [
+                "wechat"
+              ]
+            },
+            "createdAt": "2026-12-12T14:06:05.416Z",
+            "expiresAt": "2026-12-12T14:36:05.416Z",
+            "payment": {
+              "type": "qr",
+              "codeUrl": "weixin://wxpay/bizpayurl?pr=TEST168874a71a3943949bdb15eede516a6e"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  "POST /__dev/payments/wechat": {
+    "notice": {
+      "request": {
+        "body": {
+          "action": "payment",
+          "orderId": "168874a7-1a39-4394-9bdb-15eede516a6e",
+          "result": "paid",
+          "notify": true
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "headers": {
+          "wechatpay-timestamp": "1797084366",
+          "wechatpay-nonce": "4e504356a4566c0760f6853a81d08c3b",
+          "wechatpay-signature": "YbOeoiUWtWxajwVJTjvFa7vv67ZSmx896tP9168xaaQ9xXNHGor3ezjcbicmZLtzsLR7YydczvRIyGq4NTQgaMax5iXrIr+Mk8stLoVepK/cXzi2b03K5zNVcomjwkaM+CZeYcJBMt8ZyOyEM4l8rq8JcMhbh8Y+d/WA9YmhKi0C71vZIRFx0PNIrWhvmqLPCAaZ6Nk1Goni+caNz/DIjcIYqCtm292QrTxYrSL+mR0u7Aco36+n/4zO5KXB4WGl8+s7xDERZKqDwUfS3fFRyrxUe72UwOz/9Q1Nh4DqIHNNx+qeYqFVjjY3V0S/0cLlDYQeRQPDUWuH7vIsbDmtKw==",
+          "wechatpay-serial": "PUB_KEY_ID_1000000001"
+        },
+        "body": "{\"id\":\"c6bdb382-fff1-424e-8a3e-fd4cca993973\",\"create_time\":\"2026-12-12T14:06:06.416Z\",\"event_type\":\"TRANSACTION.SUCCESS\",\"resource_type\":\"encrypt-resource\",\"resource\":{\"original_type\":\"transaction\",\"algorithm\":\"AEAD_AES_256_GCM\",\"associated_data\":\"transaction\",\"nonce\":\"KW-ZLzS-sXR4\",\"ciphertext\":\"3q4b5p7SK3i0ghg74tGYZV1tTfvdZbdoxtrWAReCXk+sJdrQINRloIqUdrKs2eTdMb0WWecCYL4Y0hST/nKiYRCwtnEgPAUy1LLnnn6SfitiwcDchi6IhsRTMvK/+lxz67a/YXVQkjh5eyUlsCyDsgNhd27rHe164UHQUxWmoLCfsio4O3cWM+Glh4YG/0F8bbFArbog0KXZM38oA3M6Vwm153wa6H647A7sjqQ5YqO8f5NBhfT+yD6CLtCjgRoRcQ8IpK0KjmqFW1hRw8j50joB8CzSfE2MIuhry41Ju9Sgg8KHPKx0QNFnJY+oqXh53fU2OvljX7wfjYDscNT2\"}}"
+      }
+    },
+    "not_found": {
+      "request": {
+        "body": {
+          "action": "payment",
+          "orderId": "4ff0a5b7-d1ac-4e76-bd89-805fb64ecbf9",
+          "result": "paid"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "4afd3e09-8aab-46b6-888b-999e63148c05"
+        }
+      }
+    }
+  },
+  "POST /v1/payments/webhooks/wechat": {
+    "tampered": {
+      "request": {
+        "headers": {
+          "wechatpay-timestamp": "1797084366",
+          "wechatpay-nonce": "4e504356a4566c0760f6853a81d08c3b",
+          "wechatpay-signature": "YbOeoiUWtWxajwVJTjvFa7vv67ZSmx896tP9168xaaQ9xXNHGor3ezjcbicmZLtzsLR7YydczvRIyGq4NTQgaMax5iXrIr+Mk8stLoVepK/cXzi2b03K5zNVcomjwkaM+CZeYcJBMt8ZyOyEM4l8rq8JcMhbh8Y+d/WA9YmhKi0C71vZIRFx0PNIrWhvmqLPCAaZ6Nk1Goni+caNz/DIjcIYqCtm292QrTxYrSL+mR0u7Aco36+n/4zO5KXB4WGl8+s7xDERZKqDwUfS3fFRyrxUe72UwOz/9Q1Nh4DqIHNNx+qeYqFVjjY3V0S/0cLlDYQeRQPDUWuH7vIsbDmtKw==",
+          "wechatpay-serial": "PUB_KEY_ID_1000000001"
+        },
+        "body": "{\"id\":\"c6bdb382-fff1-424e-8a3e-fd4cca993973\",\"create_time\":\"2026-12-12T14:06:06.416Z\",\"event_type\":\"TRANSACTION.SUCCESS\",\"resource_type\":\"encrypt-resource\",\"resource\":{\"original_type\":\"transaction\",\"algorithm\":\"AEAD_AES_256_GCM\",\"associated_data\":\"transaction\",\"nonce\":\"KW-ZLzS-sXR4\",\"ciphertext\":\"3q4b5p7SK3i0ghg74tGYZV1tTfvdZbdoxtrWAReCXk+sJdrQINRloIqUdrKs2eTdMb0WWecCYL4Y0hST/nKiYRCwtnEgPAUy1LLnnn6SfitiwcDchi6IhsRTMvK/+lxz67a/YXVQkjh5eyUlsCyDsgNhd27rHe164UHQUxWmoLCfsio4O3cWM+Glh4YG/0F8bbFArbog0KXZM38oA3M6Vwm153wa6H647A7sjqQ5YqO8f5NBhfT+yD6CLtCjgRoRcQ8IpK0KjmqFW1hRw8j50joB8CzSfE2MIuhry41Ju9Sgg8KHPKx0QNFnJY+oqXh53fU2OvljX7wfjYDscNT2\"}} "
+      },
+      "status": 400,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_signature",
+          "message": "回调签名无效",
+          "requestId": "b533a3cf-5484-40d1-b8bd-9f823d0d6c53"
+        }
+      }
+    },
+    "accepted": {
+      "request": {
+        "headers": {
+          "wechatpay-timestamp": "1797084366",
+          "wechatpay-nonce": "4e504356a4566c0760f6853a81d08c3b",
+          "wechatpay-signature": "YbOeoiUWtWxajwVJTjvFa7vv67ZSmx896tP9168xaaQ9xXNHGor3ezjcbicmZLtzsLR7YydczvRIyGq4NTQgaMax5iXrIr+Mk8stLoVepK/cXzi2b03K5zNVcomjwkaM+CZeYcJBMt8ZyOyEM4l8rq8JcMhbh8Y+d/WA9YmhKi0C71vZIRFx0PNIrWhvmqLPCAaZ6Nk1Goni+caNz/DIjcIYqCtm292QrTxYrSL+mR0u7Aco36+n/4zO5KXB4WGl8+s7xDERZKqDwUfS3fFRyrxUe72UwOz/9Q1Nh4DqIHNNx+qeYqFVjjY3V0S/0cLlDYQeRQPDUWuH7vIsbDmtKw==",
+          "wechatpay-serial": "PUB_KEY_ID_1000000001"
+        },
+        "body": "{\"id\":\"c6bdb382-fff1-424e-8a3e-fd4cca993973\",\"create_time\":\"2026-12-12T14:06:06.416Z\",\"event_type\":\"TRANSACTION.SUCCESS\",\"resource_type\":\"encrypt-resource\",\"resource\":{\"original_type\":\"transaction\",\"algorithm\":\"AEAD_AES_256_GCM\",\"associated_data\":\"transaction\",\"nonce\":\"KW-ZLzS-sXR4\",\"ciphertext\":\"3q4b5p7SK3i0ghg74tGYZV1tTfvdZbdoxtrWAReCXk+sJdrQINRloIqUdrKs2eTdMb0WWecCYL4Y0hST/nKiYRCwtnEgPAUy1LLnnn6SfitiwcDchi6IhsRTMvK/+lxz67a/YXVQkjh5eyUlsCyDsgNhd27rHe164UHQUxWmoLCfsio4O3cWM+Glh4YG/0F8bbFArbog0KXZM38oA3M6Vwm153wa6H647A7sjqQ5YqO8f5NBhfT+yD6CLtCjgRoRcQ8IpK0KjmqFW1hRw8j50joB8CzSfE2MIuhry41Ju9Sgg8KHPKx0QNFnJY+oqXh53fU2OvljX7wfjYDscNT2\"}}"
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    }
+  },
+  "POST /v1/admin/orders/{id}/refunds": {
+    "later_term": {
+      "request": {
+        "params": {
+          "id": "fdbe7f4e-4d8a-4386-983a-b3ce511ae70f"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "b75ad03e-ca19-4d9a-bdde-c6e5ca826e06"
+        },
+        "body": {
+          "reason": "隔离联调"
+        }
+      },
+      "status": 422,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "refund_ineligible",
+          "message": "该订单无法完整撤回，请人工核对",
+          "requestId": "26542f32-5a8d-4e93-8015-6b66f8e900a2"
+        }
+      }
+    },
+    "frozen": {
+      "request": {
+        "params": {
+          "id": "6d89fcbf-650e-4a99-a257-5e2297ee5692"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "66386cde-b46e-40c6-bfc7-51873ddb6395"
+        },
+        "body": {
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "8c8160b2-ad1c-4a09-aa27-bb5053c16552",
+        "orderId": "6d89fcbf-650e-4a99-a257-5e2297ee5692",
+        "status": "pending",
+        "amount": 199,
+        "currency": "CNY",
+        "createdAt": "2026-12-12T14:36:25.317Z"
+      }
+    }
+  },
+  "POST /v1/admin/reconciliation": {
+    "retry_later": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "02d5debd-014a-47ea-add7-819b885e548c"
+        },
+        "body": {
+          "channel": "wechat",
+          "date": "2026-12-14",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 503,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "service_unavailable",
+          "message": "服务暂不可用",
+          "requestId": "81e042ad-5103-4c6a-a144-ff1dfe78d6b7"
+        }
+      }
+    },
+    "daily": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "61b5e74a-f387-48fe-b0db-836df66ada0d"
+        },
+        "body": {
+          "channel": "wechat",
+          "date": "2026-12-14",
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "checked": 3,
+        "auditId": "704748b6-ee57-4d5c-a75d-9b6c68cb3bdb"
+      }
+    }
+  },
+  "GET /v1/admin/reconciliation": {
+    "forbidden": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 403,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "forbidden",
+          "message": "需要运营权限",
+          "requestId": "434a8290-4dfb-4450-adba-f1b23e2d08de"
+        }
+      }
+    },
+    "unfulfilled": {
+      "request": {
+        "query": {
+          "limit": "1"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "items": [
+          {
+            "id": "609a0e84-5e3b-448e-991e-61e07e3bba2d",
+            "channel": "wechat",
+            "kind": "payment_delivery",
+            "reference": "ca783f41-8e03-4b26-9c8e-6cd733f73ec4",
+            "status": "open",
+            "createdAt": "2026-12-14T14:36:42.118Z"
+          }
+        ],
+        "nextCursor": "MjAyNi0xMi0xNFQxNDozNjo0Mi4xMThafjYwOWEwZTg0LTVlM2ItNDQ4ZS05OTFlLTYxZTA3ZTNiYmEyZA"
+      }
+    }
+  },
+  "POST /v1/admin/reconciliation/{id}/retry": {
+    "absent": {
+      "request": {
+        "params": {
+          "id": "43e09f95-afc9-4af5-b70f-491abf93622d"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "12481fcf-6cc4-4482-9256-bcaf684ec4ca"
+        },
+        "body": {
+          "reason": "隔离联调"
+        }
+      },
+      "status": 404,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "找不到该记录",
+          "requestId": "5412da94-7e9a-44aa-a3de-2388c403b304"
+        }
+      }
+    },
+    "recovered": {
+      "request": {
+        "params": {
+          "id": "609a0e84-5e3b-448e-991e-61e07e3bba2d"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "50517a6d-94e0-4787-821a-803d4c22143d"
+        },
+        "body": {
+          "reason": "隔离联调"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "id": "609a0e84-5e3b-448e-991e-61e07e3bba2d",
+        "channel": "wechat",
+        "kind": "payment_delivery",
+        "reference": "ca783f41-8e03-4b26-9c8e-6cd733f73ec4",
+        "status": "resolved",
+        "createdAt": "2026-12-14T14:36:42.118Z"
+      }
+    }
+  },
+  "POST /v1/admin/account-merges": {
+    "wrong_proof": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "3dcb38f5-9ed3-471a-bba4-1229b128f018"
+        },
+        "body": {
+          "sourceId": "26233ad7-573e-4d61-9b66-55cf2618e0c7",
+          "targetId": "664ce053-a5c2-4b28-8f9c-f1f5de5f046f",
+          "reason": "隔离联调",
+          "confirmed": true,
+          "sourceProof": "VVKbYH7Xmg3yFE_orUvdvJ8koRMOyW7C0jVOVzD93JU",
+          "targetProof": "VVKbYH7Xmg3yFE_orUvdvJ8koRMOyW7C0jVOVzD93JU"
+        }
+      },
+      "status": 422,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "invalid_merge_proof",
+          "message": "合并证明无效或已过期",
+          "requestId": "bd5eb98c-3cd4-4828-9a21-d1a29fa573a8"
+        }
+      }
+    },
+    "approved": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
+          "idempotency-key": "209895f3-03cc-4e16-93e2-2075629c23de"
+        },
+        "body": {
+          "sourceId": "26233ad7-573e-4d61-9b66-55cf2618e0c7",
+          "targetId": "664ce053-a5c2-4b28-8f9c-f1f5de5f046f",
+          "reason": "隔离联调",
+          "confirmed": true,
+          "sourceProof": "VVKbYH7Xmg3yFE_orUvdvJ8koRMOyW7C0jVOVzD93JU",
+          "targetProof": "pyCcmXYi1fpOnfBSAZ-8dhwgoIhC0HLoS4gKfLdKXGw"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "accountId": "664ce053-a5c2-4b28-8f9c-f1f5de5f046f",
+        "revokedSessions": 2,
+        "auditId": "46b6d99f-1634-4137-9bd0-05c149e2e969"
+      }
+    }
+  }
+}

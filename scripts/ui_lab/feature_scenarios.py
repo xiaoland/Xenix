@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from xenix.services.ai_providers import AIProviderConfig
 from xenix.services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
+from xenix.ui.design import apply_theme
 from xenix.ui.history import HistoryPanel, HistoryThreadSummary
+from xenix.ui.settings._card import Card
 from xenix.ui.settings.ocr import OcrSettings
 from xenix.ui.settings.provider import ProviderSettingsEditor
 
@@ -31,6 +34,9 @@ class _SyntheticHistory:
         self._threads = [summary if row.id == thread_id else row for row in self._threads]
         return summary
 
+    def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
+        self._threads = [replace(row, project_id=project_id) if row.id == thread_id else row for row in self._threads]
+
     def delete_thread(self, thread_id: int) -> None:
         self._threads = [row for row in self._threads if row.id != thread_id]
 
@@ -48,23 +54,18 @@ def build_history_populated(_context: ScenarioContext) -> ScenarioHandle:
 
 
 class _SyntheticOcr:
-    def status_snapshot(self) -> PaddleOcrStatus:
+    def workspace_status(self) -> PaddleOcrStatus:
         return PaddleOcrStatus(PaddleOcrState.READY)
-
-    def status(self) -> PaddleOcrStatus:
-        return self.status_snapshot()
-
-    def verify_active(self) -> PaddleOcrStatus:
-        return self.status_snapshot()
 
     def install(self, progress: Callable[[str], None] | None = None) -> PaddleOcrStatus:
         if progress is not None:
             progress("ready")
-        return self.status_snapshot()
+        return self.workspace_status()
 
 
 def build_settings_provider_and_ocr(_context: ScenarioContext) -> ScenarioHandle:
     root = QWidget()
+    apply_theme(root)
     layout = QHBoxLayout(root)
     editor = ProviderSettingsEditor([AIProviderConfig(
         key="synthetic", display_name="Synthetic provider",
@@ -72,14 +73,9 @@ def build_settings_provider_and_ocr(_context: ScenarioContext) -> ScenarioHandle
         models=["fast", "reasoning"], embedding_models=["semantic-search"],
     )], root)
     ocr = OcrSettings(_SyntheticOcr())
-    ocr_card = QFrame()
-    ocr_card.setFrameShape(QFrame.Shape.StyledPanel)
-    ocr_card_layout = QVBoxLayout(ocr_card)
-    ocr_card_layout.setContentsMargins(12, 12, 12, 12)
-    ocr_card_layout.addWidget(ocr)
     layout.addWidget(editor, 2)
     status_column = QVBoxLayout()
-    status_column.addWidget(ocr_card)
+    status_column.addWidget(Card(ocr))
     status_column.addStretch(1)
     layout.addLayout(status_column, 1)
     ocr.activate()

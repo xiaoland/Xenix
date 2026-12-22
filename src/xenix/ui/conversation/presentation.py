@@ -39,6 +39,7 @@ class ComposerAttachmentState:
     path: str
     status: ComposerAttachmentStatus = ComposerAttachmentStatus.PENDING
     error: str | None = None
+    label: str | None = None
 
 
 class UsagePayload(BaseModel):
@@ -134,30 +135,7 @@ def render_content_blocks(
             file_path = Path(block.path)
             parts.append(f"`{file_path.name}`")
         elif block_type == "source_attachment":
-            if not chatbot_block_is_visible(block):
-                continue
-            file_name = block.file_name.strip()
-            if block.chatbot_source_projection:
-                if not file_name:
-                    continue
-                target = None
-                if block.is_openable and source_attachment_target_resolver is not None:
-                    try:
-                        target = source_attachment_target_resolver(block)
-                    except Exception as exc:
-                        report_exception(exc)
-                        target = None
-                target = safe_ui_open_target(target)
-                if target:
-                    parts.append(f"[{escape_markdown_link_label(file_name)}]({target})")
-                else:
-                    parts.append(f"`{file_name}`")
-                continue
-            artifact_id = block.artifact_id
-            if artifact_id and file_name:
-                parts.append(f"[{escape_markdown_link_label(file_name)}](artifact://{artifact_id})")
-            elif file_name:
-                parts.append(f"`{file_name}`")
+            parts.append(_source_attachment_markdown(block, source_attachment_target_resolver))
         elif block_type == "dataset":
             # Canonical DatasetBlocks are provider/context facts, not raw
             # Chatbot attachments.  Harness enrichment supplies a separate
@@ -193,6 +171,25 @@ def render_content_blocks(
                 text = f"{text} {error_summary}"
             parts.append(text)
     return "\n\n".join(part for part in parts if part)
+
+
+def _source_attachment_markdown(
+    block: ChatbotBlock, resolver: SourceAttachmentTargetResolver | None,
+) -> str:
+    file_name = block.file_name.strip()
+    if not file_name or not chatbot_block_is_visible(block):
+        return ""
+    label = escape_markdown_link_label(file_name)
+    if not block.chatbot_source_projection:
+        return f"[{label}](artifact://{block.artifact_id})" if block.artifact_id else f"`{file_name}`"
+    target = None
+    if block.is_openable and resolver is not None:
+        try:
+            target = resolver(block)
+        except Exception as exc:
+            report_exception(exc)
+    target = safe_ui_open_target(target)
+    return f"[{label}]({target})" if target else f"`{file_name}`"
 
 
 def _dataset_audit_markdown(block: ChatbotBlock) -> str:
@@ -312,6 +309,8 @@ def event_display_blocks(event: ChatbotEvent) -> list[ChatbotBlock]:
         and (block.type.strip().lower() != "source_attachment" or chatbot_block_is_visible(block))
     ]
     if str(kind) == ChatbotEventKind.TEXT.value and str(author) == ChatbotEventAuthor.ASSISTANT.value:
+        if event.interactive_answer is not None:
+            return [ChatbotBlock(type="markdown", text=event.interactive_answer.prose)]
         return assistant_display_blocks(blocks, text=event.text, refusal=event.refusal)
     return blocks
 
@@ -351,106 +350,62 @@ def translate_tool_status(status: str) -> str:
     return status
 
 
+_TOOL_SUMMARIES = {
+    "Running tool...": lambda: QCoreApplication.translate("ToolCallItem", "Running tool..."),
+    "Ran tool": lambda: QCoreApplication.translate("ToolCallItem", "Ran tool"),
+    "Cancelled tool run": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled tool run"),
+    "Searching knowledge...": lambda: QCoreApplication.translate("ToolCallItem", "Searching knowledge..."),
+    "Searched knowledge": lambda: QCoreApplication.translate("ToolCallItem", "Searched knowledge"),
+    "Failed to search knowledge": lambda: QCoreApplication.translate("ToolCallItem", "Failed to search knowledge"),
+    "Cancelled knowledge search": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled knowledge search"),
+    "Inspecting dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Inspecting dataset..."),
+    "Inspected dataset": lambda: QCoreApplication.translate("ToolCallItem", "Inspected dataset"),
+    "Cancelled dataset inspection": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset inspection"),
+    "Integrating data...": lambda: QCoreApplication.translate("ToolCallItem", "Integrating data..."),
+    "Integrated data": lambda: QCoreApplication.translate("ToolCallItem", "Integrated data"),
+    "Cancelled data integration": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled data integration"),
+    "Profiling dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Profiling dataset..."),
+    "Profiled dataset": lambda: QCoreApplication.translate("ToolCallItem", "Profiled dataset"),
+    "Cancelled dataset profile": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset profile"),
+    "Drawing graph...": lambda: QCoreApplication.translate("ToolCallItem", "Drawing graph..."),
+    "Drew graph": lambda: QCoreApplication.translate("ToolCallItem", "Drew graph"),
+    "Cancelled graph drawing": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled graph drawing"),
+    "Cleaning dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Cleaning dataset..."),
+    "Cleaned dataset": lambda: QCoreApplication.translate("ToolCallItem", "Cleaned dataset"),
+    "Cancelled dataset cleaning": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset cleaning"),
+    "Querying dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Querying dataset..."),
+    "Queried dataset": lambda: QCoreApplication.translate("ToolCallItem", "Queried dataset"),
+    "Cancelled dataset query": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset query"),
+    "Transforming dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Transforming dataset..."),
+    "Transformed dataset": lambda: QCoreApplication.translate("ToolCallItem", "Transformed dataset"),
+    "Cancelled dataset transformation": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset transformation"),
+    "Selecting features...": lambda: QCoreApplication.translate("ToolCallItem", "Selecting features..."),
+    "Selected features": lambda: QCoreApplication.translate("ToolCallItem", "Selected features"),
+    "Cancelled feature selection": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled feature selection"),
+    "Loading model metadata...": lambda: QCoreApplication.translate("ToolCallItem", "Loading model metadata..."),
+    "Loaded model metadata": lambda: QCoreApplication.translate("ToolCallItem", "Loaded model metadata"),
+    "Cancelled model metadata lookup": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled model metadata lookup"),
+    "Training model...": lambda: QCoreApplication.translate("ToolCallItem", "Training model..."),
+    "Trained model": lambda: QCoreApplication.translate("ToolCallItem", "Trained model"),
+    "Cancelled model training": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled model training"),
+    "Tuning model...": lambda: QCoreApplication.translate("ToolCallItem", "Tuning model..."),
+    "Tuned model": lambda: QCoreApplication.translate("ToolCallItem", "Tuned model"),
+    "Model tuning running in background": lambda: QCoreApplication.translate("ToolCallItem", "Model tuning running in background"),
+    "Cancelled model tuning": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled model tuning"),
+    "Applying model...": lambda: QCoreApplication.translate("ToolCallItem", "Applying model..."),
+    "Applied model": lambda: QCoreApplication.translate("ToolCallItem", "Applied model"),
+    "Model training running in background": lambda: QCoreApplication.translate("ToolCallItem", "Model training running in background"),
+    "Model apply running in background": lambda: QCoreApplication.translate("ToolCallItem", "Model apply running in background"),
+    "Checking model task...": lambda: QCoreApplication.translate("ToolCallItem", "Checking model task..."),
+    "Checked model task": lambda: QCoreApplication.translate("ToolCallItem", "Checked model task"),
+    "Cancelled model task check": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled model task check"),
+    "Cancelled model apply": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled model apply"),
+}
+
+
 def translate_tool_summary(summary: str) -> str:
-    if summary == "Running tool...":
-        return QCoreApplication.translate("ToolCallItem", "Running tool...")
-    if summary == "Ran tool":
-        return QCoreApplication.translate("ToolCallItem", "Ran tool")
-    if summary == "Cancelled tool run":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled tool run")
-    if summary == "Searching knowledge...":
-        return QCoreApplication.translate("ToolCallItem", "Searching knowledge...")
-    if summary == "Searched knowledge":
-        return QCoreApplication.translate("ToolCallItem", "Searched knowledge")
-    if summary == "Failed to search knowledge":
-        return QCoreApplication.translate("ToolCallItem", "Failed to search knowledge")
-    if summary == "Cancelled knowledge search":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled knowledge search")
-    if summary == "Inspecting dataset...":
-        return QCoreApplication.translate("ToolCallItem", "Inspecting dataset...")
-    if summary == "Inspected dataset":
-        return QCoreApplication.translate("ToolCallItem", "Inspected dataset")
-    if summary == "Cancelled dataset inspection":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled dataset inspection")
-    if summary == "Integrating data...":
-        return QCoreApplication.translate("ToolCallItem", "Integrating data...")
-    if summary == "Integrated data":
-        return QCoreApplication.translate("ToolCallItem", "Integrated data")
-    if summary == "Cancelled data integration":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled data integration")
-    if summary == "Profiling dataset...":
-        return QCoreApplication.translate("ToolCallItem", "Profiling dataset...")
-    if summary == "Profiled dataset":
-        return QCoreApplication.translate("ToolCallItem", "Profiled dataset")
-    if summary == "Cancelled dataset profile":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled dataset profile")
-    if summary == "Drawing graph...":
-        return QCoreApplication.translate("ToolCallItem", "Drawing graph...")
-    if summary == "Drew graph":
-        return QCoreApplication.translate("ToolCallItem", "Drew graph")
-    if summary == "Cancelled graph drawing":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled graph drawing")
-    if summary == "Cleaning dataset...":
-        return QCoreApplication.translate("ToolCallItem", "Cleaning dataset...")
-    if summary == "Cleaned dataset":
-        return QCoreApplication.translate("ToolCallItem", "Cleaned dataset")
-    if summary == "Cancelled dataset cleaning":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled dataset cleaning")
-    if summary == "Querying dataset...":
-        return QCoreApplication.translate("ToolCallItem", "Querying dataset...")
-    if summary == "Queried dataset":
-        return QCoreApplication.translate("ToolCallItem", "Queried dataset")
-    if summary == "Cancelled dataset query":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled dataset query")
-    if summary == "Transforming dataset...":
-        return QCoreApplication.translate("ToolCallItem", "Transforming dataset...")
-    if summary == "Transformed dataset":
-        return QCoreApplication.translate("ToolCallItem", "Transformed dataset")
-    if summary == "Cancelled dataset transformation":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled dataset transformation")
-    if summary == "Selecting features...":
-        return QCoreApplication.translate("ToolCallItem", "Selecting features...")
-    if summary == "Selected features":
-        return QCoreApplication.translate("ToolCallItem", "Selected features")
-    if summary == "Cancelled feature selection":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled feature selection")
-    if summary == "Loading model metadata...":
-        return QCoreApplication.translate("ToolCallItem", "Loading model metadata...")
-    if summary == "Loaded model metadata":
-        return QCoreApplication.translate("ToolCallItem", "Loaded model metadata")
-    if summary == "Cancelled model metadata lookup":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled model metadata lookup")
-    if summary == "Training model...":
-        return QCoreApplication.translate("ToolCallItem", "Training model...")
-    if summary == "Trained model":
-        return QCoreApplication.translate("ToolCallItem", "Trained model")
-    if summary == "Cancelled model training":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled model training")
-    if summary == "Tuning model...":
-        return QCoreApplication.translate("ToolCallItem", "Tuning model...")
-    if summary == "Tuned model":
-        return QCoreApplication.translate("ToolCallItem", "Tuned model")
-    if summary == "Model tuning running in background":
-        return QCoreApplication.translate("ToolCallItem", "Model tuning running in background")
-    if summary == "Cancelled model tuning":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled model tuning")
-    if summary == "Applying model...":
-        return QCoreApplication.translate("ToolCallItem", "Applying model...")
-    if summary == "Applied model":
-        return QCoreApplication.translate("ToolCallItem", "Applied model")
-    if summary == "Model training running in background":
-        return QCoreApplication.translate("ToolCallItem", "Model training running in background")
-    if summary == "Model apply running in background":
-        return QCoreApplication.translate("ToolCallItem", "Model apply running in background")
-    if summary == "Checking model task...":
-        return QCoreApplication.translate("ToolCallItem", "Checking model task...")
-    if summary == "Checked model task":
-        return QCoreApplication.translate("ToolCallItem", "Checked model task")
-    if summary == "Cancelled model task check":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled model task check")
-    if summary == "Cancelled model apply":
-        return QCoreApplication.translate("ToolCallItem", "Cancelled model apply")
-    return summary
+    translate = _TOOL_SUMMARIES.get(summary)
+    return translate() if translate is not None else summary
 
 
 def format_token_count(value: int) -> str:
@@ -470,7 +425,7 @@ def usage_overview_text(payload: UsagePayload | None) -> str:
         ).format(cached=format_token_count(payload.cached_input_tokens))
     text = QCoreApplication.translate(
         "UsageOverviewItem",
-        "↑ {input} · ↓ {output}",
+        "↑ {input}    ↓ {output}",
     ).format(
         input=input_text,
         output=format_token_count(payload.output_tokens),

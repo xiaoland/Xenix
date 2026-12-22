@@ -96,7 +96,7 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True, help="Allowlisted UI artifact root")
     args = parser.parse_args()
     index = build_artifact_index(args.root.resolve())
-    print(json.dumps(index, ensure_ascii=False, sort_keys=True))
+    print(json.dumps(index, sort_keys=True))
     return 0
 
 

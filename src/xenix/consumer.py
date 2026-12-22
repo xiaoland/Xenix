@@ -1,0 +1,214 @@
+"""Account session and model configuration for the consumer desktop edition."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from importlib import import_module
+from urllib.parse import urlsplit
+
+from pydantic import ValidationError as InvalidResponse
+from PySide6.QtCore import QObject, QUrl, Signal, Slot
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
+
+from .consumer_api import models
+from .consumer_api import operations as api
+from .consumer_credentials import Credential, CredentialStore
+
+
+CONSUMER_API_ENV = "XENIX_CONSUMER_API_URL"
+LOCAL_CONSUMER_API = "http://127.0.0.1:8788"
+
+
+def normalize_consumer_url(value: str) -> str:
+    parsed = urlsplit(value)
+    localhost = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if (
+        not parsed.hostname or parsed.username is not None or parsed.query or parsed.fragment
+        or not (parsed.scheme == "https" or (localhost and parsed.scheme == "http"))
+    ):
+        raise ValueError(f"{CONSUMER_API_ENV} must be HTTPS or a loopback HTTP URL.")
+    return value.rstrip("/")
+
+
+def consumer_api_url() -> str:
+    try:
+        build_info = import_module("xenix._generated_build_info")
+    except ModuleNotFoundError as exc:
+        if exc.name != "xenix._generated_build_info":
+            raise
+        return normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
+    return normalize_consumer_url(build_info.CONSUMER_API_URL)
+
+
+@dataclass(frozen=True)
+class AccountSession:
+    account: models.MeResponse
+    token: str = field(repr=False)
+
+
+def error_code(status: int, data: bytes) -> str:
+    try:
+        return models.ErrorResponse.model_validate_json(data).error.code
+    except InvalidResponse:
+        return "session_invalid" if status == 401 else "service_unavailable"
+
+
+class ConsumerSession(QObject):
+    """Own authentication on the GUI thread. Workers can invalidate only their own token."""
+
+    changed = Signal()
+    signed_out = Signal()
+    invalidated = Signal(str)
+
+    def __init__(self, api_url: str, credentials: CredentialStore | None = None) -> None:
+        super().__init__()
+        self.api_url = normalize_consumer_url(api_url)
+        self.credentials = credentials
+        self.active: AccountSession | None = None
+        self.notice = ""
+        self.restoring = False
+        self._generation = 0
+        self._network: QNetworkAccessManager | None = None
+        self._pending: set[QNetworkReply] = set()
+        self.checkout_keys: dict[str, str] = {}
+        self.invalidated.connect(self.invalidate)
+
+    def send[T](
+        self,
+        operation: api.Request[T],
+        success: Callable[[T], None],
+        failure: Callable[[str], None],
+        *,
+        token: str | None = None,
+    ) -> QNetworkReply:
+        """Send one JSON or empty response through Qt. The model gateway consumes EventStream."""
+        if self._network is None:
+            self._network = QNetworkAccessManager(self)
+        request = QNetworkRequest(QUrl(self.api_url + operation.path))
+        request.setTransferTimeout(15_000)
+        request.setAttribute(
+            QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.ManualRedirectPolicy,
+        )
+        if token is None:
+            token = self.active.token if self.active else ""
+        for key, value in operation.headers.items():
+            request.setRawHeader(key.encode(), value.encode())
+        if token:
+            request.setRawHeader(b"Authorization", f"Bearer {token}".encode())
+        if operation.body is not None:
+            request.setRawHeader(b"Content-Type", b"application/json")
+        reply = self._network.sendCustomRequest(request, operation.method.encode(), operation.body or b"")
+        self._pending.add(reply)
+        generation = self._generation
+
+        def finished() -> None:
+            self._pending.discard(reply)
+            reply.deleteLater()
+            if generation != self._generation or reply.error() == QNetworkReply.NetworkError.OperationCanceledError:
+                return
+            status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+            if not status:
+                failure("offline")
+                return
+            data = bytes(reply.readAll().data())
+            if not 200 <= status < 300:
+                code = error_code(status, data)
+                if token and code == "session_invalid":
+                    self.invalidate(token)
+                failure(code)
+                return
+            try:
+                result = operation.parse(status, data)
+            except ValueError:
+                failure("invalid_response")
+                return
+            success(result)
+
+        reply.finished.connect(finished)
+        return reply
+
+    def restore(self) -> None:
+        if self.credentials is None or self.restoring or self.active:
+            return
+        try:
+            saved = self.credentials.read()
+        except (ImportError, OSError):
+            self.notice = "credentials_unavailable"
+            self.changed.emit()
+            return
+        if saved:
+            self.verify_account(saved, remember=True, restoring=True)
+
+    def verify_account(self, credential: Credential, *, remember: bool, restoring: bool = False) -> None:
+        self._generation += 1
+        self.restoring = True
+        self.notice = ""
+        self.changed.emit()
+
+        def verified(account: models.MeResponse) -> None:
+            if credential.account_id != account.id:
+                self.clear("session_invalid")
+                return
+            self.restoring = False
+            self.active = AccountSession(account, credential.token)
+            if self.credentials and not restoring:
+                try:
+                    if remember:
+                        self.credentials.write(credential)
+                    else:
+                        self.credentials.clear()
+                except (ImportError, OSError):
+                    self.notice = "credentials_unavailable"
+            self.changed.emit()
+
+        def failed(code: str) -> None:
+            if code == "session_invalid":
+                self.clear(code)
+                return
+            self.restoring = False
+            self.notice = "restore_failed" if restoring else code
+            self.changed.emit()
+
+        self.send(api.get_me(), verified, failed, token=credential.token)
+
+    @Slot(str)
+    def invalidate(self, token: str) -> None:
+        if self.active and self.active.token == token:
+            self.clear("session_invalid")
+
+    def clear(self, notice: str = "") -> None:
+        self._generation += 1
+        signed_in = self.active is not None
+        self.active = None
+        if signed_in:
+            self.signed_out.emit()
+        self.restoring = False
+        self.checkout_keys.clear()
+        self.notice = notice
+        if self.credentials:
+            try:
+                self.credentials.clear()
+            except (ImportError, OSError):
+                self.notice = "credentials_clear_failed"
+        self.changed.emit()
+
+    def sign_out(self) -> None:
+        active = self.active
+        self.clear()
+        if active is None:
+            return
+
+        def failed(code: str) -> None:
+            if code != "session_invalid" and not self.notice:
+                self.notice = "signout_offline"
+                self.changed.emit()
+
+        self.send(api.sign_out(), lambda _: None, failed, token=active.token)
+
+    def shutdown(self) -> None:
+        self._generation += 1
+        self.active = None
+        for reply in tuple(self._pending):
+            reply.abort()

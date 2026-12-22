@@ -34,7 +34,7 @@ Group related commits by failure. For a newly relevant failure, preserve its sou
 
 ## Run the Development App
 
-Run from the changed worktree with its persistent `.runtime/dev` data. For a restart, close that worktree's existing development instance and wait for it to exit before launching again. VS Code's **PDM: dev** task and **Xenix Native: Debug App** launch both set up the development environment.
+Run code from the changed worktree. Its persistent `.runtime/dev` is the default data directory. When manual acceptance calls for an existing dataset or conversation history, set `XENIX_APP_HOME` to the designated development home or a compatible copy. For a restart, close the previous development instance and wait for it to exit before launching again. VS Code's **PDM: dev** task and **Xenix Native: Debug App** set up the default development environment.
 
 ```powershell
 $env:XENIX_APP_HOME = Join-Path $PWD.Path '.runtime/dev'
@@ -42,12 +42,12 @@ $env:XENIX_ENV = 'development'
 pdm run dev
 ```
 
-Check the startup manifest's `runtime_home` and confirm the main window has opened before handing it over for manual acceptance. Without an override the launcher uses the [platform default app home](docs/40-deployment/runtime-state.md#locate-and-inspect). Use `pdm run dev --isolated` for a fresh temporary home.
+Check the startup manifest's `runtime_home` and confirm the main window and expected data are visible before handing it over for manual acceptance. Without an override the launcher uses the [platform default app home](docs/40-deployment/runtime-state.md#locate-and-inspect). Use `pdm run dev --isolated` for a fresh temporary home.
 
 ## Development Commands
 
 - Python `3.14.2` is the project and packaged runtime.
-- Use PDM `2.26.6` and `pdm sync --only-keep -G :all` to synchronize the project-local virtual environment. Platform selection matters because the Windows CPU and non-Windows distributions of XGBoost share import paths. The weaker `--clean` keeps packages locked for another platform. Follow synchronization with `pdm run prepare` to generate the ignored Skill catalog and compiled translations before a first static check.
+- Use PDM `2.26.6` and `pdm sync --only-keep -G :all` to synchronize the project-local virtual environment. Platform selection matters because the Windows CPU and non-Windows distributions of XGBoost share import paths. The weaker `--clean` keeps packages locked for another platform. On Windows x64, make npm available for the [interactive answer runtime](docs/40-deployment/runtime-state.md#交互式回答). Follow synchronization with `pdm run prepare` to prepare this runtime, generate the ignored Skill catalog and compile translations before a first static check.
 - `pdm run test` prepares runtime resources and runs the complete offline acceptance portfolio in one process. Pass normal pytest selectors directly, for example `pdm run test tests/ml/test_data_cleaning_service.py -q`; `--direct` remains accepted for existing scripts but does not select a different runner.
 - `pdm run test-fast` runs the fast behavioral verification tier (`-m "not slow and not ui_capture"`), covering unit, boundary, contract, service, and pure Qt UI behavioral checks while deferring heavy ML training, subprocess acceptance, and Windows pixel-capture tests to `pdm run test`.
 - `pdm run pytest --direct <pytest selectors/options>` runs a focused selection with the same isolated temporary-path setup. The reusable pytest cache lives in the worktree's `.runtime/pytest-cache`, separate from each invocation's temporary files.
@@ -60,6 +60,7 @@ Check the startup manifest's `runtime_home` and confirm the main window has open
 - `pdm run i18n-extract` and `pdm run i18n-compile` update Qt translations.
 - `pdm run package` builds the Windows bundle. Use `pdm run package --dist-dir dist/review` while another bundle is running, then `pdm run smoke-package --executable dist/review/xenix/xenix.exe` to verify that output.
 - `pdm run smoke-package --verify-offline-reuse` verifies the packaged executable and then repeats the vector query in a fresh process without access to the component archive.
+- `pdm run build-edition <self-hosted|consumer|headless>` builds a candidate from a Git revision. See [Product Editions](docs/40-deployment/product-editions.md) for platform requirements, dependency isolation and output paths.
 - `pdm run diagnostic-bundle` creates a local support archive (logs, task logs, install id, database summaries) without the raw database.
 - `pdm run release-identity` verifies tag/version/promotion identity before pushing a release tag.
 - `pdm run release-controls-audit` audits repository branch-protection and Environment rules.
@@ -71,6 +72,19 @@ Check the startup manifest's `runtime_home` and confirm the main window has open
 - `pdm run benchmark-agent-harness-calibrate-judge` optionally measures Judge agreement on labelled examples. `pdm run benchmark-agent-harness-evaluate characterize <reports...>` describes all supplied attempts for one task, mode and configuration, including failures; `compare --baseline <reports...> --candidate <reports...>` compares equally shaped cohorts. Policy v3 reports task verdicts, unscored attempts, resource coverage and total Subject tokens per success including failed attempts. `formal` retains the three-headless-plus-one-headed acceptance rule. Calibration and a clean working tree are not prerequisites; v5 and v6 remain separate cohorts. See [the benchmark guide](docs/30-unit-tdd/agent-harness-benchmark.md) for interpretation and limits.
 
 Use the smallest verification set that proves the affected contract. Run `pdm run test` and `pdm run check` when the change has repository-wide or uncertain impact.
+
+### Consumer desktop API
+
+The [desktop OpenAPI exporter](backend/scripts/export-openapi.mjs) selects public operations from the backend Zod contracts. It excludes administrator commands, payment callbacks and test controls. Use Node 22.12+, the locked backend dependencies, Python 3.14.2 and `uvx`. Run these commands from the repository root.
+
+```sh
+node --experimental-strip-types backend/scripts/export-openapi.mjs
+python scripts/generate_consumer_api.py
+python scripts/generate_consumer_api.py --check
+pdm run python scripts/check_consumer_api.py
+```
+
+The first command writes OpenAPI 3.1 to stdout. Generation reads it directly and updates the [Python client](src/xenix/consumer_api/) without adding a runtime Node dependency. Keep the generated inputs, models and operations with the contract change. The handwritten transport handles credentials, cancellation and streaming. The backend CI verifies that generation is current and replays the HTTP examples checked by the backend tests through the desktop bindings.
 
 ### Choosing a feedback loop
 
@@ -95,6 +109,7 @@ Use the Widget Lab for the shortest deterministic feedback loop around an admitt
 
 - `pdm run ui-lab -- --list --json` discovers scenario IDs without starting Qt or any application service.
 - `pdm run ui-lab -- chat.empty` opens the searchable gallery at one scenario.
+- `pdm run ui-lab -- design.foundations` opens the [desktop design system](DESIGN.md) samples. `design.conversation` applies the same styles to the production conversation widgets using synthetic data.
 - `pdm run ui-capture -- chat.mixed-timeline --output ui-artifacts/local` renders a fixed synthetic state and writes `manifest.json`, `tree.json`, and `actual.png`.
 - `pdm run ui-capture-all --output ui-artifacts/scenarios` captures every admitted scenario into a fresh run directory. `--prune-runs` removes only historical Xenix capture run dirs under the output root first. `--verify <run-dir>` checks that every captured scenario has complete artifacts and that the batch is reconciled (expected == captured, no failures).
 - `--isolated` selects a unique fresh temp home for smoke and production runs; the real user home is never read, migrated, or written. Combine with `pdm run smoke` or `pdm run dev`.

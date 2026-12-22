@@ -12,32 +12,23 @@ from typing import Any
 
 from ...config import package_root
 from .contracts import TaskLogEntry
+from .operations import LOG_FILE, OPTIONAL_HOLDOUT, OUTPUT_DIRECTORIES, REQUEST_FILE, REQUEST_PATH_KEYS, RESULT_FILE, Operation
 from .worker_settings import MLWorkerConfig
 
 
-WORKER_BUNDLE_VERSION = "source-v1"
-# Exhaustive set of request-JSON keys that carry local filesystem paths and must
-# be rewritten to staged remote paths before an SSH worker runs. Any new
-# path-bearing field added to a request DTO must be added here, or SSH execution
-# hands the remote host a local-only path.
-PATH_KEYS = {
-    "dataset_source_path",
-    "trained_model_artifact_path",
-    "holdout_artifact_path",
-    "absolute_path",
-}
+WORKER_BUNDLE_VERSION = "source-v2"
 
 
 class LocalMLWorkerRunner:
     def run(
         self,
-        entrypoint: Callable[[str], None],
+        operation: Operation,
         task_dir: Path,
         *,
         cancel_requested: Callable[[], bool] | None = None,
     ) -> int:
         context = get_context("spawn")
-        process = context.Process(target=entrypoint, args=(str(task_dir),))
+        process = context.Process(target=operation, args=(str(task_dir),))
         process.start()
         while process.is_alive():
             if cancel_requested is not None and cancel_requested():
@@ -195,31 +186,35 @@ class SshMLWorkerRunner:
 
     def run(
         self,
-        entrypoint: Callable[[str], None],
+        operation: Operation,
         task_dir: Path,
         *,
         cancel_requested: Callable[[], bool] | None = None,
     ) -> int:
+        """派发一个已登记的 Operation，按 WorkerOperation 文件协议回收结果并改写本机路径。
+
+        观察到取消返回 -15，传输失败写入失败结果并返回 1，其他情况返回远端退出码。此处不发布产物。
+        """
         task_dir = Path(task_dir)
         self._worker = self._worker.model_copy(update={"remote_root": self._resolve_remote_root()})
-        remote_task_dir = _remote_task_dir(self._worker, task_dir.name)
+        remote_task_dir = _remote_task_dir(self._worker, int(task_dir.name))
         path_map: dict[str, str] = {}
         try:
             self._append_log(task_dir, "INFO", f"Selected SSH worker '{self._worker.display_name}'.")
             self._prepare_remote_task_dir(remote_task_dir)
             self._ensure_worker_bundle()
-            request_payload = json.loads((task_dir / "request.json").read_text(encoding="utf-8"))
+            request_payload = json.loads((task_dir / REQUEST_FILE).read_text(encoding="utf-8"))
             rewritten_payload = self._stage_request_paths(request_payload, remote_task_dir, path_map)
             rewritten_request = task_dir / "request.remote.json"
             rewritten_request.write_text(
                 json.dumps(rewritten_payload, indent=2, ensure_ascii=True),
                 encoding="utf-8",
             )
-            self._client.upload(rewritten_request, f"{remote_task_dir}/request.json")
+            self._client.upload(rewritten_request, f"{remote_task_dir}/{REQUEST_FILE}")
             if cancel_requested is not None and cancel_requested():
                 return -15
             result = self._client.run(
-                self._remote_run_command(entrypoint, remote_task_dir),
+                self._remote_run_command(operation, remote_task_dir),
                 check=False,
             )
             self._download_remote_outputs(remote_task_dir, task_dir)
@@ -282,7 +277,7 @@ class SshMLWorkerRunner:
         if isinstance(payload, dict):
             rewritten: dict[str, Any] = {}
             for key, value in payload.items():
-                if key in PATH_KEYS and isinstance(value, str) and value.strip():
+                if key in REQUEST_PATH_KEYS and isinstance(value, str) and value.strip():
                     rewritten[key] = self._remote_path_for_local(value, remote_task_dir, path_map)
                 else:
                     rewritten[key] = self._stage_request_paths(value, remote_task_dir, path_map)
@@ -305,8 +300,8 @@ class SshMLWorkerRunner:
         path_map[resolved] = remote_path
         return remote_path
 
-    def _remote_run_command(self, entrypoint: Callable[[str], None], remote_task_dir: str) -> str:
-        entrypoint_name = _entrypoint_name(entrypoint)
+    def _remote_run_command(self, operation: Operation, remote_task_dir: str) -> str:
+        entrypoint_name = operation.wire_name
         remote_bundle_parent = _remote_bundle_parent(self._worker)
         python = self._worker.python_command
         return (
@@ -316,20 +311,22 @@ class SshMLWorkerRunner:
         )
 
     def _download_remote_outputs(self, remote_task_dir: str, task_dir: Path) -> None:
-        self._client.download(f"{remote_task_dir}/result.json", task_dir / "result.json")
-        remote_logs_downloaded = self._client.download(f"{remote_task_dir}/logs.jsonl", task_dir / "logs.remote.jsonl")
+        result_received = self._client.download(f"{remote_task_dir}/{RESULT_FILE}", task_dir / RESULT_FILE)
+        remote_logs_downloaded = self._client.download(f"{remote_task_dir}/{LOG_FILE}", task_dir / "logs.remote.jsonl")
         if remote_logs_downloaded:
-            with (task_dir / "logs.jsonl").open("a", encoding="utf-8") as target:
+            with (task_dir / LOG_FILE).open("a", encoding="utf-8") as target:
                 for line in (task_dir / "logs.remote.jsonl").read_text(encoding="utf-8").splitlines():
                     if line.strip():
                         target.write(line)
                         target.write("\n")
-        self._client.download(f"{remote_task_dir}/input/holdout.pkl", task_dir / "input" / "holdout.pkl")
-        for name in ("output", "models"):
+        if not result_received:
+            raise RuntimeError("SSH worker did not return result.json.")
+        self._client.download(f"{remote_task_dir}/{OPTIONAL_HOLDOUT}", task_dir / OPTIONAL_HOLDOUT)
+        for name in OUTPUT_DIRECTORIES:
             self._client.download_tree_contents(f"{remote_task_dir}/{name}", task_dir / name)
 
     def _rewrite_local_result(self, task_dir: Path, remote_task_dir: str) -> None:
-        result_path = task_dir / "result.json"
+        result_path = task_dir / RESULT_FILE
         if not result_path.exists():
             return
         payload = json.loads(result_path.read_text(encoding="utf-8"))
@@ -340,7 +337,7 @@ class SshMLWorkerRunner:
         )
 
     def _write_failure_result(self, task_dir: Path, message: str) -> None:
-        request_path = task_dir / "request.json"
+        request_path = task_dir / REQUEST_FILE
         task_id = int(task_dir.name)
         if request_path.exists():
             try:
@@ -348,29 +345,17 @@ class SshMLWorkerRunner:
                 task_id = payload.get("task_id") or task_id
             except json.JSONDecodeError:
                 pass
-        (task_dir / "result.json").write_text(
+        (task_dir / RESULT_FILE).write_text(
             json.dumps({"task_id": task_id, "error_summary": message}, indent=2, ensure_ascii=True),
             encoding="utf-8",
         )
 
     def _append_log(self, task_dir: Path, level: str, message: str) -> None:
-        path = task_dir / "logs.jsonl"
+        path = task_dir / LOG_FILE
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
             handle.write(TaskLogEntry(level=level, message=message).model_dump_json())
             handle.write("\n")
-
-
-def _entrypoint_name(entrypoint: Callable[[str], None]) -> str:
-    name = getattr(entrypoint, "__name__", "")
-    if name in {
-        "run_fit_task",
-        "run_hyperparameter_tuning_task",
-        "run_evaluate_task",
-        "run_apply_task",
-    }:
-        return name
-    raise ValueError(f"Unsupported ML worker entrypoint '{name}'.")
 
 
 def _remote_root(worker: MLWorkerConfig) -> str:
@@ -390,7 +375,7 @@ def _rewrite_remote_paths(value: Any, remote_task_dir: str, local_task_dir: str)
         return {key: _rewrite_remote_paths(item, remote_task_dir, local_task_dir) for key, item in value.items()}
     if isinstance(value, list):
         return [_rewrite_remote_paths(item, remote_task_dir, local_task_dir) for item in value]
-    if isinstance(value, str) and value.startswith(remote_task_dir):
+    if isinstance(value, str) and (value == remote_task_dir or value.startswith(remote_task_dir + "/")):
         return value.replace(remote_task_dir, local_task_dir, 1).replace("/", os.sep)
     return value
 

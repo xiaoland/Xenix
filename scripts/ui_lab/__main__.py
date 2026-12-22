@@ -20,7 +20,7 @@ def main() -> int:
     if args.list:
         metadata = [scenario.metadata() for scenario in list_scenarios()]
         if args.json:
-            print(json.dumps(metadata, ensure_ascii=False, sort_keys=True))
+            print(json.dumps(metadata, sort_keys=True))
         else:
             for scenario in list_scenarios():
                 print(f"{scenario.id}\t{scenario.title}")

@@ -3,25 +3,21 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QPoint, Qt, QUrl
 from PySide6.QtGui import QPixmap, QTextDocument
-from PySide6.QtWidgets import QToolButton
+from PySide6.QtWidgets import QComboBox, QFrame, QToolButton, QWidget
 from pytestqt.qtbot import QtBot
 
+from tests.support.ui_queries import find_control
 from xenix.ui.chatbot import AttachmentChip, ComposerAttachmentStatus, ThreadDetailView
 from xenix.ui.semantic_identity import item_reference
 
 
-@pytest.mark.parametrize("author", ["You", "Xenix"])
-@pytest.mark.parametrize("image_format", ["svg", "png"])
-def test_result_image_resizes_and_opens_its_registered_file(
-    author, image_format, qtbot: QtBot, storage, tmp_path, monkeypatch,
-) -> None:
+@pytest.fixture(params=["svg", "png"])
+def registered_chart(request, storage, tmp_path, monkeypatch):
     import vl_convert as vlc
 
     from xenix.services.artifact_service import ArtifactService, RegisterArtifactInput
-    from xenix.services.link_router import LinkRouter
-    from xenix.ui.conversation.presentation import ChatbotBlock
-    from xenix.ui.conversation.widgets import ChatMessageBubble
 
+    image_format = request.param
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600">'
         '<rect width="1200" height="600" fill="white"/>'
@@ -40,6 +36,16 @@ def test_result_image_resizes_and_opens_its_registered_file(
     ))
     opened = []
     monkeypatch.setattr("xenix.services.artifact_service._open_file_with_os", lambda target: opened.append(target) or True)
+    return artifacts, result, path, opened
+
+
+@pytest.mark.parametrize("author", ["You", "Xenix"])
+def test_result_image_resizes_and_opens_its_registered_file(author, qtbot: QtBot, registered_chart) -> None:
+    from xenix.services.link_router import LinkRouter
+    from xenix.ui.conversation.presentation import ChatbotBlock
+    from xenix.ui.conversation.widgets import ChatMessageBubble
+
+    artifacts, result, path, opened = registered_chart
     router = LinkRouter(artifact_service=artifacts)
     bubble = ChatMessageBubble(
         author=author,
@@ -210,3 +216,68 @@ def test_draft_attachment_can_be_removed_while_another_message_runs(qtbot: QtBot
 
     view.set_running(False)
     assert remove_button().isEnabled()
+
+
+def test_composer_attachment_strip_is_above_the_input_frame(qtbot: QtBot, tmp_path) -> None:
+    view = ThreadDetailView()
+    qtbot.addWidget(view)
+    view.resize(800, 600)
+    view.show()
+    strip = view.composer.findChild(QWidget, "chatAttachmentBar")
+    frame = view.composer.findChild(QFrame, "chatComposer")
+    assert strip is not None
+    assert frame is not None
+    assert not strip.isVisible()
+
+    view.restore_composer("Review this file", [str(tmp_path / "sample.csv")])
+    qtbot.waitUntil(
+        lambda: strip.isVisible()
+        and strip.mapToGlobal(strip.rect().bottomLeft()).y() < frame.mapToGlobal(QPoint()).y(),
+    )
+    remove = strip.findChild(QToolButton, "attachmentChipRemoveButton")
+    assert remove is not None
+    qtbot.mouseClick(remove, Qt.MouseButton.LeftButton)
+    assert not strip.isVisible()
+    assert view.composer.editor.toPlainText() == "Review this file"
+
+
+def test_draft_controls_wrap_with_long_picker_labels_in_a_narrow_composer(qtbot: QtBot) -> None:
+    view = ThreadDetailView()
+    qtbot.addWidget(view)
+    view.resize(800, 580)
+    view.show()
+    composer = view.composer
+    composer.set_workspace_context({1: "Regional sales and inventory review"}, selected=1, draft=True)
+    composer.set_model_options([("local/analyst", "Local provider / analysis model preview")])
+    project = find_control(composer, "workbench.composer.project-picker", QComboBox)
+    model = composer.model_picker
+    qtbot.waitUntil(lambda: project.mapToGlobal(QPoint()).y() == model.mapToGlobal(QPoint()).y())
+
+    view.resize(430, 580)
+    qtbot.waitUntil(lambda: project.mapToGlobal(QPoint()).y() < model.mapToGlobal(QPoint()).y())
+    assert composer.send_button.isVisible()
+    view.resize(800, 580)
+    qtbot.waitUntil(lambda: project.mapToGlobal(QPoint()).y() == model.mapToGlobal(QPoint()).y())
+
+
+def test_composer_keeps_the_top_inset_stable_as_text_grows(qtbot: QtBot) -> None:
+    view = ThreadDetailView()
+    qtbot.addWidget(view)
+    view.resize(800, 580)
+    view.show()
+    frame = view.composer.findChild(QFrame, "chatComposer")
+    assert frame is not None
+    editor = view.composer.editor
+    editor.setFocus()
+    top = editor.viewport().mapTo(frame, QPoint()).y()
+    assert 14 <= top <= 20
+
+    for text, lines in (("", 1), ("First line", 1), ("First line\nSecond line", 2)):
+        editor.setPlainText(text)
+        assert editor.viewport().mapTo(frame, QPoint()).y() == top
+        assert editor.viewport().height() >= lines * editor.fontMetrics().lineSpacing()
+        assert editor.verticalScrollBar().maximum() == 0
+
+    editor.setPlainText("\n".join(f"Line {index}" for index in range(8)))
+    qtbot.waitUntil(lambda: editor.verticalScrollBar().maximum() > 0)
+    assert editor.viewport().mapTo(frame, QPoint()).y() == top

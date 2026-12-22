@@ -1,21 +1,8 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
 
-from .operations import (
-    run_apply_task,
-    run_evaluate_task,
-    run_fit_task,
-    run_hyperparameter_tuning_task,
-)
-
-ENTRYPOINTS: dict[str, Callable[[str], None]] = {
-    "run_fit_task": run_fit_task,
-    "run_hyperparameter_tuning_task": run_hyperparameter_tuning_task,
-    "run_evaluate_task": run_evaluate_task,
-    "run_apply_task": run_apply_task,
-}
+from .operations import BY_WIRE_NAME
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Usage: python -m xenix.services.ml.remote_worker <entrypoint> <task-dir>", file=sys.stderr)
         return 2
     entrypoint_name, task_dir = args
-    entrypoint = ENTRYPOINTS.get(entrypoint_name)
+    entrypoint = BY_WIRE_NAME.get(entrypoint_name)
     if entrypoint is None:
         print(f"Unsupported ML worker entrypoint: {entrypoint_name}", file=sys.stderr)
         return 2

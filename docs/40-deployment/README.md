@@ -3,6 +3,7 @@
 Use this layer when runtime or release operations fail, or when an action can destroy local state. Route by trigger:
 
 - Build, packaged acceptance, distribution, packaged-only failure, or rollback: [Packaging](packaging.md)
+- Candidate builds, Headless service startup, or consumer API deployment: [Product Editions](product-editions.md)
 - Reconcile local tooling, caches, and workspace artifacts: [Development closeout](development-closeout.md)
 - Build/publish an unsigned Velopack Setup or operate the Alibaba OSS feed: [Windows Distribution](windows-distribution.md)
 - Locate active state, inspect evidence, back up, reset, restore, or create a support bundle: [Runtime State](runtime-state.md)

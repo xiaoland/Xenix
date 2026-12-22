@@ -13,6 +13,7 @@ from .contracts import ScenarioContext, ScenarioHandle, no_cleanup, ready_immedi
 
 def build_chat_empty(_context: ScenarioContext) -> ScenarioHandle:
     view = _base_chat_view()
+    view.set_draft_view(True)
     return ScenarioHandle(view, ready_immediately, no_cleanup)
 
 

@@ -188,7 +188,7 @@ def test_raw_apply_reports_empty_and_oov_rows_without_changing_the_retained_spec
     assert classifier.preparer.specification.specification_digest == before_digest
 
 
-def test_active_adapter_fit_and_evaluate_recompute_the_private_grouped_truth(tmp_path: Path) -> None:
+def _fit_and_evaluate_grouped_text_classifier(tmp_path):
     source = FIXTURE_ROOT / "bilingual_training.csv"
     snapshot = DatasetSnapshotFact(
         dataset_id=103,
@@ -256,6 +256,11 @@ def test_active_adapter_fit_and_evaluate_recompute_the_private_grouped_truth(tmp
         ),
     )
     evaluation = MultilingualTextClassificationService.evaluate(evaluate_request, tmp_path / "evaluate")
+    return evaluation, fit_result
+
+
+def test_active_adapter_fit_and_evaluate_recompute_the_private_grouped_truth(tmp_path: Path) -> None:
+    evaluation, fit_result = _fit_and_evaluate_grouped_text_classifier(tmp_path)
     apply_request = ApplyTaskRequest(
         task_id=107,
         project_id=102,

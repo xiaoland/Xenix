@@ -1,0 +1,72 @@
+name: Consumer Backend CI
+
+on:
+  pull_request:
+    paths:
+      - backend/**
+      - scripts/generate_consumer_api.py
+      - scripts/check_consumer_api.py
+      - src/xenix/consumer_api/**
+      - .github/workflows/consumer-backend-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: xenix
+          POSTGRES_PASSWORD: xenix-ci
+          POSTGRES_DB: xenix_consumer
+        ports:
+          - 55482:5432
+        options: --health-cmd "pg_isready -U xenix" --health-interval 2s --health-timeout 3s --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgres://xenix:xenix-ci@127.0.0.1:55482/xenix_consumer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: backend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm db:migrate
+      - run: pnpm test
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14.2"
+      - name: Verify desktop API generation and HTTP compatibility
+        working-directory: .
+        run: |
+          python -m pip install uv==0.13.5 pydantic==2.13.4
+          node --experimental-strip-types backend/scripts/export-openapi.mjs | uvx --from openapi-spec-validator==0.9.0 openapi-spec-validator -
+          python scripts/generate_consumer_api.py --check
+          python scripts/check_consumer_api.py
+      - name: Build backend candidate image
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -o pipefail
+          image="xenix-consumer-backend:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          docker image save "$image" | gzip -1 > xenix-consumer-backend.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: xenix-consumer-backend
+          path: backend/xenix-consumer-backend.tar.gz
+          compression-level: 0
+          if-no-files-found: error

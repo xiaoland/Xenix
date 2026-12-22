@@ -6,12 +6,13 @@ from typing import Any, Literal
 import joblib
 import numpy as np
 import pandas as pd
-from pydantic import Field, PositiveInt, field_validator
+from pydantic import Field
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
 from .....exceptions import ValidationError
 from ....data_tokenization_contracts import TextProcessingOptions
+from ...contracts import MultilingualTextParams
 from ....storage.models import ProblemKind
 from ...contracts import (
     ApplySummary,
@@ -62,36 +63,26 @@ from .._text_helpers import (
     _multilingual_artifact_paths,
     _multilingual_result_summary,
     _prepare_multilingual_request_data,
-    _read_multilingual_holdout_context,
     _require_zero_text_leakage,
-    _save_multilingual_holdout,
-    _single_role_column,
     _single_role_column_from_artifact,
     _text_preparation_input,
-    _verify_recomputed_text_context,
     _write_apply_output,
+)
+from .classification_evidence import (
+    TextFitEvidence,
+    read_text_fit_evidence,
+    save_holdout,
+    verify_recomputed_text_context,
 )
 
 _TEXT_RANDOM_STATE = 42
 
 
-class MultilingualTextClassificationParams(TextProcessingOptions):
+class MultilingualTextClassificationParams(MultilingualTextParams, TextProcessingOptions):
     stopword_policy: Literal["none", "business"] = Field(default="none", description="None retains meaning-bearing words; business enables the built-in stopword list.")
     minimum_token_length: int = Field(default=1, ge=1, le=20, description="1 retains Chinese single-character words, including negation and actions.")
-    preparation_profile: Literal["multilingual_business_v1"] = "multilingual_business_v1"
-    phrase_mode: Literal["unigram", "unigram_bigram"] = "unigram"
-    max_features: int = Field(default=5000, ge=200, le=50000)
     minimum_document_frequency: int = Field(default=1, ge=1, le=20)
     class_weight: Literal["balanced", "none"] = "balanced"
-    custom_dictionary_dataset_ids: list[PositiveInt] = Field(default_factory=list, max_length=4)
-    stopword_dataset_ids: list[PositiveInt] = Field(default_factory=list, max_length=4)
-
-    @field_validator("custom_dictionary_dataset_ids", "stopword_dataset_ids")
-    @classmethod
-    def _resource_dataset_ids_must_be_unique(cls, values: list[int]) -> list[int]:
-        if len(set(values)) != len(values):
-            raise ValueError("Text preparation Dataset IDs cannot contain duplicates.")
-        return values
 
 
 class MultilingualTextClassifier:
@@ -252,7 +243,7 @@ class MultilingualTextClassificationService(ModelServiceBase):
         _require_zero_text_leakage(leakage)
 
         estimator = cls._build_estimator(preparer, params)
-        text_column = _single_role_column(request.train_role_bindings, "text")
+        text_column = request.required_column("text")
         estimator.text_column = text_column
         estimator.fit(split.train_features, split.train_target)
         generic_preparation = build_text_preparation_facts(estimator, fit_row_count=len(split.train_target.index))
@@ -263,18 +254,12 @@ class MultilingualTextClassificationService(ModelServiceBase):
         model_path, final_model_path, holdout_path = _multilingual_artifact_paths(cls.key, task_dir)
         joblib.dump(estimator, model_path)
         joblib.dump(final_estimator, final_model_path)
-        _save_multilingual_holdout(
-            split.holdout_features,
-            split.holdout_target,
-            split.train_target,
-            text_column=text_column,
-            target_column=_single_role_column(request.train_role_bindings, "target"),
-            split_facts=split.split_facts,
-            preparation_facts=generic_preparation,
-            text_preparation_facts=prepared.preparation_facts,
-            text_leakage_facts=leakage,
-            text_vectorization_facts=estimator.fit_vectorization_facts,
-            path=holdout_path,
+        save_holdout(
+            holdout_path,
+            split,
+            (text_column, request.required_column("target")),
+            generic_preparation,
+            TextFitEvidence(prepared.preparation_facts, leakage, estimator.fit_vectorization_facts),
         )
         payload: dict[str, Any] = {
             "task_id": request.task_id,
@@ -312,7 +297,7 @@ class MultilingualTextClassificationService(ModelServiceBase):
             path=evidence_path,
         )
         final = cls._build_estimator(preparer, params)
-        final.text_column = _single_role_column(request.train_role_bindings, "text")
+        final.text_column = request.required_column("text")
         final.fit(prepared.raw_texts, prepared.labels)
         joblib.dump(final, model_path)
         joblib.dump(final, final_path)
@@ -350,7 +335,7 @@ class MultilingualTextClassificationService(ModelServiceBase):
             raise ValidationError("The evaluation artifact is not a retained multilingual text classifier.")
         holdout = load_holdout_frame(Path(request.evaluate_model.holdout_artifact_path))
         baseline_target, stored_split, generic_preparation = read_evaluation_context(holdout)
-        stored_text_facts = _read_multilingual_holdout_context(holdout)
+        stored_text_facts = read_text_fit_evidence(holdout)
         prepared = _prepare_multilingual_request_data(request, estimator.preparer)
         split = prepare_supervised_split(
             prepared.raw_texts,
@@ -370,18 +355,16 @@ class MultilingualTextClassificationService(ModelServiceBase):
             train_corpus.prepared_texts,
             fit_row_count=len(split.train_target.index),
         )
-        _verify_recomputed_text_context(
+        verify_recomputed_text_context(
             holdout,
-            split.holdout_features,
-            split.holdout_target,
-            text_column=_single_role_column(request.train_role_bindings, "text"),
-            target_column=_single_role_column(request.train_role_bindings, "target"),
-            stored_split=stored_split,
-            recomputed_split=split.split_facts,
-            stored_text_facts=stored_text_facts,
-            recomputed_preparation=prepared.preparation_facts,
-            recomputed_leakage=leakage,
-            recomputed_fit_vectorization=recomputed_fit_vectorization,
+            split,
+            (
+                request.required_column("text"),
+                request.required_column("target"),
+            ),
+            stored_split,
+            stored_text_facts,
+            TextFitEvidence(prepared.preparation_facts, leakage, recomputed_fit_vectorization),
         )
         predictions = estimator.predict(split.holdout_features)
         probabilities = estimator.predict_proba(split.holdout_features)

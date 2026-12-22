@@ -82,7 +82,7 @@ def test_status_query_observes_running_rebuild_without_waiting_for_it(
         embedding_settings_source=_BatchSettings(),
     )
     try:
-        service.enqueue_rebuild(
+        vector_task = service.enqueue_rebuild(
             (KnowledgeIndexKind.TEXT_VECTOR,),
             trigger="manual",
         )
@@ -90,8 +90,13 @@ def test_status_query_observes_running_rebuild_without_waiting_for_it(
 
         overview = service.request_status().result(timeout=3)
 
+        assert overview.active_task_id == vector_task
         assert overview.active_task_status == "running"
         assert overview.text_vector_state == "building"
+        keyword_task = service.enqueue_rebuild((KnowledgeIndexKind.KEYWORD,), trigger="manual")
+        overview = service.request_status().result(timeout=3)
+        assert overview.active_task_id == keyword_task
+        assert overview.keyword_state == overview.text_vector_state == "building"
         assert semantic.inspect_calls == 0
     finally:
         semantic.rebuild_release.set()
@@ -164,3 +169,30 @@ def test_service_shutdown_quiesces_running_status_before_returning(
             shutdown_thread.join(timeout=3)
         service.shutdown()
         storage.engine.dispose()
+
+
+def test_only_queued_requests_merge_once_per_library(storage) -> None:
+    from unittest.mock import Mock
+
+    from xenix.services.knowledge_indexes import IndexTrigger
+
+    scheduler = Mock()
+    service = KnowledgeIndexService(
+        session_factory=storage.session_factory, semantic_service=Mock(), embedding_service=Mock(),
+        embedding_settings_source=_BatchSettings(), scheduler=scheduler,
+    )
+    try:
+        vector = (KnowledgeIndexKind.TEXT_VECTOR,)
+        task = service.enqueue_rebuild(vector, trigger=IndexTrigger.CORPUS_CHANGE)
+        assert service.enqueue_rebuild(vector, trigger=IndexTrigger.SETTINGS_CHANGE) == task
+        assert service.list_tasks()[0].trigger == "settings_change"
+        assert service.enqueue_rebuild(("keyword",), trigger=IndexTrigger.MANUAL) == task
+        assert service.enqueue_rebuild(vector, trigger=IndexTrigger.CORPUS_CHANGE) == task
+        [merged] = service.list_tasks()
+        assert merged.trigger == "manual"
+        assert merged.index_kinds == ("keyword", "text_vector")
+        scheduler.enqueue.assert_called_once()
+        assert service.enqueue_rebuild(vector, trigger=IndexTrigger.MANUAL, library_id="other") != task
+        assert scheduler.enqueue.call_count == 2
+    finally:
+        service.shutdown()

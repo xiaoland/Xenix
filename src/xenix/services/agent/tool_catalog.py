@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
 
 from ...exceptions import ValidationError
+from ..llm.conversation_models import ConversationSnapshot
 from ..llm.providers import ProviderMessage
 from ..llm.tool_protocol import (
     AgentTool,
@@ -55,24 +55,18 @@ class AgentToolCatalog:
     def _expand_names(self, names: Iterable[str]) -> set[str]:
         return {tool for name in names for tool in self._selections.get(name, ())}
 
-    def activated_names(self, snapshot: Any) -> set[str]:
-        calls = {
-            message.id: message for message in snapshot.messages
-            if getattr(message, "tool_id", None) == AGENT_TOOLS_ACTIVATE_NAME
-        }
-        names: set[str] = set()
-        for message in snapshot.messages:
-            call = calls.get(getattr(message, "tool_call_message_id", None))
-            status = getattr(message, "result_status", None)
-            if call is not None and getattr(status, "value", status) == "succeeded":
-                # Identity belongs to the successful call, even when its result is paged.
-                names.update((call.arguments_payload or {}).get("names", []))
-        return self._expand_names(names)
+    def activated_names(self, snapshot: ConversationSnapshot) -> set[str]:
+        selectors = (
+            name
+            for call in snapshot.successful_tool_arguments(AGENT_TOOLS_ACTIVATE_NAME)
+            for name in call.get("names", [])
+        )
+        return self._expand_names(selectors)
 
-    def scope_names(self, snapshot: Any) -> tuple[str, ...]:
+    def scope_names(self, snapshot: ConversationSnapshot) -> tuple[str, ...]:
         return tuple(sorted(self._always_available | self.activated_names(snapshot) | {AGENT_TOOLS_ACTIVATE_NAME}))
 
-    def provider_message(self, snapshot: Any) -> ProviderMessage | None:
+    def provider_message(self, snapshot: ConversationSnapshot) -> ProviderMessage | None:
         inactive = self._on_demand - self.activated_names(snapshot)
         if not inactive:
             return None

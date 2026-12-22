@@ -8,22 +8,28 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-from ...services.agent.harness_service import MessageDraft
+from ...services.agent.contracts import MessageDraft
+from ..design import apply_theme, style_button, style_input, style_list
 from ..semantic_identity import identify
 
 
 class UserMessageEditor(QDialog):
     def __init__(self, draft: MessageDraft, parent: QWidget) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self.setWindowTitle(self.tr("Edit message"))
         self.resize(540, 360)
         self.editor = QPlainTextEdit(draft.text)
+        style_input(self.editor)
         self.attachment_list = QListWidget()
+        style_list(self.attachment_list)
         self.attachment_list.setMaximumHeight(110)
         for attachment in draft.attachments:
             self._add_attachment(attachment.name, attachment.dataset_ids, tooltip=attachment.path or "")
         add = QPushButton(self.tr("Attach files"))
         remove = QPushButton(self.tr("Remove attachment"))
+        style_button(add)
+        style_button(remove, "destructive")
         add.clicked.connect(self._choose_files)
         remove.clicked.connect(self._remove_selected)
         remove.setEnabled(False)
@@ -34,6 +40,8 @@ class UserMessageEditor(QDialog):
         actions.addWidget(remove)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         save = buttons.addButton(self.tr("Save and send"), QDialogButtonBox.ButtonRole.AcceptRole)
+        style_button(save, "primary")
+        style_button(buttons.button(QDialogButtonBox.StandardButton.Cancel))
         save.setDefault(False)
         save.setAutoDefault(False)
         buttons.accepted.connect(self.accept)

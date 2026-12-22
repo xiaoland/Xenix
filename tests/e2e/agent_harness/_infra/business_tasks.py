@@ -19,6 +19,7 @@ import polars as pl
 
 from xenix.exceptions import NotFoundError, ValidationError
 from xenix.services.agent import SourceAttachmentInput, SubmitUserTurnInput
+from xenix.services.answer_ui import visible_text
 from xenix.services.dataset_inspection import detect_source_format
 from xenix.services.tabular import load_tabular_frame
 
@@ -140,7 +141,7 @@ class BusinessTask:
 
     def capture_turn(self, *, context: BenchmarkCaseContext) -> Delivery:
         messages = list(getattr(context.snapshot, "messages", ()))
-        final_text = str(getattr(messages[-1], "text", "") or "") if messages else ""
+        final_text = visible_text(messages[-1].text or "", context.snapshot.thread.system_prompt) if messages else ""
         artifacts = []
         unavailable = []
         for uri in dict.fromkeys(_ARTIFACT_URI.findall(final_text)):

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer
-from PySide6.QtWidgets import QFormLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ...exceptions import report_exception
-from ...services.knowledge_index_service import (
+from ...services.knowledge_indexes import (
     KnowledgeIndexOverview,
-    KnowledgeIndexService,
+    KnowledgeIndexRequests,
 )
+from ..design import StatusTone, style_button, style_status, style_text
 from ..knowledge_index_status import KnowledgeIndexStatusRequest
 from ..knowledge_index_ui import KnowledgeIndexRebuildDialog
 from ..semantic_identity import identify
@@ -20,11 +21,13 @@ class KnowledgeIndexStatus(QWidget):
 
     def __init__(
         self,
-        knowledge_index_service: KnowledgeIndexService | None,
+        knowledge_index_service: KnowledgeIndexRequests | None,
         parent: QWidget | None = None,
+        *, managed_models: bool = False,
     ) -> None:
         super().__init__(parent)
         self._service = knowledge_index_service
+        self._managed_models = managed_models
         self._shutdown = False
         self._active = False
         self._lifecycle_generation = 0
@@ -41,14 +44,30 @@ class KnowledgeIndexStatus(QWidget):
         self._title_label = QLabel()
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
+        self._keyword_label = QLabel()
+        self._semantic_label = QLabel()
+        self._semantic_status = QLabel()
+        self._hint = QLabel()
+        self._hint.setWordWrap(True)
+        style_text(self._hint, "caption")
         self._rebuild_button = QPushButton()
+        style_text(self._title_label, "heading")
+        style_button(self._rebuild_button)
         identify(self._rebuild_button, "settings.knowledge.indexes.rebuild")
 
-        layout = QFormLayout(self)
+        layout = QGridLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addRow(self._title_label)
-        layout.addRow(self._status_label)
-        layout.addRow(self._rebuild_button)
+        layout.setColumnStretch(0, 1)
+        layout.setVerticalSpacing(14)
+        header = QHBoxLayout()
+        header.addWidget(self._title_label, 1)
+        header.addWidget(self._rebuild_button)
+        layout.addLayout(header, 0, 0, 1, 2)
+        layout.addWidget(self._keyword_label, 1, 0)
+        layout.addWidget(self._status_label, 1, 1, Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(self._semantic_label, 2, 0)
+        layout.addWidget(self._semantic_status, 2, 1, Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(self._hint, 3, 0, 1, 2)
         self._rebuild_button.clicked.connect(self._open_index_rebuild)
         self.retranslate_ui()
 
@@ -90,7 +109,9 @@ class KnowledgeIndexStatus(QWidget):
         self._refresh_timer.start(max(0, delay_ms))
 
     def retranslate_ui(self) -> None:
-        self._title_label.setText(QCoreApplication.translate("SettingsDialog", "Indexes"))
+        self._title_label.setText(self.tr("Search indexes"))
+        self._keyword_label.setText(self.tr("Keyword search"))
+        self._semantic_label.setText(self.tr("Semantic search"))
         self._rebuild_button.setText(QCoreApplication.translate("SettingsDialog", "Rebuild indexes..."))
         self._render_status()
 
@@ -103,7 +124,7 @@ class KnowledgeIndexStatus(QWidget):
         if self._service is None:
             return
         if self._index_dialog is None:
-            self._index_dialog = KnowledgeIndexRebuildDialog(self._service, self)
+            self._index_dialog = KnowledgeIndexRebuildDialog(self._service, self, managed_models=self._managed_models)
             self._index_dialog.submitted.connect(lambda _task_id: self.refresh())
         self._index_dialog.open()
 
@@ -157,28 +178,33 @@ class KnowledgeIndexStatus(QWidget):
             self.refresh(delay_ms=1_000)
 
     def _render_status(self) -> None:
-        if self._service is None:
-            self._status_label.setText(
-                QCoreApplication.translate("SettingsDialog", "Knowledge index service is unavailable")
-            )
-            self._rebuild_button.setEnabled(False)
-            return
         status = self._cached_status
+        for widget in (self._keyword_label, self._status_label, self._semantic_label, self._semantic_status):
+            widget.setVisible(status is not None)
+        self._rebuild_button.setEnabled(status is not None and status.unit_count > 0)
+        self._hint.setVisible(status is None or self._managed_models)
         if status is None:
-            text = (
-                QCoreApplication.translate("SettingsDialog", "Knowledge index status is unavailable")
-                if self._status_failed
-                else QCoreApplication.translate("SettingsDialog", "Checking Knowledge index status")
-            )
-            self._status_label.setText(text)
-            self._rebuild_button.setEnabled(False)
+            if self._service is None:
+                message = QCoreApplication.translate("SettingsDialog", "Knowledge index service is unavailable")
+            elif self._status_failed:
+                message = QCoreApplication.translate("SettingsDialog", "Knowledge index status is unavailable")
+            else:
+                message = QCoreApplication.translate("SettingsDialog", "Checking Knowledge index status")
+            self._hint.setText(message)
             return
-        self._status_label.setText(
-            QCoreApplication.translate("SettingsDialog", "Keyword: %1\nText vectors: %2")
-            .replace("%1", self._translated_index_state(status.keyword_state))
-            .replace("%2", self._translated_index_state(status.text_vector_state))
-        )
-        self._rebuild_button.setEnabled(status.unit_count > 0)
+
+        tones: dict[str, StatusTone] = {
+            "ready": "success", "building": "info", "needs_rebuild": "warning", "needs_attention": "warning",
+        }
+        for badge, state in ((self._status_label, status.keyword_state), (self._semantic_status, status.text_vector_state)):
+            badge.setText(self._translated_index_state(state))
+            style_status(badge, tones.get(state, "neutral"))
+        if self._managed_models:
+            self._hint.setText(
+                self.tr("Xenix AI uses credits for text vectors. See Account for usage.")
+                if status.vector_configured
+                else self.tr("Text vectors require sign-in and an available Xenix AI service. Keyword search works offline.")
+            )
 
     @staticmethod
     def _translated_index_state(state: str) -> str:

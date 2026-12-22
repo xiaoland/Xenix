@@ -4,21 +4,27 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QEvent, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ..build_info import APP_VERSION, BUILD_COMMIT, BUILD_COMMIT_DISPLAY
+from .. import __version__
+from ..build_info import BUILD_COMMIT, BUILD_COMMIT_DISPLAY
 from ..config import AppPaths
+from ..resources import package_resource_path
+from .design import apply_theme, style_button, style_panel, style_text
+from .icons import icon
+from .motion import reveal
 
 
 class AboutDialog(QDialog):
@@ -34,78 +40,89 @@ class AboutDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        apply_theme(self)
         self._paths = paths
-        self._log_path = log_path
-        self._db_path = db_path
         self._software_updates_available = software_updates_available
         self._update_operation_active = False
 
-        self._runtime_card = QFrame()
-        self._runtime_card.setFrameShape(QFrame.StyledPanel)
-        self._runtime_card_layout = QFormLayout(self._runtime_card)
-        self._runtime_card_layout.setContentsMargins(12, 12, 12, 12)
+        self.setMinimumWidth(448)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 24, 22, 16)
+        layout.setSpacing(16)
 
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        brand = QLabel()
+        logo = QIcon(str(package_resource_path("app-icon.svg")))
+        brand.setPixmap(logo.pixmap(QSize(52, 52), self.devicePixelRatioF()))
+        header.addWidget(brand)
+        product = QVBoxLayout()
+        product.setSpacing(2)
+        name = QLabel("Xenix")
+        style_text(name, "title")
+        product.addWidget(name)
+        self._version = QLabel()
+        style_text(self._version, "caption")
+        self._version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        product.addWidget(self._version)
+        header.addLayout(product)
+        header.addStretch()
+        self._check_updates_button = QPushButton()
+        style_button(self._check_updates_button)
+        self._check_updates_button.setVisible(software_updates_available)
+        self._check_updates_button.clicked.connect(self.software_update_requested.emit)
+        header.addWidget(self._check_updates_button)
+        layout.addLayout(header)
+
+        self._details_button = QPushButton()
+        self._details_button.setAutoDefault(False)
+        self._details_button.setCheckable(True)
+        self._details_button.setIcon(icon("ph.caret-right"))
+        style_button(self._details_button, "quiet", align_left=True)
+        layout.addWidget(self._details_button)
+        self._details = QFrame()
+        style_panel(self._details)
+        form = QFormLayout(self._details)
+        form.setContentsMargins(12, 12, 12, 12)
+        self._build_commit_label = QLabel()
         self._app_home_label = QLabel()
         self._state_label = QLabel()
         self._artifacts_label = QLabel()
         self._database_label = QLabel()
         self._current_log_file_label = QLabel()
-        self._app_version_label = QLabel()
-        self._build_commit_label = QLabel()
+        for label, text in (
+            (self._build_commit_label, BUILD_COMMIT_DISPLAY),
+            (self._app_home_label, str(paths.home)),
+            (self._state_label, str(paths.state)),
+            (self._artifacts_label, str(paths.artifacts)),
+            (self._database_label, str(db_path)),
+            (self._current_log_file_label, str(log_path)),
+        ):
+            style_text(label, "caption")
+            value = QLineEdit(text)
+            value.setFrame(False)
+            value.setReadOnly(True)
+            value.setCursorPosition(0)
+            value.setMinimumWidth(min(420, value.fontMetrics().horizontalAdvance(text) + 12))
+            value.setToolTip(BUILD_COMMIT if label is self._build_commit_label else text)
+            label.setBuddy(value)
+            form.addRow(label, value)
+
         self._open_logs_button = QPushButton()
-        self._check_updates_button = QPushButton()
-
-        self._app_home_value = QLabel(str(self._paths.home))
-        self._state_value = QLabel(str(self._paths.state))
-        self._artifacts_value = QLabel(str(self._paths.artifacts))
-        self._database_value = QLabel(str(self._db_path))
-        self._current_log_file_value = QLabel(str(self._log_path))
-        self._app_version_value = QLabel(APP_VERSION)
-        self._build_commit_value = QLabel(BUILD_COMMIT_DISPLAY)
-        if BUILD_COMMIT_DISPLAY != BUILD_COMMIT:
-            self._build_commit_value.setToolTip(BUILD_COMMIT)
-
-        self.resize(640, 360)
-        self._build_ui()
-        self._wire_events()
+        style_button(self._open_logs_button)
+        self._open_logs_button.clicked.connect(self._open_logs_dir)
+        form.addRow(self._open_logs_button)
+        self._details.hide()
+        layout.addWidget(self._details)
+        self._details_button.toggled.connect(self._toggle_details)
         self.retranslate_ui()
 
-    def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(16)
-
-        for value_label in (
-            self._app_home_value,
-            self._state_value,
-            self._artifacts_value,
-            self._database_value,
-            self._current_log_file_value,
-            self._app_version_value,
-            self._build_commit_value,
-        ):
-            value_label.setWordWrap(True)
-
-        self._runtime_card_layout.addRow(self._app_home_label, self._app_home_value)
-        self._runtime_card_layout.addRow(self._state_label, self._state_value)
-        self._runtime_card_layout.addRow(self._artifacts_label, self._artifacts_value)
-        self._runtime_card_layout.addRow(self._database_label, self._database_value)
-        self._runtime_card_layout.addRow(self._current_log_file_label, self._current_log_file_value)
-        self._runtime_card_layout.addRow(self._app_version_label, self._app_version_value)
-        self._runtime_card_layout.addRow(self._build_commit_label, self._build_commit_value)
-
-        layout.addWidget(self._runtime_card)
-        actions_layout = QHBoxLayout()
-        actions_layout.addWidget(self._open_logs_button)
-        actions_layout.addWidget(self._check_updates_button)
-        actions_layout.addStretch(1)
-        layout.addLayout(actions_layout)
-
-    def _wire_events(self) -> None:
-        self._open_logs_button.clicked.connect(self._open_logs_dir)
-        self._check_updates_button.clicked.connect(
-            self.software_update_requested.emit
-        )
+    def _toggle_details(self, expanded: bool) -> None:
+        self._details_button.setIcon(icon("ph.caret-down" if expanded else "ph.caret-right"))
+        self._details.setVisible(expanded)
+        self.adjustSize()
+        if expanded:
+            reveal(self._details)
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("About"))
@@ -114,16 +131,15 @@ class AboutDialog(QDialog):
         self._artifacts_label.setText(self.tr("Artifacts"))
         self._database_label.setText(self.tr("Database"))
         self._current_log_file_label.setText(self.tr("Current log file"))
-        self._app_version_label.setText(self.tr("App version"))
+        self._version.setText(self.tr("App version") + "  " + __version__)
+        self._details_button.setText(self.tr("Diagnostic information"))
         self._build_commit_label.setText(self.tr("Build commit"))
         self._open_logs_button.setText(self.tr("Open log directory"))
         self._check_updates_button.setText(self.tr("Check for updates"))
-        self._check_updates_button.setEnabled(
-            self._software_updates_available and not self._update_operation_active
-        )
+        self.set_update_operation_active(self._update_operation_active)
 
     def changeEvent(self, event: QEvent) -> None:
-        if event.type() == QEvent.LanguageChange:
+        if event.type() == QEvent.Type.LanguageChange:
             self.retranslate_ui()
         super().changeEvent(event)
 

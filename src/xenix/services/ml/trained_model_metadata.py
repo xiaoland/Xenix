@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .column_roles import ColumnRoleBinding, columns_for
+
 _SAVE_LABEL_DATETIME_FORMAT = "%Y-%m-%d %H:%M"
 _SAVE_FILE_DATETIME_FORMAT = "%Y%m%d-%H%M%S"
 _SLUG_PATTERN = re.compile(r"[^\w]+", re.UNICODE)
@@ -19,7 +21,7 @@ class TrainedModelContextPayload(BaseModel):
     evaluation_kind: str | None = None
     model_family: str | None = None
     model_task_kind: str | None = None
-    train_role_bindings: list[dict[str, Any]] = Field(default_factory=list)
+    train_role_bindings: list[ColumnRoleBinding] = Field(default_factory=list)
     apply_role_schema: dict[str, Any] = Field(default_factory=dict)
     result_contract: dict[str, Any] = Field(default_factory=dict)
     dataset_row_count: int
@@ -47,7 +49,7 @@ class TrainedModelMetadata(BaseModel):
     source_run_name: str
     source_dataset_name: str
     source_dataset_file_name: str
-    train_role_bindings: list[dict[str, Any]] = Field(default_factory=list)
+    train_role_bindings: list[ColumnRoleBinding] = Field(default_factory=list)
     apply_role_schema: dict[str, Any] = Field(default_factory=dict)
     result_contract: dict[str, Any] = Field(default_factory=dict)
     dataset_row_count: int = 0
@@ -66,6 +68,18 @@ class TrainedModelMetadata(BaseModel):
     evaluation_metrics: dict[str, float] = Field(default_factory=dict)
     evaluation_details: dict[str, Any] = Field(default_factory=dict)
 
+    def required_apply_columns(self) -> list[str]:
+        """Use the schema retained at training time. Older analyzers default to the feature role."""
+        roles = self.apply_role_schema.get("roles") or []
+        required = [
+            str(role.get("name")) for role in roles if isinstance(role, dict) and role.get("required", True)
+        ]
+        return [
+            column
+            for role in required or ["feature"]
+            for column in columns_for(self.train_role_bindings, role)
+        ]
+
 
 def parse_trained_model_metadata(payload: dict[str, Any] | None) -> TrainedModelMetadata | None:
     if not isinstance(payload, dict) or not payload:
@@ -79,7 +93,7 @@ def build_saved_name(
     created_at: datetime,
 ) -> str:
     timestamp = created_at.strftime(_SAVE_LABEL_DATETIME_FORMAT)
-    return f"{run_name} · {model_display_name} · {timestamp}"
+    return f"{run_name} ({model_display_name}, {timestamp})"
 
 
 def build_artifact_file_name(

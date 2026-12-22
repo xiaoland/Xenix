@@ -2,7 +2,45 @@
 
 import json
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
+
+
+def _backfill_task_origins(connection: Connection, tables: set[str]) -> None:
+    candidates: dict[int, set[tuple[int, int]]] = {}
+    rows = connection.exec_driver_sql(
+        "SELECT c.id, c.thread_id, r.value_payload FROM conversation_message c "
+        "JOIN conversation_message r ON r.tool_call_message_id=c.id "
+        "WHERE c.tool_id IN ('model.train','model.hyper_train','model.apply')"
+    )
+    for call_id, thread_id, raw in rows:
+        payload = json.loads(raw) if raw else None
+        if not isinstance(payload, dict):
+            continue
+        ids = payload.get("task_ids", [])
+        ids = list(ids) if isinstance(ids, list) else []
+        ids.append(payload.get("ml_task_id"))
+        for task_id in ids:
+            if type(task_id) is int:
+                candidates.setdefault(task_id, set()).add((thread_id, call_id))
+    for task_id, origins in candidates.items():
+        if len(origins) == 1:
+            thread_id, call_id = next(iter(origins))
+            connection.exec_driver_sql(
+                "UPDATE ml_task SET origin_thread_id=?, origin_tool_call_message_id=? WHERE id=?",
+                (thread_id, call_id, task_id),
+            )
+    # Follow only the retained model's explicit evaluation relationship.
+    if "trained_model" in tables:
+        for root_id, raw in connection.exec_driver_sql("SELECT ml_task_id, metadata_payload FROM trained_model"):
+            metadata = json.loads(raw) if raw else {}
+            evaluation_id = metadata.get("evaluation_ml_task_id")
+            if type(evaluation_id) is int and len(candidates.get(root_id, set())) == 1:
+                thread_id, call_id = next(iter(candidates[root_id]))
+                connection.exec_driver_sql(
+                    "UPDATE ml_task SET origin_thread_id=?, origin_tool_call_message_id=? "
+                    "WHERE id=? AND origin_thread_id IS NULL",
+                    (thread_id, call_id, evaluation_id),
+                )
 
 
 def migrate_v28_to_v29(engine: Engine) -> int:
@@ -44,42 +82,6 @@ def migrate_v28_to_v29(engine: Engine) -> int:
                 "(SELECT thread_id FROM conversation_message WHERE id = dataset_derivation.tool_call_message_id)"
             )
             if "ml_task" in tables:
-                candidates: dict[int, set[tuple[int, int]]] = {}
-                rows = connection.exec_driver_sql(
-                    "SELECT c.id, c.thread_id, r.value_payload FROM conversation_message c "
-                    "JOIN conversation_message r ON r.tool_call_message_id=c.id "
-                    "WHERE c.tool_id IN ('model.train','model.hyper_train','model.apply')"
-                )
-                for call_id, thread_id, raw in rows:
-                    payload = json.loads(raw) if raw else None
-                    if not isinstance(payload, dict):
-                        continue
-                    ids = payload.get("task_ids", [])
-                    ids = list(ids) if isinstance(ids, list) else []
-                    ids.append(payload.get("ml_task_id"))
-                    for task_id in ids:
-                        if type(task_id) is int:
-                            candidates.setdefault(task_id, set()).add((thread_id, call_id))
-                for task_id, origins in candidates.items():
-                    if len(origins) == 1:
-                        thread_id, call_id = next(iter(origins))
-                        connection.exec_driver_sql(
-                            "UPDATE ml_task SET origin_thread_id=?, origin_tool_call_message_id=? WHERE id=?",
-                            (thread_id, call_id, task_id),
-                        )
-                # Follow only the retained model's explicit evaluation relationship.
-                if "trained_model" in tables:
-                    for root_id, raw in connection.exec_driver_sql(
-                        "SELECT ml_task_id, metadata_payload FROM trained_model"
-                    ):
-                        metadata = json.loads(raw) if raw else {}
-                        evaluation_id = metadata.get("evaluation_ml_task_id")
-                        if type(evaluation_id) is int and len(candidates.get(root_id, set())) == 1:
-                            thread_id, call_id = next(iter(candidates[root_id]))
-                            connection.exec_driver_sql(
-                                "UPDATE ml_task SET origin_thread_id=?, origin_tool_call_message_id=? "
-                                "WHERE id=? AND origin_thread_id IS NULL",
-                                (thread_id, call_id, evaluation_id),
-                            )
+                _backfill_task_origins(connection, tables)
         connection.exec_driver_sql("PRAGMA user_version=29")
     return 29

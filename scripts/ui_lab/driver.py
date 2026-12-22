@@ -10,6 +10,8 @@ from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QRawFont
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
+from xenix.ui.design import WINDOWS_CJK_FAMILY, WINDOWS_UI_FAMILY
+
 from .contracts import ScenarioSpec
 
 
@@ -17,7 +19,11 @@ def configure_scenario_application(app: QApplication, scenario: ScenarioSpec) ->
     """Apply the render identity declared by a scenario before construction."""
     app.setStyle(scenario.style_name)
     _ensure_scenario_font(scenario.font_family)
-    app.setFont(QFont(scenario.font_family, scenario.font_point_size))
+    font = QFont(scenario.font_family, scenario.font_point_size)
+    if sys.platform == "win32" and scenario.font_family == WINDOWS_UI_FAMILY:
+        _ensure_scenario_font(WINDOWS_CJK_FAMILY)
+        font.setFamilies([WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY])
+    app.setFont(font)
     resolved = QFontInfo(app.font())
     raw_font = QRawFont.fromFont(app.font())
     if resolved.family().casefold() != scenario.font_family.casefold() or not all(
@@ -35,11 +41,16 @@ def _ensure_scenario_font(family: str) -> None:
     # Register installed files in this process only; never download/install fonts.
     if (
         sys.platform == "win32"
-        and family in {"Segoe UI", "Microsoft YaHei"}
+        and family in {WINDOWS_UI_FAMILY, "Microsoft YaHei", WINDOWS_CJK_FAMILY}
         and family not in QFontDatabase.families()
     ):
         fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
-        for filename in (("msyh.ttc", "msyhbd.ttc", "msyhl.ttc") if family == "Microsoft YaHei" else ("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf")):
+        faces = (
+            ("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf")
+            if family == WINDOWS_UI_FAMILY
+            else ("msyh.ttc", "msyhbd.ttc", "msyhl.ttc")
+        )
+        for filename in faces:
             if QFontDatabase.addApplicationFont(str(fonts / filename)) < 0:
                 raise RuntimeError(f"Cannot load required scenario font face: {filename}")
 

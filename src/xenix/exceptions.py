@@ -4,13 +4,9 @@ import logging
 import sys
 import threading
 import traceback
-from collections import deque
 from collections.abc import Callable
 from types import TracebackType
 from typing import Any
-
-from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, Signal, Slot
-from PySide6.QtWidgets import QApplication, QMessageBox
 
 LOGGER = logging.getLogger("xenix.runtime")
 
@@ -64,85 +60,27 @@ class StorageBootstrapError(XenixError):
     """Raised when local storage bootstrap cannot complete."""
 
 
-class _ExceptionPresenter(QObject):
-    requested = Signal(str)
-
-    def __init__(self, app: QApplication) -> None:
-        super().__init__(app)
-        self._active: set[str] = set()
-        self._pending: deque[str] = deque()
-        self._showing = False
-        self.requested.connect(self.show, Qt.ConnectionType.QueuedConnection)
-
-    @Slot(str)
-    def show(self, summary: str) -> None:
-        # A polling callback may fail again while a modal dialog processes events.
-        # Keep the existing report visible instead of opening recursive dialogs.
-        if summary in self._active:
-            return
-        self._active.add(summary)
-        self._pending.append(summary)
-        if self._showing:
-            return
-        self._showing = True
-        try:
-            while self._pending:
-                current = self._pending.popleft()
-                try:
-                    self._show_dialog(current)
-                finally:
-                    self._active.discard(current)
-        finally:
-            self._showing = False
-
-    def _show_dialog(self, summary: str) -> None:
-        app = QApplication.instance()
-        if not isinstance(app, QApplication):
-            return
-        for window in app.topLevelWindows():
-            if window.type() == Qt.WindowType.SplashScreen:
-                window.hide()
-        message_box = QMessageBox(app.activeWindow())
-        message_box.setIcon(QMessageBox.Icon.Critical)
-        message_box.setWindowTitle(QCoreApplication.translate("Exceptions", "Xenix"))
-        message_box.setText(QCoreApplication.translate(
-            "Exceptions",
-            "An unexpected error occurred. Check the log file for details.",
-        ))
-        message_box.setDetailedText(summary)
-        message_box.exec()
-
-
-_presenter: _ExceptionPresenter | None = None
+_present_exception: Callable[[str, bool], None] | None = None
 _installed_hook: Callable[[type[BaseException], BaseException, TracebackType | None], None] | None = None
 
 
 def report_exception(error: BaseException, *, defer: bool = True) -> None:
-    """Record a caught internal failure and present it on the GUI thread.
+    """Record a caught internal failure and notify the installed presentation adapter.
 
     Headless processes retain the traceback in their logs. GUI callers must
     first settle their failed operation (including stopping failed polling).
     Expected validation and canonical task failures keep their domain feedback.
     """
     LOGGER.error("Operation failed", exc_info=(type(error), error, error.__traceback__))
-    summary = "".join(traceback.format_exception(type(error), error, error.__traceback__))
-    if _presenter is not None and sys.excepthook is _installed_hook and QApplication.instance() is not None:
-        if not defer and QThread.currentThread() == _presenter.thread():
-            _presenter.show(summary)
-        else:
-            _presenter.requested.emit(summary)
+    if _present_exception is not None and sys.excepthook is _installed_hook:
+        summary = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+        _present_exception(summary, defer)
 
 
-def install_exception_hooks() -> None:
-    """Install once the QApplication exists, on its owning thread."""
-    global _presenter, _installed_hook
-    app = QApplication.instance()
-    if isinstance(app, QApplication):
-        if QThread.currentThread() != app.thread():
-            raise RuntimeError("Exception hooks must be installed on the GUI thread.")
-        if _presenter is not None:
-            _presenter.deleteLater()
-        _presenter = _ExceptionPresenter(app)
+def install_exception_hooks(present_exception: Callable[[str, bool], None] | None = None) -> None:
+    """Install process and thread exception logging with an optional presentation adapter."""
+    global _present_exception, _installed_hook
+    _present_exception = present_exception
 
     def handle_exception(
         exc_type: type[BaseException], exc_value: BaseException, exc_traceback: TracebackType | None,

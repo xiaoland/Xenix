@@ -37,6 +37,7 @@ pending -> cancelled
 - `succeeded` means every declared canonical output is locally present and ready.
 - `failed` means the operation did not produce all required outputs.
 - `cancelled` means cancellation control stopped accepted work before success.
+- Success, failure, and cancellation compete for the same persisted transition. Success prepares files privately before claiming the transition, then publishes the files and commits the task result, model, Dataset, and Artifact registrations together. A competing terminal outcome discards the staged files. A registration failure rolls back the publication. Follow-up evaluation runs only for a committed successful training result.
 - Services choose the local or SSH worker. Agent tool inputs do not select workers,
   and placement does not change task identity or lifecycle states.
 - Worker or remote-command failure fails the task. Automatic failover is outside the
@@ -56,6 +57,7 @@ pending -> cancelled
   layout and application-log rotation belong to source and Deployment.
 - Failure detail is actionable and may include bounded worker/setup diagnostics,
   but never SSH credentials or private-key material.
+- A wait timeout leaves the tasks running. Explicit cancellation during a training wait targets the unfinished roots and evaluations visible in that poll. A failed candidate ends the wait without cancelling its siblings. Query the original root IDs to recover the current group.
 - Synchronous train, tune and apply waits include the persisted task error summary when reporting a failed terminal task. The originating Tool caller should not need an additional status query to learn why execution failed.
 - User-openable outputs follow the [artifact link contract](artifact-links.md);
   storage medium and deletion follow [storage ownership](storage-ownership.md).

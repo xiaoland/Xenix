@@ -1,6 +1,7 @@
 """History sidebar presentation and its narrow harness adapter."""
 
-from .panel import HarnessHistoryAdapter, HistoryPanel, HistoryPort, HistoryThreadSummary
+from .contracts import HarnessHistoryAdapter, HistoryPort, HistoryThreadSummary
+from .panel import HistoryPanel
 
 __all__ = (
     "HarnessHistoryAdapter",

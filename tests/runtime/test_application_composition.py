@@ -22,11 +22,11 @@ def test_desktop_composition_connects_knowledge_jobs_and_job_center(app_paths, t
 
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
-        from PySide6.QtWidgets import QPushButton
+        from PySide6.QtWidgets import QPushButton, QTableWidget
 
         from tests.support.ui_queries import find_control
         from xenix.app import build_main_window
-        from xenix.ui.job_center import JobCenterDialog
+        from xenix.ui.job_center import JobCenterView
 
         handles = []
         app, window = build_main_window(show_splash=False, on_services_ready=handles.append)
@@ -41,13 +41,16 @@ def test_desktop_composition_connects_knowledge_jobs_and_job_center(app_paths, t
             matches = services.agent.knowledge.lookup("umbrella inventory")
             assert any("three weeks" in match.quote for match in matches), matches
 
-            jobs_button = find_control(window, "main.header.jobs", QPushButton)
-            assert jobs_button.isVisible(), "The main window's Jobs button is hidden"
-            QTest.mouseClick(jobs_button, Qt.MouseButton.LeftButton)
-            app.processEvents()
-            assert any(dialog.isVisible() for dialog in window.findChildren(JobCenterDialog)), (
-                "The main window's Jobs button did not open the Job Center"
-            )
+            assert not find_control(window, "workbench.inspect", QPushButton).isVisible()
+            background = find_control(window, "workbench.background-tasks", QPushButton)
+            QTest.mouseClick(background, Qt.MouseButton.LeftButton)
+            jobs = find_control(window, "workbench.jobs", JobCenterView)
+            listing = find_control(jobs, "jobs.list", QTableWidget)
+            for _ in range(100):
+                if listing.rowCount():
+                    break
+                QTest.qWait(20)
+            assert jobs.isVisible() and jobs.window() is window and listing.rowCount() > 0
             print("DESKTOP_KNOWLEDGE_AND_JOBS_OK")
         finally:
             window.close()

@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
 
-import pandas as pd
+from typing import TYPE_CHECKING
 
 from ...config import AppPaths
 from ...exceptions import ValidationError
@@ -12,8 +11,9 @@ from ...observability import record_counter, record_histogram, start_span
 from ..dataset_inspection import detect_source_format, load_dataframe
 from ..storage.models import DatasetSourceFormat
 from .contracts import GraphDatasetInput, GraphDatasetResult
-from .vegalite import graph_vegalite_dataset, validate_spec_object
-from .wordcloud import graph_wordcloud_dataset, validate_wordcloud_spec_object
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 class AnalysisGraphService:
@@ -26,30 +26,21 @@ class AnalysisGraphService:
             source_path = self._resolve_source_path(input_data.source_path)
             frame = self._load_frame(source_path)
             dataset_name = input_data.dataset_name.strip() or source_path.stem
-            mode = self._select_graph_mode(input_data)
-            if mode == "vegalite":
-                result = graph_vegalite_dataset(
-                    self._paths,
-                    user_spec=validate_spec_object(input_data.spec),
-                    frame=frame,
-                    dataset_name=dataset_name,
+            if input_data.wordcloud_spec is not None:
+                from .wordcloud import graph_wordcloud_dataset
+
+                result = graph_wordcloud_dataset(
+                    self._paths, user_spec=input_data.wordcloud_spec, frame=frame, dataset_name=dataset_name,
                 )
             else:
-                result = graph_wordcloud_dataset(
-                    self._paths,
-                    user_spec=validate_wordcloud_spec_object(input_data.wordcloud_spec),
-                    frame=frame,
-                    dataset_name=dataset_name,
+                from .vegalite import graph_vegalite_dataset
+
+                assert input_data.spec is not None
+                result = graph_vegalite_dataset(
+                    self._paths, user_spec=input_data.spec, frame=frame, dataset_name=dataset_name,
                 )
             self._record_operation("analysis.graph", started_at)
             return result
-
-    def _select_graph_mode(self, input_data: GraphDatasetInput) -> Literal["vegalite", "wordcloud"]:
-        has_spec = input_data.spec is not None
-        has_wordcloud_spec = input_data.wordcloud_spec is not None
-        if has_spec == has_wordcloud_spec:
-            raise ValidationError("analysis.graph requires exactly one of spec or wordcloud_spec.")
-        return "vegalite" if has_spec else "wordcloud"
 
     def _record_operation(self, operation: str, started_at: float) -> None:
         attributes = {"analysis.operation": operation, "status": "succeeded"}

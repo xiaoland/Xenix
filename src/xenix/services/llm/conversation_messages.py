@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from collections import deque
 from collections.abc import Callable
 from typing import Any
 
 from ...exceptions import ValidationError
+from .. import answer_ui
 from ..storage.models import (
     ConversationMessageKind,
     ConversationMessageRow,
@@ -101,76 +103,39 @@ def build_provider_messages(
     tool_registry: AgentToolRegistry,
     context_messages_provider: Callable[[ConversationSnapshot], list[ProviderMessage]] | None = None,
 ) -> list[ProviderMessage]:
-    rows: list[ProviderMessage] = [ProviderMessage(role="system", content=snapshot.thread.system_prompt)]
+    prompt = snapshot.thread.system_prompt
+    interactive = answer_ui.MARKER in prompt
+    if interactive and not answer_ui.enabled():
+        prompt = prompt.partition(answer_ui.MARKER)[0].rstrip()
+    rows: list[ProviderMessage] = [ProviderMessage(role="system", content=prompt)]
     if context_messages_provider is not None:
         # Composition injects provider-neutral contextual instructions.
         # They are derived from finalized Messages only and never mutate
         # the canonical conversation or introduce a Harness dependency.
         rows.extend(context_messages_provider(snapshot))
-    messages = [row for row in snapshot.messages if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING]
-    index = 0
-    while index < len(messages):
-        row = messages[index]
-        if row.kind is ConversationMessageKind.USER:
-            blocks = blocks_from_payload(row.content_payload)
+    messages = deque(row for row in snapshot.messages if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING)
+    calls_by_id = {row.id: row for row in messages if row.kind is ConversationMessageKind.TOOL_CALL}
+    while messages:
+        row = messages.popleft()
+        if row.kind in (ConversationMessageKind.USER, ConversationMessageKind.CLIENT_CONTROL):
             rows.append(
                 ProviderMessage(
                     role="user",
                     content="",
-                    content_blocks=list(blocks),
+                    content_blocks=list(blocks_from_payload(row.content_payload)),
                     source_message_id=row.id,
                 )
             )
-        elif row.kind is ConversationMessageKind.CLIENT_CONTROL:
-            blocks = blocks_from_payload(row.content_payload)
-            rows.append(
-                ProviderMessage(
-                    role="user",
-                    content="",
-                    content_blocks=list(blocks),
-                    source_message_id=row.id,
-                )
-            )
-        elif row.kind is ConversationMessageKind.ASSISTANT:
-            calls: list[ConversationMessageRow] = []
-            index += 1
-            while index < len(messages) and messages[index].kind is ConversationMessageKind.TOOL_CALL:
-                calls.append(messages[index])
-                index += 1
-            payload: dict[str, Any] = {}
-            if row.reasoning:
-                payload["reasoning_content"] = row.reasoning
-            if row.refusal:
-                payload["refusal"] = row.refusal
-            if calls:
-                payload["tool_calls"] = [provider_call_payload(call, tool_registry) for call in calls]
-            blocks = blocks_from_payload(row.content_payload)
-            rows.append(
-                ProviderMessage(
-                    role="assistant",
-                    content=row.text or "",
-                    content_blocks=list(blocks),
-                    provider_payload=payload,
-                    source_message_id=row.id,
-                )
-            )
-            continue
-        elif row.kind is ConversationMessageKind.TOOL_CALL:
-            calls = []
-            while index < len(messages) and messages[index].kind is ConversationMessageKind.TOOL_CALL:
-                calls.append(messages[index])
-                index += 1
-            rows.append(
-                ProviderMessage(
-                    role="assistant",
-                    content="",
-                    provider_payload={"tool_calls": [provider_call_payload(call, tool_registry) for call in calls]},
-                    source_message_id=calls[0].id,
-                )
-            )
-            continue
-        elif row.kind is ConversationMessageKind.TOOL_RESULT:
-            call = next((candidate for candidate in messages if candidate.id == row.tool_call_message_id), None)
+        elif row.kind in (ConversationMessageKind.ASSISTANT, ConversationMessageKind.TOOL_CALL):
+            calls = [row] if row.kind is ConversationMessageKind.TOOL_CALL else []
+            while messages and messages[0].kind is ConversationMessageKind.TOOL_CALL:
+                calls.append(messages.popleft())
+            turn = _assistant_turn(row, calls, tool_registry)
+            if interactive and turn.content:
+                turn.content = answer_ui.visible_text(turn.content, snapshot.thread.system_prompt)
+            rows.append(turn)
+        elif row.kind is ConversationMessageKind.TOOL_RESULT and row.tool_call_message_id is not None:
+            call = calls_by_id.get(row.tool_call_message_id)
             if call is not None:
                 rows.append(
                     ProviderMessage(
@@ -180,8 +145,31 @@ def build_provider_messages(
                         source_message_id=row.id,
                     )
                 )
-        index += 1
     return rows
+
+
+def _assistant_turn(
+    row: ConversationMessageRow,
+    calls: list[ConversationMessageRow],
+    registry: AgentToolRegistry,
+) -> ProviderMessage:
+    """One wire turn covers an optional assistant row and all immediately following calls."""
+    payload: dict[str, Any] = {}
+    if calls:
+        payload["tool_calls"] = [provider_call_payload(call, registry) for call in calls]
+    if row.kind is ConversationMessageKind.TOOL_CALL:
+        return ProviderMessage(role="assistant", content="", provider_payload=payload, source_message_id=row.id)
+    if row.reasoning:
+        payload["reasoning_content"] = row.reasoning
+    if row.refusal:
+        payload["refusal"] = row.refusal
+    return ProviderMessage(
+        role="assistant",
+        content=row.text or "",
+        content_blocks=list(blocks_from_payload(row.content_payload)),
+        provider_payload=payload,
+        source_message_id=row.id,
+    )
 
 
 def provider_call_payload(call: ConversationMessageRow, tool_registry: AgentToolRegistry) -> dict[str, Any]:

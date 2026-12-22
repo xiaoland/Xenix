@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import select
+from sqlmodel import Session, select
 
 from ..config import AppPaths
 from ..exceptions import report_exception
@@ -114,8 +114,7 @@ class KnowledgeDerivationService:
                 select(KnowledgeDerivationRow)
                 .where(
                     KnowledgeDerivationRow.document_id == document_id,
-                    KnowledgeDerivationRow.canonical_generation_id
-                    == canonical_generation_id,
+                    KnowledgeDerivationRow.canonical_generation_id == canonical_generation_id,
                 )
                 .order_by(KnowledgeDerivationRow.attempt_number.desc())
             ).first()
@@ -154,6 +153,7 @@ class KnowledgeDerivationService:
         return job_id
 
     def status_for_import(self, import_id: int) -> KnowledgeDerivationView | None:
+        """返回最近一次检索派生。没有关联任务时返回 None，失败且可重试时用 retry_for_import 复用规范内容。"""
         with self._session_factory() as session:
             row = session.exec(
                 select(KnowledgeDerivationRow)
@@ -211,16 +211,7 @@ class KnowledgeDerivationService:
             if job is None:
                 raise ValueError("Knowledge derivation job does not exist.")
             if job.status == "succeeded":
-                document = session.get(KnowledgeDocumentRow, job.document_id)
-                ready = bool(
-                    document is not None
-                    and document.retrieval_status == "ready"
-                    and document.retrieval_generation_id == job.canonical_generation_id
-                    and document.retrieval_projection_version
-                    == RETRIEVAL_PROJECTION_VERSION
-                )
-                count = document.retrieval_unit_count if ready and document is not None else 0
-                return DerivationResult(job.id, job.document_id, job.canonical_generation_id, ready, count)
+                return _stored_result(session, job)
             if job.status not in {"queued", "running"}:
                 raise ValueError("Knowledge derivation job is not runnable.")
             job.status = "running"
@@ -260,6 +251,11 @@ class KnowledgeDerivationService:
             report_exception(exc)
             return self._record_failure(job_id, "knowledge_derivation_failed")
 
+        return self._publish_projection(job_id, generation_id, inputs)
+
+    def _publish_projection(
+        self, job_id: int, generation_id: int, inputs: list[KnowledgeUnitInput]
+    ) -> DerivationResult:
         with self._session_factory() as session:
             job = session.get(KnowledgeDerivationRow, job_id)
             generation = session.get(KnowledgeCanonicalGenerationRow, generation_id)
@@ -290,20 +286,7 @@ class KnowledgeDerivationService:
             ]
             self._repository.replace_units(session, document=document, units=rows)
             now = utc_now()
-            if rows:
-                document.retrieval_generation_id = generation.id
-                document.retrieval_status = "ready"
-                document.retrieval_projection_version = RETRIEVAL_PROJECTION_VERSION
-                document.retrieval_content_fingerprint = retrieval_content_fingerprint(
-                    (row.ordinal, row.text, row.locator_payload) for row in rows
-                )
-                document.retrieval_unit_count = len(rows)
-            else:
-                document.retrieval_generation_id = None
-                document.retrieval_status = "unavailable"
-                document.retrieval_projection_version = RETRIEVAL_PROJECTION_VERSION
-                document.retrieval_content_fingerprint = None
-                document.retrieval_unit_count = 0
+            _record_projection(document, generation.id, rows)
             document.updated_at = now
             session.add(document)
             job.status = "succeeded"
@@ -347,16 +330,18 @@ class KnowledgeDerivationService:
             try:
                 if item is None:
                     return
-                try:
-                    self.derive_now(item)
-                except Exception as exc:
-                    report_exception(exc)
-                    self._record_failure(item, "knowledge_derivation_failed")
+                self.run_unit(item)
+            except Exception:
+                LOGGER.exception("Knowledge derivation worker could not finish job %s", item)
             finally:
                 self._queue.task_done()
 
     def run_unit(self, job_id: int) -> None:
-        self.derive_now(job_id)
+        try:
+            self.derive_now(job_id)
+        except Exception as exc:
+            report_exception(exc)
+            self._record_failure(job_id, "knowledge_derivation_failed")
 
     def job_outcome(self, job_id: int) -> tuple[str, str | None]:
         with self._session_factory() as session:
@@ -384,19 +369,12 @@ class KnowledgeDerivationService:
             existing_attempts: dict[int, list[KnowledgeDerivationRow]] = {}
             for row in session.exec(select(KnowledgeDerivationRow)):
                 existing_attempts.setdefault(row.canonical_generation_id, []).append(row)
-            documents = list(
-                session.exec(
-                    select(KnowledgeDocumentRow).where(
-                        KnowledgeDocumentRow.active.is_(True)
-                    )
-                )
-            )
+            documents = list(session.exec(select(KnowledgeDocumentRow).where(KnowledgeDocumentRow.active.is_(True))))
             for document in documents:
                 if (
                     document.retrieval_generation_id == document.canonical_generation_id
                     and document.retrieval_status == "ready"
-                    and document.retrieval_projection_version
-                    == RETRIEVAL_PROJECTION_VERSION
+                    and document.retrieval_projection_version == RETRIEVAL_PROJECTION_VERSION
                 ):
                     continue
                 attempts = existing_attempts.get(document.canonical_generation_id, [])
@@ -428,7 +406,7 @@ class KnowledgeDerivationService:
                     else None,
                     retryable=False,
                 )
-                session.add(job)
+                self._repository.create_derivation(session, job)
                 pending.append(job.id)
             session.commit()
         return pending
@@ -438,6 +416,8 @@ class KnowledgeDerivationService:
             job = session.get(KnowledgeDerivationRow, job_id)
             if job is None:
                 raise ValueError("Knowledge derivation job does not exist.")
+            if job.status not in {"queued", "running"}:
+                return _stored_result(session, job)
             document = session.get(KnowledgeDocumentRow, job.document_id)
             now = utc_now()
             job.status = "failed"
@@ -447,12 +427,39 @@ class KnowledgeDerivationService:
             job.retryable = True
             job.updated_at = now
             session.add(job)
-            if document is not None and document.retrieval_generation_id is None:
+            if (
+                document is not None
+                and document.canonical_generation_id == job.canonical_generation_id
+                and document.retrieval_generation_id is None
+            ):
                 document.retrieval_status = "failed"
                 document.updated_at = now
                 session.add(document)
             session.commit()
             return DerivationResult(job.id, job.document_id, job.canonical_generation_id, False, 0)
+
+
+def _record_projection(document: KnowledgeDocumentRow, generation_id: int, rows: list[KnowledgeUnitRow]) -> None:
+    document.retrieval_projection_version = RETRIEVAL_PROJECTION_VERSION
+    document.retrieval_unit_count = len(rows)
+    document.retrieval_status = "ready" if rows else "unavailable"
+    document.retrieval_generation_id = generation_id if rows else None
+    document.retrieval_content_fingerprint = (
+        retrieval_content_fingerprint((row.ordinal, row.text, row.locator_payload) for row in rows) if rows else None
+    )
+
+
+def _stored_result(session: Session, job: KnowledgeDerivationRow) -> DerivationResult:
+    document = session.get(KnowledgeDocumentRow, job.document_id)
+    if (
+        job.status == "succeeded"
+        and document is not None
+        and document.retrieval_status == "ready"
+        and document.retrieval_generation_id == job.canonical_generation_id
+        and document.retrieval_projection_version == RETRIEVAL_PROJECTION_VERSION
+    ):
+        return DerivationResult(job.id, document.id, job.canonical_generation_id, True, document.retrieval_unit_count)
+    return DerivationResult(job.id, job.document_id, job.canonical_generation_id, False, 0)
 
 
 def _knowledge_units(document: Any) -> list[KnowledgeUnitInput]:
@@ -464,11 +471,7 @@ def _knowledge_units(document: Any) -> list[KnowledgeUnitInput]:
         if not text:
             continue
         if label in {"title", "section_header"}:
-            heading_level = (
-                0
-                if label == "title"
-                else max(1, _heading_level(item, fallback=int(level)))
-            )
+            heading_level = 0 if label == "title" else max(1, _heading_level(item, fallback=int(level)))
             headings = {key: value for key, value in headings.items() if key < heading_level}
             headings[heading_level] = text
             continue
@@ -508,5 +511,5 @@ def _heading_level(item: Any, *, fallback: int) -> int:
     raw_level = getattr(item, "level", fallback)
     try:
         return max(0, int(raw_level))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return max(0, fallback)

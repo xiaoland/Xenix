@@ -4,16 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from ...services.agent.harness_service import AgentHarnessStreamEvent
+from ...services.agent.contracts import AttachmentImportEvent, SubmissionEvent, TurnSnapshot
 
 
 class TurnAction(Enum):
     IGNORE = "ignore"
     ATTACHMENT = "attachment"
-    TITLE = "title"
     SNAPSHOT = "snapshot"
     FINAL_SNAPSHOT = "final_snapshot"
     LIVE_EVENT = "live_event"
@@ -40,7 +37,7 @@ class TurnUpdate:
 
 
 @dataclass
-class _PendingSubmission:
+class _ActiveSubmission:
     submission_id: str
     attachment_count: int
     acknowledged: bool = False
@@ -51,9 +48,7 @@ class ConversationTurnController:
 
     def __init__(self) -> None:
         self._thread_id: int | None = None
-        self._pending: _PendingSubmission | None = None
-        self._active_submission_id: str | None = None
-        self._active_pending_message_id: int | None = None
+        self._submission: _ActiveSubmission | None = None
         self._paused_thread_ids: set[int] = set()
         self._closed = False
 
@@ -63,19 +58,18 @@ class ConversationTurnController:
 
     @property
     def busy(self) -> bool:
-        return self._pending is not None or self._active_pending_message_id is not None
+        return self._submission is not None
 
     @property
     def active_submission_id(self) -> str | None:
-        return self._active_submission_id
+        return self._submission.submission_id if self._submission is not None else None
 
     def begin(self, submission_id: str, attachment_count: int) -> bool:
         if attachment_count < 0:
             raise ValueError("attachment_count must not be negative")
         if self._closed or self.busy:
             return False
-        self._pending = _PendingSubmission(submission_id, attachment_count)
-        self._active_submission_id = submission_id
+        self._submission = _ActiveSubmission(submission_id, attachment_count)
         if self._thread_id is not None:
             self._paused_thread_ids.discard(self._thread_id)
         return True
@@ -84,48 +78,32 @@ class ConversationTurnController:
         if self._closed:
             return
         self._thread_id = thread_id
-        self._clear_active_turn()
+        self._submission = None
 
-    def route(self, event: AgentHarnessStreamEvent) -> TurnUpdate:
-        if self._closed or not self._event_belongs_to_current_stream(event):
+    def route(self, event: SubmissionEvent) -> TurnUpdate:
+        if self._closed or event.client_submission_id != self.active_submission_id:
             return TurnUpdate(TurnAction.IGNORE)
-        kind = event.kind
-        event_thread_id = event.thread_id
-        if self._thread_id is None and event_thread_id is not None:
-            self._thread_id = event_thread_id
-        is_final = event.is_final
-        if event_thread_id in self._paused_thread_ids and not (kind == "snapshot" and is_final):
+        if self._thread_id is None:
+            self._thread_id = event.thread_id
+        if event.thread_id in self._paused_thread_ids and not event.is_final:
             return TurnUpdate(TurnAction.IGNORE)
-        if kind == "attachment_import":
+        if isinstance(event, AttachmentImportEvent):
             return self._route_attachment(event)
-        if kind == "title" and event.snapshot is not None:
-            return TurnUpdate(TurnAction.TITLE)
-        if kind == "snapshot" and event.snapshot is not None:
+        if isinstance(event, TurnSnapshot):
             return self._route_snapshot(event)
-        if kind in {"chatbot_event", "thinking", "activity", "connection"} and event.chatbot_event is not None:
-            pending_message_id = event.pending_message_id
-            if pending_message_id is not None:
-                self._active_pending_message_id = pending_message_id
-                self._pending = None
-            return TurnUpdate(TurnAction.LIVE_EVENT, activate_running=pending_message_id is not None)
-        return TurnUpdate(TurnAction.IGNORE)
+        return TurnUpdate(TurnAction.LIVE_EVENT, activate_running=True)
 
     def fail(self, submission_id: str) -> FailureRecovery:
-        if self._closed or submission_id != self._active_submission_id:
+        submission = self._submission
+        if self._closed or submission is None or submission.submission_id != submission_id:
             return FailureRecovery.IGNORE
-        pending = self._pending
-        recovery = (
-            FailureRecovery.PRESERVE_COMPOSER
-            if pending is not None and not pending.acknowledged
-            else FailureRecovery.RESTORE_SNAPSHOT
-        )
-        self._clear_active_turn()
-        return recovery
+        self._submission = None
+        return FailureRecovery.RESTORE_SNAPSHOT if submission.acknowledged else FailureRecovery.PRESERVE_COMPOSER
 
     def stop_disposition(self) -> StopDisposition:
         if self._closed:
             return StopDisposition.NO_THREAD
-        if self._pending is not None and self._active_pending_message_id is None:
+        if self._submission is not None and not self._submission.acknowledged:
             return StopDisposition.PREPARING
         if self._thread_id is None:
             return StopDisposition.NO_THREAD
@@ -137,43 +115,26 @@ class ConversationTurnController:
 
     def shutdown(self) -> None:
         self._closed = True
-        self._clear_active_turn()
+        self._submission = None
 
-    def _event_belongs_to_current_stream(self, event: AgentHarnessStreamEvent) -> bool:
-        submission_id = event.client_submission_id
-        if submission_id is not None:
-            return submission_id == self._active_submission_id
-        event_thread_id = event.thread_id
-        return event_thread_id is None or event_thread_id == self._thread_id
-
-    def _route_attachment(self, event: AgentHarnessStreamEvent) -> TurnUpdate:
-        pending = self._pending
-        if pending is None or event.client_submission_id != pending.submission_id:
+    def _route_attachment(self, event: AttachmentImportEvent) -> TurnUpdate:
+        submission = self._submission
+        index = event.attachment_import.source_index
+        if submission is None or submission.acknowledged or not 0 <= index < submission.attachment_count:
             return TurnUpdate(TurnAction.IGNORE)
-        progress = event.attachment_import
-        if progress is None or not 0 <= progress.source_index < pending.attachment_count:
-            return TurnUpdate(TurnAction.IGNORE)
-        return TurnUpdate(TurnAction.ATTACHMENT, attachment_index=progress.source_index)
+        return TurnUpdate(TurnAction.ATTACHMENT, attachment_index=index)
 
-    def _route_snapshot(self, event: AgentHarnessStreamEvent) -> TurnUpdate:
-        snapshot = event.snapshot
-        assert snapshot is not None
-        thread_id = snapshot.thread.id
+    def _route_snapshot(self, event: TurnSnapshot) -> TurnUpdate:
+        thread_id = event.thread_id
         self._thread_id = thread_id
         if event.is_final:
-            self._clear_active_turn()
+            self._submission = None
             self._paused_thread_ids.discard(thread_id)
             return TurnUpdate(TurnAction.FINAL_SNAPSHOT)
         acknowledged = False
-        pending = self._pending
-        if pending is not None and event.client_submission_id == pending.submission_id and not pending.acknowledged:
-            pending.acknowledged = True
+        submission = self._submission
+        if submission is not None and not submission.acknowledged:
+            submission.acknowledged = True
             acknowledged = True
-        self._active_pending_message_id = event.pending_message_id
         self._paused_thread_ids.discard(thread_id)
         return TurnUpdate(TurnAction.SNAPSHOT, acknowledge_composer=acknowledged)
-
-    def _clear_active_turn(self) -> None:
-        self._pending = None
-        self._active_submission_id = None
-        self._active_pending_message_id = None

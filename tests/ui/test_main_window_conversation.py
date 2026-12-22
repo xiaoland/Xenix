@@ -1,138 +1,34 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
-from types import SimpleNamespace
-from typing import Callable
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock, call
 
 import pytest
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QToolButton
+from PySide6.QtCore import QEvent, QTimer, Qt
+from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
 from pytestqt.qtbot import QtBot
 
-from tests.ui.pytest_plugin import UiArtifactRegistry
 from xenix.exceptions import ValidationError
 from xenix.services.agent import (
-    AgentHarnessStreamEvent,
+    AttachmentImportEvent,
+    LiveChatEvent,
     AttachmentImportProgress,
     AttachmentImportStatus,
-    SubmitUserTurnInput,
 )
 from xenix.ui.chatbot import ComposerAttachmentStatus
+from xenix.ui import conversation_messages
 from xenix.services.agent.chatbot_events import (
-    ChatbotEvent,
-    ChatbotEventAuthor,
-    ChatbotEventKind,
     ChatbotEventStatus,
     build_thinking_chatbot_event,
 )
-from xenix.services.agent.harness_service import MessageDraft, MessageDraftAttachment
-from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings
-from xenix.ui.main_window import MainWindow
+from xenix.services.agent.contracts import MessageDraft, MessageDraftAttachment
+from xenix.services.audit_contracts import OutputFilter, ThreadScope
+from xenix.services.llm import FrozenLLMSettingsSource, LLMProviderConfig, LLMService, LLMSettings, LLMSettingsService
 from xenix.ui.conversation.message_editor import UserMessageEditor
 from xenix.ui.conversation.shortcuts import ConversationShortcuts
-from xenix.ui.history import HarnessHistoryAdapter
-from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
+from xenix.ui.job_center import JobCenterView
 
 
-@dataclass
-class _RecordedSubmission:
-    submission: SubmitUserTurnInput
-    on_event: Callable[[AgentHarnessStreamEvent], None]
-    on_failure: Callable[[str, Exception], None]
-
-
-class _ControlledExecutor:
-    def __init__(self) -> None:
-        self.submissions: list[_RecordedSubmission] = []
-        self.shutdown_calls = 0
-
-    def start(self, submission, *, on_event, on_failure) -> None:
-        self.submissions.append(_RecordedSubmission(submission, on_event, on_failure))
-
-    def shutdown(self) -> None:
-        self.shutdown_calls += 1
-
-
-class _Harness:
-    def __init__(self) -> None:
-        self.threads = [_thread(102, "Thread A"), _thread(101, "Thread B")]
-        self.snapshots = {
-            thread.id: _snapshot(thread.id, thread.title, [_text_event(thread.id + 1000, "stable")])
-            for thread in self.threads
-        }
-        self.pause_thread = Mock()
-        self.get_thread_snapshot = Mock(side_effect=lambda thread_id: self.snapshots[thread_id])
-        self.project_chatbot_events = Mock(side_effect=lambda snapshot: list(snapshot.events))
-        self.set_thread_model = Mock(side_effect=self._apply_thread_model)
-
-    def _apply_thread_model(self, thread_id: int, fq_model_key: str):
-        snapshot = self.snapshots[thread_id]
-        snapshot.thread.selected_fq_model_key = fq_model_key
-        return snapshot
-
-    def list_threads(self):
-        return self.threads
-
-
-def _thread(thread_id: int, title: str) -> SimpleNamespace:
-    return SimpleNamespace(id=thread_id, title=title, selected_fq_model_key=None)
-
-
-def _snapshot(thread_id: int, title: str, events: list[ChatbotEvent] | None = None) -> SimpleNamespace:
-    return SimpleNamespace(thread=_thread(thread_id, title), messages=[], events=events or [])
-
-
-def _text_event(event_id: int, text: str) -> ChatbotEvent:
-    return ChatbotEvent(
-        id=str(event_id),
-        kind=ChatbotEventKind.TEXT,
-        author=ChatbotEventAuthor.ASSISTANT,
-        status=ChatbotEventStatus.COMPLETED,
-        text=text,
-        content_blocks=[{"type": "text", "text": text}],
-        source_message_ids=[event_id],
-    )
-
-
-def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None):
-    executor = _ControlledExecutor()
-    harness = _Harness()
-    llm = llm_service or SimpleNamespace(model_options=lambda: [], default_fq_model_key=lambda: None)
-    window = MainWindow(
-        current_locale=lambda: "en_US",
-        agent_harness_service=harness,
-        llm_service=llm,
-        artifact_service=SimpleNamespace(resolve_uri=lambda _uri: None),
-        link_router=Mock(),
-        history_port=HarnessHistoryAdapter(harness),
-        auxiliary_factory=lambda owner: AuxiliaryWindowCoordinator(
-            owner, settings_factory=Mock(), knowledge_factory=None,
-        ),
-        conversation_executor=executor,
-    )
-    qtbot.addWidget(window)
-    ui_artifacts.register(window, name="main-window-conversation")
-    window.show()
-    return window, harness, executor
-
-
-def _submit(view, text: str, attachment: Path | None = None) -> None:
-    paths: list[str] = []
-    if attachment is not None:
-        attachment.write_text("a,b\n1,2\n", encoding="utf-8")
-        view.composer.add_local_files([str(attachment)])
-        paths = [str(attachment.resolve())]
-    view.composer.editor.setPlainText(text)
-    view.message_submitted.emit(text, paths, "")
-
-
-def _snapshot_event(recorded, *, final: bool) -> AgentHarnessStreamEvent:
-    return AgentHarnessStreamEvent(
-        kind="snapshot", client_submission_id=recorded.submission.client_submission_id,
-        thread_id=102, snapshot=_snapshot(102, "Thread A"), is_final=final,
-    )
+from .main_window_fixture import _window, _text_event, _snapshot, _submit, _turn_snapshot, _snapshot_event
 
 
 def test_composer_queues_and_prioritizes_steering_at_the_next_boundary(qtbot, ui_artifacts, tmp_path) -> None:
@@ -160,13 +56,23 @@ def test_composer_queues_and_prioritizes_steering_at_the_next_boundary(qtbot, ui
     assert followup.submission.text == "Ordinary follow-up"
 
 
-def test_queued_message_uses_its_model_after_the_previous_request_fails(qtbot, ui_artifacts, tmp_path) -> None:
-    settings = LLMSettings(
+@pytest.mark.parametrize(
+    ("updated_models", "expected_model"),
+    [
+        (["broken", "working", "new"], "custom/working"),
+        (["broken", "new"], "custom/new"),
+    ],
+)
+def test_queued_message_uses_available_draft_model_after_settings_refresh(
+    qtbot, ui_artifacts, tmp_path, app_paths, updated_models, expected_model,
+) -> None:
+    settings = LLMSettingsService(app_paths)
+    settings.save(LLMSettings(
         providers=[LLMProviderConfig(key="custom", models=["broken", "working"])],
         default_fq_model_key="custom/broken",
-    )
+    ))
     window, _harness, executor = _window(
-        qtbot, ui_artifacts, tmp_path, llm_service=LLMService(FrozenLLMSettingsSource(settings)),
+        qtbot, ui_artifacts, tmp_path, llm_service=LLMService(settings),
     )
     window._history_panel.open_thread(102)
     view = window._thread_detail_view
@@ -176,16 +82,27 @@ def test_queued_message_uses_its_model_after_the_previous_request_fails(qtbot, u
     assert active.submission.fq_model_key == "custom/broken"
     active.on_event(_snapshot_event(active, final=False))
 
-    view.set_selected_fq_model_key("custom/working")
-    view.composer.editor.setPlainText("Try the working model")
+    picker = view.composer.model_picker
+    picker.setCurrentIndex(picker.findData("custom/working"))
+    QApplication.sendEvent(window, QEvent(QEvent.Type.LanguageChange))
+    window._auxiliary_windows.settings_saved.emit()
+    assert picker.currentData() == "custom/working"
+
+    settings.save(LLMSettings(
+        providers=[LLMProviderConfig(key="custom", models=updated_models)],
+        default_fq_model_key="custom/new",
+    ))
+    window._auxiliary_windows.settings_saved.emit()
+    assert picker.findData("custom/new") >= 0
+    view.composer.editor.setPlainText("Try another model")
     qtbot.keyClick(view.composer.editor, Qt.Key.Key_Return)
     active.on_failure(active.submission.client_submission_id, ValidationError("Request failed"))
 
     assert len(executor.submissions) == 2
     queued = executor.submissions[1].submission
     assert queued.thread_id == 102
-    assert queued.fq_model_key == "custom/working"
-    assert queued.text == "Try the working model"
+    assert queued.fq_model_key == expected_model
+    assert queued.text == "Try another model"
 
 
 def test_chat_shortcuts_can_be_reassigned(qtbot, ui_artifacts, tmp_path) -> None:
@@ -225,8 +142,11 @@ def test_copy_message_to_other_composer_keeps_original_attachment_paths(qtbot, u
     bubble = view.timeline.message_bubbles_by_id[42]
     copy = next(button for button in bubble.findChildren(QToolButton)
                 if button.accessibleIdentifier() == "chat.message.copy")
+    original = copy.toolTip()
     qtbot.mouseClick(copy, Qt.MouseButton.LeftButton)
     assert clipboard.text() == "Use this data"
+    assert copy.toolTip() != original and copy.accessibleName() == original
+    qtbot.waitUntil(lambda: copy.toolTip() == original, timeout=2500)
     window._history_panel.open_thread(101)
     qtbot.keyClick(view.composer.editor, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
     assert view.composer.editor.toPlainText() == "Use this data"
@@ -239,8 +159,8 @@ def test_copy_message_to_other_composer_keeps_original_attachment_paths(qtbot, u
 def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_path, monkeypatch, following) -> None:
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     harness.message_draft = Mock(return_value=MessageDraft("Original", following, ()))
-    confirm = Mock(return_value=QMessageBox.StandardButton.Yes)
-    monkeypatch.setattr(QMessageBox, "question", confirm)
+    confirm = Mock(return_value=True)
+    monkeypatch.setattr(conversation_messages, "confirm_action", confirm)
     view = window._thread_detail_view
     window._history_panel.open_thread(102)
     view.timeline.add_message("You", [], message_id=42, actions=True)
@@ -265,15 +185,86 @@ def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_p
     assert confirm.call_count == bool(following)
 
 
-def test_main_window_exposes_dataset_audit_entry(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
-    from PySide6.QtWidgets import QPushButton
+def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
+    from PySide6.QtWidgets import QTabBar
+    from tests.support.ui_queries import find_control, find_controls
+    from xenix.ui.results_view import ResultsView
+
+    audit = Mock(list_outputs=Mock(return_value=[]))
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path, audit=audit)
+    assert not find_controls(window, "main.header.audit")
+    window._history_panel.open_thread(102)
+    find_control(window, "workbench.inspect", QPushButton).click()
+    tabs = find_control(window, "workbench.inspector.tabs", QTabBar)
+    assert [tabs.tabText(index) for index in range(tabs.count())] == [
+        window._inspector.tr(text) for text in ("Results", "Data", "Tasks")
+    ]
+    results = find_control(window, "workbench.results", ResultsView)
+    assert results.isVisible() and results.window() is window
+    jobs = find_control(window, "workbench.jobs", JobCenterView)
+    tasks_tab = next(index for index in range(tabs.count()) if tabs.tabText(index) == window._inspector.tr("Tasks"))
+    qtbot.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(tasks_tab).center())
+    assert jobs.isVisible() and jobs.window() is window and not results.isVisible()
+    jobs.output_requested.emit(103, 101)
+    task_results = call(ThreadScope(101), filters=OutputFilter(task_id=103), limit=ANY)
+    qtbot.waitUntil(lambda: task_results in audit.list_outputs.call_args_list)
+    assert window.conversation_thread_id == 101 and results.isVisible()
+
+
+@pytest.mark.parametrize(("locale", "tasks_label"), [
+    ("en_US", "Tasks"), ("zh_CN", "后台任务"), ("zh_TW", "背景工作"), ("ja_JP", "タスク"),
+])
+def test_inspector_tabs_fit_at_the_smallest_panel_width(qtbot, ui_artifacts, tmp_path, locale, tasks_label) -> None:
+    from PySide6.QtCore import QTranslator
+    from PySide6.QtWidgets import QTabBar
+    from tests.support.ui_queries import find_control
+    from xenix.i18n import translation_file_path
+
+    translator = QTranslator()
+    assert translator.load(str(translation_file_path(locale)))
+    assert QApplication.installTranslator(translator)
+    try:
+        window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+        window.resize(1050, 730)
+        find_control(window, "workbench.inspect", QPushButton).click()
+        panel = window._inspector
+        qtbot.waitUntil(lambda: window._splitter.sizes()[1] == panel.width())
+        window._splitter.setSizes([window._splitter.width(), 0])
+        tabs = find_control(panel, "workbench.inspector.tabs", QTabBar)
+        qtbot.waitUntil(lambda: panel.width() == panel.minimumWidth())
+        assert tabs.tabText(2) == tasks_label
+        for index in range(3):
+            tabs.setCurrentIndex(index)
+            assert all(tabs.rect().contains(tabs.tabRect(tab)) for tab in range(3))
+    finally:
+        QApplication.removeTranslator(translator)
+
+
+def test_new_analysis_closes_workspace_panel_and_keeps_global_tasks_reachable(
+    qtbot: QtBot, ui_artifacts, tmp_path,
+) -> None:
+    from PySide6.QtWidgets import QTabBar, QWidget
     from tests.support.ui_queries import find_control
 
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
-    audit_button = find_control(window, "main.header.audit", QPushButton)
-
-    assert audit_button.isVisible()
-    assert audit_button.text() == window.tr("Audit Center")
+    header = find_control(window, "workbench.conversation.header", QWidget)
+    inspect = find_control(window, "workbench.inspect", QPushButton)
+    new = find_control(window, "main.history.new-thread", QPushButton)
+    background = find_control(window, "workbench.background-tasks", QPushButton)
+    tabs = find_control(window, "workbench.inspector.tabs", QTabBar)
+    new.click()
+    assert not header.isVisible() and not window._inspector.isVisible()
+    window._history_panel.open_thread(101)
+    assert header.isVisible() and inspect.isVisible()
+    inspect.click()
+    assert tabs.isVisible() and all(tabs.isTabVisible(index) for index in range(tabs.count()))
+    new.click()
+    assert not header.isVisible() and not window._inspector.isVisible()
+    background.click()
+    assert find_control(window, "workbench.jobs", JobCenterView).isVisible()
+    assert not tabs.isVisible() and not header.isVisible()
+    new.click()
+    assert not window._inspector.isVisible() and not background.isChecked()
 
 
 def test_opening_old_trial_thread_sends_with_current_default_model(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
@@ -293,6 +284,9 @@ def test_opening_old_trial_thread_sends_with_current_default_model(qtbot: QtBot,
     send_button = find_control(window, "chat.composer.send-or-stop", QPushButton)
 
     window._history_panel.open_thread(102)
+    assert picker.currentData() == "custom/first"
+    window._thread_detail_view.set_selected_fq_model_key("custom/preferred")
+    window._auxiliary_windows.settings_saved.emit()
     assert picker.currentData() == "custom/first"
     window._history_panel.open_thread(101)
     assert picker.currentData() == "custom/preferred"
@@ -345,7 +339,7 @@ def test_composer_model_switch_updates_thread_reverts_on_failure_and_keeps_pre_t
     assert harness.set_thread_model.call_args.args == (102, "alpha/second")
     assert picker.currentData() == "beta/other"
 
-    # With no active thread, a pre-selected composer model survives options re-sync (e.g., retranslate).
+    # With no active thread, a pre-selected composer model survives a settings refresh.
     window._chat_workspace._select_conversation_thread(None)
     picker.setCurrentIndex(second_index)
     assert picker.currentData() == "alpha/second"
@@ -361,8 +355,8 @@ def test_pre_ack_failure_preserves_composer_for_retry(qtbot: QtBot, ui_artifacts
     _submit(view, "Retry this", attachment)
     recorded = executor.submissions[0]
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="attachment_import",
+        AttachmentImportEvent(
+            thread_id=102,
             client_submission_id=recorded.submission.client_submission_id,
             attachment_import=AttachmentImportProgress(0, AttachmentImportStatus.FAILED),
         )
@@ -384,9 +378,7 @@ def test_acknowledged_failure_reloads_canonical_without_restoring_input(qtbot: Q
     recorded = executor.submissions[0]
     appended = _snapshot(102, "Thread A", [_text_event(901, "Committed")])
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=recorded.submission.client_submission_id,
             snapshot=appended,
         )
@@ -418,9 +410,7 @@ def test_history_switch_clears_preparing_turn_and_old_callbacks_cannot_mutate_ne
     new = executor.submissions[1]
     harness.get_thread_snapshot.reset_mock()
     old.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=old.submission.client_submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(902, "OLD")]),
             is_final=True,
@@ -436,7 +426,10 @@ def test_history_switch_clears_preparing_turn_and_old_callbacks_cannot_mutate_ne
     assert harness.get_thread_snapshot.call_count == 0
 
 
-def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
+@pytest.mark.parametrize("thinking_started", [False, True])
+def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(
+    qtbot: QtBot, ui_artifacts, tmp_path, thinking_started: bool,
+) -> None:
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     view = window._thread_detail_view
     _submit(view, "Stop after append")
@@ -444,45 +437,30 @@ def test_stop_ignores_live_callbacks_but_final_snapshot_unlocks_composer(qtbot: 
     submission_id = recorded.submission.client_submission_id
     appended = _snapshot(102, "Thread A", [_text_event(901, "Stop after append")])
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=appended,
         )
     )
-    recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="thinking",
-            thread_id=102,
-            client_submission_id=submission_id,
+    thinking = LiveChatEvent(
+        kind="thinking",
+        thread_id=102,
+        client_submission_id=submission_id,
+        pending_message_id=103,
+        chatbot_event=build_thinking_chatbot_event(
             pending_message_id=103,
-            chatbot_event=build_thinking_chatbot_event(
-                pending_message_id=103,
-                status=ChatbotEventStatus.IN_PROGRESS,
-            ),
-        )
+            status=ChatbotEventStatus.IN_PROGRESS,
+        ),
     )
+    if thinking_started:
+        recorded.on_event(thinking)
     view.stop_requested.emit()
     harness.pause_thread.assert_called_once_with(102)
-    recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="thinking",
-            thread_id=102,
-            client_submission_id=submission_id,
-            pending_message_id=103,
-            chatbot_event=build_thinking_chatbot_event(
-                pending_message_id=103,
-                status=ChatbotEventStatus.IN_PROGRESS,
-            ),
-        )
-    )
+    recorded.on_event(thinking)
     assert not view.composer.running
 
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(903, "Final")]),
             is_final=True,
@@ -501,17 +479,13 @@ def test_ack_then_direct_final_snapshot_unlocks_composer(qtbot: QtBot, ui_artifa
     recorded = executor.submissions[0]
     submission_id = recorded.submission.client_submission_id
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(901, "No live event")]),
         )
     )
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(903, "Done")]),
             is_final=True,
@@ -531,9 +505,7 @@ def test_close_shuts_executor_and_late_callbacks_do_not_change_view(qtbot: QtBot
     rendered_ids = set(view.timeline.message_bubbles_by_id)
     window.close()
     recorded.on_event(
-        AgentHarnessStreamEvent(
-            kind="snapshot",
-            thread_id=102,
+        _turn_snapshot(
             client_submission_id=recorded.submission.client_submission_id,
             snapshot=_snapshot(102, "Thread A", [_text_event(904, "late")]),
             is_final=True,

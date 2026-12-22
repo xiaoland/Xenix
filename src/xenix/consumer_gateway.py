@@ -1,0 +1,364 @@
+"""Xenix AI protocol adapters. Keep the general OpenAI-compatible dialect unchanged."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
+from hashlib import sha256
+from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
+from socket import SHUT_RDWR, socket
+from socket import close as close_socket
+from typing import Any
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from pydantic import TypeAdapter
+from PySide6.QtCore import QCoreApplication
+
+from .consumer import ConsumerSession, error_code
+from .consumer_api import inputs, models
+from .consumer_api import operations as api
+from .exceptions import ValidationError
+from .services.ai_providers import AIProviderConfig
+from .services.embedding_protocol import parse_embeddings_response
+from .services.embedding_service import (
+    MAX_EMBEDDING_DIMENSIONS,
+    EmbeddingSettings,
+    ManagedEmbeddingError,
+    OpenAICompatibleEmbeddingService,
+)
+from .services.llm import (
+    LLMService,
+    LLMSettings,
+    OpenAICompatibleChatProvider,
+    ProviderMessage,
+    ThreadPausedError,
+)
+from .services.ml.worker_settings import MLWorkerSettings, MLWorkerSettingsService
+
+MODEL_NAME = "Xenix AI"
+_NETWORK_ERRORS = (OSError, HTTPException)
+_CHAT_REQUEST = TypeAdapter(inputs.ChatRequest)
+
+
+def _chat_request(payload: dict[str, Any]) -> inputs.ChatRequest:
+    # The shared provider builds dynamic payloads. Check them before a billable POST.
+    try:
+        return _CHAT_REQUEST.validate_python(payload, strict=True)
+    except ValueError:
+        # Pydantic errors can include the original conversation.
+        raise ValidationError(_message("invalid_request"), error_code="invalid_request", retryable=False) from None
+
+
+class LocalWorkers(MLWorkerSettingsService):
+    def load(self) -> MLWorkerSettings:
+        return MLWorkerSettings()
+
+
+class ConsumerConversationSettings:
+    def __init__(self, session: ConsumerSession) -> None:
+        self.session = session
+
+    def load(self) -> LLMSettings:
+        return LLMSettings(
+            providers=[
+                AIProviderConfig(
+                    key="xenix-cloud",
+                    display_name=MODEL_NAME,
+                    base_url=self.session.api_url,
+                    models=["chat"],
+                )
+            ],
+            default_fq_model_key="xenix-cloud/chat",
+            retry_attempts=1,
+        )
+
+
+class ConsumerEmbeddingSettings:
+    def __init__(self, session: ConsumerSession) -> None:
+        self.session = session
+
+    def load(self) -> EmbeddingSettings:
+        active = self.session.active
+        if active is None:
+            return EmbeddingSettings()
+        dimensions = active.account.embeddingDimensions
+        profile = active.account.embeddingProfile
+        if not profile or not dimensions or dimensions > MAX_EMBEDDING_DIMENSIONS:
+            return EmbeddingSettings()
+        # The compatibility ID is opaque. Avoid normalizing it as a display name.
+        return EmbeddingSettings(
+            enabled=True,
+            provider_key=f"xenix-cloud-{sha256(profile.encode()).hexdigest()}",
+            base_url=self.session.api_url,
+            api_key=active.token,
+            model="embedding",
+            dimensions=dimensions,
+        )
+
+
+def _message(code: str) -> str:
+    return {
+        "session_invalid": QCoreApplication.translate("ConsumerAI", "Sign in from Account to use Xenix AI."),
+        "insufficient_credits": QCoreApplication.translate(
+            "ConsumerAI", "Not enough credits. Open Account to check your balance or buy credits."
+        ),
+        "offline": QCoreApplication.translate("ConsumerAI", "Check your connection and try again."),
+        "rate_limited": QCoreApplication.translate("ConsumerAI", "Too many requests. Try again shortly."),
+        "request_too_large": QCoreApplication.translate("ConsumerAI", "The request is too large. Try less content."),
+        "interrupted": QCoreApplication.translate(
+            "ConsumerAI", "Xenix AI was interrupted. Check Usage in Account before trying again."
+        ),
+    }.get(code, QCoreApplication.translate("ConsumerAI", "Xenix AI is unavailable. Try again later."))
+
+
+class ConsumerTurn:
+    """Only interrupt the hosted chat socket belonging to this submission, never a local tool."""
+
+    def __init__(self, thread_id: int) -> None:
+        self.thread_id = thread_id
+        self.stopped = False
+        self.connection: socket | None = None
+        self.request_id = ""
+
+    @contextmanager
+    def bind(self) -> Iterator[None]:
+        with _turn.set(self):
+            yield
+
+    def stop(self) -> None:
+        self.stopped = True
+        if connection := self.connection:
+            with suppress(OSError):
+                connection.shutdown(SHUT_RDWR)
+            # On Windows shutdown alone leaves select waiting. The response's
+            # makefile also keeps socket.close() from releasing the handle.
+            with suppress(OSError):
+                close_socket(connection.detach())
+
+
+_turn: ContextVar[ConsumerTurn | None] = ContextVar("consumer_turn", default=None)
+
+
+class _Gateway:
+    def __init__(self, session: ConsumerSession, token: str) -> None:
+        self.session = session
+        self.token = token
+        self.origin = urlsplit(session.api_url)
+
+    @contextmanager
+    def _open(
+        self,
+        operation: api.Request[Any] | api.EventStream[Any],
+        *,
+        timeout: int,
+        turn: ConsumerTurn | None = None,
+    ) -> Iterator[HTTPResponse]:
+        connection = HTTPSConnection if self.origin.scheme == "https" else HTTPConnection
+        client = connection(self.origin.netloc, timeout=timeout)
+        try:
+            if turn:
+                client.connect()
+                turn.connection = client.sock
+                if turn.stopped:
+                    raise ThreadPausedError(turn.thread_id)
+            client.request(
+                operation.method,
+                self.origin.path + operation.path,
+                operation.body,
+                {
+                    **operation.headers,
+                    "Content-Type": "application/json",
+                    "Accept": operation.accept,
+                    "Authorization": "Bearer " + self.token,
+                },
+            )
+            with client.getresponse() as response:
+                yield response
+        finally:
+            if turn:
+                turn.connection = None
+            client.close()
+
+    def _lookup(self, request_id: str) -> models.AiRequestResponse | None:
+        query = api.get_ai_request(request_id=request_id)
+        try:
+            with self._open(query, timeout=4) as response:
+                if response.status == 401:
+                    self.session.invalidated.emit(self.token)
+                result = query.parse(response.status, response.read())
+                return result if result.requestId == request_id else None
+        except (*_NETWORK_ERRORS, ValueError):
+            return None
+
+    @contextmanager
+    def attempt(
+        self,
+        operation: api.Request[Any] | api.EventStream[Any],
+        request_id: str,
+        *,
+        embedding: bool = False,
+    ) -> Iterator[HTTPResponse]:
+        failure = ManagedEmbeddingError if embedding else ValidationError
+        turn = None if embedding else _turn.get()
+        if turn:
+            if turn.stopped:
+                raise ThreadPausedError(turn.thread_id)
+            turn.request_id = request_id
+        self._require_session(failure)
+        code = "interrupted"
+        try:
+            with self._open(operation, timeout=120, turn=turn) as response:
+                if response.status != 200:
+                    code = error_code(response.status, response.read(65536))
+                elif response.getheader("X-Request-ID") == request_id:
+                    yield response
+                    if not (turn and turn.stopped):
+                        self._require_session(failure)
+                        return
+        except _NETWORK_ERRORS:
+            code = "offline"
+        except ValueError:
+            code = "interrupted"
+
+        code, details = self._resolve_failure(code, request_id)
+        if turn and turn.stopped:
+            raise ThreadPausedError(turn.thread_id)
+        raise failure(f"{_message(code)}\n{request_id}", error_code=code, error_details=details, retryable=False)
+
+    def _require_session(self, failure: type[ValidationError]) -> None:
+        active = self.session.active
+        if active is None or self.token != active.token:
+            raise failure(_message("session_invalid"), error_code="session_invalid")
+
+    def _resolve_failure(self, code: str, request_id: str) -> tuple[str, dict[str, Any]]:
+        details: dict[str, Any] = {"request_id": request_id}
+        if code == "session_invalid":
+            self.session.invalidated.emit(self.token)
+        elif (
+            self.session.active
+            and self.session.active.token == self.token
+            and code
+            in {
+                "request_already_accepted",
+                "offline",
+                "interrupted",
+                "model_failed",
+                "service_unavailable",
+            }
+        ):
+            # Never replay a possibly billed POST. Even a settled request cannot recover the answer.
+            result = self._lookup(request_id)
+            if result is not None:
+                code = "interrupted"
+                details.update(state=result.state, charged=result.charged)
+        return code, details
+
+
+class ConsumerLLMService(LLMService):
+    def __init__(self, session: ConsumerSession) -> None:
+        super().__init__(ConsumerConversationSettings(session))
+        self.session = session
+
+    def _build_provider_from_settings(
+        self,
+        settings: LLMSettings,
+        fq_model_key: str | None = None,
+    ) -> OpenAICompatibleChatProvider:
+        active = self.session.active
+        if active is None:
+            raise ValidationError(_message("session_invalid"), error_code="session_invalid")
+        if not active.account.chat:
+            raise ValidationError(_message("model_unavailable"), error_code="model_unavailable")
+        return _ConsumerChat(self.session, active.token)
+
+
+class _ConsumerChat(OpenAICompatibleChatProvider):
+    def __init__(self, session: ConsumerSession, token: str) -> None:
+        super().__init__(provider_key="xenix-cloud", base_url=session.api_url, api_key=token, model="chat")
+        self._gateway = _Gateway(session, token)
+
+    def _build_messages(self, rows: list[ProviderMessage]) -> list[dict[str, Any]]:
+        messages = super()._build_messages(rows)
+        for message in messages:
+            refusal = message.pop("refusal", None)
+            if refusal and not message["content"]:
+                message["content"] = refusal
+        return messages
+
+    def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
+        request_id = str(uuid4())
+        operation = api.chat_completions(x_request_id=request_id, body=_chat_request(payload))
+        with self._gateway.attempt(operation, request_id) as response:
+            return operation.parse(response.status, response.read()).model_dump(exclude_none=True)
+
+    def _post_stream(self, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        request_id = str(uuid4())
+        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request(payload))
+        with self._gateway.attempt(operation, request_id) as response:
+            yield from _metered_chunks(response)
+
+
+def _event_data(response: HTTPResponse) -> Iterator[bytes]:
+    """Reassemble multi-line SSE frames before interpreting gateway data."""
+    event = b""
+    data = []
+    for line in response:
+        line = line.rstrip(b"\r\n")
+        if line.startswith(b"event:"):
+            event = line[6:].strip()
+        elif line.startswith(b"data:"):
+            data.append(line[5:].lstrip())
+        elif not line and data:
+            if event == b"error":
+                raise ValueError("Interrupted stream")
+            yield b"\n".join(data)
+            data.clear()
+            event = b""
+
+
+def _metered_chunks(response: HTTPResponse) -> Iterator[dict[str, Any]]:
+    """Accept completion followed by exactly one usage frame and the terminator."""
+    finished = False
+    metered = False
+    for frame in _event_data(response):
+        if frame == b"[DONE]":
+            if not (finished and metered):
+                raise ValueError("Incomplete gateway response")
+            return
+        chunk = models.ChatChunk.model_validate_json(frame, strict=True)
+        if chunk.choices:
+            if finished or chunk.usage:
+                raise ValueError("Invalid choice after completion")
+            finished = chunk.choices[0].finish_reason is not None
+        if chunk.usage:
+            if not finished or metered:
+                raise ValueError("Unexpected usage frame")
+            metered = True
+        yield chunk.model_dump(exclude_none=True)
+    raise ValueError("Missing stream terminator")
+
+
+class ConsumerEmbeddingService(OpenAICompatibleEmbeddingService):
+    def __init__(self, settings: ConsumerEmbeddingSettings) -> None:
+        super().__init__(settings)
+        self.session = settings.session
+
+    def _embed_batch(
+        self,
+        settings: EmbeddingSettings,
+        texts: list[str],
+        *,
+        expected_dimensions: int | None,
+    ) -> list[tuple[float, ...]]:
+        request_id = str(uuid4())
+        operation = api.embeddings(x_request_id=request_id, body={"model": "embedding", "input": texts})
+        gateway = _Gateway(self.session, settings.api_key)
+        with gateway.attempt(operation, request_id, embedding=True) as response:
+            result = operation.parse(response.status, response.read(32 * 1024 * 1024 + 1))
+            return parse_embeddings_response(
+                result.model_dump(),
+                expected_count=len(texts),
+                expected_dimensions=expected_dimensions,
+            )

@@ -1,5 +1,7 @@
 # Xenix Website
 
+The download form offers the editions configured in the Worker. `XENIX_DOWNLOAD_URL` still selects the existing self-hosted Windows download. Set `XENIX_CONSUMER_DOWNLOAD_URL` and `XENIX_HEADLESS_DOWNLOAD_URL` after promoting those artifacts.
+
 Standalone Xenix website for Cloudflare Pages plus a Cloudflare Worker API.
 The root path `/` is the public Xenix homepage.
 
@@ -7,14 +9,19 @@ The root path `/` is the public Xenix homepage.
 
 `XENIX_DOWNLOAD_URL` is required. It has no default value by design.
 
-Local development:
+## Local development
 
 ```sh
 cp .env.example .dev.vars
-pnpm install
-pnpm run dev
+pnpm install --frozen-lockfile
 pnpm run dev:worker
 ```
+
+In a second terminal in `website/`, run `pnpm run dev`. Vite proxies same-origin `/api` requests to the loopback Worker. `WORKER_PORT` in `.dev.vars` selects the port for both processes and defaults to `8787`.
+
+`dev:worker` applies the checked-in migrations to local D1 before listening. The state persists in this checkout under `.wrangler/state/`. The example download URL is a local rehearsal fixture.
+
+## Deployment configuration
 
 Production GitHub Actions variables:
 
@@ -52,7 +59,8 @@ pnpm exec wrangler d1 migrations apply "$XENIX_D1_DATABASE_NAME" --remote --conf
 ## Checks
 
 ```sh
-XENIX_DOWNLOAD_URL="https://downloads.example.cn/Xenix-Setup.exe" pnpm run check
+XENIX_DOWNLOAD_URL="https://downloads.example.invalid/Xenix-Setup.exe" pnpm run check
+pnpm run smoke:download
 ```
 
-The check command fails if `XENIX_DOWNLOAD_URL` is missing.
+`check` verifies types, the site output, and the Worker bundle. `smoke:download` uses an isolated temporary D1, applies the production migration definitions locally, calls the download handler, and verifies that one contact survives reopening the database. Website CI runs both with a fixture URL. The deployment workflows validate their own configured URL.

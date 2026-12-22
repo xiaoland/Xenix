@@ -8,6 +8,7 @@ from .bundle import (
 from .contracts import (
     NATIVE_OCR_PROTOCOL_VERSION,
     PaddleOcrBundleCatalog,
+    PaddleOcrDeploymentPort,
     PaddleOcrRuntime,
     PaddleOcrRuntimeDescriptor,
     PaddleOcrState,
@@ -21,6 +22,7 @@ __all__ = [
     "NATIVE_OCR_PROTOCOL_VERSION",
     "PaddleOcrBundleCatalog",
     "PaddleOcrBundleSource",
+    "PaddleOcrDeploymentPort",
     "PaddleOcrDeploymentService",
     "PaddleOcrRuntime",
     "PaddleOcrRuntimeDescriptor",

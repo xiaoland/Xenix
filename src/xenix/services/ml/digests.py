@@ -8,6 +8,10 @@ from typing import Any, Iterable
 import numpy as np
 
 
+def sha256_text(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
 def sha256_json(
     value: Any,
     *,
@@ -25,7 +29,7 @@ def sha256_json(
         kwargs["default"] = default
     if not allow_nan:
         kwargs["allow_nan"] = False
-    return hashlib.sha256(json.dumps(value, **kwargs).encode("utf-8")).hexdigest()
+    return sha256_text(json.dumps(value, **kwargs))
 
 
 def prediction_digest(predictions: Iterable[Any]) -> str:

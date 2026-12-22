@@ -1,0 +1,392 @@
+import { z } from 'zod'
+
+const id = z.uuid()
+const instant = z.iso.datetime()
+const units = z.number().int().nonnegative()
+const token = z.base64url().length(43)
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
+const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
+const identityKind = z.enum(['email', 'sms', 'wechat'])
+const operation = z.enum(['chat', 'embedding'])
+const opaqueCursor = z.string().max(200)
+export const requestId = z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/)
+export const bearerHeader = z.string().regex(/^Bearer [A-Za-z0-9_-]{43}$/)
+
+export const errorStatuses = {
+  invalid_request: 400, invalid_callback: 400, invalid_cursor: 400, invalid_signature: 400,
+  session_invalid: 401, invalid_proof: 401,
+  insufficient_credits: 402,
+  signup_restricted: 403, reauth_required: 403, forbidden: 403,
+  not_found: 404,
+  identity_conflict: 409, last_identity: 409, request_already_accepted: 409,
+  quote_changed: 409, idempotency_conflict: 409, order_state_conflict: 409,
+  state_conflict: 409, version_conflict: 409, merge_ineligible: 409,
+  challenge_expired: 410, request_too_large: 413, rate_limited: 429,
+  channel_unavailable: 422, refund_ineligible: 422, invalid_policy: 422, invalid_merge_proof: 422,
+  model_failed: 502, billing_unavailable: 502,
+  model_unavailable: 503, delivery_unavailable: 503,
+  identity_provider_unavailable: 503, service_unavailable: 503,
+} as const
+export type ErrorCode = keyof typeof errorStatuses
+export const errorCode = z.enum(Object.keys(errorStatuses) as [ErrorCode, ...ErrorCode[]])
+export const errorResponse = z.object({
+  error: z.object({ code: errorCode, message: z.string(), requestId: requestId, statusUrl: z.string().optional() }),
+})
+
+const loginIdentity = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('email'), email }),
+  z.strictObject({ kind: z.literal('sms'), phone }),
+  z.strictObject({ kind: z.literal('wechat') }),
+])
+export const reauthScope = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('unlink_identity'), targetId: id }),
+  z.strictObject({ action: z.literal('revoke_session'), targetId: id }),
+  z.strictObject({ action: z.literal('revoke_all_sessions') }),
+  z.strictObject({ action: z.enum(['merge_into', 'accept_merge']), targetId: id }),
+])
+export const challengeRequest = z.discriminatedUnion('purpose', [
+  z.strictObject({ purpose: z.literal('login'), identity: loginIdentity, inviteCode: z.string().max(256).optional() }),
+  z.strictObject({ purpose: z.literal('bind'), identity: loginIdentity }),
+  z.strictObject({ purpose: z.literal('reauth'), identityId: id, scope: reauthScope }),
+])
+export const challengeResponse = z.object({
+  challengeId: id, expiresAt: instant, retryAt: instant,
+  authorizationUrl: z.url().optional(), claimToken: token.optional(),
+})
+export const verifyRequest = z.union([
+  z.strictObject({ code: z.string().regex(/^\d{6}$/), legacyPassword: z.string().min(12).max(256).optional() }),
+  z.strictObject({ claimToken: token }),
+])
+export const identityResponse = z.object({ id, kind: identityKind, label: z.string(), verifiedAt: instant })
+export const verifyResponse = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('signed_in'), accountId: id, token, expiresAt: instant }),
+  z.object({ status: z.literal('bound'), identity: identityResponse }),
+  z.object({ status: z.literal('verified'), proof: token, expiresAt: instant }),
+  z.object({ status: z.literal('denied') }),
+  z.object({ status: z.literal('cancelled') }),
+])
+export const pendingResponse = z.object({ status: z.literal('pending') })
+export const callbackQuery = z.union([
+  z.strictObject({ state: token, code: z.string().min(1).max(512) }),
+  z.strictObject({ state: token, error: z.enum(['access_denied', 'cancelled']) }),
+])
+export const callbackResponse = z.enum([
+  '<!doctype html><meta charset="utf-8"><title>Xenix</title><p>微信授权已完成，可以返回 Xenix。</p>',
+  '<!doctype html><meta charset="utf-8"><title>Xenix</title><p>微信授权未完成，可以返回 Xenix。</p>',
+])
+export const identitiesResponse = z.object({ identities: z.array(identityResponse) })
+export const sessionsResponse = z.object({ sessions: z.array(z.object({
+  id, createdAt: instant, expiresAt: instant, current: z.boolean(),
+})) })
+export const meResponse = z.object({
+  id, email: z.string().nullable(), credits: units, subscription: z.string().nullable(),
+  billing: z.boolean(), billingPortal: z.boolean(),
+  entitlements: z.object({ byok: z.literal(false) }),
+  chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
+  planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
+})
+export const walletResponse = z.object({
+  available: units,
+  buckets: z.object({ free: units, purchase: units, subscription: units, opening: units }),
+  nextExpiryAt: instant.nullable(),
+})
+export const pageQuery = z.strictObject({
+  cursor: opaqueCursor.optional(),
+  limit: z.string().regex(/^(?:[1-9]\d?|100)$/).transform(Number).optional(),
+})
+const page = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: opaqueCursor.nullable() })
+export const entriesResponse = page(z.object({
+  id: z.string().regex(/^[1-9]\d*$/), reference: z.string(), lotId: id.nullable(), requestId: requestId.nullable(),
+  source: z.object({ type: z.string(), reference: z.string(), bucket: z.enum(['free', 'purchase', 'subscription', 'opening']) }).nullable(),
+  action: z.enum(['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'expire',
+    'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke']),
+  reason: z.string(), amount: z.number().int(), createdAt: instant,
+}))
+export const aiRequestResponse = z.object({
+  requestId, operation, model: operation, state: z.enum(['reserved', 'settled', 'released']), charged: units,
+  inputTokens: units.nullable(), outputTokens: units.nullable(),
+  outcome: z.enum(['completed', 'interrupted', 'model_failed', 'missing_usage', 'invalid_usage', 'deadline']).nullable(),
+  acceptedAt: instant, finishedAt: instant.nullable(),
+})
+export const usageResponse = page(aiRequestResponse)
+
+const functionCall = z.strictObject({ name: z.string().min(1), arguments: z.string() })
+const message = z.strictObject({
+  role: z.enum(['system', 'developer', 'user', 'assistant', 'tool', 'function']),
+  content: z.union([z.string(), z.array(z.strictObject({ type: z.literal('text'), text: z.string() }))]).nullable().optional(),
+  name: z.string().optional(), tool_call_id: z.string().optional(),
+  reasoning_content: z.string().nullable().optional(),
+  tool_calls: z.array(z.strictObject({ id: z.string(), type: z.literal('function'), function: functionCall })).optional(),
+  function_call: functionCall.optional(),
+})
+const tool = z.strictObject({
+  type: z.literal('function'),
+  function: z.strictObject({
+    name: z.string().min(1), description: z.string().optional(),
+    parameters: z.record(z.string(), z.unknown()).optional(), strict: z.boolean().nullable().optional(),
+  }),
+})
+export const chatRequest = z.strictObject({
+  model: z.literal('chat'),
+  messages: z.array(message).min(1).max(1024),
+  tools: z.array(tool).max(128).optional(),
+  tool_choice: z.union([z.enum(['auto', 'none', 'required']), z.strictObject({
+    type: z.literal('function'), function: z.strictObject({ name: z.string().min(1) }),
+  })]).optional(),
+  stream: z.boolean().optional(),
+  stream_options: z.strictObject({ include_usage: z.boolean() }).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  max_tokens: z.number().int().positive().optional(),
+  max_completion_tokens: z.number().int().positive().optional(),
+}).refine((input) => !(input.max_tokens && input.max_completion_tokens))
+export const embeddingRequest = z.strictObject({
+  model: z.literal('embedding'),
+  input: z.union([z.string().min(1).max(100_000), z.array(z.string().min(1).max(100_000)).min(1).max(128)]),
+})
+export const modelUsage = z.object({
+  prompt_tokens: units, completion_tokens: units, total_tokens: units,
+}).refine((usage) => usage.total_tokens === usage.prompt_tokens + usage.completion_tokens)
+const assistantRole = z.literal('assistant')
+const finishReason = z.enum(['stop', 'length', 'tool_calls', 'content_filter', 'function_call'])
+const completionToolCall = z.object({
+  id: z.string(), type: z.literal('function'), function: functionCall,
+})
+const completionMessage = z.object({
+  role: assistantRole, content: z.string().nullable().optional(), reasoning_content: z.string().nullable().optional(),
+  refusal: z.string().nullable().optional(),
+  tool_calls: z.array(completionToolCall).nullable().optional(), function_call: functionCall.nullable().optional(),
+})
+const deltaToolCall = z.object({
+  index: units, id: z.string().optional(), type: z.literal('function').optional(),
+  function: z.object({ name: z.string().optional(), arguments: z.string().optional() }).optional(),
+})
+const completionDelta = z.object({
+  role: assistantRole.optional(), content: z.string().nullable().optional(),
+  reasoning_content: z.string().nullable().optional(), refusal: z.string().nullable().optional(),
+  tool_calls: z.array(deltaToolCall).nullable().optional(),
+  function_call: z.object({ name: z.string().optional(), arguments: z.string().optional() }).nullable().optional(),
+})
+export const chatResponse = z.object({
+  id: z.string().min(1), object: z.literal('chat.completion'), created: units, model: z.literal('chat'),
+  choices: z.array(z.object({
+    index: z.literal(0), finish_reason: finishReason, message: completionMessage,
+  })).length(1),
+  usage: modelUsage,
+})
+export const chatChunk = z.object({
+  id: z.string().min(1), object: z.literal('chat.completion.chunk'), created: units, model: z.literal('chat'),
+  choices: z.array(z.object({
+    index: z.literal(0), finish_reason: finishReason.nullable(), delta: completionDelta,
+  })).max(1),
+  usage: modelUsage.nullable().optional(),
+})
+export const streamEvent = z.union([
+  z.object({ data: chatChunk }), z.object({ data: z.literal('[DONE]') }),
+  z.object({ event: z.literal('error'), data: errorResponse }),
+])
+export const embeddingUsage = z.object({
+  prompt_tokens: units, total_tokens: units,
+}).refine((usage) => usage.prompt_tokens === usage.total_tokens)
+export const embeddingResponse = z.object({
+  object: z.literal('list'), model: z.literal('embedding'),
+  data: z.array(z.object({ object: z.literal('embedding'), index: units, embedding: z.array(z.number()).min(1) })).min(1),
+  usage: embeddingUsage,
+})
+export const checkoutRequest = z.strictObject({ kind: z.enum(['topup', 'subscription']) })
+export const billingUrl = z.object({ url: z.url() })
+export const stripeResponse = z.object({ received: z.literal(true) })
+export const doubleDelivery = z.object({ code: z.string().regex(/^\d{6}$/), expiresAt: instant })
+export const doubleDeliveryConfig = z.strictObject({
+  result: z.enum(['accepted', 'throttled', 'unavailable', 'rejected', 'timeout']),
+})
+export const doubleWechatRequest = z.discriminatedUnion('result', [
+  z.strictObject({ result: z.literal('approved'), state: token, subject: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/) }),
+  z.strictObject({ result: z.enum(['denied', 'cancelled', 'unavailable']), state: token }),
+])
+export const doubleWechatResponse = z.object({ callbackUrl: z.url() })
+
+const dbUnits = units.max(2_147_483_647)
+const positiveUnits = dbUnits.min(1)
+const productId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)
+const productName = z.string().trim().min(1).max(100)
+const reason = z.string().trim().min(1).max(500)
+const validDays = z.number().int().min(1).max(3650)
+const currency = z.literal('CNY')
+export const quoteResponse = z.object({
+  quoteId: id, productId, name: productName, kind: z.enum(['pack', 'plan']),
+  amount: positiveUnits, currency, credits: positiveUnits, validDays: validDays.nullable(),
+  channels: z.tuple([z.literal('wechat')]),
+})
+export const catalogResponse = z.object({ items: z.array(quoteResponse) })
+export const orderStatus = z.enum([
+  'pending_payment', 'closing', 'closed', 'paid', 'fulfilled', 'refund_pending', 'refunded',
+])
+export const orderResponse = z.object({
+  id, status: orderStatus, quote: quoteResponse, createdAt: instant, expiresAt: instant,
+  payment: z.object({ type: z.literal('qr'), codeUrl: z.url() }).nullable(),
+})
+export const ordersResponse = page(orderResponse)
+export const idempotencyKey = id
+export const orderRequest = z.strictObject({ quoteId: id, channel: z.literal('wechat') })
+export const productRequest = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('pack'), name: productName, active: z.boolean(), reason }),
+  z.strictObject({ kind: z.literal('plan'), name: productName, active: z.boolean(), family: productId, reason }),
+])
+export const quoteRequest = z.strictObject({
+  version: positiveUnits, amount: positiveUnits, currency, credits: positiveUnits,
+  validDays: validDays.nullable(), effectiveAt: instant, reason,
+})
+export const modelRateRequest = z.strictObject({
+  model: operation, operation, version: positiveUnits, effectiveAt: instant,
+  inputPerMillion: dbUnits, outputPerMillion: dbUnits, reason,
+})
+export const grantPolicyRequest = z.strictObject({
+  plan: z.literal('signup'), version: positiveUnits, effectiveAt: instant,
+  credits: dbUnits, expiresAfterSeconds: positiveUnits.nullable(), reason,
+})
+export const refundRequest = z.strictObject({ reason })
+export const refundResponse = z.object({
+  id, orderId: id, status: z.enum(['pending', 'succeeded', 'failed']), amount: positiveUnits, currency, createdAt: instant,
+})
+export const accountMergeRequest = z.strictObject({
+  sourceId: id, targetId: id, sourceProof: token, targetProof: token, confirmed: z.literal(true), reason,
+})
+export const accountMergeResponse = z.object({ accountId: id, revokedSessions: units, auditId: id })
+export const versionResponse = z.object({ id, auditId: id })
+export const productResponse = z.object({ id: productId, auditId: id })
+export const reconciliationRequest = z.strictObject({ channel: z.enum(['wechat', 'stripe']), date: z.iso.date(), reason })
+export const reconciliationItem = z.object({
+  id, channel: z.enum(['wechat', 'stripe']), kind: z.string(), reference: z.string(),
+  status: z.enum(['open', 'resolved']), createdAt: instant,
+})
+export const reconciliationScan = z.object({ checked: units, auditId: id })
+export const auditResponse = page(z.object({
+  id, actor: z.string(), action: z.string(), reference: z.string(), reason: z.string(), createdAt: instant,
+  before: z.unknown(), after: z.unknown(),
+}))
+export const doublePaymentControl = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('payment'), orderId: id, result: z.enum(['pending', 'paid', 'closed', 'pay_on_close']),
+    notify: z.boolean().default(false),
+  }),
+  z.strictObject({
+    action: z.literal('refund'), refundId: id, result: z.enum(['pending', 'succeeded', 'failed']),
+    notify: z.boolean().default(false),
+  }),
+  z.strictObject({
+    action: z.literal('fault'), operation: z.enum(['createPayment', 'queryPayment', 'closePayment', 'createRefund', 'queryRefund', 'bill']),
+    result: z.enum(['normal', 'unknown', 'lost_response']),
+  }),
+])
+const wechatNotificationHeaders = z.object({
+  'wechatpay-timestamp': z.string(), 'wechatpay-nonce': z.string(), 'wechatpay-signature': z.string(), 'wechatpay-serial': z.string(),
+})
+export const doubleNotification = z.object({ headers: wechatNotificationHeaders, body: z.string() })
+
+const empty = z.null()
+const auth = z.object({ authorization: bearerHeader })
+const admin = z.object({ authorization: z.string().regex(/^Bearer \S+$/) })
+const adminCommand = admin.extend({ 'idempotency-key': idempotencyKey })
+const orderCommand = auth.extend({ 'idempotency-key': idempotencyKey })
+const optionalAuth = auth.partial()
+const proof = auth.extend({ 'x-reauth-proof': token })
+const aiHeaders = auth.extend({ 'x-request-id': requestId })
+const pathId = z.object({ id })
+const challengePath = z.object({ id })
+const stateQuery = z.strictObject({ state: token })
+const senderPath = z.object({ kind: z.enum(['email', 'sms']) })
+const ok = <T extends z.ZodType>(schema: T) => ({ 200: schema })
+const noContent = { 204: empty }
+const modelErrors = [
+  'invalid_request', 'session_invalid', 'insufficient_credits', 'request_already_accepted',
+  'request_too_large', 'rate_limited', 'model_failed', 'model_unavailable',
+] as const
+
+function endpoint<const K extends Record<string, unknown>, const E extends readonly ErrorCode[]>(
+  spec: K, ...errors: E
+) {
+  return { ...spec, errors: [...errors, 'service_unavailable'] as const }
+}
+
+export const endpoints = {
+  'GET /healthz': endpoint({ responses: ok(z.object({ status: z.literal('ok') })) }),
+  'POST /v1/auth/challenges': endpoint({ headers: optionalAuth, body: challengeRequest, responses: { 201: challengeResponse } },
+    'invalid_request', 'session_invalid', 'not_found', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
+  'POST /v1/auth/challenges/{id}/verify': endpoint({
+    params: challengePath, headers: optionalAuth, body: verifyRequest, responses: { 200: verifyResponse, 202: pendingResponse },
+  }, 'invalid_request', 'session_invalid', 'invalid_proof', 'signup_restricted', 'identity_conflict',
+  'challenge_expired', 'rate_limited', 'identity_provider_unavailable', 'request_too_large'),
+  'GET /v1/auth/wechat/callback': endpoint({ query: callbackQuery, responses: ok(callbackResponse) },
+    'invalid_callback', 'challenge_expired', 'identity_provider_unavailable'),
+  'GET /v1/me': endpoint({ headers: auth, responses: ok(meResponse) }, 'session_invalid'),
+  'GET /v1/me/identities': endpoint({ headers: auth, responses: ok(identitiesResponse) }, 'session_invalid'),
+  'DELETE /v1/me/identities/{id}': endpoint({ params: pathId, headers: proof, responses: noContent },
+    'session_invalid', 'reauth_required', 'not_found', 'last_identity'),
+  'GET /v1/auth/sessions': endpoint({ headers: auth, responses: ok(sessionsResponse) }, 'session_invalid'),
+  'DELETE /v1/auth/session': endpoint({ headers: auth, responses: noContent }, 'session_invalid'),
+  'DELETE /v1/auth/sessions/{id}': endpoint({ params: pathId, headers: auth.extend({ 'x-reauth-proof': token.optional() }), responses: noContent },
+    'session_invalid', 'reauth_required', 'not_found'),
+  'DELETE /v1/auth/sessions': endpoint({ headers: proof, responses: noContent }, 'session_invalid', 'reauth_required'),
+  'GET /v1/wallet': endpoint({ headers: auth, responses: ok(walletResponse) }, 'session_invalid'),
+  'GET /v1/wallet/entries': endpoint({ query: pageQuery, headers: auth, responses: ok(entriesResponse) }, 'session_invalid', 'invalid_cursor'),
+  'GET /v1/usage': endpoint({ query: pageQuery, headers: auth, responses: ok(usageResponse) }, 'session_invalid', 'invalid_cursor'),
+  'POST /v1/chat/completions': endpoint({
+    body: chatRequest, headers: aiHeaders, responses: ok(z.union([chatResponse, z.array(streamEvent)])),
+  }, ...modelErrors),
+  'POST /v1/embeddings': endpoint({ body: embeddingRequest, headers: aiHeaders, responses: ok(embeddingResponse) }, ...modelErrors),
+  'GET /v1/ai/requests/{requestId}': endpoint({ params: z.object({ requestId }), headers: auth, responses: ok(aiRequestResponse) },
+    'session_invalid', 'not_found'),
+  'POST /v1/billing/checkout': endpoint({ headers: auth, body: checkoutRequest, responses: ok(billingUrl) },
+    'invalid_request', 'session_invalid', 'billing_unavailable', 'request_too_large'),
+  'POST /v1/billing/portal': endpoint({ headers: auth, responses: ok(billingUrl) },
+    'session_invalid', 'billing_unavailable', 'not_found'),
+  'POST /v1/billing/webhook': endpoint({
+    headers: z.object({ 'stripe-signature': z.string() }), body: z.string(), responses: ok(stripeResponse),
+  }, 'invalid_signature', 'request_too_large'),
+  'GET /__dev/auth/outbox/{id}': endpoint({ params: pathId, responses: ok(doubleDelivery) }, 'not_found'),
+  'POST /__dev/auth/delivery/{kind}': endpoint({
+    params: senderPath, body: doubleDeliveryConfig, responses: noContent,
+  }, 'invalid_request', 'not_found', 'request_too_large'),
+  'GET /__dev/auth/wechat/authorize': endpoint({ query: stateQuery, responses: ok(stateQuery) }, 'invalid_request', 'not_found'),
+  'POST /__dev/auth/wechat/authorize': endpoint({
+    body: doubleWechatRequest, responses: ok(doubleWechatResponse),
+  }, 'invalid_request', 'not_found', 'request_too_large'),
+  'GET /v1/catalog': endpoint({ responses: ok(catalogResponse) }),
+  'POST /v1/orders': endpoint({ headers: orderCommand, body: orderRequest, responses: ok(orderResponse) },
+    'invalid_request', 'session_invalid', 'quote_changed', 'idempotency_conflict', 'channel_unavailable', 'request_too_large'),
+  'GET /v1/orders': endpoint({ headers: auth, query: pageQuery, responses: ok(ordersResponse) }, 'session_invalid', 'invalid_cursor'),
+  'GET /v1/orders/{id}': endpoint({ headers: auth, params: pathId, responses: ok(orderResponse) }, 'session_invalid', 'not_found'),
+  'POST /v1/orders/{id}/close': endpoint({ headers: auth, params: pathId, responses: ok(orderResponse) },
+    'session_invalid', 'not_found', 'order_state_conflict'),
+  'POST /v1/payments/webhooks/wechat': endpoint({ headers: wechatNotificationHeaders, body: z.string(), responses: noContent },
+    'invalid_signature', 'request_too_large', 'not_found'),
+  'POST /v1/payments/webhooks/stripe': endpoint({
+    headers: z.object({ 'stripe-signature': z.string() }), body: z.string(), responses: ok(stripeResponse),
+  }, 'invalid_signature', 'request_too_large', 'not_found'),
+  'PUT /v1/admin/catalog/products/{id}': endpoint({
+    headers: adminCommand, params: z.object({ id: productId }), body: productRequest, responses: ok(productResponse),
+  }, 'forbidden', 'invalid_request', 'idempotency_conflict', 'state_conflict', 'request_too_large'),
+  'POST /v1/admin/catalog/products/{id}/quotes': endpoint({
+    headers: adminCommand, params: z.object({ id: productId }), body: quoteRequest, responses: ok(versionResponse),
+  }, 'forbidden', 'invalid_request', 'not_found', 'idempotency_conflict', 'version_conflict', 'invalid_policy', 'request_too_large'),
+  'POST /v1/admin/model-rates': endpoint({ headers: adminCommand, body: modelRateRequest, responses: ok(versionResponse) },
+    'forbidden', 'invalid_request', 'idempotency_conflict', 'version_conflict', 'invalid_policy', 'request_too_large'),
+  'POST /v1/admin/credit-grant-policies': endpoint({ headers: adminCommand, body: grantPolicyRequest, responses: ok(versionResponse) },
+    'forbidden', 'invalid_request', 'idempotency_conflict', 'version_conflict', 'request_too_large'),
+  'POST /v1/admin/orders/{id}/refunds': endpoint({
+    headers: adminCommand, params: pathId, body: refundRequest, responses: ok(refundResponse),
+  }, 'forbidden', 'invalid_request', 'not_found', 'idempotency_conflict', 'state_conflict', 'refund_ineligible', 'request_too_large'),
+  'POST /v1/admin/account-merges': endpoint({ headers: adminCommand, body: accountMergeRequest, responses: ok(accountMergeResponse) },
+    'forbidden', 'invalid_request', 'idempotency_conflict', 'merge_ineligible', 'invalid_merge_proof', 'request_too_large'),
+  'GET /v1/admin/reconciliation': endpoint({ headers: admin, query: pageQuery, responses: ok(page(reconciliationItem)) },
+    'forbidden', 'invalid_cursor'),
+  'POST /v1/admin/reconciliation': endpoint({ headers: adminCommand, body: reconciliationRequest, responses: ok(reconciliationScan) },
+    'forbidden', 'invalid_request', 'channel_unavailable', 'idempotency_conflict', 'request_too_large'),
+  'POST /v1/admin/reconciliation/{id}/retry': endpoint({
+    headers: adminCommand, params: pathId, body: refundRequest, responses: ok(reconciliationItem),
+  }, 'forbidden', 'invalid_request', 'idempotency_conflict', 'not_found', 'request_too_large'),
+  'GET /v1/admin/audit': endpoint({ headers: admin, query: pageQuery, responses: ok(auditResponse) }, 'forbidden', 'invalid_cursor'),
+  'POST /__dev/payments/wechat': endpoint({
+    body: doublePaymentControl, responses: { 200: doubleNotification, 204: empty },
+  }, 'invalid_request', 'not_found', 'state_conflict', 'request_too_large'),
+} as const

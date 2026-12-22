@@ -6,12 +6,10 @@ from pydantic import ValidationError as PydanticValidationError
 from PySide6.QtCore import QCoreApplication, QEvent, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
@@ -20,6 +18,9 @@ from PySide6.QtWidgets import (
 )
 
 from ...services.ai_providers import AIProtocol, AIProviderConfig
+from ..dialogs import show_message
+from ..picker import Picker
+from ..design import style_button, style_checkbox, style_input, style_text
 from ..semantic_identity import identify
 from ._card import Card
 
@@ -35,7 +36,6 @@ class ProviderSettingsEditor(QWidget):
         self._loading_provider = False
         self._active_provider_index = 0
 
-        self._llm_card = Card()
         self._llm_title_label = QLabel()
         self._provider_selector_label = QLabel()
         self._provider_key_label = QLabel()
@@ -47,12 +47,12 @@ class ProviderSettingsEditor(QWidget):
         self._embedding_models_label = QLabel()
         self._provider_timeout_label = QLabel()
         self._provider_streaming_label = QLabel()
-        self._provider_selector = QComboBox()
+        self._provider_selector = Picker()
         self._add_provider_button = QPushButton()
         self._remove_provider_button = QPushButton()
         self._provider_key_input = QLineEdit()
         self._provider_name_input = QLineEdit()
-        self._provider_dialect_selector = QComboBox()
+        self._provider_dialect_selector = Picker()
         self._provider_base_url_input = QLineEdit()
         self._provider_api_key_input = QLineEdit()
         self._provider_api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
@@ -64,6 +64,20 @@ class ProviderSettingsEditor(QWidget):
         self._provider_timeout_input.setRange(1, 3600)
         self._provider_timeout_input.setSuffix(" s")
         self._provider_streaming_checkbox = QCheckBox()
+        style_text(self._llm_title_label, "heading")
+        style_button(self._add_provider_button)
+        style_button(self._remove_provider_button, "destructive")
+        style_checkbox(self._provider_streaming_checkbox)
+        for field in (
+            self._provider_key_input,
+            self._provider_name_input,
+            self._provider_base_url_input,
+            self._provider_api_key_input,
+            self._provider_models_input,
+            self._embedding_models_input,
+            self._provider_timeout_input,
+        ):
+            style_input(field)
         self._assign_semantic_identities()
         self._build_ui()
         self._wire_events()
@@ -112,10 +126,7 @@ class ProviderSettingsEditor(QWidget):
         provider_layout.addRow(self._embedding_models_label, self._embedding_models_input)
         provider_layout.addRow(self._provider_timeout_label, self._provider_timeout_input)
         provider_layout.addRow(self._provider_streaming_label, self._provider_streaming_checkbox)
-        self._llm_card.set_content(provider_content)
-
-        layout.addWidget(self._llm_card)
-        layout.addStretch(1)
+        layout.addWidget(Card(provider_content))
 
     def _wire_events(self) -> None:
         self._provider_selector.currentIndexChanged.connect(self._on_provider_changed)
@@ -170,7 +181,8 @@ class ProviderSettingsEditor(QWidget):
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             self._revert_provider_selection()
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("SettingsDialog", "Settings"),
                 str(exc),
@@ -193,7 +205,8 @@ class ProviderSettingsEditor(QWidget):
             self._store_current_provider_fields()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
-            QMessageBox.warning(
+            show_message(
+                "warning",
                 self,
                 QCoreApplication.translate("SettingsDialog", "Settings"),
                 str(exc),

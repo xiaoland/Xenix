@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QFont, QPalette
+from PySide6.QtCore import QEasingCurve, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -16,8 +16,10 @@ from PySide6.QtWidgets import (
 )
 
 from ....services.agent import ChatbotEvent
+from ...design import COLORS, style_button, style_text
 from ...icons import chevron_icon, tool_icon
 from ...markdown_renderer import render_chat_markdown
+from ... import motion
 from ...semantic_identity import identify_repeated_item
 from ..presentation import (
     ArtifactResolver,
@@ -32,6 +34,50 @@ from ..presentation import (
 )
 from .common import UNBOUNDED_WIDGET_WIDTH, _propagate_geometry_change
 from .text import AutoHeightTextBrowser
+
+
+class _DisclosureButton(QToolButton):
+    """Rotate the indicator without delaying the expanded content."""
+
+    def __init__(self, object_name: str) -> None:
+        super().__init__()
+        self.setObjectName(object_name)
+        self.setFixedSize(28, 24)
+        self.setAutoRaise(True)
+        self.setIconSize(QSize(16, 16))
+        self.setIcon(chevron_icon(expanded=False))
+        style_button(self, "quiet", compact=True)
+        self._expanded = False
+        self._angle = 0.0
+        self._turn = QVariantAnimation(self)
+        self._turn.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._turn.valueChanged.connect(self._set_angle)
+
+    def set_expanded(self, expanded: bool, *, animate: bool = False) -> None:
+        if expanded == self._expanded:
+            return
+        self._expanded = expanded
+        self._turn.stop()
+        target = 90.0 if expanded else 0.0
+        ms = motion.duration(self, 120) if animate else 0
+        if ms:
+            self._turn.setDuration(ms)
+            self._turn.setStartValue(self._angle)
+            self._turn.setEndValue(target)
+            self._turn.start()
+        else:
+            self._set_angle(target)
+
+    def _set_angle(self, angle: float) -> None:
+        self._angle = angle
+        # QtAwesome caches icons by options, so limit the shared cache to whole steps.
+        rotation = round(angle / 5) * 5
+        self.setIcon(chevron_icon(expanded=rotation == 90, rotation=rotation % 90))
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._turn.stop()
+        self._set_angle(90.0 if self._expanded else 0.0)
+        super().hideEvent(event)
 
 
 class ToolCallItem(QFrame):
@@ -72,12 +118,7 @@ class ToolCallItem(QFrame):
         self._summary_label.setObjectName("chatToolCallSummary")
         self._summary_label.setWordWrap(True)
 
-        self._chevron_button = QToolButton()
-        self._chevron_button.setObjectName("chatToolCallChevron")
-        self._chevron_button.setFixedSize(28, 24)
-        self._chevron_button.setAutoRaise(True)
-        self._chevron_button.setArrowType(Qt.NoArrow)
-        self._chevron_button.setIconSize(QSize(16, 16))
+        self._chevron_button = _DisclosureButton("chatToolCallChevron")
         self._chevron_button.clicked.connect(self._toggle_detail)
 
         header_layout.addWidget(self._icon_label, 0, Qt.AlignVCenter)
@@ -107,14 +148,14 @@ class ToolCallItem(QFrame):
             role="chat.tool-call.toggle-details",
             item_reference=event.id,
         )
-        self._icon_label.setPixmap(tool_icon(event.icon_key).pixmap(QSize(16, 16)))
+        self._icon_label.setPixmap(tool_icon(event.icon_key).pixmap(QSize(16, 16), self.devicePixelRatioF()))
         self._summary_label.setText(self._summary_text(event))
         has_detail = bool(event.detail_blocks)
         self._chevron_button.setVisible(has_detail)
         self._chevron_button.setEnabled(has_detail)
         if not has_detail:
             self._expanded = False
-        self._chevron_button.setIcon(chevron_icon(expanded=self._expanded))
+        self._chevron_button.set_expanded(self._expanded)
         toggle_label = self.tr("Hide result") if self._expanded else self.tr("Show result")
         self._chevron_button.setToolTip(toggle_label)
         self._chevron_button.setAccessibleName(toggle_label)
@@ -134,6 +175,7 @@ class ToolCallItem(QFrame):
         if not self._event.detail_blocks:
             return
         self._expanded = not self._expanded
+        self._chevron_button.set_expanded(self._expanded, animate=True)
         self.set_event(self._event)
 
     def _handle_link_activated(self, url) -> None:
@@ -180,12 +222,7 @@ class ConnectionRetryItem(QFrame):
         self._summary_label.setObjectName("chatConnectionRetrySummary")
         self._summary_label.setWordWrap(True)
 
-        self._chevron_button = QToolButton()
-        self._chevron_button.setObjectName("chatConnectionRetryChevron")
-        self._chevron_button.setFixedSize(28, 24)
-        self._chevron_button.setAutoRaise(True)
-        self._chevron_button.setArrowType(Qt.NoArrow)
-        self._chevron_button.setIconSize(QSize(16, 16))
+        self._chevron_button = _DisclosureButton("chatConnectionRetryChevron")
         self._chevron_button.clicked.connect(self._toggle_detail)
 
         header_layout.addWidget(self._icon_label, 0, Qt.AlignVCenter)
@@ -212,7 +249,9 @@ class ConnectionRetryItem(QFrame):
             role="chat.connection-retry.toggle-details",
             item_reference=event.id,
         )
-        self._icon_label.setPixmap(tool_icon(event.icon_key).pixmap(QSize(16, 16)))
+        self._icon_label.setPixmap(
+            tool_icon(event.icon_key, color=COLORS.warning).pixmap(QSize(16, 16), self.devicePixelRatioF())
+        )
         detail_blocks = coerce_blocks(event.detail_blocks)
         attempt_number, max_attempts = connection_attempt_counts(detail_blocks)
         self._summary_label.setText(
@@ -226,7 +265,7 @@ class ConnectionRetryItem(QFrame):
         self._chevron_button.setEnabled(has_detail)
         if not has_detail:
             self._expanded = False
-        self._chevron_button.setIcon(chevron_icon(expanded=self._expanded))
+        self._chevron_button.set_expanded(self._expanded)
         toggle_label = self.tr("Hide details") if self._expanded else self.tr("Show details")
         self._chevron_button.setToolTip(toggle_label)
         self._chevron_button.setAccessibleName(toggle_label)
@@ -249,6 +288,7 @@ class ConnectionRetryItem(QFrame):
         if not self._event.detail_blocks:
             return
         self._expanded = not self._expanded
+        self._chevron_button.set_expanded(self._expanded, animate=True)
         self.set_event(self._event)
 
     def _connection_detail_markdown(self, detail_blocks: list[ChatbotBlock]) -> str:
@@ -299,18 +339,7 @@ class UsageOverviewItem(QFrame):
         label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         label.setWordWrap(True)
         label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        label_font = QFont(label.font())
-        if label_font.pointSize() > 0:
-            label_font.setPointSize(max(1, label_font.pointSize() - 1))
-        elif label_font.pixelSize() > 0:
-            label_font.setPixelSize(max(1, label_font.pixelSize() - 2))
-        label.setFont(label_font)
-        label_palette = QPalette(label.palette())
-        label_palette.setColor(
-            QPalette.ColorRole.WindowText,
-            label_palette.color(QPalette.ColorRole.PlaceholderText),
-        )
-        label.setPalette(label_palette)
+        style_text(label, "caption")
 
         layout.addWidget(label, 1)
         self.set_event(event)

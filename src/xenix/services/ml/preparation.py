@@ -55,19 +55,7 @@ def prepare_supervised_split(
     policy = request.evaluation_policy
 
     if normalized_groups is not None:
-        if policy.split_strategy not in _GROUP_SPLIT_STRATEGIES:
-            raise ValidationError(
-                "Grouped training requires a grouped evaluation policy; re-create the training task."
-            )
-        train_positions, holdout_positions = _group_hash_positions(
-            normalized_groups,
-            normalized_target,
-            evaluation_kind=request.evaluation_kind,
-            test_size=policy.test_size,
-            random_state=policy.random_state,
-            snapshot=request.dataset_snapshot,
-            split_strategy=policy.split_strategy,
-        )
+        train_positions, holdout_positions = _group_hash_positions(normalized_groups, normalized_target, request)
         train_groups = normalized_groups.iloc[train_positions].reset_index(drop=True)
         holdout_groups = normalized_groups.iloc[holdout_positions].reset_index(drop=True)
         train_group_values = set(train_groups.tolist())
@@ -82,29 +70,12 @@ def prepare_supervised_split(
         )
         realized_strategy = policy.split_strategy
     else:
-        expected_strategy = _expected_row_strategy(request.evaluation_kind)
-        if policy.split_strategy != expected_strategy:
-            raise ValidationError(
-                f"Evaluation policy declares '{policy.split_strategy}' but this supervised task requires "
-                f"'{expected_strategy}'."
-            )
-        stratify = normalized_target if request.evaluation_kind is EvaluationKind.CLASSIFICATION else None
-        try:
-            train_positions, holdout_positions = train_test_split(
-                positions,
-                test_size=policy.test_size,
-                random_state=policy.random_state,
-                stratify=stratify,
-            )
-        except ValueError as exc:
-            raise ValidationError(
-                f"Evaluation split '{policy.split_strategy}' is infeasible for this target distribution: {exc}"
-            ) from exc
+        train_positions, holdout_positions = _row_split(positions, normalized_target, request)
         train_groups = None
         holdout_groups = None
         group_counts = (None, None, None)
         overlap_count = 0
-        realized_strategy = expected_strategy
+        realized_strategy = policy.split_strategy
 
     train_positions = np.asarray(train_positions, dtype=int)
     holdout_positions = np.asarray(holdout_positions, dtype=int)
@@ -139,6 +110,29 @@ def prepare_supervised_split(
         holdout_positions=holdout_positions,
         split_facts=split_facts,
     )
+
+
+def _row_split(positions: np.ndarray, normalized_target: pd.Series, request: TaskRequestBase) -> tuple[np.ndarray, np.ndarray]:
+    policy = request.evaluation_policy
+    expected_strategy = _expected_row_strategy(request.evaluation_kind)
+    if policy.split_strategy != expected_strategy:
+        raise ValidationError(
+            f"Evaluation policy declares '{policy.split_strategy}' but this supervised task requires "
+            f"'{expected_strategy}'."
+        )
+    stratify = normalized_target if request.evaluation_kind is EvaluationKind.CLASSIFICATION else None
+    try:
+        train_positions, holdout_positions = train_test_split(
+            positions,
+            test_size=policy.test_size,
+            random_state=policy.random_state,
+            stratify=stratify,
+        )
+    except ValueError as exc:
+        raise ValidationError(
+            f"Evaluation split '{policy.split_strategy}' is infeasible for this target distribution: {exc}"
+        ) from exc
+    return train_positions, holdout_positions
 
 
 def build_group_aware_cv(
@@ -285,12 +279,7 @@ def _canonical_group_value(value: Any) -> str:
 def _group_hash_positions(
     groups: pd.Series,
     target: pd.Series,
-    *,
-    evaluation_kind: EvaluationKind,
-    test_size: float,
-    random_state: int,
-    snapshot: DatasetSnapshotFact,
-    split_strategy: str = "group_hash_holdout.v1",
+    request: TaskRequestBase,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Deterministic group-safe holdout split.
 
@@ -300,6 +289,13 @@ def _group_hash_positions(
     group is never assigned to holdout so at least one group always remains in
     training.
     """
+    policy = request.evaluation_policy
+    split_strategy = policy.split_strategy
+    if split_strategy not in _GROUP_SPLIT_STRATEGIES:
+        raise ValidationError(
+            "Grouped training requires a grouped evaluation policy; re-create the training task."
+        )
+    snapshot = request.dataset_snapshot
     unique_groups = groups.drop_duplicates().tolist()
     if len(unique_groups) < 2:
         raise ValidationError("Group-safe evaluation requires at least two distinct groups.")
@@ -313,10 +309,10 @@ def _group_hash_positions(
     ordered_groups = sorted(
         unique_groups,
         key=lambda value: hashlib.sha256(
-            f"{split_strategy}|{random_state}|{split_seed}|{value}".encode("utf-8")
+            f"{split_strategy}|{policy.random_state}|{split_seed}|{value}".encode("utf-8")
         ).hexdigest(),
     )
-    target_rows = max(1, round(len(groups.index) * test_size))
+    target_rows = max(1, round(len(groups.index) * policy.test_size))
     cumulative = 0
     candidates: list[tuple[int, int]] = []
     counts = groups.value_counts(dropna=False).to_dict()
@@ -328,7 +324,7 @@ def _group_hash_positions(
     holdout_mask = groups.isin(holdout_groups).to_numpy(dtype=bool)
     holdout_positions = np.flatnonzero(holdout_mask)
     train_positions = np.flatnonzero(~holdout_mask)
-    _validate_target_credibility(target, train_positions, holdout_positions, evaluation_kind)
+    _validate_target_credibility(target, train_positions, holdout_positions, request.evaluation_kind)
     return train_positions, holdout_positions
 
 

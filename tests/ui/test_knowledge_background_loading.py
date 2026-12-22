@@ -6,7 +6,6 @@ import pytest
 from PySide6.QtCore import QTimer
 
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
-from xenix.services.knowledge_task_query import KnowledgeTaskSummary
 from xenix.services.knowledge_workspace_service import (
     KnowledgeWorkspaceDocuments,
     KnowledgeWorkspaceDocumentsState,
@@ -79,7 +78,7 @@ def test_knowledge_window_dismissal_does_not_join_background_reads(qtbot, surfac
         if surface == "queue":
             return []
         return KnowledgeWorkspaceStatus(
-            KnowledgeTaskSummary(0, 0, 0),
+            False,
             PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "not_installed"),
             _overview(111 if len(calls) == 1 else 222),
         )
@@ -89,11 +88,10 @@ def test_knowledge_window_dismissal_does_not_join_background_reads(qtbot, surfac
             load_status=load,
             load_documents=lambda: KnowledgeWorkspaceDocuments(KnowledgeWorkspaceDocumentsState.EMPTY, ()),
         )
-        dialog = KnowledgeWorkspaceDialog(import_service=None, workspace_service=service)
+        dialog = KnowledgeWorkspaceDialog(actions=None, workspace_service=service)
     else:
         dialog = KnowledgeTaskQueueDialog(
-            task_query=SimpleNamespace(list_tasks=load), import_service=None,
-            derivation_service=None, index_service=None,
+            task_query=SimpleNamespace(list_tasks=load), actions=None,
         )
     qtbot.addWidget(dialog)
     try:
@@ -116,4 +114,32 @@ def test_knowledge_window_dismissal_does_not_join_background_reads(qtbot, surfac
             assert dialog._last_status.indexes.unit_count == 222
     finally:
         release.set()
+        dialog.shutdown()
+
+
+def test_knowledge_queue_displays_failure_and_recovers_to_empty(qtbot, monkeypatch):
+    from xenix.ui.knowledge_workspace import task_queue_dialog
+
+    responses = iter([RuntimeError("status unavailable"), []])
+
+    def load():
+        result = next(responses)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(task_queue_dialog, "report_exception", lambda _error: None)
+    dialog = KnowledgeTaskQueueDialog(
+        task_query=SimpleNamespace(list_tasks=load), actions=None,
+    )
+    qtbot.addWidget(dialog)
+    try:
+        dialog.show()
+        qtbot.waitUntil(dialog._refresh_button.isVisible)
+        assert "could not be loaded" in dialog._notice.text()
+        assert not dialog._table.isVisible()
+        dialog._refresh_button.click()
+        qtbot.waitUntil(lambda: "No Knowledge tasks yet." == dialog._notice.text())
+        assert not dialog._refresh_button.isVisible() and not dialog._retry_button.isVisible()
+    finally:
         dialog.shutdown()

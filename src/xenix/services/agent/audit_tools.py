@@ -1,11 +1,11 @@
 """Public audit tools: read domain evidence and append attributed interpretations."""
 
-from typing import Any
-
 from pydantic import Field
+from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session
 
-from ..audit_contracts import AuditReference, AuditScope, ExplanationText
-from ..audit_service import AuditExplanationService, AuditQueryService
+from ..audit_contracts import AuditReference, OutputFilter, ThreadScope
+from ..audit_service import AuditExplanationService, AuditQueryService, ResultInterpretation
 from ..llm.tool_protocol import AgentTool, ToolExecutionContext, ToolSuccess
 from ..llm.tool_registry import AgentToolRegistry
 from .tool_inputs import AgentToolInput
@@ -23,20 +23,20 @@ class AuditInspectInput(AgentToolInput):
 
 class AuditExplainInput(AgentToolInput):
     reference: AuditReference
-    explanation: ExplanationText = Field(
+    explanation: ResultInterpretation = Field(
         description="Explain observed results in business language, cite the evidence, and state limitations and useful checks. Do not claim the explanation is system-verified."
     )
     evidence: list[AuditReference] = Field(min_length=1)
 
 
-def register_audit_tools(registry: AgentToolRegistry, session_factory: Any) -> None:
+def register_audit_tools(registry: AgentToolRegistry, session_factory: sessionmaker[Session]) -> None:
     query = AuditQueryService(session_factory)
     writer = AuditExplanationService(session_factory)
 
     def list_outputs(arguments: AuditListInput, context: ToolExecutionContext) -> ToolSuccess:
         items = query.list_outputs(
-            AuditScope(thread_id=context.thread_id),
-            search=arguments.search,
+            ThreadScope(context.thread_id),
+            filters=OutputFilter(search=arguments.search),
             limit=arguments.limit + 1,
             offset=arguments.offset,
         )

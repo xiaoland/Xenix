@@ -1,31 +1,16 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import shutil
 import stat
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from tests.support.paths import PROJECT_ROOT
-
-
-ROOT = PROJECT_ROOT
-SCRIPT = ROOT / "scripts" / "build_knowledge_ocr_runtime.py"
-
-
-def _build_module():
-    name = "xenix_knowledge_ocr_build_for_test"
-    spec = importlib.util.spec_from_file_location(name, SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from scripts import knowledge_ocr_artifact as artifact
+from scripts import knowledge_ocr_native as native
 
 
 def _write(path: Path, data: bytes) -> Path:
@@ -42,8 +27,8 @@ def _lock() -> SimpleNamespace:
     )
 
 
-def _runtime(build, root: Path, *, worker: bytes = b"worker") -> Path:
-    runtime = root / build.RUNTIME_DIRECTORY
+def _runtime(root: Path, *, worker: bytes = b"worker") -> Path:
+    runtime = root / artifact.RUNTIME_DIRECTORY
     _write(runtime / "xenix-ocr.exe", worker)
     _write(runtime / "dependency.dll", b"dependency")
     _write(runtime / "models/detection/inference.yml", b"detection")
@@ -54,22 +39,20 @@ def _runtime(build, root: Path, *, worker: bytes = b"worker") -> Path:
         "runtime_id": "runtime-id",
         "model_pack_id": "model-pack-id",
         "files": [
-            build._file_entry(path, runtime)
+            artifact.manifest_entry(path, runtime)
             for path in sorted(runtime.rglob("*"))
             if path.is_file()
         ],
     }
-    (runtime / build.RUNTIME_MANIFEST_NAME).write_text(
+    (runtime / artifact.RUNTIME_MANIFEST_NAME).write_text(
         json.dumps(manifest), encoding="utf-8", newline="\n"
     )
     return runtime
 
 
 def test_staged_runtime_excludes_pipeline_config_and_preserves_manifest_contract(
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    build = _build_module()
     work = tmp_path / "work"
     source = work / "PaddleOCR"
     _write(source / "LICENSE", b"paddle license")
@@ -82,8 +65,7 @@ def test_staged_runtime_excludes_pipeline_config_and_preserves_manifest_contract
         b"nlohmann license",
     )
     native_root = tmp_path / "native"
-    _write(native_root / "THIRD_PARTY_NOTICES.txt", b"notices")
-    monkeypatch.setattr(build, "NATIVE_ROOT", native_root)
+    notices = _write(native_root / "THIRD_PARTY_NOTICES.txt", b"notices")
 
     worker = _write(tmp_path / "xenix-ocr.exe", b"worker")
     vcomp = _write(tmp_path / "vcomp140.dll", b"vcomp")
@@ -107,25 +89,17 @@ def test_staged_runtime_excludes_pipeline_config_and_preserves_manifest_contract
         ),
     )
 
-    runtime = build._stage_runtime(
-        lock,
-        work=work,
-        source=source,
-        worker=worker,
-        paddle_root=paddle_root,
-        opencv_root=opencv_root,
-        detection_model=detection_model,
-        recognition_model=recognition_model,
-        vcomp140=vcomp,
-    )
+    inputs = native.ExtractedInputs(paddle_root, opencv_root, detection_model, recognition_model)
+    built = native.NativeRuntimeBuild(work, source, inputs, worker, vcomp)
+    runtime = artifact.stage_runtime(lock, built, notices)
 
-    assert not (runtime / build.PIPELINE_CONFIG_NAME).exists()
+    assert not (runtime / artifact.PIPELINE_CONFIG_NAME).exists()
     manifest = json.loads(
-        (runtime / build.RUNTIME_MANIFEST_NAME).read_text(encoding="utf-8")
+        (runtime / artifact.RUNTIME_MANIFEST_NAME).read_text(encoding="utf-8")
     )
     assert manifest["schema_version"] == 1
     assert manifest["protocol_version"] == 2
-    assert build.PIPELINE_CONFIG_NAME not in {
+    assert artifact.PIPELINE_CONFIG_NAME not in {
         entry["path"] for entry in manifest["files"]
     }
 
@@ -134,9 +108,8 @@ def test_consumer_archive_runs_from_foreign_cwd_after_source_removal(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    build = _build_module()
-    runtime = _runtime(build, tmp_path / "stage")
-    archive = build.write_content_addressed_archive(
+    runtime = _runtime(tmp_path / "stage")
+    archive = artifact.write_content_addressed_archive(
         runtime,
         tmp_path / "output",
         runtime_id="runtime-id",
@@ -149,19 +122,19 @@ def test_consumer_archive_runs_from_foreign_cwd_after_source_removal(
     def verify(staged_runtime: Path, golden_image: Path, *, cwd: Path) -> None:
         assert not source.exists()
         assert cwd != staged_runtime
-        assert (cwd / build.PIPELINE_CONFIG_NAME).read_text(encoding="utf-8") == (
+        assert (cwd / artifact.PIPELINE_CONFIG_NAME).read_text(encoding="utf-8") == (
             "invalid_pipeline_config: true\n"
         )
         observed.append((staged_runtime, golden_image, cwd))
 
-    monkeypatch.setattr(build, "verify_runtime", verify)
+    monkeypatch.setattr(artifact, "verify_runtime", verify)
     golden = tmp_path / "golden.png"
-    build.verify_consumer_archive(
+    artifact.verify_consumer_archive(
         archive,
         golden,
         tmp_path / "verification",
         _lock(),
-        unavailable_source=source,
+        provenance=artifact.BuildProvenance(source, "build-nonce"),
     )
 
     assert len(observed) == 1
@@ -172,17 +145,16 @@ def test_consumer_archive_runs_from_foreign_cwd_after_source_removal(
 
 
 def test_consumer_archive_rejects_pipeline_config_member(tmp_path: Path) -> None:
-    build = _build_module()
-    runtime = _runtime(build, tmp_path / "stage")
-    _write(runtime / build.PIPELINE_CONFIG_NAME, b"pipeline_name: OCR\n")
-    archive = build.write_content_addressed_archive(
+    runtime = _runtime(tmp_path / "stage")
+    _write(runtime / artifact.PIPELINE_CONFIG_NAME, b"pipeline_name: OCR\n")
+    archive = artifact.write_content_addressed_archive(
         runtime,
         tmp_path / "output",
         runtime_id="runtime-id",
     )
 
     with pytest.raises(RuntimeError, match="must not contain a pipeline config"):
-        build.verify_consumer_archive(
+        artifact.verify_consumer_archive(
             archive,
             tmp_path / "golden.png",
             tmp_path / "verification",
@@ -202,12 +174,11 @@ def test_binary_provenance_scan_rejects_build_markers(
     tmp_path: Path,
     payload: bytes,
 ) -> None:
-    build = _build_module()
-    runtime = tmp_path / build.RUNTIME_DIRECTORY
+    runtime = tmp_path / artifact.RUNTIME_DIRECTORY
     _write(runtime / "xenix-ocr.exe", b"prefix" + payload + b"suffix")
 
     with pytest.raises(RuntimeError, match="forbidden build provenance"):
-        build._verify_runtime_binary_provenance(runtime, ("builder-nonce-123",))
+        artifact._verify_runtime_binary_provenance(runtime, ("builder-nonce-123",))
 
 
 class _OpenCvProcess:
@@ -233,23 +204,21 @@ class _OpenCvProcess:
 
 
 def test_opencv_root_requires_the_build_sdk_members(tmp_path: Path) -> None:
-    build = _build_module()
     stage = tmp_path / "stage"
     root = stage / "opencv" / "build"
     _write(root / "x64/vc16/lib/OpenCVConfig.cmake", b"config")
     _write(root / "x64/vc16/lib/opencv_world470.lib", b"library")
     _write(root / "x64/vc16/bin/opencv_world470.dll", b"dll")
 
-    assert build._opencv_root(stage) == root
+    assert native._opencv_root(stage) == root
 
 
 def test_remove_tree_clears_a_generated_read_only_file(tmp_path: Path) -> None:
-    build = _build_module()
     generated = tmp_path / "PaddleOCR"
     locked = _write(generated / ".git/objects/pack/locked.idx", b"index")
     locked.chmod(stat.S_IREAD)
 
-    build._remove_tree(generated)
+    native.remove_tree(generated)
 
     assert not generated.exists()
 
@@ -258,13 +227,12 @@ def test_opencv_extractor_accepts_a_normally_completed_sdk(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    build = _build_module()
     process = _OpenCvProcess(returncode=0)
     root = tmp_path / "opencv-sdk"
-    monkeypatch.setattr(build.subprocess, "Popen", lambda _command: process)
-    monkeypatch.setattr(build, "_opencv_root", lambda _stage: root)
+    monkeypatch.setattr(native.subprocess, "Popen", lambda _command: process)
+    monkeypatch.setattr(native, "_opencv_root", lambda _stage: root)
 
-    assert build._extract_opencv(tmp_path / "opencv.exe", tmp_path / "stage") == root
+    assert native._extract_opencv(tmp_path / "opencv.exe", tmp_path / "stage") == root
     assert not process.terminated
     assert not process.killed
 
@@ -273,15 +241,14 @@ def test_opencv_extractor_stops_a_completed_but_nonexiting_sdk(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    build = _build_module()
     process = _OpenCvProcess(returncode=None)
     root = tmp_path / "opencv-sdk"
     timestamps = iter((0.0, 0.0, 1.0, 2.0))
-    monkeypatch.setattr(build.subprocess, "Popen", lambda _command: process)
-    monkeypatch.setattr(build, "_opencv_root", lambda _stage: root)
-    monkeypatch.setattr(build.time, "monotonic", lambda: next(timestamps))
-    monkeypatch.setattr(build.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(native.subprocess, "Popen", lambda _command: process)
+    monkeypatch.setattr(native, "_opencv_root", lambda _stage: root)
+    monkeypatch.setattr(native.time, "monotonic", lambda: next(timestamps))
+    monkeypatch.setattr(native.time, "sleep", lambda _seconds: None)
 
-    assert build._extract_opencv(tmp_path / "opencv.exe", tmp_path / "stage") == root
+    assert native._extract_opencv(tmp_path / "opencv.exe", tmp_path / "stage") == root
     assert process.terminated
     assert not process.killed

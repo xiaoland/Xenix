@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 from sqlalchemy.orm import sessionmaker
@@ -13,7 +13,7 @@ from .knowledge_vector_store import (
     LanceKnowledgeVectorStore,
 )
 from .storage.models import KnowledgeVectorGenerationRow
-from .storage.repositories.knowledge import KnowledgeRepository
+from .storage.repositories.knowledge_index import KnowledgeIndexRepository
 from .vector_runtime import ensure_vector_runtime
 
 _DEFAULT_STALE_STAGING_SECONDS = 24 * 60 * 60
@@ -49,7 +49,7 @@ class KnowledgeStorageMaintenance:
         self._vector_store = vector_store
         self._stale_staging_seconds = stale_staging_seconds
         self._clock = clock
-        self._repository = KnowledgeRepository()
+        self._repository = KnowledgeIndexRepository()
 
     def cleanup(self) -> KnowledgeStorageCleanupResult:
         """Remove only projections whose vector ownership can be proven locally."""
@@ -65,7 +65,7 @@ class KnowledgeStorageMaintenance:
             retained = 0
 
             for row in rows:
-                state = self._inspect(row)
+                state = self._vector_store.inspect_generation(row)
                 if state is KnowledgeVectorGenerationState.USABLE:
                     healthy += 1
                     continue
@@ -91,28 +91,7 @@ class KnowledgeStorageMaintenance:
                 self._delete_metadata(row.id)
                 corrupt_deleted += 1
 
-            # A metadata row only protects its directory from orphan quarantine
-            # when its stored relative_path is self-consistent (indexes/<row.id>).
-            # A row whose path disagrees with its own id cannot be proven to own
-            # those bytes, so that directory stays eligible for quarantine.
-            referenced_paths = {
-                row.relative_path
-                for row in self._list_metadata()
-                if row.relative_path == f"indexes/{row.id}"
-            }
-            orphan_count = 0
-            for relative_path in self._vector_store.list_definite_generation_paths():
-                if relative_path in referenced_paths:
-                    continue
-                generation_id = relative_path.removeprefix("indexes/")
-                try:
-                    self._vector_store.quarantine_generation(
-                        relative_path,
-                        expected_generation_id=generation_id,
-                    )
-                except KnowledgeVectorStoreError:
-                    continue
-                orphan_count += 1
+            orphan_count = self._quarantine_orphans()
 
             stale_tokens = self._vector_store.quarantine_stale_vector_staging(
                 stale_before=self._clock() - self._stale_staging_seconds
@@ -135,6 +114,31 @@ class KnowledgeStorageMaintenance:
                 trash_remaining=trash_remaining,
             )
 
+    def _quarantine_orphans(
+        self,
+    ) -> int:
+        # A metadata row only protects its directory from orphan quarantine
+        # when its stored relative_path is self-consistent (indexes/<row.id>).
+        # A row whose path disagrees with its own id cannot be proven to own
+        # those bytes, so that directory stays eligible for quarantine.
+        referenced_paths = {
+            row.relative_path for row in self._list_metadata() if row.relative_path == f"indexes/{row.id}"
+        }
+        orphan_count = 0
+        for relative_path in self._vector_store.list_definite_generation_paths():
+            if relative_path in referenced_paths:
+                continue
+            generation_id = relative_path.removeprefix("indexes/")
+            try:
+                self._vector_store.quarantine_generation(
+                    relative_path,
+                    expected_generation_id=generation_id,
+                )
+            except KnowledgeVectorStoreError:
+                continue
+            orphan_count += 1
+        return orphan_count
+
     def _list_metadata(self) -> list[KnowledgeVectorGenerationRow]:
         with self._session_factory() as session:
             return self._repository.list_all_vector_generations(session)
@@ -143,18 +147,3 @@ class KnowledgeStorageMaintenance:
         with self._session_factory() as session:
             self._repository.delete_vector_generation(session, generation_id)
             session.commit()
-
-    def _inspect(
-        self,
-        row: KnowledgeVectorGenerationRow,
-    ) -> KnowledgeVectorGenerationState:
-        if row.distance_metric != "cosine":
-            return KnowledgeVectorGenerationState.CORRUPT
-        return self._vector_store.inspect_generation(
-            row.relative_path,
-            expected_generation_id=row.id,
-            expected_corpus_fingerprint=row.corpus_fingerprint,
-            expected_profile_fingerprint=row.profile_fingerprint,
-            expected_count=row.unit_count,
-            expected_dimensions=row.dimensions,
-        )

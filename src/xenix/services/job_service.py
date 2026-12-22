@@ -6,10 +6,12 @@ from datetime import datetime
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, col, select
 
+from .audit_contracts import CatalogScope, JobScope, ThreadScope
+from .job_scheduler import JobActions, JobCapabilities
 from .job_status import knowledge_job_status, ml_job_status
+from .knowledge_ocr_preparation import OCR_ERRORS, KnowledgeOcrPreparation
 from .knowledge_task_query import KnowledgeTaskQueryService
-from .storage.models import ConversationThreadRow, DatasetRow, JobDomain, JobStatus, MLTaskRow
-from .audit_contracts import AuditScope
+from .storage.models import ConversationThreadRow, DatasetRow, JobDomain, JobRow, JobStatus, MLTaskRow
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,11 @@ class JobItem:
     thread_title: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    error_code: str | None = None
+
+    def available_actions(self, scheduler: JobActions) -> JobCapabilities:
+        """只展示调度器和当前列表快照均允许的操作，防止已更新的操作出现在旧详情上。"""
+        return scheduler.capabilities(self.domain, self.raw_reference).for_status(self.status)
 
     @property
     def active(self) -> bool:
@@ -57,19 +64,19 @@ class JobQueryService:
         status: JobStatus | str | None = None,
         search: str = "",
         limit: int = 200,
-        scope: AuditScope | None = None,
+        scope: JobScope = CatalogScope.ALL,
     ) -> list[JobItem]:
-        if scope is not None and not scope.all_threads and scope.thread_id is None:
+        """默认返回全局任务，含知识库和无来源记录。引用其他会话的成果不会转移发起任务。"""
+        if scope is CatalogScope.EMPTY:
             return []
         bounded_limit = max(1, int(limit))
+        thread_id = scope.thread_id if isinstance(scope, ThreadScope) else None
         jobs: list[JobItem] = []
-        if domain in {None, JobDomain.KNOWLEDGE}:
+        if thread_id is None and domain in {None, JobDomain.KNOWLEDGE}:
             jobs.extend(self._knowledge_jobs())
         if domain in {None, JobDomain.ML}:
-            jobs.extend(self._ml_jobs())
+            jobs.extend(self._ml_jobs(thread_id))
 
-        if scope is not None and not scope.all_threads:
-            jobs = [job for job in jobs if job.thread_id == scope.thread_id]
         normalized_search = search.strip().casefold()
         if status is not None:
             jobs = [job for job in jobs if job.status == status]
@@ -84,10 +91,10 @@ class JobQueryService:
         return jobs[:bounded_limit]
 
     def _knowledge_jobs(self) -> list[JobItem]:
-        return [
+        items = [
             JobItem(
                 reference=f"knowledge:{task.reference}",
-                raw_reference=(task.import_id if task.kind == "import" else task.owner_id),
+                raw_reference=task.job_reference,
                 domain=JobDomain.KNOWLEDGE,
                 kind=task.kind,
                 target=task.target,
@@ -95,28 +102,42 @@ class JobQueryService:
                 phase=task.phase,
                 updated_at=task.updated_at,
                 error_summary=task.error_summary or task.error_code,
+                error_code=task.error_code,
             )
             for task in self._knowledge_tasks.list_tasks(limit=None)
         ]
-
-    def _ml_jobs(self) -> list[JobItem]:
         with self._session_factory() as session:
-            tasks = list(
-                session.exec(
-                    select(MLTaskRow)
-                    .order_by(col(MLTaskRow.updated_at).desc(), col(MLTaskRow.id).desc())
-                )
-            )
-            threads = {row.id: row.title for row in session.exec(select(ConversationThreadRow))}
-            dataset_ids = {task.dataset_id for task in tasks if task.dataset_id}
-            datasets = (
-                {
-                    row.id: row.name
-                    for row in session.exec(select(DatasetRow).where(col(DatasetRow.id).in_(dataset_ids)))
-                }
-                if dataset_ids
-                else {}
-            )
+            preparations = session.exec(select(JobRow).where(
+                JobRow.domain == JobDomain.KNOWLEDGE, JobRow.kind == KnowledgeOcrPreparation.kind,
+            ))
+            for job in preparations:
+                items.append(JobItem(
+                    reference=f"knowledge:ocr:{job.reference}",
+                    raw_reference=job.reference,
+                    domain=job.domain,
+                    kind=job.kind,
+                    target="OCR",
+                    status=job.status,
+                    phase=job.phase,
+                    updated_at=job.updated_at,
+                    error_summary=OCR_ERRORS.get(job.error_summary or ""),
+                    error_code=job.error_summary,
+                    started_at=job.started_at,
+                    finished_at=job.finished_at,
+                ))
+        return items
+
+    def _ml_jobs(self, thread_id: int | None) -> list[JobItem]:
+        statement = (
+            select(MLTaskRow, col(ConversationThreadRow.id), col(ConversationThreadRow.title), col(DatasetRow.name))
+            .select_from(MLTaskRow)
+            .outerjoin(ConversationThreadRow, col(ConversationThreadRow.id) == col(MLTaskRow.origin_thread_id))
+            .outerjoin(DatasetRow, col(DatasetRow.id) == col(MLTaskRow.dataset_id))
+        )
+        if thread_id is not None:
+            statement = statement.where(MLTaskRow.origin_thread_id == thread_id)
+        with self._session_factory() as session:
+            rows = session.exec(statement).all()
 
         return [
             JobItem(
@@ -125,16 +146,19 @@ class JobQueryService:
                 domain=JobDomain.ML,
                 kind=task.task_type.value,
                 target=(
-                    datasets.get(task.dataset_id, str(task.dataset_id)) if task.dataset_id is not None else str(task.project_id)
+                    dataset_name if dataset_name is not None
+                    else str(task.dataset_id if task.dataset_id is not None else task.project_id)
                 ),
                 status=ml_job_status(task.status.value),
                 phase=task.status.value,
                 updated_at=task.updated_at,
                 error_summary=task.error_summary,
-                thread_id=task.origin_thread_id, thread_title=(threads.get(task.origin_thread_id) or f"#{task.origin_thread_id}") if task.origin_thread_id in threads else None,
-                started_at=task.started_at, finished_at=task.finished_at,
+                thread_id=task.origin_thread_id,
+                thread_title=(title or f"#{owner_id}") if owner_id is not None else None,
+                started_at=task.started_at,
+                finished_at=task.finished_at,
             )
-            for task in tasks
+            for task, owner_id, title, dataset_name in rows
         ]
 
 

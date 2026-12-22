@@ -6,9 +6,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from ..storage.models import ProblemKind
+from .column_roles import ColumnRoleBinding as ColumnRoleBinding, ColumnRoleKind as ColumnRoleKind
+from .evaluation_policy import EvaluationKind as EvaluationKind
 
 if TYPE_CHECKING:
     from .contracts import (
@@ -44,27 +46,10 @@ class ModelTaskKind(StrEnum):
     RETRIEVER = "retriever"
 
 
-class EvaluationKind(StrEnum):
-    REGRESSION = "regression"
-    CLASSIFICATION = "classification"
-    RANKING = "ranking"
-    SUMMARY = "summary"
-    NONE = "none"
-    FORECASTING = "forecasting"
-    TEXT_CLUSTERING = "text_clustering"
-    TOPIC_MODELING = "topic_modeling"
-    RETRIEVAL = "retrieval"
-
-
 class ApplyMode(StrEnum):
     NONE = "none"
     ROWS = "rows"
     FUTURE_HORIZON = "future_horizon"
-
-
-class ColumnRoleKind(StrEnum):
-    SINGLE_COLUMN = "single_column"
-    MANY_COLUMNS = "many_columns"
 
 
 _MODEL_KEY_SEGMENT = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
@@ -99,14 +84,6 @@ class ModelRoleDefinition(_CatalogDeclaration):
         if not value.strip():
             raise ValueError("Role name must not be blank.")
         return value
-
-
-class ColumnRoleBinding(BaseModel):
-    role: str
-    columns: list[str] = Field(default_factory=list)
-    role_kind: ColumnRoleKind | None = None
-    required: bool = True
-    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class ModelRoleSchema(_CatalogDeclaration):

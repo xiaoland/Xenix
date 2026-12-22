@@ -12,6 +12,7 @@ from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
 
 class _SettingsWindow(QWidget):
     agent_settings_saved = Signal()
+    interactive_answers_changed = Signal()
     software_update_requested = Signal()
 
     def __init__(self, parent: QWidget) -> None:
@@ -60,26 +61,6 @@ class _KnowledgeWindow(QWidget):
         super().changeEvent(event)
 
 
-class _AuditWindow(QWidget):
-    task_requested = Signal(int)
-    thread_requested = Signal(int)
-    artifact_requested = Signal(str)
-
-    def shutdown(self):
-        self.close()
-
-    def __init__(self, parent: QWidget, thread_id: str) -> None:
-        super().__init__(parent)
-        self.thread_ids = [thread_id]
-        self.retranslate_calls = 0
-
-    def set_thread_id(self, thread_id: str) -> None:
-        self.thread_ids.append(thread_id)
-
-    def retranslate_ui(self) -> None:
-        self.retranslate_calls += 1
-
-
 class _UpdateController(QWidget):
     operation_active_changed = Signal(bool)
 
@@ -110,7 +91,6 @@ def test_lazily_creates_windows_wires_updates_and_preserves_parent(qtbot: QtBot)
     qtbot.addWidget(owner)
     settings: list[_SettingsWindow] = []
     knowledge: list[_KnowledgeWindow] = []
-    dataset_audits: list[_AuditWindow] = []
     update = _UpdateController()
     coordinator = AuxiliaryWindowCoordinator(
         owner,
@@ -118,10 +98,6 @@ def test_lazily_creates_windows_wires_updates_and_preserves_parent(qtbot: QtBot)
         knowledge_factory=lambda parent, open_settings: knowledge.append(
             _KnowledgeWindow(parent, open_settings)
         ) or knowledge[-1],
-        audit_center_factory=lambda parent, thread_id: dataset_audits.append(
-            _AuditWindow(parent, thread_id)
-        )
-        or dataset_audits[-1],
         update_controller=update,  # type: ignore[arg-type]
     )
     saved: list[None] = []
@@ -130,10 +106,6 @@ def test_lazily_creates_windows_wires_updates_and_preserves_parent(qtbot: QtBot)
     coordinator.show_settings()
     coordinator.show_settings(tab=SettingsTab.KNOWLEDGE_BASE)
     coordinator.show_knowledge()
-    coordinator.set_thread_id(102)
-    coordinator.show_audit()
-    coordinator.set_thread_id(103)
-    coordinator.show_audit()
 
     assert len(settings) == 1
     assert settings[0].parent() is owner
@@ -141,9 +113,6 @@ def test_lazily_creates_windows_wires_updates_and_preserves_parent(qtbot: QtBot)
     assert settings[0].update_active == [False]
     assert len(knowledge) == 1
     assert knowledge[0].parent() is owner
-    assert len(dataset_audits) == 1
-    assert dataset_audits[0].parent() is owner
-    assert dataset_audits[0].thread_ids == [102, 103]
     settings[0].agent_settings_saved.emit()
     settings[0].software_update_requested.emit()
     assert saved == [None]

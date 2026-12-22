@@ -4,22 +4,23 @@ from typing import TYPE_CHECKING, Protocol
 
 from sqlmodel import Session, col, select
 
-from .job_scheduler import JobCapabilities, JobOutcome
+from .job_scheduler import JobCapabilities, JobDependency, JobOutcome
 from .job_status import knowledge_job_status
 from .storage.models import JobDomain, JobRow, JobStatus, utc_now
 
 if TYPE_CHECKING:
-    from .knowledge_derivation_service import KnowledgeDerivationService
-    from .knowledge_import_service import KnowledgeImportService
     from .knowledge_index_service import KnowledgeIndexService
+    from .knowledge_import_service import KnowledgeImportService
 
 
 class KnowledgeJobService(Protocol):
+    """重启时由领域列出应重排的编号。run_unit 暂停时交回依赖，完成后才读取领域终态。"""
+
     def recover_pending(self) -> list[int]: ...
 
-    def run_unit(self, reference: int) -> None: ...
+    def run_unit(self, reference: int, /) -> JobDependency | None: ...
 
-    def job_outcome(self, reference: int) -> tuple[str, str | None]: ...
+    def job_outcome(self, reference: int, /) -> tuple[str, str | None]: ...
 
 
 def _reconcile(
@@ -96,10 +97,15 @@ class _KnowledgeHandler:
             kind=self.kind,
         )
 
-    def run(self, job: JobRow) -> JobOutcome:
-        self._service.run_unit(job.reference)
+    def run(self, job: JobRow) -> JobOutcome | JobDependency:
+        dependency = self._execute(job)
+        if dependency is not None:
+            return dependency
         status, summary = self._service.job_outcome(job.reference)
         return JobOutcome(knowledge_job_status(status), summary)
+
+    def _execute(self, job: JobRow) -> JobDependency | None:
+        return self._service.run_unit(job.reference)
 
     def request_cancel(self, job: JobRow) -> None:
         """Only handlers with a cancellable phase override this command."""
@@ -118,17 +124,36 @@ class KnowledgeImportHandler(_KnowledgeHandler):
 
     def __init__(self, service: "KnowledgeImportService") -> None:
         super().__init__(service)
-        self._cancel = service.cancel_unit
+        self._imports = service
+
+    def _execute(self, job: JobRow) -> JobDependency | None:
+        dependency = JobDependency.for_job(job)
+        if dependency is None:
+            return self._imports.run_unit(job.reference)
+        return self._imports.run_import(job.reference, dependency)
 
     def request_cancel(self, job: JobRow) -> None:
-        self._cancel(job.reference)
+        self._imports.cancel_unit(job.reference)
+
+    def capabilities(self, job: JobRow) -> JobCapabilities:
+        dependency = JobDependency.for_job(job)
+        if dependency is None:
+            return super().capabilities(job)
+        preparation = self._imports.ocr_preparation
+        return JobCapabilities(
+            can_cancel=job.status in {JobStatus.QUEUED, JobStatus.RUNNING},
+            can_retry=job.status in {JobStatus.FAILED, JobStatus.CANCELLED}
+            and preparation is not None
+            and bool(preparation.retryable_imports(dependency, import_id=job.reference)),
+            can_view_log=True,
+        )
+
+    def retry(self, job: JobRow) -> None:
+        self._imports.retry_import(job.reference)
 
 
 class KnowledgeDerivationHandler(_KnowledgeHandler):
     kind = "content_preparation"
-
-    def __init__(self, service: "KnowledgeDerivationService") -> None:
-        super().__init__(service)
 
 
 class KnowledgeIndexHandler(_KnowledgeHandler):

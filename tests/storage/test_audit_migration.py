@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import inspect
 from sqlmodel import Session, create_engine
 
-from xenix.services.storage.migrations import get_user_version, migrate_v28_to_v29, run_migrations
+from xenix.services.storage.migrations import get_user_version, migrate_v28_to_v29
 from xenix.services.storage.models import MLTaskRow, MLTaskStatus
 
 
@@ -40,8 +40,8 @@ def _prior_database(tmp_path, *, invalid=False):
 def test_upgrade_retains_proven_origin_without_inventing_explanations(tmp_path):
     engine = _prior_database(tmp_path)
     try:
-        assert run_migrations(engine) == 29
-        assert run_migrations(engine) == 29
+        assert migrate_v28_to_v29(engine) == 29
+        assert get_user_version(engine) == 29
         with Session(engine) as session:
             root, evaluation = session.get(MLTaskRow, 101), session.get(MLTaskRow, 102)
             assert root.status is MLTaskStatus.SUCCEEDED

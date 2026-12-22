@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from typing import Protocol
 from uuid import uuid4
 
 NATIVE_OCR_PROTOCOL_VERSION = 2
@@ -42,7 +44,19 @@ class PaddleOcrStatus:
     reason_code: str | None = None
     runtime_id: str | None = None
     model_pack_id: str | None = None
-    generation_id: int | None = None
+    generation_id: str | None = None
+
+
+class PaddleOcrDeploymentPort(Protocol):
+    """设置页和知识库工作区可用的部署操作。两者都可能阻塞，宿主在工作线程调用。"""
+
+    def workspace_status(self) -> PaddleOcrStatus:
+        """自部署按需核验当前版本。自动模式只观察，校验和修复由后台准备任务执行。"""
+        ...
+
+    def install(self, progress: Callable[[str], None] | None = None) -> PaddleOcrStatus:
+        """显式安装，文件校验和自检通过后才切换当前版本，失败抛 ValidationError。"""
+        ...
 
 
 @dataclass(frozen=True)
@@ -88,7 +102,7 @@ class PaddleOcrBundleCatalog:
 
 @dataclass(frozen=True)
 class PaddleOcrRuntimeDescriptor:
-    generation_id: int
+    generation_id: str
     runtime_id: str
     model_pack_id: str
     engine: str
@@ -110,7 +124,7 @@ class PaddleOcrRuntimeDescriptor:
 
 @dataclass(frozen=True)
 class PaddleOcrRuntime:
-    generation_id: int
+    generation_id: str
     generation_path: Path
     executable_path: Path
     detection_model_path: Path

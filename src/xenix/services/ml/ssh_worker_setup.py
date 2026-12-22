@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from ...exceptions import ValidationError
 from .execution import OpenSshClient
 from .worker_settings import (
     MLWorkerConfig,
+    MLWorkerSettingsService,
     MLWorkerSetupState,
     MLWorkerValidationStatus,
     generate_worker_id,
@@ -99,7 +101,16 @@ class SshWorkerSetupService:
             python_command=input_data.python_command.strip() or "python3",
         )
 
+    def setup_and_save(
+        self, input_data: SshWorkerSetupInput, *, settings: MLWorkerSettingsService,
+    ) -> SshWorkerSetupResult:
+        """配置并验证节点，传输测试通过后才发布到工作池。失败不登记，不撤销已写的 SSH 配置或远端环境。"""
+        result = self.setup(input_data)
+        settings.add_or_update_worker(result.worker)
+        return result
+
     def setup(self, input_data: SshWorkerSetupInput) -> SshWorkerSetupResult:
+        """按选项写入 SSH 配置、安装远端依赖，核对 Python、导入和往返传输。不保存工作池配置。"""
         worker = self.build_worker(input_data)
         details: list[str] = []
         if input_data.write_ssh_config:
@@ -156,6 +167,7 @@ class SshWorkerSetupService:
         return SshWorkerSetupResult(worker=worker, details=details)
 
     def validate(self, worker: MLWorkerConfig) -> MLWorkerConfig:
+        """只探测已有环境。失败记录在返回节点的 last_validation，由调用者决定是否保存。"""
         details: list[str] = []
         try:
             self._require_local_command(self._ssh_command)
@@ -192,12 +204,13 @@ class SshWorkerSetupService:
     def write_ssh_config(self, worker: MLWorkerConfig, config_path: Path | None = None) -> Path:
         path = config_path or Path.home() / ".ssh" / "config"
         path.parent.mkdir(parents=True, exist_ok=True)
-        existing = path.read_text(encoding="utf-8") if path.exists() else ""
+        existing = path.read_text(encoding="utf-8", newline="") if path.exists() else ""
+        block = self._ssh_config_block(worker)
+        updated = _replace_managed_block(existing, worker.ssh_alias, block)
         if existing:
             backup_path = path.with_suffix(path.suffix + ".xenix.bak")
-            backup_path.write_text(existing, encoding="utf-8")
-        block = self._ssh_config_block(worker)
-        path.write_text(_replace_managed_block(existing, worker.ssh_alias, block), encoding="utf-8")
+            backup_path.write_text(existing, encoding="utf-8", newline="")
+        path.write_text(updated, encoding="utf-8", newline="")
         return path
 
     def _ssh_config_block(self, worker: MLWorkerConfig) -> str:
@@ -255,29 +268,54 @@ class SshWorkerSetupService:
 
 
 def _replace_managed_block(existing: str, alias: str, block: str) -> str:
-    begin = SSH_CONFIG_BEGIN.format(alias=alias)
-    end = SSH_CONFIG_END.format(alias=alias)
-    lines = existing.splitlines()
-    output: list[str] = []
-    index = 0
-    replaced = False
-    while index < len(lines):
-        if lines[index].strip() == begin:
-            output.extend(block.splitlines())
-            replaced = True
-            index += 1
-            while index < len(lines) and lines[index].strip() != end:
-                index += 1
-            if index < len(lines):
-                index += 1
+    lines = existing.splitlines(keepends=True)
+    bounds = _managed_block_bounds(lines, alias)
+
+    if bounds is not None:
+        first, last = bounds
+        newline = _line_ending(lines[first])
+        lines[first:last + 1] = [block.replace("\n", newline) + _line_ending(lines[last])]
+        return "".join(lines)
+
+    newline = (_line_ending(lines[0]) if lines else "") or os.linesep
+    if existing and not existing.endswith(("\r", "\n")):
+        existing += newline
+    if lines and lines[-1].strip():
+        existing += newline
+    return existing + block.replace("\n", newline) + newline
+
+
+def _managed_block_bounds(lines: list[str], alias: str) -> tuple[int, int] | None:
+    """Validate all markers before replacing the unique inclusive range for this host."""
+    begin = SSH_CONFIG_BEGIN.format(alias="")
+    end = SSH_CONFIG_END.format(alias="")
+    open_alias = None
+    start = 0
+    bounds = None
+    for index, line in enumerate(lines):
+        marker = line.strip()
+        if marker.startswith(begin):
+            if open_alias is not None:
+                raise ValidationError(f"Nested Xenix SSH config marker on line {index + 1}.")
+            open_alias = marker[len(begin):]
+            start = index
             continue
-        output.append(lines[index])
-        index += 1
-    if not replaced:
-        if output and output[-1].strip():
-            output.append("")
-        output.extend(block.splitlines())
-    return "\n".join(output).rstrip() + "\n"
+        if not marker.startswith(end):
+            continue
+        if open_alias != marker[len(end):]:
+            raise ValidationError(f"Unmatched Xenix SSH config marker on line {index + 1}.")
+        if open_alias == alias:
+            if bounds is not None:
+                raise ValidationError(f"Duplicate Xenix SSH config blocks for {alias}.")
+            bounds = (start, index)
+        open_alias = None
+    if open_alias is not None:
+        raise ValidationError(f"Missing end marker for Xenix SSH config block {open_alias}.")
+    return bounds
+
+
+def _line_ending(line: str) -> str:
+    return line.removeprefix(line.rstrip("\r\n"))
 
 
 def _sh_quote(value: str) -> str:

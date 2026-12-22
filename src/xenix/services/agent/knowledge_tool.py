@@ -1,17 +1,19 @@
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
 
 from ..knowledge_service import (
+    KnowledgeMatch,
     KnowledgeRetrievalUnavailable,
     KnowledgeService,
 )
-from ..llm import ToolFailure, ToolSuccess
+from ..llm import AgentToolRegistry, ToolFailure, ToolSuccess
 from ..llm.tool_protocol import (
     AgentTool,
     ToolExecutionContext,
 )
 from .tool_inputs import KnowledgeLookupInput
+from .tool_results import KnowledgeExcerpt, KnowledgeLookupResult
 
 KNOWLEDGE_LOOKUP_TOOL_NAME = "knowledge.lookup"
 _RESULT_LIMIT = 5
@@ -23,7 +25,7 @@ def knowledge_lookup_tool(service: KnowledgeService) -> AgentTool[KnowledgeLooku
     def lookup(
         input_data: KnowledgeLookupInput,
         _context: ToolExecutionContext,
-    ) -> ToolSuccess | ToolFailure:
+    ) -> ToolSuccess[KnowledgeLookupResult] | ToolFailure:
         try:
             result = service.retrieve(
                 input_data.query,
@@ -39,12 +41,7 @@ def knowledge_lookup_tool(service: KnowledgeService) -> AgentTool[KnowledgeLooku
                 retryable=bool(exc.retryable),
             )
 
-        return ToolSuccess(
-            value={
-                "mode": result.mode,
-                "results": _public_results(result.matches),
-            }
-        )
+        return ToolSuccess(KnowledgeLookupResult(mode=result.mode, results=_public_results(result.matches)))
 
     return AgentTool(
         name=KNOWLEDGE_LOOKUP_TOOL_NAME,
@@ -58,29 +55,29 @@ def knowledge_lookup_tool(service: KnowledgeService) -> AgentTool[KnowledgeLooku
     )
 
 
-def register_knowledge_lookup_tool(registry: Any, service: KnowledgeService) -> None:
+def register_knowledge_lookup_tool(registry: AgentToolRegistry, service: KnowledgeService) -> None:
     registry.register(knowledge_lookup_tool(service))
 
 
-def _public_results(matches: list[Any]) -> list[dict[str, str]]:
-    results: list[dict[str, str]] = []
+def _public_results(matches: list[KnowledgeMatch]) -> list[KnowledgeExcerpt]:
+    results: list[KnowledgeExcerpt] = []
     for match in matches[:_RESULT_LIMIT]:
-        excerpt = str(getattr(match, "quote", "")).strip()[:_MAX_EXCERPT_CHARS]
+        excerpt = match.quote.strip()[:_MAX_EXCERPT_CHARS]
         if not excerpt:
             continue
-        result = {
-            "source": _public_source(getattr(match, "title", "")),
+        result: KnowledgeExcerpt = {
+            "source": _public_source(match.title),
             "excerpt": excerpt,
         }
-        location = _public_location(getattr(match, "locator", None))
+        location = _public_location(match.locator)
         if location is not None:
             result["location"] = location
         results.append(result)
     return results
 
 
-def _public_source(value: Any) -> str:
-    source = str(value).strip()
+def _public_source(value: str) -> str:
+    source = value.strip()
     looks_like_path = (
         "://" in source
         or "/" in source
@@ -96,11 +93,9 @@ def _public_source(value: Any) -> str:
     return (source or "Knowledge source")[:_MAX_SOURCE_CHARS]
 
 
-def _public_location(locator: Any) -> str | None:
-    if not isinstance(locator, dict):
-        return None
-    for key, label in (("page", "page"), ("slide", "slide"), ("passage", "passage")):
+def _public_location(locator: Mapping[str, object]) -> str | None:
+    for key in ("page", "slide", "passage"):
         value = locator.get(key)
         if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-            return f"{label} {value}"
+            return f"{key} {value}"
     return None

@@ -82,10 +82,10 @@ class ToolExecutionContext:
 
 
 @dataclass(frozen=True)
-class ToolSuccess:
+class ToolSuccess[Value = ToolResultValue]:
     """A direct, canonical value returned by an Agent Tool implementation."""
 
-    value: ToolResultValue
+    value: Value
 
 
 @dataclass(frozen=True)

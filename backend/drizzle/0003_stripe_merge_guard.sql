@@ -1,0 +1,1 @@
+ALTER TABLE "accounts" ADD COLUMN "legacyCheckoutAt" timestamp with time zone;

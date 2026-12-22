@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -48,19 +49,29 @@ def _normalize_mtimes(directory: Path, epoch: int) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the selected desktop edition installer.")
+    parser.add_argument("--edition", choices=("self-hosted", "consumer"), default="self-hosted")
+    parser.add_argument("--source", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     release = tomllib.loads((root / "release.toml").read_text(encoding="utf-8"))
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    app = release["application"]
-    source = root / "dist" / "xenix"
+    app = release["application"] | release["editions"][args.edition]
+    source = args.source or root / "dist" / Path(app["main_exe"]).stem
     if not (source / app["main_exe"]).is_file():
         raise RuntimeError("Run 'pdm run package' and 'pdm run smoke-package' first.")
-    staging = root / "build" / "velopack-staging"
-    output = root / "dist" / "velopack"
+    staging = root / "build" / f"velopack-staging-{args.edition}"
+    output = args.output or root / "dist" / "velopack"
     shutil.rmtree(staging, ignore_errors=True)
-    shutil.rmtree(output, ignore_errors=True)
+    if args.output is None:
+        if output.resolve().parent != (root / "dist").resolve():
+            raise RuntimeError("The default packaging output resolves outside dist.")
+        shutil.rmtree(output, ignore_errors=True)
+    elif output.exists() and any(output.iterdir()):
+        raise RuntimeError(f"Packaging output already contains files: {output}")
     shutil.copytree(source, staging)
-    output.mkdir(parents=True)
+    output.mkdir(parents=True, exist_ok=True)
     command = [
         "dotnet", "tool", "run", "vpk", "--", "pack",
         "--packId", app["pack_id"],
@@ -84,6 +95,8 @@ def main() -> int:
     prune_missing_assets(output)
     for setup in output.glob("*-Setup.exe"):
         print(f"Windows Setup: {setup.name} ({setup.stat().st_size:,} bytes)")
+        if setup.stat().st_size >= 300_000_000:
+            print("::warning::Windows Setup reached the 300 MB size target. Review the bundled components.")
     return 0
 
 

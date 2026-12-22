@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import datetime
 from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEventLoop, QThread, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from .application_lifetime import ApplicationLifetime
 from .application_services import ApplicationServices
 from .config import APP_NAME, APP_ORGANIZATION, AppPaths, ensure_app_dirs, get_app_paths
-from .exceptions import StorageBootstrapError, install_exception_hooks
+from .exceptions import StorageBootstrapError
 from .i18n import TranslationManager
 from .logging import setup_logging, shutdown_logging
 from .observability import (
@@ -29,9 +29,11 @@ from .observability import (
 from .resources import package_resource_path
 from .smoke_checks import run_smoke_checks
 from .trial_lock import TrialLockCheck, check_trial_lock, trial_purchase_url
+from .ui.exception_presenter import install_desktop_exception_hooks
 from .ui.startup_splash import StartupSplash, StartupStage
 
 if TYPE_CHECKING:
+    from .consumer import ConsumerSession
     from .ui.main_window import MainWindow
     from .services.storage.bootstrap import StorageContext
 
@@ -75,12 +77,15 @@ def __getattr__(name: str) -> object:
 
 
 def create_application() -> QApplication:
-    app = QApplication.instance()
+    from .ui.design import configure_application_font
+
+    app = cast(QApplication | None, QApplication.instance())
     if app is None:
         app = QApplication(sys.argv)
 
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ORGANIZATION)
+    configure_application_font(app)
 
     icon_path = package_resource_path("logo.png")
     app.setWindowIcon(QIcon(str(icon_path)))
@@ -88,30 +93,61 @@ def create_application() -> QApplication:
     return app
 
 
-def _update_startup_stage(app: QApplication, splash: StartupSplash | None, stage: StartupStage) -> None:
-    if splash is None:
-        return
-    splash.set_stage(stage)
-    app.processEvents()
+class _StartupPresentation:
+    def __init__(self, app: QApplication, visible: bool) -> None:
+        self.app = app
+        step_start = time.perf_counter()
+        self._splash = StartupSplash() if visible else None
+        _emit_startup_timing("splash.create", step_start, enabled=self._splash is not None)
+        if self._splash is not None:
+            step_start = time.perf_counter()
+            self._splash.show_centered()
+            self.stage(StartupStage.STARTING)
+            _emit_startup_timing("splash.show", step_start)
 
+    def stage(self, stage: StartupStage) -> None:
+        if self._splash is not None:
+            self._splash.set_stage(stage)
+            self.app.processEvents()
 
-def _close_startup_splash(app: QApplication, splash: StartupSplash | None) -> None:
-    if splash is None:
-        return
-    splash.close()
-    splash.deleteLater()
-    app.processEvents()
+    def retranslate(self) -> None:
+        if self._splash is not None:
+            step_start = time.perf_counter()
+            self._splash.retranslate_ui()
+            _emit_startup_timing("splash.retranslate", step_start)
 
+    def load_runtime(self) -> None:
+        self.stage(StartupStage.LOADING_RUNTIME)
+        step_start = time.perf_counter()
+        _load_runtime_imports_with_events(self.app, self._splash)
+        _emit_startup_timing("load_runtime_imports", step_start)
 
-def _hold_startup_splash(app: QApplication, splash: StartupSplash | None, hold_ms: int) -> None:
-    if splash is None or hold_ms <= 0:
-        return
+    def close(self) -> None:
+        splash = self._splash
+        if splash is not None:
+            self._splash = None
+            splash.close()
+            splash.deleteLater()
+            self.app.processEvents()
 
-    timer = QElapsedTimer()
-    timer.start()
-    while timer.elapsed() < hold_ms:
-        app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
-        QThread.msleep(16)
+    def present(self, window: MainWindow, *, show: bool, hold_ms: int) -> None:
+        """Complete the splash even when the caller only wants a constructed window."""
+        self.ready(hold_ms)
+        if show:
+            step_start = time.perf_counter()
+            window.show()
+            self.app.processEvents()
+            _emit_startup_timing("window.show", step_start)
+
+    def ready(self, hold_ms: int) -> None:
+        self.stage(StartupStage.READY)
+        if self._splash is not None and hold_ms > 0:
+            timer = QElapsedTimer()
+            timer.start()
+            while timer.elapsed() < hold_ms:
+                self.app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
+                QThread.msleep(16)
+        self.close()
 
 
 def quarantine_database(db_path: Path, *, timestamp: datetime | None = None) -> Path:
@@ -139,8 +175,10 @@ def _prompt_storage_recovery(
     db_path: Path,
     exc: BaseException,
 ) -> StorageRecoveryAction:
+    from .ui.dialogs import style_message_box
+
     message_box = QMessageBox()
-    message_box.setIcon(QMessageBox.Critical)
+    message_box.setIcon(QMessageBox.Icon.Critical)
     message_box.setWindowTitle(QCoreApplication.translate("XenixStartup", "Local database recovery"))
     message_box.setText(
         QCoreApplication.translate(
@@ -163,17 +201,18 @@ def _prompt_storage_recovery(
     )
     rebuild_button = message_box.addButton(
         QCoreApplication.translate("XenixStartup", "Back up and rebuild"),
-        QMessageBox.AcceptRole,
+        QMessageBox.ButtonRole.AcceptRole,
     )
     open_button = message_box.addButton(
         QCoreApplication.translate("XenixStartup", "Open data folder"),
-        QMessageBox.ActionRole,
+        QMessageBox.ButtonRole.ActionRole,
     )
     exit_button = message_box.addButton(
         QCoreApplication.translate("XenixStartup", "Exit"),
-        QMessageBox.RejectRole,
+        QMessageBox.ButtonRole.RejectRole,
     )
     message_box.setDefaultButton(rebuild_button)
+    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -187,9 +226,11 @@ def _prompt_storage_recovery(
 
 
 def _prompt_trial_lock(check: TrialLockCheck) -> None:
+    from .ui.dialogs import style_message_box
+
     purchase_url = trial_purchase_url()
     message_box = QMessageBox()
-    message_box.setIcon(QMessageBox.Warning)
+    message_box.setIcon(QMessageBox.Icon.Warning)
     message_box.setWindowTitle(QCoreApplication.translate("XenixStartup", "Xenix test build locked"))
     message_box.setText(
         QCoreApplication.translate(
@@ -216,13 +257,14 @@ def _prompt_trial_lock(check: TrialLockCheck) -> None:
     )
     buy_button = message_box.addButton(
         QCoreApplication.translate("XenixStartup", "Buy license"),
-        QMessageBox.AcceptRole,
+        QMessageBox.ButtonRole.AcceptRole,
     )
     exit_button = message_box.addButton(
         QCoreApplication.translate("XenixStartup", "Exit"),
-        QMessageBox.RejectRole,
+        QMessageBox.ButtonRole.RejectRole,
     )
     message_box.setDefaultButton(buy_button)
+    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -312,16 +354,7 @@ def _load_runtime_imports_with_events(
     _emit_startup_timing("runtime_import.splash_wait", load_start)
 
 
-def build_main_window(
-    *,
-    show: bool = True,
-    show_splash: bool | None = None,
-    splash_hold_ms: int = 0,
-    flush_startup_observability: bool = False,
-    on_services_ready: Callable[[ApplicationServices], None] | None = None,
-) -> tuple[QApplication, MainWindow]:
-    build_start = time.perf_counter()
-    _emit_startup_timing("build_main_window.start")
+def _create_startup_shell() -> tuple[QApplication, AppPaths, TranslationManager]:
     step_start = time.perf_counter()
     app = create_application()
     _emit_startup_timing("create_application", step_start)
@@ -332,176 +365,192 @@ def build_main_window(
     translation_manager = TranslationManager(app, paths)
     translation_manager.initialize()
     _emit_startup_timing("translation.initialize", step_start)
-    should_show_splash = show if show_splash is None else show_splash
+    return app, paths, translation_manager
+
+
+def _prepare_runtime(paths: AppPaths, startup: _StartupPresentation, *, show: bool) -> AppPaths:
+    startup.stage(StartupStage.PREPARING_APP_DATA)
     step_start = time.perf_counter()
-    splash = StartupSplash() if should_show_splash else None
-    _emit_startup_timing("splash.create", step_start, enabled=splash is not None)
+    paths = ensure_app_dirs(paths)
+    _emit_startup_timing("ensure_app_dirs", step_start)
 
-    if splash is not None:
-        step_start = time.perf_counter()
-        splash.show_centered()
-        _update_startup_stage(app, splash, StartupStage.STARTING)
-        _emit_startup_timing("splash.show", step_start)
+    step_start = time.perf_counter()
+    trial_lock_check = check_trial_lock(paths)
+    _emit_startup_timing(
+        "trial_lock.check",
+        step_start,
+        enabled=trial_lock_check.enabled,
+        locked=trial_lock_check.locked,
+        reason=trial_lock_check.reason.value,
+    )
+    if trial_lock_check.locked:
+        startup.close()
+        if show:
+            _prompt_trial_lock(trial_lock_check)
+            startup.app.processEvents()
+        raise TrialLockStartupExit(trial_lock_check.reason.value)
+    startup.load_runtime()
+    return paths
 
-    startup_scope = None
-    startup_span_active = False
-    lifetime = ApplicationLifetime()
+
+def _configure_startup_logging(paths: AppPaths, lifetime: ApplicationLifetime) -> Path:
+    log_path = setup_logging(paths)
+    lifetime.add_cleanup("logging", shutdown_logging)
+    observability = setup_observability(paths)
+    lifetime.add_cleanup("observability", flush_observability)
+    LOGGER.info(
+        "Observability initialized",
+        extra={
+            "event_name": "app.observability.initialized",
+            "otlp_enabled": observability.otlp_enabled,
+            "otlp_trace_export_enabled": observability.trace_export_enabled,
+            "otlp_metric_export_enabled": observability.metric_export_enabled,
+            "otlp_log_export_enabled": observability.log_export_enabled,
+        },
+    )
+    return log_path
+
+
+def _initialize_desktop_storage(
+    paths: AppPaths, startup: _StartupPresentation, lifetime: ApplicationLifetime, *, show: bool,
+) -> StorageContext:
+    from .services.storage import StorageBootstrapService
+    from .services.storage.layout import database_path
+
+    startup.stage(StartupStage.INITIALIZING_STORAGE)
     try:
-        _update_startup_stage(app, splash, StartupStage.PREPARING_APP_DATA)
         step_start = time.perf_counter()
-        paths = ensure_app_dirs(paths)
-        _emit_startup_timing("ensure_app_dirs", step_start)
-
-        step_start = time.perf_counter()
-        trial_lock_check = check_trial_lock(paths)
-        _emit_startup_timing(
-            "trial_lock.check",
-            step_start,
-            enabled=trial_lock_check.enabled,
-            locked=trial_lock_check.locked,
-            reason=trial_lock_check.reason.value,
-        )
-        if trial_lock_check.locked:
-            _close_startup_splash(app, splash)
-            splash = None
-            if show:
-                _prompt_trial_lock(trial_lock_check)
-                app.processEvents()
-            raise TrialLockStartupExit(trial_lock_check.reason.value)
-
-        _update_startup_stage(app, splash, StartupStage.LOADING_RUNTIME)
-        step_start = time.perf_counter()
-        _load_runtime_imports_with_events(app, splash)
-        _emit_startup_timing("load_runtime_imports", step_start)
-        step_start = time.perf_counter()
-        from .services.storage import StorageBootstrapService
-        from .services.storage.layout import database_path
-
-        _update_startup_stage(app, splash, StartupStage.INITIALIZING_LOGGING)
-        step_start = time.perf_counter()
-        log_path = setup_logging(paths)
-        lifetime.add_cleanup("logging", shutdown_logging)
-        observability = setup_observability(paths)
-        lifetime.add_cleanup("observability", flush_observability)
-        startup_scope = start_span("app.startup")
-        startup_scope.__enter__()
-        startup_span_active = True
-        install_exception_hooks()
-        LOGGER.info(
-            "Observability initialized",
-            extra={
-                "event_name": "app.observability.initialized",
-                "otlp_enabled": observability.otlp_enabled,
-                "otlp_trace_export_enabled": observability.trace_export_enabled,
-                "otlp_metric_export_enabled": observability.metric_export_enabled,
-                "otlp_log_export_enabled": observability.log_export_enabled,
-            },
-        )
-        _emit_startup_timing("logging_observability.initialize", step_start)
-
-        if splash is not None:
-            step_start = time.perf_counter()
-            splash.retranslate_ui()
-            _emit_startup_timing("splash.retranslate", step_start)
-
-        _update_startup_stage(app, splash, StartupStage.INITIALIZING_STORAGE)
-        try:
-            step_start = time.perf_counter()
-            with start_span("storage.bootstrap"):
-                context = StorageBootstrapService().initialize(paths)
-                lifetime.add_cleanup("database", context.engine.dispose)
-                record_counter(
-                    "xenix.storage.bootstrap.count",
-                    attributes={
-                        "storage.schema_version": context.schema_version,
-                        "status": "succeeded",
-                    },
-                )
-            _emit_startup_timing("storage.bootstrap", step_start)
-        except StorageBootstrapError as exc:
+        with start_span("storage.bootstrap"):
+            context = StorageBootstrapService().initialize(paths)
+            lifetime.add_cleanup("database", context.engine.dispose)
             record_counter(
                 "xenix.storage.bootstrap.count",
-                attributes={"status": "failed", "error.type": exc.__class__.__name__},
+                attributes={
+                    "storage.schema_version": context.schema_version,
+                    "status": "succeeded",
+                },
             )
-            if not show or not database_path(paths).exists():
-                raise
-            _close_startup_splash(app, splash)
-            splash = None
-            context = _recover_storage_bootstrap(
-                app=app,
-                paths=paths,
-                initial_error=exc,
-            )
-            lifetime.add_cleanup("database", context.engine.dispose)
-
-        runtime_shutdown_connected = False
-
-        def shutdown_runtime() -> None:
-            nonlocal runtime_shutdown_connected
-            if runtime_shutdown_connected:
-                app.aboutToQuit.disconnect(shutdown_runtime)
-                runtime_shutdown_connected = False
-            lifetime.close()
-
-        _update_startup_stage(app, splash, StartupStage.LOADING_WORKBENCH)
-        step_start = time.perf_counter()
-        from .application_composition import build_workbench_window
-
-        window = build_workbench_window(
-            paths=paths,
-            context=context,
-            translation_manager=translation_manager,
-            log_path=log_path,
-            lifetime=lifetime,
-            on_services_ready=on_services_ready,
+        _emit_startup_timing("storage.bootstrap", step_start)
+    except StorageBootstrapError as exc:
+        record_counter(
+            "xenix.storage.bootstrap.count",
+            attributes={"status": "failed", "error.type": exc.__class__.__name__},
         )
-        _emit_startup_timing("workbench.construct", step_start)
-        app.aboutToQuit.connect(shutdown_runtime)
-        runtime_shutdown_connected = True
-        window.closing.connect(shutdown_runtime)
+        if not show or not database_path(paths).exists():
+            raise
+        startup.close()
+        context = _recover_storage_bootstrap(
+            app=startup.app,
+            paths=paths,
+            initial_error=exc,
+        )
+        lifetime.add_cleanup("database", context.engine.dispose)
 
-        _update_startup_stage(app, splash, StartupStage.READY)
-        _hold_startup_splash(app, splash, splash_hold_ms)
-        _close_startup_splash(app, splash)
-        if show:
+    return context
+
+
+def _bind_runtime_shutdown(app: QApplication, window: MainWindow, lifetime: ApplicationLifetime) -> None:
+    runtime_shutdown_connected = False
+
+    def shutdown_runtime() -> None:
+        nonlocal runtime_shutdown_connected
+        if runtime_shutdown_connected:
+            app.aboutToQuit.disconnect(shutdown_runtime)
+            runtime_shutdown_connected = False
+        lifetime.close()
+
+    app.aboutToQuit.connect(shutdown_runtime)
+    runtime_shutdown_connected = True
+    window.closing.connect(shutdown_runtime)
+
+
+def build_main_window(
+    *,
+    show: bool = True,
+    show_splash: bool | None = None,
+    splash_hold_ms: int = 0,
+    flush_startup_observability: bool = False,
+    on_services_ready: Callable[[ApplicationServices], None] | None = None,
+    consumer_session: ConsumerSession | None = None,
+) -> tuple[QApplication, MainWindow]:
+    """Bind runtime cleanup before presenting the desktop. On failure close everything assembled so far."""
+    build_start = time.perf_counter()
+    _emit_startup_timing("build_main_window.start")
+    app, paths, translation_manager = _create_startup_shell()
+    startup = _StartupPresentation(app, show if show_splash is None else show_splash)
+    lifetime = ApplicationLifetime()
+    try:
+        paths = _prepare_runtime(paths, startup, show=show)
+        startup.stage(StartupStage.INITIALIZING_LOGGING)
+        step_start = time.perf_counter()
+        log_path = _configure_startup_logging(paths, lifetime)
+        with start_span("app.startup"):
+            install_desktop_exception_hooks(app)
+            _emit_startup_timing("logging_observability.initialize", step_start)
+            startup.retranslate()
+            context = _initialize_desktop_storage(paths, startup, lifetime, show=show)
+
+            startup.stage(StartupStage.LOADING_WORKBENCH)
             step_start = time.perf_counter()
-            window.show()
-            app.processEvents()
-            _emit_startup_timing("window.show", step_start)
+            from .application_composition import build_workbench_window
 
-        LOGGER.info("Xenix native shell started")
-        record_counter("xenix.app.startup.count", attributes={"status": "succeeded"})
-        startup_scope.__exit__(None, None, None)
-        startup_span_active = False
+            window = build_workbench_window(
+                paths=paths,
+                context=context,
+                translation_manager=translation_manager,
+                log_path=log_path,
+                lifetime=lifetime,
+                on_services_ready=on_services_ready,
+                consumer_session=consumer_session,
+            )
+            _emit_startup_timing("workbench.construct", step_start)
+            _bind_runtime_shutdown(app, window, lifetime)
+
+            startup.present(window, show=show, hold_ms=splash_hold_ms)
+
+            LOGGER.info("Xenix native shell started")
+            record_counter("xenix.app.startup.count", attributes={"status": "succeeded"})
         if flush_startup_observability:
             flush_observability()
         _emit_startup_timing("build_main_window.total", build_start)
         return app, window
     except Exception:
         record_counter("xenix.app.startup.count", attributes={"status": "failed"})
-        if startup_span_active and startup_scope is not None:
-            startup_scope.__exit__(*sys.exc_info())
-            startup_span_active = False
         lifetime.close()
-        _close_startup_splash(app, splash)
+        startup.close()
         raise
 
 
-def run(*, smoke_test: bool = False) -> int:
+def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
     try:
+        consumer_session = None
+        if consumer:
+            from .consumer import ConsumerSession, consumer_api_url
+            from .consumer_credentials import WindowsCredentials
+            from .runtime_profile import is_isolated_home_path
+
+            api_url = consumer_api_url()
+            credentials = None
+            if sys.platform == "win32" and not smoke_test and not is_isolated_home_path(get_app_paths().home):
+                credentials = WindowsCredentials(api_url)
+            consumer_session = ConsumerSession(api_url, credentials)
         app, window = build_main_window(
             show=not smoke_test,
             show_splash=not smoke_test,
             splash_hold_ms=0 if smoke_test else STARTUP_SPLASH_HOLD_MS,
             flush_startup_observability=smoke_test,
+            consumer_session=consumer_session,
         )
     except TrialLockStartupExit:
         return 1
     except Exception as exc:
         if smoke_test:
             raise
-        app = QApplication.instance() or create_application()
-        QMessageBox.critical(
+        from .ui.dialogs import show_message
+
+        app = cast(QApplication | None, QApplication.instance()) or create_application()
+        show_message(
+            "error",
             None,
             QCoreApplication.translate("XenixStartup", "Unable to start Xenix"),
             QCoreApplication.translate(

@@ -23,7 +23,7 @@ def _resolve_lrelease() -> Path:
     raise SystemExit("lrelease is not available in the active PySide6 installation.")
 
 
-def _supported_translation_names(project_root: Path) -> frozenset[str]:
+def supported_translation_names(project_root: Path) -> frozenset[str]:
     source_root = project_root / "src"
     sys.path.insert(0, str(source_root))
     try:
@@ -43,7 +43,7 @@ def main() -> int:
     if not ts_paths:
         raise SystemExit("No translation source files were found.")
     found_names = {path.name for path in ts_paths}
-    missing_names = sorted(_supported_translation_names(project_root) - found_names)
+    missing_names = sorted(supported_translation_names(project_root) - found_names)
     if missing_names:
         raise SystemExit(
             "Translation sources are missing for supported locales: "

@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QMessageBox
 
-from xenix.exceptions import install_exception_hooks
+from xenix.ui.exception_presenter import install_desktop_exception_hooks
 
 
 def test_exception_dialog_dismisses_topmost_bootstrap_before_waiting(qapp, monkeypatch):
@@ -24,7 +24,7 @@ def test_exception_dialog_dismisses_topmost_bootstrap_before_waiting(qapp, monke
 
     monkeypatch.setattr(QMessageBox, "exec", show_error)
     try:
-        install_exception_hooks()
+        install_desktop_exception_hooks(qapp)
         error = ValueError("history render failed")
         sys.excepthook(type(error), error, None)
         assert shown == [True]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from sqlite3 import Connection
 
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
@@ -20,7 +21,7 @@ def create_engine_for_path(db_path: Path) -> Engine:
     )
 
     @event.listens_for(engine, "connect")
-    def _configure_sqlite(dbapi_connection: object, _connection_record: object) -> None:
+    def _configure_sqlite(dbapi_connection: Connection, _connection_record: object) -> None:
         cursor = dbapi_connection.cursor()
         # SQLite enforces foreign keys per-connection and only when enabled; enable
         # on every connect or the schema's FKs silently no-op.
@@ -30,5 +31,5 @@ def create_engine_for_path(db_path: Path) -> Engine:
     return engine
 
 
-def create_session_factory(engine: Engine) -> sessionmaker:
+def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, class_=Session, expire_on_commit=False)

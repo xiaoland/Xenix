@@ -2,16 +2,28 @@ from __future__ import annotations
 
 import importlib.metadata
 import math
-import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import duckdb
 
 from ..exceptions import ValidationError
 from .storage.models import DatasetSourceFormat
+from .tabular_schema import (
+    TabularColumnSchema as TabularColumnSchema,
+    TabularSchema as TabularSchema,
+    reconcile_tabular_schema_to_loaded_columns as reconcile_tabular_schema_to_loaded_columns,
+    resolve_tabular_column_index as resolve_tabular_column_index,
+    resolve_tabular_schema as resolve_tabular_schema,
+    tabular_schema_payload as tabular_schema_payload,
+    tabular_schema_tool_names as tabular_schema_tool_names,
+)
+
+
+if TYPE_CHECKING:
+    import polars as pl
 
 
 class TabularRuntimeError(RuntimeError):
@@ -21,31 +33,9 @@ class TabularRuntimeError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class TabularColumnSchema:
-    index: int
-    tool_name: str
-    source_name: str | None
-    loader_name: str | None
-    name_source: str
-
-
-@dataclass(frozen=True)
-class TabularSchema:
-    columns: list[TabularColumnSchema]
-    resolver_version: int = 1
-
-
-@dataclass(frozen=True)
 class LoadedPandasFrame:
     frame: pd.DataFrame
     schema: TabularSchema
-
-
-_PANDAS_UNNAMED_PATTERN = re.compile(r"^Unnamed:\s*\d+(?:_level_\d+)?$")
-_POLARS_UNNAMED_PATTERN = re.compile(r"^__UNNAMED__\d+$")
-_PANDAS_DUPLICATE_SUFFIX_PATTERN = re.compile(r"^(?P<base>.+)\.(?P<suffix>[1-9]\d*)$")
-_POLARS_DUPLICATE_SUFFIX_PATTERN = re.compile(r"^(?P<base>.+)_duplicated_(?P<suffix>\d+)$")
-_MAX_STABLE_COLUMN_NAME_LENGTH = 120
 
 
 def tabular_runtime_versions() -> dict[str, str]:
@@ -58,7 +48,7 @@ def tabular_runtime_versions() -> dict[str, str]:
     return versions
 
 
-def load_tabular_frame(path: Path, source_format: DatasetSourceFormat):
+def load_tabular_frame(path: Path, source_format: DatasetSourceFormat) -> pl.DataFrame:
     try:
         import polars as pl
     except Exception as exc:  # pragma: no cover - depends on local runtime state
@@ -148,7 +138,7 @@ def load_tabular_schema(
 def resolve_tabular_schema_for_loaded_frame(
     path: Path,
     source_format: DatasetSourceFormat,
-    frame: Any,
+    frame: pd.DataFrame | pl.DataFrame,
     *,
     sheet_name: str | int | None = None,
 ) -> TabularSchema:
@@ -172,97 +162,7 @@ def resolve_tabular_schema_for_loaded_frame(
     return reconcile_tabular_schema_to_loaded_columns(header_schema, loaded_columns)
 
 
-def reconcile_tabular_schema_to_loaded_columns(
-    header_schema: TabularSchema,
-    loaded_columns: list[Any],
-) -> TabularSchema:
-    """Keep header authority where possible, but never name invisible columns.
-
-    ``loaded_columns`` may come from an already-loaded Pandas/Polars frame or
-    from a lightweight spreadsheet header scan.  It is only used to reconcile
-    visible positional width when the header-only reader omitted trailing
-    malformed cells.
-    """
-
-    if len(header_schema.columns) == len(loaded_columns):
-        return header_schema
-
-    loaded_schema = resolve_tabular_schema(loaded_columns)
-    if len(loaded_columns) < len(header_schema.columns):
-        return loaded_schema
-
-    merged_columns = [
-        *header_schema.columns,
-        *loaded_schema.columns[len(header_schema.columns):],
-    ]
-    normalized_names = [_normalize_column_name(column.tool_name) for column in merged_columns]
-    if len(set(normalized_names)) != len(normalized_names):
-        return loaded_schema
-    return TabularSchema(
-        columns=merged_columns,
-        resolver_version=header_schema.resolver_version,
-    )
-
-
-def resolve_tabular_schema(column_names: Any) -> TabularSchema:
-    raw_columns = list(column_names)
-    inspected = [_inspect_column_name(value, index) for index, value in enumerate(raw_columns)]
-    duplicate_names = _duplicate_normalized_names(inspected)
-    pandas_duplicate_indexes = _pandas_duplicate_suffix_indexes(inspected)
-    proposed: list[dict[str, Any]] = []
-    for item in inspected:
-        generated_reason = _generated_name_reason(item, duplicate_names, pandas_duplicate_indexes)
-        if generated_reason:
-            tool_name = _generated_column_name(item["index"])
-            name_source = generated_reason
-            source_name = None if item["is_loader_placeholder"] or item["is_empty"] else item["text"]
-        else:
-            tool_name = item["text"]
-            name_source = "preserved_source_name"
-            source_name = item["text"]
-        proposed.append(
-            {
-                **item,
-                "tool_name": tool_name,
-                "source_name": source_name,
-                "name_source": name_source,
-            }
-        )
-
-    conflicted = _duplicate_tool_names(proposed)
-    if conflicted:
-        proposed = [
-            {
-                **item,
-                "tool_name": _generated_column_name(item["index"]),
-                "name_source": "generated_tool_name_conflict",
-            }
-            if _normalize_column_name(item["tool_name"]) in conflicted
-            else item
-            for item in proposed
-        ]
-
-    return TabularSchema(
-        columns=[
-            TabularColumnSchema(
-                index=item["index"],
-                tool_name=item["tool_name"],
-                source_name=item["source_name"],
-                loader_name=item["loader_name"],
-                name_source=item["name_source"],
-            )
-            for item in proposed
-        ]
-    )
-
-
-def tabular_schema_tool_names(schema: TabularSchema) -> list[str]:
-    """Return canonical executable names in their source-column order."""
-
-    return [column.tool_name for column in schema.columns]
-
-
-def apply_tabular_schema(frame: Any, schema: TabularSchema) -> Any:
+def apply_tabular_schema[Frame: (pd.DataFrame, pl.DataFrame)](frame: Frame, schema: TabularSchema) -> Frame:
     """Apply canonical names by position, preserving duplicate loader columns safely.
 
     A mapping-based rename is intentionally not used here: loaders may expose
@@ -272,16 +172,15 @@ def apply_tabular_schema(frame: Any, schema: TabularSchema) -> Any:
     Polars uses its positional ``columns`` setter on a cloned frame.
     """
 
-    _validate_tabular_schema_shape(frame, schema)
-    names = tabular_schema_tool_names(schema)
     if isinstance(frame, pd.DataFrame):
-        return frame.set_axis(names, axis="columns")
+        _validate_tabular_schema_shape(frame, schema)
+        return frame.set_axis(tabular_schema_tool_names(schema), axis="columns")
     if frame.__class__.__module__.startswith("polars"):
-        return apply_tabular_schema_to_polars(frame, names)
+        return apply_tabular_schema_to_polars(frame, schema)
     raise TypeError("apply_tabular_schema expects a pandas or Polars DataFrame.")
 
 
-def apply_tabular_schema_to_polars(frame: Any, names_or_schema: list[str] | TabularSchema) -> Any:
+def apply_tabular_schema_to_polars(frame: pl.DataFrame, names_or_schema: list[str] | TabularSchema) -> pl.DataFrame:
     """Apply canonical names to a Polars DataFrame by position.
 
     Polars' ``columns`` setter is positional and therefore remains safe when
@@ -295,23 +194,17 @@ def apply_tabular_schema_to_polars(frame: Any, names_or_schema: list[str] | Tabu
         raise TypeError("apply_tabular_schema_to_polars expects a Polars DataFrame.")
     if isinstance(names_or_schema, TabularSchema):
         _validate_tabular_schema_shape(frame, names_or_schema)
-    names = (
-        tabular_schema_tool_names(names_or_schema)
-        if isinstance(names_or_schema, TabularSchema)
-        else list(names_or_schema)
-    )
-    if len(frame.columns) != len(names):
-        raise ValidationError(
-            "Tabular schema column count does not match the Polars frame column count."
-        )
+        names = tabular_schema_tool_names(names_or_schema)
+    else:
+        names = list(names_or_schema)
+        if len(frame.columns) != len(names):
+            raise ValidationError("Tabular schema column count does not match the Polars frame column count.")
     clone = frame.clone()
     clone.columns = names
     return clone
 
 
-def _validate_tabular_schema_shape(frame: Any, schema: TabularSchema) -> None:
-    if not hasattr(frame, "columns"):
-        raise TypeError("apply_tabular_schema expects a pandas or Polars DataFrame.")
+def _validate_tabular_schema_shape(frame: pd.DataFrame | pl.DataFrame, schema: TabularSchema) -> None:
     if len(frame.columns) != len(schema.columns):
         raise ValidationError("Tabular schema column count does not match the frame column count.")
     expected_indexes = list(range(len(schema.columns)))
@@ -320,51 +213,14 @@ def _validate_tabular_schema_shape(frame: Any, schema: TabularSchema) -> None:
         raise ValidationError("Tabular schema column indexes must be strict zero-based positions.")
 
 
-def resolve_tabular_column_index(
-    schema: TabularSchema,
-    value: Any,
-    field_name: str = "column_index",
-) -> str:
-    """Resolve one strict zero-based index to a canonical ``tool_name``.
-
-    Selection policies (for example duplicate selected indexes or a text/ID
-    collision) belong to the caller.  This primitive only validates the
-    index's type and range and supplies field-specific error context.
-    """
-
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValidationError(f"{field_name} must be a zero-based integer column index.")
-    if value < 0 or value >= len(schema.columns):
-        raise ValidationError(
-            f"{field_name} index {value} is outside the available zero-based column range."
-        )
-    return schema.columns[value].tool_name
-
-
-def tabular_schema_payload(schema: TabularSchema) -> dict[str, Any]:
-    return {
-        "resolver_version": schema.resolver_version,
-        "columns": [
-            {
-                "index": column.index,
-                "tool_name": column.tool_name,
-                "source_name": column.source_name,
-                "loader_name": column.loader_name,
-                "name_source": column.name_source,
-            }
-            for column in schema.columns
-        ],
-    }
-
-
-def preview_rows(frame: Any, *, limit: int) -> list[list[str]]:
+def preview_rows(frame: pl.DataFrame, *, limit: int) -> list[list[str]]:
     return [
         [format_value(value) for value in row]
         for row in frame.head(limit).iter_rows()
     ]
 
 
-def format_value(value: Any) -> str:
+def format_value(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, float) and math.isnan(value):
@@ -396,91 +252,6 @@ def _load_pandas_frame_for_tools(
             return pd.read_excel(path, **read_options)
         return pd.read_excel(path, dtype=str, keep_default_na=False, **read_options)
     raise ValidationError("Only .csv, .parquet, .xlsx, and .xls dataset files are supported.")
-
-
-def _inspect_column_name(value: Any, index: int) -> dict[str, Any]:
-    is_empty = value is None or (isinstance(value, str) and not value.strip())
-    text = "" if value is None else str(value).strip()
-    is_loader_placeholder = _is_known_loader_placeholder(text)
-    return {
-        "index": index,
-        "raw": value,
-        "text": text,
-        "loader_name": None if is_empty else str(value),
-        "is_empty": is_empty,
-        "is_loader_placeholder": is_loader_placeholder,
-        "is_unstable": _is_unstable_column_name(value, text),
-    }
-
-
-def _generated_name_reason(
-    item: dict[str, Any],
-    duplicate_names: set[str],
-    pandas_duplicate_indexes: set[int],
-) -> str | None:
-    normalized = _normalize_column_name(item["text"])
-    if item["is_empty"]:
-        return "generated_empty_name"
-    if item["is_loader_placeholder"]:
-        return "generated_loader_placeholder"
-    if item["index"] in pandas_duplicate_indexes:
-        return "generated_loader_duplicate"
-    if normalized in duplicate_names:
-        return "generated_duplicate_name"
-    if item["is_unstable"]:
-        return "generated_unstable_name"
-    return None
-
-
-def _is_known_loader_placeholder(value: str) -> bool:
-    return bool(_PANDAS_UNNAMED_PATTERN.match(value) or _POLARS_UNNAMED_PATTERN.match(value))
-
-
-def _is_unstable_column_name(raw_value: Any, text: str) -> bool:
-    if not isinstance(raw_value, str):
-        return True
-    if len(text) > _MAX_STABLE_COLUMN_NAME_LENGTH:
-        return True
-    if "\n" in text or "\r" in text:
-        return True
-    return any(ord(char) < 32 for char in text)
-
-
-def _duplicate_normalized_names(items: list[dict[str, Any]]) -> set[str]:
-    counts: dict[str, int] = {}
-    for item in items:
-        normalized = _normalize_column_name(item["text"])
-        if normalized:
-            counts[normalized] = counts.get(normalized, 0) + 1
-    return {name for name, count in counts.items() if count > 1}
-
-
-def _pandas_duplicate_suffix_indexes(items: list[dict[str, Any]]) -> set[int]:
-    normalized_names = {_normalize_column_name(item["text"]) for item in items}
-    duplicate_indexes: set[int] = set()
-    for item in items:
-        match = _PANDAS_DUPLICATE_SUFFIX_PATTERN.match(item["text"])
-        polars_match = _POLARS_DUPLICATE_SUFFIX_PATTERN.match(item["text"])
-        base = match.group("base") if match else polars_match.group("base") if polars_match else None
-        if base is not None and _normalize_column_name(base) in normalized_names:
-            duplicate_indexes.add(item["index"])
-    return duplicate_indexes
-
-
-def _duplicate_tool_names(items: list[dict[str, Any]]) -> set[str]:
-    counts: dict[str, int] = {}
-    for item in items:
-        normalized = _normalize_column_name(item["tool_name"])
-        counts[normalized] = counts.get(normalized, 0) + 1
-    return {name for name, count in counts.items() if count > 1}
-
-
-def _normalize_column_name(value: str) -> str:
-    return value.strip().casefold()
-
-
-def _generated_column_name(index: int) -> str:
-    return f"column_{index + 1}"
 
 
 def _tabular_runtime_error_details(

@@ -54,7 +54,7 @@ def _configure_development_ocr_bundle_source(project_root: Path) -> None:
     os.environ["XENIX_KNOWLEDGE_OCR_ARTIFACT"] = str(catalog_path.parent / artifact_name)
 
 
-def main() -> int:
+def main(*, consumer: bool = False) -> int:
     _emit_startup_timing("run_dev.main.start")
     project_root = Path(__file__).resolve().parents[1]
     src_path = project_root / "src"
@@ -79,7 +79,7 @@ def main() -> int:
     _emit_startup_timing("run_dev.import_xenix_main", import_start)
 
     call_start = time.perf_counter()
-    exit_code = application_main(sys.argv[1:])
+    exit_code = application_main(sys.argv[1:], consumer=consumer)
     _emit_startup_timing("run_dev.application_main", call_start)
     return exit_code
 

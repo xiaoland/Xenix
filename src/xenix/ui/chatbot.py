@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QSizePolicy,
-    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -34,6 +33,8 @@ from .conversation.widgets import (
     ToolCallItem,
     UsageOverviewItem,
 )
+from .design import COLORS, apply_theme, style_button, style_panel
+from .icons import icon, remove_icon, status_error_icon
 
 
 class _OperationNotificationBar(QFrame):
@@ -59,7 +60,8 @@ class _OperationNotificationBar(QFrame):
         self._close_button = QToolButton(self)
         self._close_button.setObjectName("chatOperationNotificationClose")
         self._close_button.setAutoRaise(True)
-        self._close_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton))
+        self._close_button.setIcon(remove_icon())
+        style_button(self._close_button, "quiet", compact=True)
         self._close_button.clicked.connect(self.dismiss)
 
         layout = QHBoxLayout(self)
@@ -83,8 +85,9 @@ class _OperationNotificationBar(QFrame):
         text = message.strip()
         if not text:
             return
-        icon = QStyle.StandardPixmap.SP_MessageBoxCritical if error else QStyle.StandardPixmap.SP_MessageBoxInformation
-        self._icon.setPixmap(self.style().standardIcon(icon).pixmap(18, 18))
+        style_panel(self, "error" if error else "info")
+        indicator = status_error_icon() if error else icon("ph.info", color=COLORS.info)
+        self._icon.setPixmap(indicator.pixmap(18, 18))
         self._message.setText(text)
         self.show()
         self.raise_()
@@ -112,12 +115,13 @@ class ThreadDetailView(QWidget):
     step_budget_stop_requested = Signal()
     model_selected = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, fixed_model: str | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("threadDetailView")
+        apply_theme(self)
 
         self.timeline = ChatTimeline(self)
-        self.composer = ChatComposer(self)
+        self.composer = ChatComposer(self, fixed_model=fixed_model)
         self.message_queue = MessageQueuePanel(self)
         self.notification_bar = _OperationNotificationBar(self)
 
@@ -133,15 +137,19 @@ class ThreadDetailView(QWidget):
         self.timeline.source_file_activated.connect(self.source_file_activated.emit)
         self.timeline.message_edit_requested.connect(self.message_edit_requested.emit)
         self.timeline.message_copy_requested.connect(self.message_copy_requested.emit)
+        self.timeline.draft_requested.connect(self._add_answer_draft)
 
         root = QVBoxLayout(self)
         root.setObjectName("threadDetailLayout")
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
+        root.addStretch(0)
         root.addWidget(self.timeline, 1)
         root.addWidget(self.notification_bar, 0)
         root.addWidget(self.message_queue, 0)
         root.addWidget(self.composer, 0)
+        root.addStretch(0)
+        self._root_layout = root
 
     def retranslate_ui(self) -> None:
         self.timeline.retranslate_ui()
@@ -156,6 +164,12 @@ class ThreadDetailView(QWidget):
 
     # Timeline forwarding -----------------------------------------------------
 
+    def _add_answer_draft(self, text: str) -> None:
+        editor = self.composer.editor
+        if editor.isEnabled() and not editor.isReadOnly():
+            editor.appendPlainText(text)
+            editor.setFocus()
+
     def set_artifact_resolver(self, resolver: Any) -> None:
         self.timeline.set_artifact_resolver(resolver)
 
@@ -164,6 +178,11 @@ class ThreadDetailView(QWidget):
 
     def clear_messages(self) -> None:
         self.timeline.clear_messages()
+
+    def set_draft_view(self, draft: bool) -> None:
+        self.timeline.setVisible(not draft)
+        self._root_layout.setStretch(0, int(draft))
+        self._root_layout.setStretch(self._root_layout.count() - 1, int(draft))
 
     def apply_chatbot_event(self, event: Any, *, auto_scroll: bool = True) -> None:
         self.timeline.apply_chatbot_event(event, auto_scroll=auto_scroll)

@@ -1,7 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-import sys
 from pathlib import Path
+import os
+import sys
+import tomllib
 
 from PyInstaller.utils.hooks import copy_metadata, collect_all, collect_data_files, collect_dynamic_libs
 
@@ -12,6 +14,10 @@ scripts_root = project_root / "scripts"
 sys.path.insert(0, str(scripts_root))
 from vector_bundle import write_vector_bundle
 
+release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
+target = release["editions"][os.environ.get("XENIX_PACKAGE_EDITION", "self-hosted")]
+application = release["application"] | target
+bundle_name = Path(application["main_exe"]).stem
 xgboost_binaries = collect_dynamic_libs("xgboost")
 xgboost_datas = collect_data_files("xgboost", includes=["VERSION", "py.typed"])
 polars_binaries = collect_dynamic_libs("_polars_runtime_compat")
@@ -21,6 +27,11 @@ polars_datas = (
     + collect_data_files("fastexcel")
 )
 skill_catalog = src_root / "xenix" / "services" / "agent" / "skills" / "catalog.json"
+prepared = project_root / ".runtime" / "answer-ui"
+answer_runtime = [
+    (str(prepared / "worker.cjs"), "xenix/answer-ui"),
+    (str(prepared / "node_modules"), "xenix/answer-ui/node_modules"),
+]
 knowledge_binaries = []
 knowledge_datas = []
 knowledge_hiddenimports = []
@@ -53,7 +64,7 @@ def collect_xenix_worker_source():
         if not path.is_file():
             continue
         relative_path = path.relative_to(source_root)
-        if relative_path.parts[:3] == ("services", "agent", "skills"):
+        if relative_path.parts[:3] == ("services", "agent", "skills") or relative_path == Path("headless.py"):
             continue
         if "__pycache__" in relative_path.parts or path.suffix == ".pyc":
             continue
@@ -61,19 +72,21 @@ def collect_xenix_worker_source():
     return entries
 
 a = Analysis(
-    [str(scripts_root / "run_packaged.py")],
-    pathex=[str(src_root)],
+    [str(project_root / target["entry"])],
+    pathex=[str(src_root), str(scripts_root)],
     binaries=xgboost_binaries + polars_binaries + knowledge_binaries,
     datas=[
         (str(src_root / "xenix" / "resources"), "xenix/resources"),
         (str(src_root / "xenix" / "translations"), "xenix/translations"),
         (str(skill_catalog), "xenix/services/agent/skills"),
     ]
+    + answer_runtime
     + collect_xenix_worker_source()
     + xgboost_datas
     + polars_datas
     + knowledge_datas,
     hiddenimports=[
+        "xenix._generated_build_info",
         "xenix._generated_release_config",
         "xenix.services.agent.chatbot_events",
         "xenix.services.agent.harness_service",
@@ -167,7 +180,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="xenix",
+    name=bundle_name,
     version=str(project_root / "build" / "xenix-version-info.txt"),
     icon=str(project_root / "logo.ico"),
     debug=False,
@@ -185,5 +198,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="xenix",
+    name=bundle_name,
 )

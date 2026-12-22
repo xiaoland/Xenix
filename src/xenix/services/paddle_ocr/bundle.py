@@ -5,9 +5,10 @@ import json
 import os
 import shutil
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Protocol
 from zipfile import ZipFile, ZipInfo
 
 from ...config import package_root
@@ -40,8 +41,17 @@ class PaddleOcrBundleSource(Protocol):
     def ensure_available(self) -> None:
         """Fail with a safe typed error when this source cannot provide its archive."""
 
-    def materialize(self, destination: Path) -> None:
+    def materialize(self, destination: Path, *, checkpoint: Callable[[], None] | None = None) -> None:
         """Write the source artifact to one private destination."""
+
+
+def _copy_archive(source: BinaryIO, output: BinaryIO, checkpoint: Callable[[], None] | None) -> None:
+    while block := source.read(1024 * 1024):
+        if checkpoint is not None:
+            checkpoint()
+        output.write(block)
+    output.flush()
+    os.fsync(output.fileno())
 
 
 @dataclass(frozen=True)
@@ -64,14 +74,12 @@ class LocalPaddleOcrBundleSource:
                 error_code="knowledge_ocr_bundle_source_unavailable",
             )
 
-    def materialize(self, destination: Path) -> None:
+    def materialize(self, destination: Path, *, checkpoint: Callable[[], None] | None = None) -> None:
         source = self.artifact_path
         self.ensure_available()
         try:
             with source.open("rb") as input_stream, destination.open("wb") as output:
-                shutil.copyfileobj(input_stream, output, length=1024 * 1024)
-                output.flush()
-                os.fsync(output.fileno())
+                _copy_archive(input_stream, output, checkpoint)
         except OSError as exc:
             destination.unlink(missing_ok=True)
             raise ValidationError(
@@ -99,15 +107,13 @@ class ReleasePaddleOcrBundleSource:
     def ensure_available(self) -> None:
         self._artifact_url()
 
-    def materialize(self, destination: Path) -> None:
+    def materialize(self, destination: Path, *, checkpoint: Callable[[], None] | None = None) -> None:
         artifact_url = self._artifact_url()
         try:
-            with urllib.request.urlopen(artifact_url, timeout=120) as response, destination.open(
+            with urllib.request.urlopen(artifact_url, timeout=15 if checkpoint else 120) as response, destination.open(
                 "wb"
             ) as output:
-                shutil.copyfileobj(response, output, length=1024 * 1024)
-                output.flush()
-                os.fsync(output.fileno())
+                _copy_archive(response, output, checkpoint)
         except OSError as exc:
             destination.unlink(missing_ok=True)
             raise ValidationError(

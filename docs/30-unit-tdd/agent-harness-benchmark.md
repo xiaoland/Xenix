@@ -58,6 +58,12 @@ Subject prompts supply business goals, input semantics, necessary business rules
 
 Cases verify meaningful public outcomes, such as an exact cleaned Dataset, linked output Artifact, ranking results, or a statistical evaluation on disjoint training and holdout data. Source immutability remains a measurement check. Headed cases also record actual UI submission, rendering, Knowledge task completion, and shutdown facts.
 
+**桌面交互的证据边界**
+
+现有 `headed_terminal_assistant_rendered` 只确认最终消息对应的气泡在 Qt 中可见。业务任务从最终消息正文提取成果引用并检查交付物。两者都无法证明用户能读到指定内容、操作控件或将选择带入下一轮。
+判断交互是否完成了业务目标，需要从用户能操作的界面改变条件，分别观察变更前后的可见结果和实际提交的条件，再用业务事实独立核算。若目标还要求完成新一轮分析，须核对该轮交付物。仅检查组件结构或读取内部状态会漏掉显示、刷新和提交环节的错误。
+同一目标可以有多种交互和多个等价业务解。只有任务明确要求交互时，缺少交互本身才能判为未满足要求。自动化无法判读有效替代形式时保留未判定原因。手写回放只验证给定样本上的行为，不能计入真实模型的成功率。
+
 The historical two-segment clustering and item-similarity recommendation cases read the tables linked in the final answer, rather than searching registered Dataset descendants. Their requested rows, original clustering features, partition and recommendation order remain outcome requirements; extra explanatory columns are allowed. A native recommendation produced from inline apply input is a valid delivery without a Dataset parent. An unlinked correct intermediate table cannot establish success, and a linked chart or other non-table artifact cannot substitute for the requested table. Missing links fail delivery; unexpected service or table-reading errors remain measurement failures.
 
 The April sales case excludes the export's grand-total row from business records and compares losslessly normalized dates, quantities, amounts, and header punctuation; it still rejects changed or missing business rows. Keyword frequency preserves the required business-word counts while permitting neutral words to be retained or treated as stopwords. Neither case silently requires a particular cleaning or tokenizer implementation.
@@ -85,6 +91,8 @@ An isolated call writes its result to a temporary file before exiting; the paren
 Reported Subject tokens are counted after every response; there is no benchmark token cap on an executing task. The 4,000,000-token invocation allowance gates only subsequent cells. Missing or invalid usage marks accounting unavailable without interrupting production sampling; after the current user request settles it prevents further benchmark execution because invocation cost cannot be counted. The process deadline remains independent.
 
 Stopping because provider usage is missing is a measurement error, not proof that the Agent exhausted its task allowance. Conversely, an observed wall timeout is still a failed execution even when the interrupted response has unknown usage; scoring and accounting coverage answer different questions.
+
+If the child times out or crashes after journaling unavailable usage, the report keeps the observed execution failure and the recorded accounting reason. The invocation stops before the next cell. When sampling started and its usage never reached the journal, recovery also marks accounting unavailable.
 
 A runtime error, failed integrity check, or exhausted cell does not automatically cancel unrelated remaining cases. Pytest `-x` and `--maxfail` control that choice. The invocation stops when its aggregate token limit is reached, accounting is unavailable, output cannot be persisted, or the user interrupts it.
 
@@ -115,6 +123,24 @@ Each cell's trace preserves lifecycle spans, timings, paths, attributes, excepti
 The local `benchmark.subject.outcome` trace records the final text, Tool calls and arguments, failed results, response-to-tool-call grouping via provider call IDs, per-response reported tokens, completion handles and result sizes, and output Dataset identities before the temporary runtime closes. Calls whose arguments could not be decoded retain `raw_arguments` alongside their failure so JSON syntax errors remain diagnosable after cleanup. Completed training also retains the compact per-model feedback, so selected IDs can be traced to actual parameters and evaluation evidence. This makes incomplete delivery and repair attempts reviewable; those diagnostic exchanges are not added to Judge inputs.
 
 Per-request checkpoints and provider budget observations are journaled during execution. Usage is aggregated from actual provider responses, including a user request that never reaches a terminal answer. If the child process times out or dies, the parent recovers completed deliveries and observed cost, identifies the interrupted request, and leaves unavailable measurements unknown. An interrupted provider response cannot be assigned zero tokens. New synthetic business tasks retain complete linked delivery tables/reports locally; this does not change legacy cases' evidence content policy. Neither snapshots nor intermediate Tool exchanges are sent to Judge; it receives the case's final deliveries from both requests when applicable.
+
+## 生成式回答的对照
+
+[生成式回答用例](../../tests/e2e/agent_harness/test_answer_ui.py)需要按[运行说明](../40-deployment/runtime-state.md)准备 Windows 环境。显式选择用例，不改变四项默认任务。直答只问一个金额，补货切换要求先操作再追问，报价表用例从原始 CSV 出发，用既有采购校验器核对界面中的批数和金额。另覆盖预算临界点来回试算、月结更正的行选取与依据、退款口径待确认和缺失成本时停止计算。七项均不需要 Judge。
+
+Headless 使用会话最终投影在产品工作进程中验证首次编译、执行及展示树，再以固定条件追问。Headed 从真实控件读取初始结果、两次切换后的结果与实际带入的草稿，在输入框追加运费并确认发送，核对存储中的用户内容块与下一轮可见结果。若带入失败，不得用预先写好的条件替代。驱动未识别到可操作的替代形式时记录观测缺失并复核。
+
+桌面驱动只用主推荐和对应的具名读数核对组合、毛利及差额方向，不从备选比较中搜索数字。月结证据若折叠，需要实际展开并记录点击。驱动会滚动到要操作的控件，逐次记录屏幕可见的组件类型和内容。表格可在一格并列商品名与单个报价编号。合计行参与展示核对，不作为实际采购项。业务判定仍依据原始报价和独立复算。组件出现次数只用于诊断，不能证明视觉体验或业务正确性。[离线样本](../../tests/ui/fixtures/answers/)单独验证原生控件和联动，不进入真实模型输入。
+
+下列命令使用已配置的 Subject，产生真实调用。对单个任务在同一工作树和配置下运行三次无界面和一次桌面命令，再把这四份报告的路径传给 `benchmark-agent-harness-evaluate formal`。将选择器末段改为 `test_direct_answer` 或 `test_interactive_quotes` 可分别验证直答和原始报价表。不要把单次探索结果或不同任务混入同一组。
+
+```powershell
+$case = 'tests/e2e/agent_harness/test_answer_ui.py::test_interactive_restock'
+pdm run benchmark-agent-harness -- $case --llm-settings $settings --model $model --harness-variant answer-ui-v1 --output-dir $reports
+pdm run benchmark-agent-harness-headed -- $case --llm-settings $settings --model $model --harness-variant answer-ui-v1 --output-dir $reports
+```
+
+分别记录各组的 Subject 消耗、按全部尝试计算的每次成功成本、采样轮数和耗时。桌面交互期间的等待计入该轮时间，`generating_to_snapshot_ms` 只在桌面实际观察到交互进度条时记录，表示从该次观察到最终快照的间隔。`post_snapshot_wait_ms` 仅表示最终快照之后驱动等到可操作的时间，不能代替首字延迟。原始追踪保留代码用于诊断，普通业务任务只从可读正文解析交付链接。
 
 ## Contributor commands
 

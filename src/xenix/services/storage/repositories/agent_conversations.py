@@ -30,6 +30,12 @@ class ConversationRepository:
         statement = select(ConversationThreadRow).order_by(ConversationThreadRow.updated_at.desc())
         return list(session.exec(statement))
 
+    def list_project_threads(self, session: Session, project_id: int) -> list[ConversationThreadRow]:
+        statement = select(ConversationThreadRow).where(ConversationThreadRow.project_id == project_id).order_by(
+            ConversationThreadRow.updated_at.desc(), ConversationThreadRow.id.desc(),
+        )
+        return list(session.exec(statement))
+
     def rename_thread(
         self,
         session: Session,

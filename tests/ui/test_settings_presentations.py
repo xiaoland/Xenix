@@ -4,7 +4,7 @@ import json
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QTranslator
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from xenix.services.ai_providers import AIModelKind, model_options
@@ -16,6 +16,7 @@ from xenix.services.llm import (
     LLMSettingsService,
 )
 from xenix.services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
+from xenix.ui.settings import provider
 from xenix.ui.settings.conversation import ConversationSettingsEditor
 from xenix.ui.settings.ocr import OcrSettings
 from xenix.ui.settings.provider import ProviderSettingsEditor
@@ -98,7 +99,7 @@ def test_provider_switch_with_invalid_draft_warns_and_preserves_input(
     qtbot.addWidget(editor)
     editor._provider_key_input.setText("")
     warnings: list[tuple[object, ...]] = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args))
+    monkeypatch.setattr(provider, "show_message", lambda *args: warnings.append(args))
 
     editor._provider_selector.setCurrentIndex(1)
 
@@ -210,10 +211,7 @@ def test_provider_retranslation_refreshes_model_labels_without_losing_draft(
 
 def test_ocr_card_ignores_status_completion_after_deactivate(qapp: QApplication, qtbot: QtBot) -> None:
     class Deployment:
-        def status_snapshot(self) -> PaddleOcrStatus:
-            return PaddleOcrStatus(PaddleOcrState.READY)
-
-        def verify_active(self) -> PaddleOcrStatus:
+        def workspace_status(self) -> PaddleOcrStatus:
             return PaddleOcrStatus(PaddleOcrState.READY)
 
         def install(self, progress=None) -> PaddleOcrStatus:

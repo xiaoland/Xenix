@@ -301,7 +301,13 @@ h1 {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.download-form input {
+#xenix-edition-picker label {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.download-form input,
+.download-form select {
   border: 1px solid var(--color-border);
   border-radius: 8px;
   color: var(--color-text);
@@ -309,7 +315,8 @@ h1 {
   padding: 0.8rem 0.9rem;
 }
 
-.download-form input:focus {
+.download-form input:focus,
+.download-form select:focus {
   border-color: var(--color-primary);
   outline: 3px solid rgb(47 101 247 / 18%);
 }

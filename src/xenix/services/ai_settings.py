@@ -1,18 +1,23 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..config import AppPaths
-from .ai_providers import AIProviderConfig, fq_model_key
+from .ai_providers import AIModelKind, AIProviderConfig, fq_model_key, model_options
 from .embedding_service import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
     MAX_EMBEDDING_DIMENSIONS,
     EmbeddingSettings,
     EmbeddingSettingsService,
+    embedding_profile_from_settings,
 )
+from .knowledge_indexes import IndexTrigger, KnowledgeIndexKind, KnowledgeIndexRequests
 from .llm.service import ConversationSettings, LLMSettings, LLMSettingsService
 
 
@@ -42,6 +47,7 @@ class AISettings(BaseModel):
         return LLMSettings.model_construct(providers=self.providers, **self.conversation.model_dump())
 
     def embedding_settings(self) -> EmbeddingSettings:
+        """优先沿用迁移前的 embedding_profile_key 作为向量供应商标识，否则使用当前供应商 key。"""
         selection = self.knowledge
         if not selection.fq_model_key:
             if selection.enabled:
@@ -62,6 +68,16 @@ class AISettings(BaseModel):
             batch_size=selection.batch_size,
             timeout_seconds=provider.timeout_seconds,
         )
+
+
+@dataclass(frozen=True)
+class AISettingsChange:
+    """保存前的影响预览。仅当现有内容需要新向量时提供命令，用户同意且保存成功后才调用。"""
+
+    conversation_choices_changed: bool
+    embedding_changed: bool
+    vector_profile_changed: bool
+    enqueue_vector_rebuild: Callable[[], int] | None
 
 
 class AISettingsService:
@@ -138,7 +154,35 @@ class AISettingsService:
             ),
         )
 
+    def plan_change(
+        self, previous: AISettings, proposed: AISettings, *, indexes: KnowledgeIndexRequests | None,
+    ) -> AISettingsChange:
+        """按 embedding_profile_from_settings 比较启用的向量空间，切换密钥不会触发重建。
+
+        只在启用或更换向量空间时查询索引。此处不写配置、不发任务。
+        """
+        old = previous.embedding_settings()
+        new = proposed.embedding_settings()
+        before = embedding_profile_from_settings(old) if old.enabled else None
+        after = embedding_profile_from_settings(new) if new.enabled else None
+        rebuild = None
+        if after != before and after is not None and indexes is not None and indexes.needs_vector_rebuild(after):
+            rebuild = partial(
+                indexes.enqueue_rebuild, (KnowledgeIndexKind.TEXT_VECTOR,), trigger=IndexTrigger.SETTINGS_CHANGE,
+            )
+        return AISettingsChange(
+            conversation_choices_changed=(
+                proposed.conversation != previous.conversation
+                or model_options(proposed.providers, AIModelKind.CHAT)
+                != model_options(previous.providers, AIModelKind.CHAT)
+            ),
+            embedding_changed=new != old,
+            vector_profile_changed=after != before,
+            enqueue_vector_rebuild=rebuild,
+        )
+
     def save(self, settings: AISettings) -> None:
+        """原子替换配置。下次从本地读取的请求或向量操作生效，已冻结的操作不受影响。不会自动重建索引。"""
         payload = settings.model_dump_json(indent=2)
         self._settings_path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=self._settings_path.parent) as directory:

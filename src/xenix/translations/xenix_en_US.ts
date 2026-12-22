@@ -4,52 +4,57 @@
 <context>
     <name>AboutDialog</name>
     <message>
-        <location filename="../ui/about_dialog.py" line="111"/>
+        <location filename="../ui/about_dialog.py" line="128"/>
         <source>About</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="112"/>
+        <location filename="../ui/about_dialog.py" line="129"/>
         <source>App home</source>
         <translation>App home</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="113"/>
+        <location filename="../ui/about_dialog.py" line="130"/>
         <source>State</source>
         <translation>State</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="114"/>
+        <location filename="../ui/about_dialog.py" line="131"/>
         <source>Artifacts</source>
         <translation>Artifacts</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="115"/>
+        <location filename="../ui/about_dialog.py" line="132"/>
         <source>Database</source>
         <translation>Database</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="116"/>
+        <location filename="../ui/about_dialog.py" line="133"/>
         <source>Current log file</source>
         <translation>Current log file</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="117"/>
+        <location filename="../ui/about_dialog.py" line="134"/>
         <source>App version</source>
         <translation>App version</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="118"/>
+        <location filename="../ui/about_dialog.py" line="135"/>
+        <source>Diagnostic information</source>
+        <translation>Diagnostic information</translation>
+    </message>
+    <message>
+        <location filename="../ui/about_dialog.py" line="136"/>
         <source>Build commit</source>
         <translation>Build commit</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="119"/>
+        <location filename="../ui/about_dialog.py" line="137"/>
         <source>Open log directory</source>
         <translation>Open log directory</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="120"/>
+        <location filename="../ui/about_dialog.py" line="138"/>
         <source>Check for updates</source>
         <translation>Check for updates</translation>
     </message>
@@ -83,428 +88,345 @@
     </message>
 </context>
 <context>
-    <name>ApplyRowEditorWidget</name>
+    <name>Account</name>
     <message>
-        <location filename="../ui/widgets/apply_row_editor.py" line="48"/>
-        <source>Add Row</source>
-        <translation>Add Row</translation>
+        <location filename="../ui/consumer_auth.py" line="32"/>
+        <source>Check the information you entered.</source>
+        <translation>Check the information you entered.</translation>
     </message>
     <message>
-        <location filename="../ui/widgets/apply_row_editor.py" line="49"/>
-        <source>Remove Row</source>
-        <translation>Remove Row</translation>
+        <location filename="../ui/consumer_auth.py" line="33"/>
+        <source>Verification failed. Check your code and try again.</source>
+        <translation>Verification failed. Check your code and try again.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="34"/>
+        <source>Verification expired. Request a new code or authorization.</source>
+        <translation>Verification expired. Request a new code or authorization.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="35"/>
+        <source>Your session has expired. Sign in again.</source>
+        <translation>Your session has expired. Sign in again.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="36"/>
+        <source>A valid invitation code is required. Start again with your invitation.</source>
+        <translation>A valid invitation code is required. Start again with your invitation.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="37"/>
+        <source>This identity belongs to another account. Contact support if you need help.</source>
+        <translation>This identity belongs to another account. Contact support if you need help.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="38"/>
+        <source>Keep at least one sign-in method.</source>
+        <translation>Keep at least one sign-in method.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="39"/>
+        <source>Verify your identity again to complete this action.</source>
+        <translation>Verify your identity again to complete this action.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="40"/>
+        <source>WeChat authorization was denied.</source>
+        <translation>WeChat authorization was denied.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="41"/>
+        <source>WeChat authorization was cancelled.</source>
+        <translation>WeChat authorization was cancelled.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="42"/>
+        <source>Too many requests. Try again shortly.</source>
+        <translation>Too many requests. Try again shortly.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="43"/>
+        <source>Could not send a code. Try again later.</source>
+        <translation>Could not send a code. Try again later.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="44"/>
+        <source>WeChat is unavailable. Try again later.</source>
+        <translation>WeChat is unavailable. Try again later.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="45"/>
+        <source>Connection failed. Check your network and try again.</source>
+        <translation>Connection failed. Check your network and try again.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="46"/>
+        <source>The account service returned an invalid response.</source>
+        <translation>The account service returned an invalid response.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="47"/>
+        <source>Record not found. Refresh and try again.</source>
+        <translation>Record not found. Refresh and try again.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="48"/>
+        <source>The list changed. Refresh to see the latest records.</source>
+        <translation>The list changed. Refresh to see the latest records.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="49"/>
+        <source>The price or terms changed. Refresh and review the new offer before buying.</source>
+        <translation>The price or terms changed. Refresh and review the new offer before buying.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="50"/>
+        <source>WeChat Pay is unavailable. Try again later.</source>
+        <translation>WeChat Pay is unavailable. Try again later.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="51"/>
+        <source>The order changed. Refresh to check its status.</source>
+        <translation>The order changed. Refresh to check its status.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="52"/>
+        <source>Order conflict. Check Orders before buying again.</source>
+        <translation>Order conflict. Check Orders before buying again.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="53"/>
+        <source>Windows credentials are unavailable. Sign in again next time.</source>
+        <translation>Windows credentials are unavailable. Sign in again next time.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="54"/>
+        <source>Could not remove the saved Windows credential. Revoke this session on another device.</source>
+        <translation>Could not remove the saved Windows credential. Revoke this session on another device.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="55"/>
+        <source>Could not verify the saved session. Check the connection and retry.</source>
+        <translation>Could not verify the saved session. Check the connection and retry.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="56"/>
+        <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
+        <translation>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="57"/>
+        <source>Account service unavailable. Try again later.</source>
+        <translation>Account service unavailable. Try again later.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="69"/>
+        <source>WeChat</source>
+        <translation>WeChat</translation>
     </message>
 </context>
 <context>
-    <name>AuditCenterDialog</name>
+    <name>AnalysisSearch</name>
     <message>
-        <location filename="../ui/audit_center.py" line="196"/>
-        <source>No current conversation</source>
-        <translation>No current conversation</translation>
+        <location filename="../ui/analysis_search.py" line="161"/>
+        <source>Search project or analysis title</source>
+        <translation>Search project or analysis title</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="197"/>
-        <source>Open a conversation, or select All conversations.</source>
-        <translation>Open a conversation, or select All conversations.</translation>
+        <location filename="../ui/analysis_search.py" line="164"/>
+        <source>Search results</source>
+        <translation>Search results</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="213"/>
-        <source>Outputs could not be loaded. Retry with Refresh.</source>
-        <translation>Outputs could not be loaded. Retry with Refresh.</translation>
+        <location filename="../ui/analysis_search.py" line="165"/>
+        <source>No matching analyses or projects.</source>
+        <translation>No matching analyses or projects.</translation>
     </message>
+</context>
+<context>
+    <name>ApplyRowEditorWidget</name>
     <message>
-        <location filename="../ui/audit_center.py" line="240"/>
-        <source>No matching outputs</source>
-        <translation>No matching outputs</translation>
+        <source>Add Row</source>
+        <translation type="vanished">Add Row</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="241"/>
-        <source>This conversation has no outputs yet, or no outputs match these filters.</source>
-        <translation>This conversation has no outputs yet, or no outputs match these filters.</translation>
+        <source>Remove Row</source>
+        <translation type="vanished">Remove Row</translation>
     </message>
+</context>
+<context>
+    <name>CatalogRows</name>
     <message>
-        <location filename="../ui/audit_center.py" line="261"/>
-        <source>Loading recorded evidence…</source>
-        <translation>Loading recorded evidence…</translation>
+        <location filename="../ui/motion.py" line="284"/>
+        <source>Filtering…</source>
+        <translation>Filtering…</translation>
     </message>
+</context>
+<context>
+    <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/audit_center.py" line="275"/>
-        <source>Evidence could not be loaded. Retry with Refresh.</source>
-        <translation>Evidence could not be loaded. Retry with Refresh.</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <source>Draft a request for a text answer</source>
+        <translation>Draft a request for a text answer</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="295"/>
-        <source>Evaluation</source>
-        <translation>Evaluation</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <source>This answer has no readable explanation.</source>
+        <translation>This answer has no readable explanation.</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="296"/>
-        <source>Baseline evaluation</source>
-        <translation>Baseline evaluation</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <source>Please explain the result in plain text, including the key figures.</source>
+        <translation>Please explain the result in plain text, including the key figures.</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="297"/>
-        <source>Data split</source>
-        <translation>Data split</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <source>Explore this answer</source>
+        <translation>Explore this answer</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="298"/>
-        <source>Test rows</source>
-        <translation>Test rows</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <source>Preparing interactive answer…</source>
+        <translation>Preparing interactive answer…</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="299"/>
-        <source>Training rows</source>
-        <translation>Training rows</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <source>Interaction unavailable. You can still ask a follow-up below.</source>
+        <translation>Interaction unavailable. You can still ask a follow-up below.</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="300"/>
-        <source>Total rows</source>
-        <translation>Total rows</translation>
+        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <source>Add to follow-up</source>
+        <translation>Add to follow-up</translation>
     </message>
+</context>
+<context>
+    <name>AnswerTable</name>
     <message>
-        <location filename="../ui/audit_center.py" line="301"/>
-        <source>Rendered rows</source>
-        <translation>Rendered rows</translation>
+        <location filename="../ui/conversation/answer_widgets.py" line="167"/>
+        <source>Total</source>
+        <translation>Total</translation>
     </message>
+</context>
+<context>
+    <name>Figure</name>
     <message>
-        <location filename="../ui/audit_center.py" line="302"/>
-        <source>Partial data</source>
-        <translation>Partial data</translation>
+        <location filename="../ui/conversation/answer_widgets.py" line="90"/>
+        <source>baseline</source>
+        <translation>baseline</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="303"/>
-        <location filename="../ui/audit_center.py" line="339"/>
-        <source>Limitations</source>
-        <translation>Limitations</translation>
+        <location filename="../ui/conversation/answer_widgets.py" line="92"/>
+        <source>Unchanged from {base}</source>
+        <translation>Unchanged from {base}</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="304"/>
-        <source>Error</source>
-        <translation>Error</translation>
+        <location filename="../ui/conversation/answer_widgets.py" line="94"/>
+        <source>{amount} less than {base}</source>
+        <translation>{amount} less than {base}</translation>
     </message>
     <message>
-        <location filename="../ui/audit_center.py" line="305"/>
-        <source>Source file</source>
-        <translation>Source file</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="306"/>
-        <source>Worksheet</source>
-        <translation>Worksheet</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="307"/>
-        <source>Operation</source>
-        <translation>Operation</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="316"/>
-        <source>Yes</source>
-        <translation>Yes</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="316"/>
-        <source>No</source>
-        <translation>No</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="331"/>
-        <source>Why this approach</source>
-        <translation>Why this approach</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="332"/>
-        <source>Not recorded</source>
-        <translation>Not recorded</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="333"/>
-        <source>What the result means</source>
-        <translation>What the result means</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="335"/>
-        <source>Agent-authored interpretation; inspect the recorded evidence.</source>
-        <translation>Agent-authored interpretation; inspect the recorded evidence.</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="337"/>
-        <source>View evidence</source>
-        <translation>View evidence</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="338"/>
-        <source>Earlier and other-conversation interpretations</source>
-        <translation>Earlier and other-conversation interpretations</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="340"/>
-        <source>Recorded evidence</source>
-        <translation>Recorded evidence</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="342"/>
-        <source>No upstream inputs recorded.</source>
-        <translation>No upstream inputs recorded.</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="343"/>
-        <source>Not recorded / not applicable</source>
-        <translation>Not recorded / not applicable</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="495"/>
-        <source>All conversations</source>
-        <translation>All conversations</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="494"/>
-        <source>Current conversation</source>
-        <translation>Current conversation</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="348"/>
-        <source>Source conversation unavailable</source>
-        <translation>Source conversation unavailable</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="351"/>
-        <source>Agent interpretation recorded</source>
-        <translation>Agent interpretation recorded</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="353"/>
-        <source>Waiting for task results; no interpretation yet.</source>
-        <translation>Waiting for task results; no interpretation yet.</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="355"/>
-        <source>Output available; the Agent has not interpreted it yet.</source>
-        <translation>Output available; the Agent has not interpreted it yet.</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="357"/>
-        <source>No Agent explanation was saved for this output.</source>
-        <translation>No Agent explanation was saved for this output.</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="359"/>
-        <source>Queued</source>
-        <translation>Queued</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="360"/>
-        <source>Running</source>
-        <translation>Running</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="361"/>
-        <source>Succeeded</source>
-        <translation>Succeeded</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="362"/>
-        <source>Failed</source>
-        <translation>Failed</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="363"/>
-        <source>Cancelled</source>
-        <translation>Cancelled</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="368"/>
-        <source>Task: {status}</source>
-        <translation>Task: {status}</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="418"/>
-        <source>Submitted parameters</source>
-        <translation>Submitted parameters</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="419"/>
-        <source>Effective parameters</source>
-        <translation>Effective parameters</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="420"/>
-        <source>Selected tuning parameters</source>
-        <translation>Selected tuning parameters</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="433"/>
-        <source>File unavailable</source>
-        <translation>File unavailable</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="481"/>
-        <source>Dataset</source>
-        <translation>Dataset</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="482"/>
-        <source>Model</source>
-        <translation>Model</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="483"/>
-        <source>Chart</source>
-        <translation>Chart</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="484"/>
-        <source>Report</source>
-        <translation>Report</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="485"/>
-        <source>Application result</source>
-        <translation>Application result</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="486"/>
-        <source>Other output</source>
-        <translation>Other output</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="490"/>
-        <source>Audit Center</source>
-        <translation>Audit Center</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="498"/>
-        <source>All output types</source>
-        <translation>All output types</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="504"/>
-        <source>Search outputs</source>
-        <translation>Search outputs</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="506"/>
-        <source>Refresh</source>
-        <translation>Refresh</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="507"/>
-        <source>Load more</source>
-        <translation>Load more</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="508"/>
-        <source>Back to output</source>
-        <translation>Back to output</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="509"/>
-        <source>Clear task filter</source>
-        <translation>Clear task filter</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="510"/>
-        <source>Show original records and interpretation history</source>
-        <translation>Show original records and interpretation history</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="511"/>
-        <source>Open output</source>
-        <translation>Open output</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="512"/>
-        <source>View task</source>
-        <translation>View task</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="513"/>
-        <source>Source conversation</source>
-        <translation>Source conversation</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="517"/>
-        <source>Explanation and evidence</source>
-        <translation>Explanation and evidence</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="341"/>
-        <location filename="../ui/audit_center.py" line="517"/>
-        <source>Inputs and source</source>
-        <translation>Inputs and source</translation>
-    </message>
-    <message>
-        <location filename="../ui/audit_center.py" line="517"/>
-        <source>Parameters and records</source>
-        <translation>Parameters and records</translation>
+        <location filename="../ui/conversation/answer_widgets.py" line="96"/>
+        <source>{amount} more than {base}</source>
+        <translation>{amount} more than {base}</translation>
     </message>
 </context>
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="198"/>
-        <location filename="../ui/conversation/composer.py" line="199"/>
+        <location filename="../ui/conversation/composer.py" line="258"/>
+        <location filename="../ui/conversation/composer.py" line="259"/>
         <source>Message Xenix</source>
         <translation>Message Xenix</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="200"/>
-        <location filename="../ui/conversation/composer.py" line="201"/>
-        <location filename="../ui/conversation/composer.py" line="434"/>
-        <location filename="../ui/conversation/composer.py" line="445"/>
+        <location filename="../ui/conversation/composer.py" line="261"/>
+        <source>Add files…</source>
+        <translation>Add files…</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="262"/>
+        <location filename="../ui/workbench_inspector.py" line="170"/>
+        <source>Select registered data</source>
+        <translation>Select registered data</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="306"/>
+        <location filename="../ui/conversation/composer.py" line="582"/>
+        <location filename="../ui/conversation/composer.py" line="593"/>
         <source>Attach files</source>
         <translation>Attach files</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="202"/>
-        <location filename="../ui/conversation/composer.py" line="203"/>
+        <source>Select data</source>
+        <translation type="vanished">Select data</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="263"/>
+        <source>Project for this analysis</source>
+        <translation>Project for this analysis</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="265"/>
+        <location filename="../ui/conversation/composer.py" line="266"/>
         <source>Model for the next turn</source>
         <translation>Model for the next turn</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="204"/>
+        <location filename="../ui/conversation/composer.py" line="267"/>
         <source>Continue</source>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="205"/>
-        <location filename="../ui/conversation/composer.py" line="206"/>
+        <location filename="../ui/conversation/composer.py" line="268"/>
+        <location filename="../ui/conversation/composer.py" line="269"/>
+        <location filename="../ui/conversation/composer.py" line="271"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="207"/>
+        <location filename="../ui/conversation/composer.py" line="270"/>
+        <location filename="../ui/conversation/composer.py" line="272"/>
         <source>Steer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="208"/>
+        <location filename="../ui/conversation/composer.py" line="273"/>
         <source>Drop files to attach</source>
         <translation>Drop files to attach</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="209"/>
+        <location filename="../ui/conversation/composer.py" line="274"/>
         <source>Release here to add them to the next message</source>
         <translation>Release here to add them to the next message</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="310"/>
+        <location filename="../ui/conversation/composer.py" line="283"/>
+        <source>No project</source>
+        <translation>No project</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="306"/>
+        <source>Attachments</source>
+        <translation>Attachments</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="429"/>
         <source>Send</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="310"/>
+        <location filename="../ui/conversation/composer.py" line="429"/>
         <source>Queue message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="318"/>
+        <location filename="../ui/conversation/composer.py" line="437"/>
         <source>Preparing attachments</source>
         <translation>Preparing attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="436"/>
+        <location filename="../ui/conversation/composer.py" line="584"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>Data files (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -512,27 +434,38 @@
 <context>
     <name>ChatMessageBubble</name>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="244"/>
+        <location filename="../ui/conversation/widgets/message.py" line="345"/>
+        <source>Building interactive answer…</source>
+        <translation>Building interactive answer…</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/widgets/message.py" line="277"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="246"/>
+        <location filename="../ui/conversation/widgets/message.py" line="283"/>
+        <location filename="../ui/conversation/widgets/message.py" line="284"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="260"/>
+        <location filename="../ui/conversation/widgets/message.py" line="284"/>
+        <source>Copied</source>
+        <translation>Copied</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/widgets/message.py" line="298"/>
         <source>You</source>
         <translation>You</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="262"/>
+        <location filename="../ui/conversation/widgets/message.py" line="300"/>
         <source>Tool</source>
         <translation>Tool</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="264"/>
+        <location filename="../ui/conversation/widgets/message.py" line="302"/>
         <source>System</source>
         <translation>System</translation>
     </message>
@@ -540,8 +473,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="99"/>
-        <location filename="../ui/conversation/timeline.py" line="100"/>
+        <location filename="../ui/conversation/timeline.py" line="120"/>
+        <location filename="../ui/conversation/timeline.py" line="121"/>
         <source>Scroll to bottom</source>
         <translation>Scroll to bottom</translation>
     </message>
@@ -549,22 +482,27 @@
 <context>
     <name>ChatWorkspace</name>
     <message>
-        <location filename="../ui/chat_workspace.py" line="419"/>
+        <location filename="../ui/chat_workspace.py" line="486"/>
         <source>Some attachment paths are unavailable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="464"/>
+        <location filename="../ui/chat_workspace.py" line="533"/>
         <source>Replace this message?</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="465"/>
+        <location filename="../ui/chat_workspace.py" line="534"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
             <numerusform></numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../ui/chat_workspace.py" line="806"/>
+        <source>Check Usage in Account for request {id}.</source>
+        <translation>Check Usage in Account for request {id}.</translation>
     </message>
 </context>
 <context>
@@ -604,70 +542,993 @@
 <context>
     <name>ConnectionRetryItem</name>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="219"/>
+        <location filename="../ui/conversation/widgets/items.py" line="258"/>
         <source>Connecting ({attempt}/{max})</source>
         <translation>Connecting ({attempt}/{max})</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="230"/>
+        <location filename="../ui/conversation/widgets/items.py" line="269"/>
         <source>Hide details</source>
         <translation>Hide details</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="230"/>
+        <location filename="../ui/conversation/widgets/items.py" line="269"/>
         <source>Show details</source>
         <translation>Show details</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="258"/>
+        <location filename="../ui/conversation/widgets/items.py" line="298"/>
         <source>LLM connection retry</source>
         <translation>LLM connection retry</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="265"/>
+        <location filename="../ui/conversation/widgets/items.py" line="305"/>
         <source>Attempt {attempt}/{max}</source>
         <translation>Attempt {attempt}/{max}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="271"/>
+        <location filename="../ui/conversation/widgets/items.py" line="311"/>
         <source>Attempt</source>
         <translation>Attempt</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="275"/>
+        <location filename="../ui/conversation/widgets/items.py" line="315"/>
         <source>Error code: `{code}`</source>
         <translation>Error code: `{code}`</translation>
     </message>
 </context>
 <context>
+    <name>ConsumerAI</name>
+    <message>
+        <location filename="../consumer_gateway.py" line="87"/>
+        <source>Sign in from Account to use Xenix AI.</source>
+        <translation>Sign in from Account to use Xenix AI.</translation>
+    </message>
+    <message>
+        <location filename="../consumer_gateway.py" line="88"/>
+        <source>Not enough credits. Open Account to check your balance or buy credits.</source>
+        <translation>Not enough credits. Open Account to check your balance or buy credits.</translation>
+    </message>
+    <message>
+        <location filename="../consumer_gateway.py" line="89"/>
+        <source>Check your connection and try again.</source>
+        <translation>Check your connection and try again.</translation>
+    </message>
+    <message>
+        <location filename="../consumer_gateway.py" line="90"/>
+        <source>Too many requests. Try again shortly.</source>
+        <translation>Too many requests. Try again shortly.</translation>
+    </message>
+    <message>
+        <location filename="../consumer_gateway.py" line="91"/>
+        <source>The request is too large. Try less content.</source>
+        <translation>The request is too large. Try less content.</translation>
+    </message>
+    <message>
+        <location filename="../consumer_gateway.py" line="92"/>
+        <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
+        <translation>Xenix AI was interrupted. Check Usage in Account before trying again.</translation>
+    </message>
+    <message>
+        <location filename="../consumer_gateway.py" line="93"/>
+        <source>Xenix AI is unavailable. Try again later.</source>
+        <translation>Xenix AI is unavailable. Try again later.</translation>
+    </message>
+</context>
+<context>
+    <name>ConsumerAccountButton</name>
+    <message>
+        <location filename="../ui/consumer_account.py" line="125"/>
+        <source>Signing in…</source>
+        <translation>Signing in…</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="127"/>
+        <source>My account</source>
+        <translation>My account</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="129"/>
+        <source>Sign in</source>
+        <translation>Sign in</translation>
+    </message>
+</context>
+<context>
+    <name>ConsumerAccountDialog</name>
+    <message>
+        <location filename="../ui/consumer_account.py" line="249"/>
+        <location filename="../ui/consumer_account.py" line="406"/>
+        <source>Xenix account</source>
+        <translation>Xenix account</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="250"/>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>Sign out of Xenix without changing your local workspace.</source>
+        <translation type="vanished">Sign out of Xenix without changing your local workspace.</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation type="vanished">Balance</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="474"/>
+        <source>Orders</source>
+        <translation>Orders</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="473"/>
+        <source>Usage</source>
+        <translation>Usage</translation>
+    </message>
+    <message>
+        <source>Security</source>
+        <translation type="vanished">Security</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="292"/>
+        <source>Loading…</source>
+        <translation>Loading…</translation>
+    </message>
+    <message>
+        <source>Account ID   {id}</source>
+        <translation type="vanished">Account ID   {id}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="435"/>
+        <source>Load more</source>
+        <translation>Load more</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="701"/>
+        <source>{n} credits available</source>
+        <translation>{n} credits available</translation>
+    </message>
+    <message>
+        <source>Free {free}    Purchased {paid}    Plan {plan}    Opening balance {opening}</source>
+        <translation type="vanished">Free {free}    Purchased {paid}    Plan {plan}    Opening balance {opening}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="461"/>
+        <source>Next expiry {date}</source>
+        <translation>Next expiry {date}</translation>
+    </message>
+    <message>
+        <source>No upcoming expiry</source>
+        <translation type="vanished">No upcoming expiry</translation>
+    </message>
+    <message>
+        <source>Updated {time}    {expiry}</source>
+        <translation type="vanished">Updated {time}    {expiry}</translation>
+    </message>
+    <message>
+        <source>Xenix AI is unavailable. Refresh to check again.</source>
+        <translation type="vanished">Xenix AI is unavailable. Refresh to check again.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="438"/>
+        <source>Credit history</source>
+        <translation>Credit history</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="454"/>
+        <source>Available credits</source>
+        <translation>Available credits</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="464"/>
+        <source>Xenix AI is unavailable.</source>
+        <translation>Xenix AI is unavailable.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="485"/>
+        <source>Free {n}</source>
+        <translation>Free {n}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="486"/>
+        <source>Purchased {n}</source>
+        <translation>Purchased {n}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="487"/>
+        <source>Plan {n}</source>
+        <translation>Plan {n}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="488"/>
+        <source>Opening balance {n}</source>
+        <translation>Opening balance {n}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="495"/>
+        <source>Granted</source>
+        <translation>Granted</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="495"/>
+        <source>Reserved</source>
+        <translation>Reserved</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="495"/>
+        <source>Charged</source>
+        <translation>Charged</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="496"/>
+        <source>Released</source>
+        <translation>Released</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="496"/>
+        <source>Expired</source>
+        <translation>Expired</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="496"/>
+        <source>Opening balance</source>
+        <translation>Opening balance</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="497"/>
+        <source>Previous record</source>
+        <translation>Previous record</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="497"/>
+        <source>Held for refund</source>
+        <translation>Held for refund</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="498"/>
+        <source>Refund hold released</source>
+        <translation>Refund hold released</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="498"/>
+        <location filename="../ui/consumer_account.py" line="592"/>
+        <source>Refunded</source>
+        <translation>Refunded</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="499"/>
+        <source>Removed on merge</source>
+        <translation>Removed on merge</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="502"/>
+        <source>No credit history yet.</source>
+        <translation>No credit history yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="514"/>
+        <source>Temporary holds</source>
+        <translation>Temporary holds</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="515"/>
+        <source>Holds and releases only affect available credits. See Usage for actual AI charges.</source>
+        <translation>Holds and releases only affect available credits. See Usage for actual AI charges.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="784"/>
+        <source>This computer</source>
+        <translation>This computer</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="785"/>
+        <source>Expires {time}</source>
+        <translation>Expires {time}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="789"/>
+        <source>Signed in {time}</source>
+        <translation>Signed in {time}</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation type="vanished">Time</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation type="vanished">Action</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation type="vanished">Credits</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="512"/>
+        <source>Reference</source>
+        <translation>Reference</translation>
+    </message>
+    <message>
+        <source>Xenix AI usage</source>
+        <translation type="vanished">Xenix AI usage</translation>
+    </message>
+    <message>
+        <source>No usage yet.</source>
+        <translation type="vanished">No usage yet.</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation type="vanished">Completed</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="538"/>
+        <source>Interrupted</source>
+        <translation>Interrupted</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation type="vanished">Failed</translation>
+    </message>
+    <message>
+        <source>Missing usage</source>
+        <translation type="vanished">Missing usage</translation>
+    </message>
+    <message>
+        <source>Invalid usage</source>
+        <translation type="vanished">Invalid usage</translation>
+    </message>
+    <message>
+        <source>Timed out</source>
+        <translation type="vanished">Timed out</translation>
+    </message>
+    <message>
+        <source>Processing</source>
+        <translation type="vanished">Processing</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="532"/>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="532"/>
+        <source>Embedding</source>
+        <translation>Embedding</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation type="vanished">Operation</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="540"/>
+        <source>Tokens in / out</source>
+        <translation>Tokens in / out</translation>
+    </message>
+    <message>
+        <source>Outcome</source>
+        <translation type="vanished">Outcome</translation>
+    </message>
+    <message>
+        <source>Billing</source>
+        <translation type="vanished">Billing</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="541"/>
+        <source>Request ID   {id}</source>
+        <translation>Request ID   {id}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="547"/>
+        <source>{days}-day plan, renew manually</source>
+        <translation>{days}-day plan, renew manually</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="549"/>
+        <source>Credit pack, valid for {days} days</source>
+        <translation>Credit pack, valid for {days} days</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="550"/>
+        <source>Credit pack, no expiry</source>
+        <translation>Credit pack, no expiry</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="560"/>
+        <source>Pay with WeChat</source>
+        <translation>Pay with WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="554"/>
+        <source>No offers are available.</source>
+        <translation>No offers are available.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="650"/>
+        <source>{credits} credits</source>
+        <translation>{credits} credits</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="566"/>
+        <source>Retry order</source>
+        <translation>Retry order</translation>
+    </message>
+    <message>
+        <source>Buy</source>
+        <translation type="vanished">Buy</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="571"/>
+        <source>Renewals start after the current period. Credits become available when the new period starts.</source>
+        <translation>Renewals start after the current period. Credits become available when the new period starts.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="589"/>
+        <source>Awaiting payment</source>
+        <translation>Awaiting payment</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="589"/>
+        <source>Closing</source>
+        <translation>Closing</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="590"/>
+        <source>Closed</source>
+        <translation>Closed</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="590"/>
+        <source>Paid, applying credits</source>
+        <translation>Paid, applying credits</translation>
+    </message>
+    <message>
+        <source>Fulfilled</source>
+        <translation type="vanished">Fulfilled</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="591"/>
+        <source>Refund in progress</source>
+        <translation>Refund in progress</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="597"/>
+        <source>No orders yet.</source>
+        <translation>No orders yet.</translation>
+    </message>
+    <message>
+        <source>Ordered</source>
+        <translation type="vanished">Ordered</translation>
+    </message>
+    <message>
+        <source>Product</source>
+        <translation type="vanished">Product</translation>
+    </message>
+    <message>
+        <source>Price</source>
+        <translation type="vanished">Price</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation type="vanished">Status</translation>
+    </message>
+    <message>
+        <source>View order</source>
+        <translation type="vanished">View order</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="637"/>
+        <source>Cancel this order?</source>
+        <translation>Cancel this order?</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="638"/>
+        <source>The final status will reflect any payment already received.</source>
+        <translation>The final status will reflect any payment already received.</translation>
+    </message>
+    <message>
+        <source>Order ID   {id}</source>
+        <translation type="vanished">Order ID   {id}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="666"/>
+        <source>Payment code expired. Checking the order status…</source>
+        <translation>Payment code expired. Checking the order status…</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="668"/>
+        <source>Preparing payment code…</source>
+        <translation>Preparing payment code…</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="681"/>
+        <source>WeChat payment code</source>
+        <translation>WeChat payment code</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="685"/>
+        <source>Scan with WeChat before {time}</source>
+        <translation>Scan with WeChat before {time}</translation>
+    </message>
+    <message>
+        <source>Updated {time}</source>
+        <translation type="vanished">Updated {time}</translation>
+    </message>
+    <message>
+        <source>All orders</source>
+        <translation type="vanished">All orders</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="691"/>
+        <source>Cancel order</source>
+        <translation>Cancel order</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="411"/>
+        <location filename="../ui/consumer_account.py" line="737"/>
+        <source>Sign-in methods</source>
+        <translation>Sign-in methods</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="775"/>
+        <source>Link method</source>
+        <translation>Link method</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="760"/>
+        <source>Email</source>
+        <translation>Email</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="760"/>
+        <source>Phone</source>
+        <translation>Phone</translation>
+    </message>
+    <message>
+        <source>WeChat</source>
+        <translation type="vanished">WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="767"/>
+        <source>Unlink</source>
+        <translation>Unlink</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="765"/>
+        <source>Verify to unlink {identity}.</source>
+        <translation>Verify to unlink {identity}.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="738"/>
+        <source>Signed-in sessions</source>
+        <translation>Signed-in sessions</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="251"/>
+        <source>Back</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="252"/>
+        <location filename="../ui/consumer_account.py" line="408"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
+        <source>Account and security</source>
+        <translation>Account and security</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="525"/>
+        <source>No charges on this page.</source>
+        <translation>No charges on this page.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="531"/>
+        <source>Partial day</source>
+        <translation>Partial day</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="534"/>
+        <source>{name} × {n}</source>
+        <translation>{name} × {n}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="591"/>
+        <source>Credits added</source>
+        <translation>Credits added</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="591"/>
+        <source>Plan purchased</source>
+        <translation>Plan purchased</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="649"/>
+        <source>WeChat Pay</source>
+        <translation>WeChat Pay</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="649"/>
+        <source>Order details</source>
+        <translation>Order details</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="694"/>
+        <source>Pay later</source>
+        <translation>Pay later</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="705"/>
+        <source>Order ID</source>
+        <translation>Order ID</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="711"/>
+        <source>Done</source>
+        <translation>Done</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="730"/>
+        <source>Sign out?</source>
+        <translation>Sign out?</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="730"/>
+        <source>Your local workspace and history will stay on this computer.</source>
+        <translation>Your local workspace and history will stay on this computer.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="777"/>
+        <source>Account ID</source>
+        <translation>Account ID</translation>
+    </message>
+    <message>
+        <source>Signed in {start}    Expires {end}</source>
+        <translation type="vanished">Signed in {start}    Expires {end}</translation>
+    </message>
+    <message>
+        <source>This session</source>
+        <translation type="vanished">This session</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="794"/>
+        <source>Revoke</source>
+        <translation>Revoke</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="792"/>
+        <source>Verify to revoke the session started {time}.</source>
+        <translation>Verify to revoke the session started {time}.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="801"/>
+        <source>Sign out everywhere</source>
+        <translation>Sign out everywhere</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="802"/>
+        <source>Verify to end all sessions, including this one.</source>
+        <translation>Verify to end all sessions, including this one.</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation type="vanished">Password</translation>
+    </message>
+    <message>
+        <source>Invitation code</source>
+        <translation type="vanished">Invitation code</translation>
+    </message>
+    <message>
+        <source>Create account</source>
+        <translation type="vanished">Create account</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation type="vanished">Sign in</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="466"/>
+        <source>Buy credits</source>
+        <translation>Buy credits</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation type="vanished">Subscribe</translation>
+    </message>
+    <message>
+        <source>Manage subscription</source>
+        <translation type="vanished">Manage subscription</translation>
+    </message>
+    <message>
+        <source>Refresh balance</source>
+        <translation type="vanished">Refresh balance</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="743"/>
+        <source>Sign out</source>
+        <translation>Sign out</translation>
+    </message>
+    <message>
+        <source>Credits remaining: {credits}</source>
+        <translation type="vanished">Credits remaining: {credits}</translation>
+    </message>
+    <message>
+        <source>Subscription active</source>
+        <translation type="vanished">Subscription active</translation>
+    </message>
+    <message>
+        <source>The model service is currently unavailable.</source>
+        <translation type="vanished">The model service is currently unavailable.</translation>
+    </message>
+    <message>
+        <source>Unable to open the billing page.</source>
+        <translation type="vanished">Unable to open the billing page.</translation>
+    </message>
+    <message>
+        <source>The account service returned an invalid response.</source>
+        <translation type="vanished">The account service returned an invalid response.</translation>
+    </message>
+    <message>
+        <source>Your session has expired. Sign in again.</source>
+        <translation type="vanished">Your session has expired. Sign in again.</translation>
+    </message>
+    <message>
+        <source>Check your email and use a password of at least 12 characters.</source>
+        <translation type="vanished">Check your email and use a password of at least 12 characters.</translation>
+    </message>
+    <message>
+        <source>The email or password is incorrect.</source>
+        <translation type="vanished">The email or password is incorrect.</translation>
+    </message>
+    <message>
+        <source>A valid invitation code is required.</source>
+        <translation type="vanished">A valid invitation code is required.</translation>
+    </message>
+    <message>
+        <source>An account already uses this email.</source>
+        <translation type="vanished">An account already uses this email.</translation>
+    </message>
+    <message>
+        <source>Too many requests. Try again shortly.</source>
+        <translation type="vanished">Too many requests. Try again shortly.</translation>
+    </message>
+    <message>
+        <source>The account service is currently unavailable.</source>
+        <translation type="vanished">The account service is currently unavailable.</translation>
+    </message>
+</context>
+<context>
+    <name>ConsumerAuth</name>
+    <message>
+        <source>Email</source>
+        <translation type="vanished">Email</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation type="vanished">Phone</translation>
+    </message>
+    <message>
+        <source>WeChat</source>
+        <translation type="vanished">WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="234"/>
+        <source>Verify with</source>
+        <translation>Verify with</translation>
+    </message>
+    <message>
+        <source>Method</source>
+        <translation type="vanished">Method</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="237"/>
+        <source>Invitation code</source>
+        <translation>Invitation code</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation type="vanished">Code</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="239"/>
+        <source>Old password</source>
+        <translation>Old password</translation>
+    </message>
+    <message>
+        <source>Optional for new accounts</source>
+        <translation type="vanished">Optional for new accounts</translation>
+    </message>
+    <message>
+        <source>Claim an account created with a password</source>
+        <translation type="vanished">Claim an account created with a password</translation>
+    </message>
+    <message>
+        <source>Stay signed in on this Windows account</source>
+        <translation type="vanished">Stay signed in on this Windows account</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="244"/>
+        <source>Retry saved login</source>
+        <translation>Retry saved login</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="245"/>
+        <source>Remove saved login</source>
+        <translation>Remove saved login</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="289"/>
+        <source>Verify your identity</source>
+        <translation>Verify your identity</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="297"/>
+        <source>Link a sign-in method</source>
+        <translation>Link a sign-in method</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="295"/>
+        <source>Sign in to Xenix</source>
+        <translation>Sign in to Xenix</translation>
+    </message>
+    <message>
+        <source>Sign in to use Xenix AI and manage credits. Your local workspace stays on this device.</source>
+        <translation type="vanished">Sign in to use Xenix AI and manage credits. Your local workspace stays on this device.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="318"/>
+        <source>Back</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Use offline</source>
+        <translation type="vanished">Use offline</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="236"/>
+        <source>Phone number or email</source>
+        <translation>Phone number or email</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="238"/>
+        <source>6-digit code</source>
+        <translation>6-digit code</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="243"/>
+        <source>Stay signed in</source>
+        <translation>Stay signed in</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="262"/>
+        <source>WeChat authorization will open in your browser.</source>
+        <translation>WeChat authorization will open in your browser.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="270"/>
+        <source>Code sent to {recipient}</source>
+        <translation>Code sent to {recipient}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="281"/>
+        <source>Sign in with WeChat</source>
+        <translation>Sign in with WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="281"/>
+        <source>Link WeChat</source>
+        <translation>Link WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="283"/>
+        <source>Signing in…</source>
+        <translation>Signing in…</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="285"/>
+        <source>Enter your invitation code</source>
+        <translation>Enter your invitation code</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="287"/>
+        <source>Enter your old password</source>
+        <translation>Enter your old password</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="293"/>
+        <source>Enter verification code</source>
+        <translation>Enter verification code</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="318"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
+        <source>Sign in</source>
+        <translation>Sign in</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="321"/>
+        <source>Check authorization</source>
+        <translation>Check authorization</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="323"/>
+        <source>Verify</source>
+        <translation>Verify</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="325"/>
+        <source>Open WeChat authorization</source>
+        <translation>Open WeChat authorization</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="325"/>
+        <source>Send code</source>
+        <translation>Send code</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="341"/>
+        <source>Too many requests. Try again in {n}s.</source>
+        <translation>Too many requests. Try again in {n}s.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="346"/>
+        <source>Code or password is incorrect.</source>
+        <translation>Code or password is incorrect.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="354"/>
+        <source>Resend in {n}s</source>
+        <translation>Resend in {n}s</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="354"/>
+        <source>Resend</source>
+        <translation>Resend</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="348"/>
+        <source>Finish WeChat authorization in your browser.</source>
+        <translation>Finish WeChat authorization in your browser.</translation>
+    </message>
+    <message>
+        <source>Enter the six-digit code you received.</source>
+        <translation type="vanished">Enter the six-digit code you received.</translation>
+    </message>
+    <message>
+        <source>To claim an older account, enter its original password and a valid code.</source>
+        <translation type="vanished">To claim an older account, enter its original password and a valid code.</translation>
+    </message>
+</context>
+<context>
     <name>DatasetAudit</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="202"/>
+        <location filename="../ui/conversation/presentation.py" line="203"/>
         <source>Dataset: `{name}` (`{dataset_id}`)</source>
         <translation>Dataset: `{name}` (`{dataset_id}`)</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="205"/>
+        <location filename="../ui/conversation/presentation.py" line="206"/>
         <source>Generation: {generation}</source>
         <translation>Generation: {generation}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="208"/>
+        <location filename="../ui/conversation/presentation.py" line="209"/>
         <source>Recorded operation: `{operation}`</source>
         <translation>Recorded operation: `{operation}`</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="211"/>
+        <location filename="../ui/conversation/presentation.py" line="212"/>
         <source>Recorded at: {created_at}</source>
         <translation>Recorded at: {created_at}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="219"/>
+        <location filename="../ui/conversation/presentation.py" line="220"/>
         <source>Input {position}: `{name}` (`{dataset_id}`)</source>
         <translation>Input {position}: `{name}` (`{dataset_id}`)</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="228"/>
+        <location filename="../ui/conversation/presentation.py" line="229"/>
         <source>alias `{alias}`</source>
         <translation>alias `{alias}`</translation>
     </message>
@@ -758,12 +1619,12 @@
 <context>
     <name>Exceptions</name>
     <message>
-        <location filename="../exceptions.py" line="107"/>
+        <location filename="../ui/exception_presenter.py" line="64"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
     <message>
-        <location filename="../exceptions.py" line="108"/>
+        <location filename="../ui/exception_presenter.py" line="65"/>
         <source>An unexpected error occurred. Check the log file for details.</source>
         <translation>An unexpected error occurred. Check the log file for details.</translation>
     </message>
@@ -771,40 +1632,82 @@
 <context>
     <name>FileDropZone</name>
     <message>
-        <location filename="../ui/widgets/file_drop_zone.py" line="37"/>
         <source>Drop a dataset file here</source>
-        <translation>Drop a dataset file here</translation>
+        <translation type="vanished">Drop a dataset file here</translation>
     </message>
     <message>
-        <location filename="../ui/widgets/file_drop_zone.py" line="38"/>
         <source>Supports .csv, .xlsx, and .xls</source>
-        <translation>Supports .csv, .xlsx, and .xls</translation>
+        <translation type="vanished">Supports .csv, .xlsx, and .xls</translation>
     </message>
 </context>
 <context>
-    <name>JobCenterDialog</name>
+    <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/job_center.py" line="219"/>
+        <location filename="../ui/history/panel.py" line="322"/>
+        <source>New analysis in %1</source>
+        <translation>New analysis in %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="365"/>
+        <source>Open project</source>
+        <translation>Open project</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="337"/>
+        <location filename="../ui/history/panel.py" line="339"/>
+        <source>No project</source>
+        <translation>No project</translation>
+    </message>
+    <message>
+        <source>Collapse %1</source>
+        <translation type="vanished">Collapse %1</translation>
+    </message>
+    <message>
+        <source>Expand %1</source>
+        <translation type="vanished">Expand %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="433"/>
+        <source>Move to project</source>
+        <translation>Move to project</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="439"/>
+        <source>Remove from project</source>
+        <translation>Remove from project</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="464"/>
+        <source>Move conversation</source>
+        <translation>Move conversation</translation>
+    </message>
+</context>
+<context>
+    <name>JobCenterView</name>
+    <message>
+        <location filename="../ui/job_center.py" line="277"/>
         <source>Jobs could not be loaded.</source>
         <translation>Jobs could not be loaded.</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="248"/>
         <source>Global</source>
-        <translation>Global</translation>
+        <translation type="vanished">Global</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="248"/>
         <source>Source not recorded</source>
-        <translation>Source not recorded</translation>
+        <translation type="vanished">Source not recorded</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="269"/>
-        <source>%1 jobs · %2 active · %3 failed</source>
-        <translation>%1 jobs · %2 active · %3 failed</translation>
+        <location filename="../ui/job_center.py" line="341"/>
+        <source>%1 jobs, %2 active, %3 failed</source>
+        <translation>%1 jobs, %2 active, %3 failed</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="314"/>
+        <source>This task has no available source conversation.</source>
+        <translation type="vanished">This task has no available source conversation.</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="458"/>
         <source>Reference: %1
 Domain: %2
 Type: %3
@@ -821,7 +1724,7 @@ Phase: %6
 Updated: %7</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="327"/>
+        <location filename="../ui/job_center.py" line="472"/>
         <source>
 Error: %1</source>
         <translation>
@@ -832,187 +1735,233 @@ Error: %1</translation>
         <translation type="vanished">Job Details</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="329"/>
+        <location filename="../ui/job_center.py" line="348"/>
+        <source>No matching tasks.</source>
+        <translation>No matching tasks.</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="348"/>
+        <source>No background tasks yet.</source>
+        <translation>No background tasks yet.</translation>
+    </message>
+    <message>
+        <source>Retry affected imports</source>
+        <translation type="vanished">Retry affected imports</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="382"/>
+        <source>Retry</source>
+        <translation>Retry</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="382"/>
+        <source>Retry OCR preparation</source>
+        <translation>Retry OCR preparation</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="385"/>
+        <source>Cancel OCR preparation</source>
+        <translation>Cancel OCR preparation</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="474"/>
         <source>
 Started: {time}</source>
         <translation>
 Started: {time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="331"/>
+        <location filename="../ui/job_center.py" line="476"/>
         <source>
 Finished: {time}</source>
         <translation>
 Finished: {time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="358"/>
+        <location filename="../ui/job_center.py" line="514"/>
         <source>Task logs could not be loaded.</source>
         <translation>Task logs could not be loaded.</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="376"/>
-        <location filename="../ui/job_center.py" line="415"/>
+        <location filename="../ui/job_center.py" line="541"/>
+        <location filename="../ui/job_center.py" line="573"/>
         <source>Knowledge</source>
         <translation>Knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="377"/>
-        <location filename="../ui/job_center.py" line="416"/>
+        <location filename="../ui/job_center.py" line="542"/>
+        <location filename="../ui/job_center.py" line="574"/>
         <source>Machine learning</source>
         <translation>Machine learning</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="382"/>
+        <location filename="../ui/job_center.py" line="547"/>
         <source>Queued</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="383"/>
+        <location filename="../ui/job_center.py" line="548"/>
         <source>Running</source>
         <translation>Running</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="384"/>
+        <location filename="../ui/job_center.py" line="549"/>
         <source>Succeeded</source>
         <translation>Succeeded</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="385"/>
+        <location filename="../ui/job_center.py" line="550"/>
         <source>Failed</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="386"/>
+        <location filename="../ui/job_center.py" line="551"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="391"/>
+        <location filename="../ui/job_center.py" line="556"/>
         <source>Import</source>
         <translation>Import</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="392"/>
+        <location filename="../ui/job_center.py" line="557"/>
+        <source>Prepare OCR</source>
+        <translation>Prepare OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="558"/>
         <source>Content preparation</source>
         <translation>Content preparation</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="393"/>
+        <location filename="../ui/job_center.py" line="559"/>
         <source>Index build</source>
         <translation>Index build</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="394"/>
+        <location filename="../ui/job_center.py" line="560"/>
         <source>Model training</source>
         <translation>Model training</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="395"/>
+        <location filename="../ui/job_center.py" line="561"/>
         <source>Parameter tuning</source>
         <translation>Parameter tuning</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="396"/>
+        <location filename="../ui/job_center.py" line="562"/>
         <source>Evaluation</source>
         <translation>Evaluation</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="397"/>
+        <location filename="../ui/job_center.py" line="563"/>
         <source>Apply model</source>
         <translation>Apply model</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="404"/>
+        <location filename="../ui/job_center.py" line="584"/>
+        <source>View results</source>
+        <translation>View results</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="587"/>
+        <source>Task list</source>
+        <translation>Task list</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="593"/>
+        <source>Application tasks</source>
+        <translation>Application tasks</translation>
+    </message>
+    <message>
         <source>Current conversation</source>
-        <translation>Current conversation</translation>
+        <translation type="vanished">Current conversation</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="405"/>
         <source>All conversations</source>
-        <translation>All conversations</translation>
+        <translation type="vanished">All conversations</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="412"/>
+        <source>Background tasks</source>
+        <translation type="vanished">Background tasks</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="583"/>
+        <source>Search background tasks</source>
+        <translation>Search background tasks</translation>
+    </message>
+    <message>
         <source>Jobs</source>
-        <translation>Jobs</translation>
+        <translation type="vanished">Jobs</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="414"/>
+        <location filename="../ui/job_center.py" line="572"/>
         <source>All services</source>
         <translation>All services</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="418"/>
+        <location filename="../ui/job_center.py" line="576"/>
         <source>All statuses</source>
         <translation>All statuses</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="425"/>
         <source>Search jobs</source>
-        <translation>Search jobs</translation>
+        <translation type="vanished">Search jobs</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="428"/>
         <source>Service</source>
-        <translation>Service</translation>
+        <translation type="vanished">Service</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="429"/>
         <source>Type</source>
-        <translation>Type</translation>
+        <translation type="vanished">Type</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="430"/>
         <source>Target</source>
-        <translation>Target</translation>
+        <translation type="vanished">Target</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="431"/>
         <source>Status</source>
-        <translation>Status</translation>
+        <translation type="vanished">Status</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="432"/>
         <source>Updated</source>
-        <translation>Updated</translation>
+        <translation type="vanished">Updated</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="433"/>
         <source>Conversation</source>
-        <translation>Conversation</translation>
+        <translation type="vanished">Conversation</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="436"/>
         <source>Source conversation</source>
-        <translation>Source conversation</translation>
+        <translation type="vanished">Source conversation</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="437"/>
         <source>View outputs</source>
-        <translation>View outputs</translation>
+        <translation type="vanished">View outputs</translation>
     </message>
     <message>
         <source>Details</source>
         <translation type="vanished">Details</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="438"/>
+        <location filename="../ui/job_center.py" line="385"/>
+        <location filename="../ui/job_center.py" line="585"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="439"/>
+        <location filename="../ui/job_center.py" line="586"/>
         <source>Refresh</source>
         <translation>Refresh</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="440"/>
         <source>Close</source>
-        <translation>Close</translation>
+        <translation type="vanished">Close</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="441"/>
+        <location filename="../ui/job_center.py" line="588"/>
         <source>Load more</source>
         <translation>Load more</translation>
     </message>
@@ -1020,52 +1969,52 @@ Finished: {time}</translation>
 <context>
     <name>KnowledgeImportLogDialog</name>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="64"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="69"/>
         <source>The import log could not be read.</source>
         <translation>The import log could not be read.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="72"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="77"/>
         <source>No import events have been recorded yet.</source>
         <translation>No import events have been recorded yet.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="77"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="82"/>
         <source>Queued</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="78"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="83"/>
         <source>Source snapshot</source>
         <translation>Source snapshot</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="79"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="84"/>
         <source>File probe</source>
         <translation>File probe</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="80"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="85"/>
         <source>Normalization</source>
         <translation>Normalization</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="81"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="86"/>
         <source>Parser routing</source>
         <translation>Parser routing</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="82"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="87"/>
         <source>Document parsing</source>
         <translation>Document parsing</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="83"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="88"/>
         <source>Canonical publication</source>
         <translation>Canonical publication</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="84"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="89"/>
         <source>Completed</source>
         <translation>Completed</translation>
     </message>
@@ -1074,12 +2023,12 @@ Finished: {time}</translation>
         <translation type="vanished">Needs attention</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="85"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="90"/>
         <source>Failed</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="86"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="91"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
@@ -1160,17 +2109,17 @@ Finished: {time}</translation>
         <translation type="vanished">Import cancelled</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="91"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="96"/>
         <source>Knowledge Import Log</source>
         <translation>Knowledge Import Log</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="93"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="98"/>
         <source>Knowledge Import Log — %1</source>
         <translation>Knowledge Import Log — %1</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="95"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="100"/>
         <source>Close</source>
         <translation>Close</translation>
     </message>
@@ -1489,12 +2438,22 @@ Finished: {time}</translation>
 <context>
     <name>KnowledgeIndexRebuildDialog</name>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="91"/>
+        <location filename="../ui/knowledge_index_ui.py" line="99"/>
         <source>Knowledge index status is unavailable.</source>
         <translation>Knowledge index status is unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="103"/>
+        <location filename="../ui/knowledge_index_ui.py" line="111"/>
+        <source>%1 searchable unit(s). Rebuilding text vectors sends text to Xenix AI in about %2 requests and uses credits.</source>
+        <translation>%1 searchable unit(s). Rebuilding text vectors sends text to Xenix AI in about %2 requests and uses credits.</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_index_ui.py" line="113"/>
+        <source>%1 searchable unit(s). Rebuild the keyword index offline. Text vectors require sign-in and an available Xenix AI service.</source>
+        <translation>%1 searchable unit(s). Rebuild the keyword index offline. Text vectors require sign-in and an available Xenix AI service.</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_index_ui.py" line="117"/>
         <source>%1 searchable unit(s). A text vector rebuild is estimated to use %2 provider request(s).</source>
         <translation>%1 searchable unit(s). A text vector rebuild is estimated to use %2 provider request(s).</translation>
     </message>
@@ -1507,35 +2466,63 @@ Finished: {time}</translation>
         <translation type="vanished">The selected index rebuild could not be queued.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="145"/>
+        <location filename="../ui/knowledge_index_ui.py" line="159"/>
         <source>Rebuild Knowledge Indexes</source>
         <translation>Rebuild Knowledge Indexes</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="146"/>
+        <location filename="../ui/knowledge_index_ui.py" line="160"/>
         <source>Keyword index</source>
         <translation>Keyword index</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="147"/>
+        <location filename="../ui/knowledge_index_ui.py" line="161"/>
         <source>Text semantic vector index</source>
         <translation>Text semantic vector index</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="148"/>
+        <location filename="../ui/knowledge_index_ui.py" line="162"/>
         <source>Rebuild</source>
         <translation>Rebuild</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="149"/>
+        <location filename="../ui/knowledge_index_ui.py" line="163"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
 </context>
 <context>
+    <name>KnowledgeIndexStatus</name>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="112"/>
+        <source>Search indexes</source>
+        <translation>Search indexes</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="113"/>
+        <source>Keyword search</source>
+        <translation>Keyword search</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="114"/>
+        <source>Semantic search</source>
+        <translation>Semantic search</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="204"/>
+        <source>Xenix AI uses credits for text vectors. See Account for usage.</source>
+        <translation>Xenix AI uses credits for text vectors. See Account for usage.</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/index_status.py" line="206"/>
+        <source>Text vectors require sign-in and an available Xenix AI service. Keyword search works offline.</source>
+        <translation>Text vectors require sign-in and an available Xenix AI service. Keyword search works offline.</translation>
+    </message>
+</context>
+<context>
     <name>KnowledgeTaskQueueDialog</name>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="134"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="157"/>
         <source>Downloading semantic search</source>
         <translation>Downloading semantic search</translation>
     </message>
@@ -1548,34 +2535,34 @@ Finished: {time}</translation>
         <translation type="vanished">The selected task could not be retried.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="185"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="209"/>
         <source>Document password</source>
         <translation>Document password</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="186"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="210"/>
         <source>Enter the password for this document. It will not be saved.</source>
         <translation>Enter the password for this document. It will not be saved.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="194"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="218"/>
         <source>Select Knowledge Source</source>
         <translation>Select Knowledge Source</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="196"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="220"/>
         <source>Knowledge documents</source>
         <translation>Knowledge documents</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="221"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="245"/>
         <source>Phase: %1
 Trigger: %2</source>
         <translation>Phase: %1
 Trigger: %2</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="225"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="249"/>
         <source>Error: %1</source>
         <translation>Error: %1</translation>
     </message>
@@ -1588,87 +2575,102 @@ Trigger: %2</translation>
         <translation type="vanished">Task Failed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="227"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="251"/>
         <source>Details: %1</source>
         <translation>Details: %1</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="230"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="254"/>
         <source>Task Details</source>
         <translation>Task Details</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="241"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="267"/>
+        <source>Loading tasks…</source>
+        <translation>Loading tasks…</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="269"/>
+        <source>No Knowledge tasks yet.</source>
+        <translation>No Knowledge tasks yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="271"/>
+        <source>Knowledge tasks could not be loaded.</source>
+        <translation>Knowledge tasks could not be loaded.</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="277"/>
         <source>Import</source>
         <translation>Import</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="242"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="278"/>
         <source>Content preparation</source>
         <translation>Content preparation</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="243"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="279"/>
         <source>Index build</source>
         <translation>Index build</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="248"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="284"/>
         <source>Pending</source>
         <translation>Pending</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="249"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="285"/>
         <source>Queued</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="250"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="286"/>
         <source>In progress</source>
         <translation>In progress</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="251"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="287"/>
         <source>Preparing content</source>
         <translation>Preparing content</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="252"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="288"/>
         <source>Ready</source>
         <translation>Ready</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="253"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="289"/>
         <source>Completed</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="254"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="290"/>
         <source>Needs attention</source>
         <translation>Needs attention</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="255"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="291"/>
         <source>Failed</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="256"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="292"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="257"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="293"/>
         <source>Reused</source>
         <translation>Reused</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="258"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="294"/>
         <source>Unknown status</source>
         <translation>Unknown status</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="261"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="297"/>
         <source>Task queue</source>
         <translation>Task queue</translation>
     </message>
@@ -1677,47 +2679,52 @@ Trigger: %2</translation>
         <translation type="vanished">Knowledge Task Queue</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="263"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="299"/>
         <source>Type</source>
         <translation>Type</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="263"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="299"/>
         <source>Target</source>
         <translation>Target</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="263"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="299"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="263"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="299"/>
         <source>Updated</source>
         <translation>Updated</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="265"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="301"/>
         <source>Retry</source>
         <translation>Retry</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="266"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="302"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="267"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="303"/>
         <source>View log</source>
         <translation>View log</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="268"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="304"/>
         <source>Details</source>
         <translation>Details</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="269"/>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="305"/>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_workspace/task_queue_dialog.py" line="306"/>
         <source>Close</source>
         <translation>Close</translation>
     </message>
@@ -1725,32 +2732,32 @@ Trigger: %2</translation>
 <context>
     <name>KnowledgeWorkspaceDialog</name>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="181"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="185"/>
         <source>Import Knowledge</source>
         <translation>Import Knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="183"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="187"/>
         <source>Knowledge documents</source>
         <translation>Knowledge documents</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="206"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="211"/>
         <source>Knowledge Import Failed</source>
         <translation>Knowledge Import Failed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="207"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="212"/>
         <source>%1 file(s) could not be queued for import.</source>
         <translation>%1 file(s) could not be queued for import.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="391"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="386"/>
         <source>Knowledge content is temporarily unavailable.</source>
         <translation>Knowledge content is temporarily unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="395"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="390"/>
         <source>No Knowledge documents yet. Import a file to get started.</source>
         <translation>No Knowledge documents yet. Import a file to get started.</translation>
     </message>
@@ -1759,147 +2766,153 @@ Trigger: %2</translation>
         <translation type="vanished">Knowledge index status is unavailable</translation>
     </message>
     <message>
-        <source>Keyword: %1  ·  Text vectors: %2</source>
-        <translation type="vanished">Keyword: %1  ·  Text vectors: %2</translation>
-    </message>
-    <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="548"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="558"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="553"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="563"/>
         <source>Ready</source>
         <translation>Ready</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="559"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="564"/>
         <source>Building</source>
         <translation>Building</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="560"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="565"/>
         <source>Needs rebuild</source>
         <translation>Needs rebuild</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="409"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="410"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="554"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="561"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="411"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="412"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="559"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="566"/>
         <source>Unavailable</source>
         <translation>Unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="401"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="403"/>
         <source>Knowledge status could not be loaded.</source>
         <translation>Knowledge status could not be loaded.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="354"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="349"/>
         <source>Removing…</source>
         <translation>Removing…</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="388"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="383"/>
         <source>Loading Knowledge documents…</source>
         <translation>Loading Knowledge documents…</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="405"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="399"/>
+        <source>Knowledge documents could not be loaded.</source>
+        <translation>Knowledge documents could not be loaded.</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="407"/>
         <source>Loading Knowledge status…</source>
         <translation>Loading Knowledge status…</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="413"/>
-        <source>OCR: %1  ·  Keyword: %2  ·  Text vectors: %3</source>
-        <translation>OCR: %1  ·  Keyword: %2  ·  Text vectors: %3</translation>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="415"/>
+        <source>OCR: %1, Keyword: %2, Text vectors: %3</source>
+        <translation>OCR: %1, Keyword: %2, Text vectors: %3</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="447"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="483"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="450"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="486"/>
         <source>Delete</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="468"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="538"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="471"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="543"/>
         <source>Delete document</source>
         <translation>Delete document</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="470"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="473"/>
         <source>Delete “%1” from the Knowledge Library?</source>
         <translation>Delete “%1” from the Knowledge Library?</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="477"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="480"/>
         <source>Xenix will remove its imported copy, search data, and related task entries. The original file will remain unchanged. This action cannot be undone.</source>
         <translation>Xenix will remove its imported copy, search data, and related task entries. The original file will remain unchanged. This action cannot be undone.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="526"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="530"/>
         <source>This document is still being imported or prepared. Wait for the task to finish, then try again.</source>
         <translation>This document is still being imported or prepared. Wait for the task to finish, then try again.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="531"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="535"/>
         <source>This document is no longer in the Knowledge Library.</source>
         <translation>This document is no longer in the Knowledge Library.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="535"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="539"/>
         <source>The document could not be deleted.</source>
         <translation>The document could not be deleted.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="549"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="554"/>
         <source>Checking</source>
         <translation>Checking</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="550"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="555"/>
         <source>Not installed</source>
         <translation>Not installed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="551"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="556"/>
         <source>Repair required</source>
         <translation>Repair required</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="552"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="557"/>
         <source>Installing</source>
         <translation>Installing</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="553"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="562"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="570"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="558"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="567"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="575"/>
         <source>Needs attention</source>
         <translation>Needs attention</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="563"/>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="571"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="568"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="576"/>
         <source>Unknown status</source>
         <translation>Unknown status</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="567"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="572"/>
         <source>Searchable</source>
         <translation>Searchable</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="568"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="573"/>
         <source>Preparing search content</source>
         <translation>Preparing search content</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="569"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="574"/>
         <source>No searchable text</source>
         <translation>No searchable text</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="576"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="581"/>
         <source>Task queue</source>
         <translation>Task queue</translation>
+    </message>
+    <message>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="582"/>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
     </message>
     <message>
         <source>Knowledge tasks</source>
@@ -1926,7 +2939,7 @@ Trigger: %2</translation>
         <translation type="vanished">Local PaddleOCR is not installed</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="574"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="579"/>
         <source>Knowledge Workspace</source>
         <translation>Knowledge Workspace</translation>
     </message>
@@ -1935,7 +2948,7 @@ Trigger: %2</translation>
         <translation type="vanished">Import TXT, DOC, DOCX, PDF, JPEG, or PNG files. Xenix indexes bounded evidence for Agent analysis.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="575"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="580"/>
         <source>Import documents</source>
         <translation>Import documents</translation>
     </message>
@@ -1944,32 +2957,31 @@ Trigger: %2</translation>
         <translation type="vanished">Import queue</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="577"/>
         <source>Rebuild indexes</source>
-        <translation>Rebuild indexes</translation>
+        <translation type="vanished">Rebuild indexes</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="578"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="583"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="581"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="586"/>
         <source>Document</source>
         <translation>Document</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="582"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="587"/>
         <source>Type</source>
         <translation>Type</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="583"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="588"/>
         <source>Content status</source>
         <translation>Content status</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="584"/>
+        <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="589"/>
         <source>Updated</source>
         <translation>Updated</translation>
     </message>
@@ -2013,57 +3025,80 @@ Trigger: %2</translation>
         <translation type="vanished">Downloading Xenix {version}...</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="185"/>
+        <source>New analysis</source>
+        <translation type="vanished">New analysis</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="535"/>
+        <source>Find analyses</source>
+        <translation>Find analyses</translation>
+    </message>
+    <message>
+        <source>Search project or analysis title</source>
+        <translation type="vanished">Search project or analysis title</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="532"/>
         <source>Xenix Native</source>
         <translation>Xenix Native</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="186"/>
+        <location filename="../ui/main_window.py" line="530"/>
+        <location filename="../ui/main_window.py" line="533"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="187"/>
+        <source>Account</source>
+        <translation type="vanished">Account</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="536"/>
+        <source>Data and results</source>
+        <translation>Data and results</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="537"/>
+        <source>Resize sidebar</source>
+        <translation>Resize sidebar</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="539"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="188"/>
+        <location filename="../ui/main_window.py" line="540"/>
         <source>Knowledge</source>
         <translation>Knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="189"/>
-        <source>Jobs</source>
-        <translation>Jobs</translation>
+        <source>Background tasks</source>
+        <translation type="vanished">Background tasks</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="190"/>
+        <source>Jobs</source>
+        <translation type="vanished">Jobs</translation>
+    </message>
+    <message>
         <source>Audit Center</source>
-        <translation>Audit Center</translation>
+        <translation type="vanished">Audit Center</translation>
     </message>
     <message>
         <source>Datasets</source>
         <translation type="vanished">Datasets</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="222"/>
-        <source>History</source>
-        <translation>History</translation>
+        <source>New conversation</source>
+        <translation type="vanished">New conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="224"/>
-        <location filename="../ui/history/panel.py" line="225"/>
-        <source>New thread</source>
-        <translation>New thread</translation>
-    </message>
-    <message>
-        <location filename="../ui/windows/auxiliary.py" line="93"/>
+        <location filename="../ui/windows/auxiliary.py" line="82"/>
         <source>Knowledge Workspace</source>
         <translation>Knowledge Workspace</translation>
     </message>
     <message>
-        <location filename="../ui/windows/auxiliary.py" line="94"/>
+        <location filename="../ui/windows/auxiliary.py" line="83"/>
         <source>Knowledge services are not available.</source>
         <translation>Knowledge services are not available.</translation>
     </message>
@@ -2080,137 +3115,152 @@ Trigger: %2</translation>
         <translation type="vanished">Dataset audit services are not available.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="279"/>
+        <location filename="../ui/chat_workspace.py" line="545"/>
         <source>The selected source path is not a file.</source>
         <translation>The selected source path is not a file.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="420"/>
-        <location filename="../ui/chat_workspace.py" line="437"/>
+        <location filename="../ui/chat_workspace.py" line="719"/>
+        <location filename="../ui/chat_workspace.py" line="737"/>
         <source>Opening link...</source>
         <translation>Opening link...</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="438"/>
+        <location filename="../ui/chat_workspace.py" line="738"/>
         <source>Open Link</source>
         <translation>Open Link</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="478"/>
+        <location filename="../ui/chat_workspace.py" line="780"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>The submitted message is being prepared and cannot be stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="496"/>
+        <location filename="../ui/chat_workspace.py" line="804"/>
         <source>Stopped.</source>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="255"/>
+        <location filename="../ui/history/panel.py" line="426"/>
         <source>Rename</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="256"/>
+        <location filename="../ui/history/panel.py" line="427"/>
         <source>Generate title...</source>
         <translation>Generate title...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="257"/>
+        <location filename="../ui/history/panel.py" line="442"/>
         <source>Copy thread ID</source>
         <translation>Copy thread ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="258"/>
+        <location filename="../ui/history/panel.py" line="443"/>
         <source>Delete</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="276"/>
-        <location filename="../ui/history/panel.py" line="288"/>
+        <location filename="../ui/history/panel.py" line="476"/>
+        <location filename="../ui/history/panel.py" line="489"/>
         <source>Rename Thread</source>
         <translation>Rename Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="277"/>
-        <location filename="../ui/history/panel.py" line="396"/>
+        <location filename="../ui/history/panel.py" line="477"/>
+        <location filename="../ui/history/panel.py" line="599"/>
         <source>Thread name</source>
         <translation>Thread name</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="340"/>
-        <location filename="../ui/history/panel.py" line="377"/>
-        <location filename="../ui/history/panel.py" line="410"/>
-        <location filename="../ui/history/panel.py" line="421"/>
-        <location filename="../ui/history/panel.py" line="438"/>
+        <location filename="../ui/history/panel.py" line="542"/>
+        <location filename="../ui/history/panel.py" line="580"/>
+        <location filename="../ui/history/panel.py" line="614"/>
+        <location filename="../ui/history/panel.py" line="626"/>
+        <location filename="../ui/history/panel.py" line="643"/>
         <source>Generate Thread Title</source>
         <translation>Generate Thread Title</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="341"/>
+        <location filename="../ui/history/panel.py" line="543"/>
         <source>Thread title model is not configured.</source>
         <translation>Thread title model is not configured.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="435"/>
+        <location filename="../ui/history/panel.py" line="640"/>
         <source>Generating thread title...</source>
         <translation>Generating thread title...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="395"/>
+        <location filename="../ui/history/panel.py" line="598"/>
         <source>Apply Generated Title</source>
         <translation>Apply Generated Title</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="185"/>
-        <location filename="../ui/history/panel.py" line="232"/>
-        <location filename="../ui/history/panel.py" line="278"/>
-        <location filename="../ui/history/panel.py" line="305"/>
+        <location filename="../ui/history/panel.py" line="352"/>
+        <location filename="../ui/history/panel.py" line="478"/>
+        <location filename="../ui/history/panel.py" line="507"/>
+        <location filename="../ui/main_window.py" line="362"/>
+        <location filename="../ui/main_window.py" line="455"/>
         <source>Untitled conversation</source>
         <translation>Untitled conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="301"/>
-        <location filename="../ui/history/panel.py" line="309"/>
-        <location filename="../ui/history/panel.py" line="324"/>
+        <location filename="../ui/history/panel.py" line="503"/>
+        <location filename="../ui/history/panel.py" line="511"/>
+        <location filename="../ui/history/panel.py" line="525"/>
         <source>Delete Thread</source>
         <translation>Delete Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="302"/>
+        <location filename="../ui/history/panel.py" line="504"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>Stop the current run before deleting this thread.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="310"/>
+        <location filename="../ui/history/panel.py" line="512"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>Delete &quot;{title}&quot;? This action cannot be undone.</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="392"/>
+        <source>Projects</source>
+        <translation>Projects</translation>
+    </message>
+    <message>
+        <source>Recent conversations</source>
+        <translation type="vanished">Recent conversations</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="360"/>
+        <source>Back to project %1</source>
+        <translation>Back to project %1</translation>
     </message>
 </context>
 <context>
     <name>MessageQueuePanel</name>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="65"/>
+        <location filename="../ui/conversation/queue_panel.py" line="73"/>
         <source>Failed</source>
         <translation type="unfinished">Failed</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="67"/>
+        <location filename="../ui/conversation/queue_panel.py" line="75"/>
         <source>Edit message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="69"/>
+        <location filename="../ui/conversation/queue_panel.py" line="77"/>
         <source>Steer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="71"/>
+        <location filename="../ui/conversation/queue_panel.py" line="79"/>
         <source>Queued</source>
         <translation type="unfinished">Queued</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/conversation/queue_panel.py" line="74"/>
+        <location filename="../ui/conversation/queue_panel.py" line="82"/>
         <source>%n attachment(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -2218,77 +3268,743 @@ Trigger: %2</translation>
         </translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="86"/>
-        <location filename="../ui/conversation/queue_panel.py" line="87"/>
+        <location filename="../ui/conversation/queue_panel.py" line="94"/>
+        <location filename="../ui/conversation/queue_panel.py" line="95"/>
         <source>Message queue</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="88"/>
+        <location filename="../ui/conversation/queue_panel.py" line="96"/>
         <source>Remove from queue</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="89"/>
+        <location filename="../ui/conversation/queue_panel.py" line="97"/>
         <source>Restore draft</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/queue_panel.py" line="90"/>
+        <location filename="../ui/conversation/queue_panel.py" line="98"/>
         <source>Resume queue</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
+    <name>OcrPreparation</name>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="20"/>
+        <source>Waiting for OCR</source>
+        <translation>Waiting for OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="21"/>
+        <source>Checking OCR</source>
+        <translation>Checking OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="22"/>
+        <source>Verifying installed OCR</source>
+        <translation>Verifying installed OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="23"/>
+        <source>Downloading OCR</source>
+        <translation>Downloading OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="24"/>
+        <source>Unpacking OCR</source>
+        <translation>Unpacking OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="25"/>
+        <source>Verifying OCR</source>
+        <translation>Verifying OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="26"/>
+        <source>Testing OCR</source>
+        <translation>Testing OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="27"/>
+        <source>Activating OCR</source>
+        <translation>Activating OCR</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="35"/>
+        <source>This build has no OCR component. Update Xenix and retry.</source>
+        <translation>This build has no OCR component. Update Xenix and retry.</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="38"/>
+        <source>Could not download OCR. Check your connection and retry.</source>
+        <translation>Could not download OCR. Check your connection and retry.</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="41"/>
+        <source>OCR verification failed. Retry to get a verified copy.</source>
+        <translation>OCR verification failed. Retry to get a verified copy.</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="44"/>
+        <source>The OCR self-test failed. Retry or update Xenix.</source>
+        <translation>The OCR self-test failed. Retry or update Xenix.</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="47"/>
+        <source>OCR preparation was cancelled. Retry to continue importing.</source>
+        <translation>OCR preparation was cancelled. Retry to continue importing.</translation>
+    </message>
+    <message>
+        <location filename="../ui/ocr_deployment_tasks.py" line="50"/>
+        <source>Could not prepare OCR. Check free disk space and retry.</source>
+        <translation>Could not prepare OCR. Check free disk space and retry.</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectWorkspacePage</name>
+    <message>
+        <location filename="../ui/project_workspace.py" line="173"/>
+        <source>Untitled conversation</source>
+        <translation>Untitled conversation</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="396"/>
+        <location filename="../ui/project_workspace.py" line="198"/>
+        <location filename="../ui/project_workspace.py" line="204"/>
+        <location filename="../ui/project_workspace.py" line="218"/>
+        <source>New project</source>
+        <translation>New project</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="198"/>
+        <source>Project name</source>
+        <translation>Project name</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="204"/>
+        <source>Enter a project name.</source>
+        <translation>Enter a project name.</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="217"/>
+        <source>Projects</source>
+        <translation>Projects</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="219"/>
+        <source>All projects</source>
+        <translation>All projects</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="393"/>
+        <location filename="../ui/project_workspace.py" line="220"/>
+        <source>New analysis</source>
+        <translation>New analysis</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="221"/>
+        <source>Continue analysis</source>
+        <translation>Continue analysis</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="222"/>
+        <source>Data and results</source>
+        <translation>Data and results</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="223"/>
+        <source>Conversations</source>
+        <translation>Conversations</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="224"/>
+        <source>Data</source>
+        <translation>Data</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="225"/>
+        <source>Create a project to keep its conversations and data together.</source>
+        <translation>Create a project to keep its conversations and data together.</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="226"/>
+        <source>No analyses yet. Start a new analysis to get going.</source>
+        <translation>No analyses yet. Start a new analysis to get going.</translation>
+    </message>
+    <message>
+        <location filename="../ui/project_workspace.py" line="227"/>
+        <source>Data imported in project conversations will appear here.</source>
+        <translation>Data imported in project conversations will appear here.</translation>
+    </message>
+</context>
+<context>
+    <name>ResultsView</name>
+    <message>
+        <source>No current conversation</source>
+        <translation type="vanished">No current conversation</translation>
+    </message>
+    <message>
+        <source>Open a conversation, or select All conversations.</source>
+        <translation type="vanished">Open a conversation, or select All conversations.</translation>
+    </message>
+    <message>
+        <source>Outputs could not be loaded. Retry with Refresh.</source>
+        <translation type="vanished">Outputs could not be loaded. Retry with Refresh.</translation>
+    </message>
+    <message>
+        <source>No matching outputs</source>
+        <translation type="vanished">No matching outputs</translation>
+    </message>
+    <message>
+        <source>This conversation has no outputs yet, or no outputs match these filters.</source>
+        <translation type="vanished">This conversation has no outputs yet, or no outputs match these filters.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="449"/>
+        <source>Loading recorded evidence…</source>
+        <translation>Loading recorded evidence…</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="458"/>
+        <source>Evidence could not be loaded. Retry with Refresh.</source>
+        <translation>Evidence could not be loaded. Retry with Refresh.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="512"/>
+        <location filename="../ui/results_view.py" line="608"/>
+        <source>Evaluation</source>
+        <translation>Evaluation</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="513"/>
+        <source>Baseline evaluation</source>
+        <translation>Baseline evaluation</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="514"/>
+        <source>Data split</source>
+        <translation>Data split</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="515"/>
+        <source>Test rows</source>
+        <translation>Test rows</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="516"/>
+        <source>Training rows</source>
+        <translation>Training rows</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="517"/>
+        <source>Total rows</source>
+        <translation>Total rows</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="518"/>
+        <source>Rendered rows</source>
+        <translation>Rendered rows</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="519"/>
+        <source>Partial data</source>
+        <translation>Partial data</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="520"/>
+        <location filename="../ui/results_view.py" line="588"/>
+        <source>Limitations</source>
+        <translation>Limitations</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="521"/>
+        <source>Error</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="522"/>
+        <source>Source file</source>
+        <translation>Source file</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="523"/>
+        <source>Worksheet</source>
+        <translation>Worksheet</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="524"/>
+        <source>Operation</source>
+        <translation>Operation</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="538"/>
+        <source>Yes</source>
+        <translation>Yes</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="538"/>
+        <source>No</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="584"/>
+        <source>Why this approach</source>
+        <translation>Why this approach</translation>
+    </message>
+    <message>
+        <source>Not recorded</source>
+        <translation type="vanished">Not recorded</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="581"/>
+        <source>What the result means</source>
+        <translation>What the result means</translation>
+    </message>
+    <message>
+        <source>Agent-authored interpretation; inspect the recorded evidence.</source>
+        <translation type="vanished">Agent-authored interpretation; inspect the recorded evidence.</translation>
+    </message>
+    <message>
+        <source>View evidence</source>
+        <translation type="vanished">View evidence</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="669"/>
+        <source>Earlier and other-conversation interpretations</source>
+        <translation>Earlier and other-conversation interpretations</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="630"/>
+        <source>Recorded evidence</source>
+        <translation>Recorded evidence</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="616"/>
+        <source>No upstream inputs recorded.</source>
+        <translation>No upstream inputs recorded.</translation>
+    </message>
+    <message>
+        <source>Not recorded / not applicable</source>
+        <translation type="vanished">Not recorded / not applicable</translation>
+    </message>
+    <message>
+        <source>All conversations</source>
+        <translation type="vanished">All conversations</translation>
+    </message>
+    <message>
+        <source>Current conversation</source>
+        <translation type="vanished">Current conversation</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="738"/>
+        <source>Source conversation unavailable</source>
+        <translation>Source conversation unavailable</translation>
+    </message>
+    <message>
+        <source>Agent interpretation recorded</source>
+        <translation type="vanished">Agent interpretation recorded</translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %n audit record(s)</source>
+        <translation type="vanished">
+            <numerusform>Showing %n audit record</numerusform>
+            <numerusform>Showing %n audit records</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No audit records yet.</source>
+        <translation type="vanished">No audit records yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="264"/>
+        <source>This result is unavailable.</source>
+        <translation>This result is unavailable.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="301"/>
+        <source>Back to result</source>
+        <translation>Back to result</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="303"/>
+        <source>Task results</source>
+        <translation>Task results</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="305"/>
+        <source>All results</source>
+        <translation>All results</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="357"/>
+        <source>Open a conversation to see its results.</source>
+        <translation>Open a conversation to see its results.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="360"/>
+        <source>Loading results…</source>
+        <translation>Loading results…</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="369"/>
+        <source>Results could not be loaded. Retry with Refresh.</source>
+        <translation>Results could not be loaded. Retry with Refresh.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../ui/results_view.py" line="404"/>
+        <source>Showing %n result(s)</source>
+        <translation>
+            <numerusform>Showing %n result</numerusform>
+            <numerusform>Showing %n results</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="406"/>
+        <source>No matching results</source>
+        <translation>No matching results</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="408"/>
+        <source>No referenced results in this conversation.</source>
+        <translation>No referenced results in this conversation.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="410"/>
+        <source>No results yet.</source>
+        <translation>No results yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="469"/>
+        <source>No recorded evidence is available for this result.</source>
+        <translation>No recorded evidence is available for this result.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="551"/>
+        <source>Waiting for task results; no interpretation yet.</source>
+        <translation>Waiting for task results; no interpretation yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="555"/>
+        <source>Output available; the Agent has not interpreted it yet.</source>
+        <translation>Output available; the Agent has not interpreted it yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="557"/>
+        <source>No Agent explanation was saved for this output.</source>
+        <translation>No Agent explanation was saved for this output.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="559"/>
+        <source>Queued</source>
+        <translation>Queued</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="560"/>
+        <source>Running</source>
+        <translation>Running</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="561"/>
+        <source>Succeeded</source>
+        <translation>Succeeded</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="562"/>
+        <source>Failed</source>
+        <translation>Failed</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="563"/>
+        <source>Cancelled</source>
+        <translation>Cancelled</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="565"/>
+        <source>Task: {status}</source>
+        <translation>Task: {status}</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="580"/>
+        <source>Agent interpretation</source>
+        <translation>Agent interpretation</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="605"/>
+        <source>Training input</source>
+        <translation>Training input</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="606"/>
+        <source>Application input</source>
+        <translation>Application input</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="609"/>
+        <source>Upstream dataset</source>
+        <translation>Upstream dataset</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="610"/>
+        <source>Input</source>
+        <translation>Input</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="626"/>
+        <source>Evidence cited in the interpretation</source>
+        <translation>Evidence cited in the interpretation</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="632"/>
+        <source>Submitted parameters</source>
+        <translation>Submitted parameters</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="633"/>
+        <source>Effective parameters</source>
+        <translation>Effective parameters</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="634"/>
+        <source>Selected tuning parameters</source>
+        <translation>Selected tuning parameters</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="540"/>
+        <location filename="../ui/results_view.py" line="638"/>
+        <source>None</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="724"/>
+        <source>File unavailable</source>
+        <translation>File unavailable</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="725"/>
+        <source>Open original</source>
+        <translation>Open original</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="768"/>
+        <source>Dataset</source>
+        <translation>Dataset</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="607"/>
+        <location filename="../ui/results_view.py" line="769"/>
+        <source>Model</source>
+        <translation>Model</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="770"/>
+        <source>Chart</source>
+        <translation>Chart</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="771"/>
+        <source>Report</source>
+        <translation>Report</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="772"/>
+        <source>Application result</source>
+        <translation>Application result</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="773"/>
+        <source>Other output</source>
+        <translation>Other output</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="780"/>
+        <source>All types</source>
+        <translation>All types</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="788"/>
+        <source>Referenced</source>
+        <translation>Referenced</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="790"/>
+        <source>Search results</source>
+        <translation>Search results</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="795"/>
+        <source>Sources and evidence</source>
+        <translation>Sources and evidence</translation>
+    </message>
+    <message>
+        <source>Audit Center</source>
+        <translation type="vanished">Audit Center</translation>
+    </message>
+    <message>
+        <source>All output types</source>
+        <translation type="vanished">All output types</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="787"/>
+        <source>Generated here</source>
+        <translation>Generated here</translation>
+    </message>
+    <message>
+        <source>Search outputs</source>
+        <translation type="vanished">Search outputs</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="792"/>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="793"/>
+        <source>Load more</source>
+        <translation>Load more</translation>
+    </message>
+    <message>
+        <source>Output list</source>
+        <translation type="vanished">Output list</translation>
+    </message>
+    <message>
+        <source>Back to output</source>
+        <translation type="vanished">Back to output</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="794"/>
+        <source>Clear task filter</source>
+        <translation>Clear task filter</translation>
+    </message>
+    <message>
+        <source>Show original records and interpretation history</source>
+        <translation type="vanished">Show original records and interpretation history</translation>
+    </message>
+    <message>
+        <source>Open output</source>
+        <translation type="vanished">Open output</translation>
+    </message>
+    <message>
+        <source>View task</source>
+        <translation type="vanished">View task</translation>
+    </message>
+    <message>
+        <source>Source conversation</source>
+        <translation type="vanished">Source conversation</translation>
+    </message>
+    <message>
+        <source>Explanation and evidence</source>
+        <translation type="vanished">Explanation and evidence</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="620"/>
+        <source>Inputs and source</source>
+        <translation>Inputs and source</translation>
+    </message>
+    <message>
+        <source>Open a conversation to see its audit records.</source>
+        <translation type="vanished">Open a conversation to see its audit records.</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="796"/>
+        <source>Original records and history</source>
+        <translation>Original records and history</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="797"/>
+        <source>View in Data</source>
+        <translation>View in Data</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="798"/>
+        <source>View background task</source>
+        <translation>View background task</translation>
+    </message>
+    <message>
+        <source>Parameters and records</source>
+        <translation type="vanished">Parameters and records</translation>
+    </message>
+</context>
+<context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="212"/>
-        <location filename="../ui/settings/dialog.py" line="340"/>
-        <location filename="../ui/settings/dialog.py" line="345"/>
-        <location filename="../ui/settings/dialog.py" line="358"/>
-        <location filename="../ui/settings/dialog.py" line="381"/>
-        <location filename="../ui/settings/provider.py" line="175"/>
-        <location filename="../ui/settings/provider.py" line="198"/>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <source>Unable to save the interactive answer preference</source>
+        <translation>Unable to save the interactive answer preference</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="260"/>
+        <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
+        <translation>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="258"/>
+        <source>Enable interactive answers</source>
+        <translation>Enable interactive answers</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="244"/>
+        <location filename="../ui/settings/dialog.py" line="389"/>
+        <location filename="../ui/settings/dialog.py" line="399"/>
+        <location filename="../ui/settings/dialog.py" line="412"/>
+        <location filename="../ui/settings/dialog.py" line="438"/>
+        <location filename="../ui/settings/provider.py" line="187"/>
+        <location filename="../ui/settings/provider.py" line="211"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="213"/>
         <source>Language</source>
-        <translation>Language</translation>
+        <translation type="vanished">Language</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="214"/>
+        <location filename="../ui/settings/dialog.py" line="251"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="215"/>
+        <location filename="../ui/settings/dialog.py" line="252"/>
         <source>Conversation</source>
         <translation type="unfinished">Conversation</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="216"/>
+        <location filename="../ui/settings/shortcuts.py" line="62"/>
         <source>Keyboard Shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="219"/>
+        <location filename="../ui/settings/dialog.py" line="247"/>
         <source>Knowledge Base</source>
         <translation>Knowledge Base</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="223"/>
+        <location filename="../ui/settings/dialog.py" line="253"/>
         <source>ML Workers</source>
         <translation>ML Workers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="340"/>
+        <location filename="../ui/settings/dialog.py" line="234"/>
         <source>Choose two distinct keyboard shortcuts.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="345"/>
+        <location filename="../ui/settings/dialog.py" line="240"/>
+        <source>Saved</source>
+        <translation>Saved</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="245"/>
+        <source>Interface language</source>
+        <translation>Interface language</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="246"/>
+        <source>General</source>
+        <translation>General</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="399"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2301,42 +4017,42 @@ Trigger: %2</translation>
         <translation type="vanished">LLM providers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="130"/>
+        <location filename="../ui/settings/provider.py" line="141"/>
         <source>AI providers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="131"/>
+        <location filename="../ui/settings/provider.py" line="142"/>
         <source>Provider</source>
         <translation>Provider</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="132"/>
+        <location filename="../ui/settings/provider.py" line="143"/>
         <source>Provider key</source>
         <translation>Provider key</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="133"/>
+        <location filename="../ui/settings/provider.py" line="144"/>
         <source>Provider name</source>
         <translation>Provider name</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="134"/>
+        <location filename="../ui/settings/provider.py" line="145"/>
         <source>Protocol</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="137"/>
+        <location filename="../ui/settings/provider.py" line="148"/>
         <source>Chat models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="138"/>
+        <location filename="../ui/settings/provider.py" line="149"/>
         <source>Embedding models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="139"/>
+        <location filename="../ui/settings/provider.py" line="150"/>
         <source>One model ID per line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2345,12 +4061,12 @@ Trigger: %2</translation>
         <translation type="vanished">Dialect</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="135"/>
+        <location filename="../ui/settings/provider.py" line="146"/>
         <source>Base URL</source>
         <translation>Base URL</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="136"/>
+        <location filename="../ui/settings/provider.py" line="147"/>
         <source>API key</source>
         <translation>API key</translation>
     </message>
@@ -2359,32 +4075,32 @@ Trigger: %2</translation>
         <translation type="vanished">Models</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="142"/>
+        <location filename="../ui/settings/provider.py" line="153"/>
         <source>Timeout</source>
         <translation>Timeout</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="143"/>
+        <location filename="../ui/settings/provider.py" line="154"/>
         <source>Streaming</source>
         <translation>Streaming</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="67"/>
+        <location filename="../ui/settings/conversation.py" line="70"/>
         <source>Default model</source>
         <translation>Default model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="68"/>
+        <location filename="../ui/settings/conversation.py" line="71"/>
         <source>Turn guard model</source>
         <translation>Turn guard model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="69"/>
+        <location filename="../ui/settings/conversation.py" line="72"/>
         <source>Thread title model</source>
         <translation>Thread title model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="70"/>
+        <location filename="../ui/settings/conversation.py" line="73"/>
         <source>LLM retry attempts</source>
         <translation>LLM retry attempts</translation>
     </message>
@@ -2393,7 +4109,7 @@ Trigger: %2</translation>
         <translation type="vanished">Embedding provider</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="69"/>
+        <location filename="../ui/settings/embedding.py" line="75"/>
         <source>Enabled</source>
         <translation>Enabled</translation>
     </message>
@@ -2402,83 +4118,82 @@ Trigger: %2</translation>
         <translation type="vanished">Model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="68"/>
+        <location filename="../ui/settings/embedding.py" line="74"/>
         <source>Text vectors</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="70"/>
+        <location filename="../ui/settings/embedding.py" line="76"/>
         <source>Embedding model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="71"/>
+        <location filename="../ui/settings/embedding.py" line="77"/>
         <source>Dimensions</source>
         <translation>Dimensions</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="73"/>
+        <location filename="../ui/settings/embedding.py" line="79"/>
         <source>Provider default (0)</source>
         <translation>Provider default (0)</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="75"/>
+        <location filename="../ui/settings/embedding.py" line="81"/>
         <source>Batch size</source>
         <translation>Batch size</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="41"/>
+        <location filename="../ui/settings/ocr.py" line="47"/>
         <source>OCR</source>
         <translation>OCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="42"/>
-        <location filename="../ui/settings/ocr.py" line="181"/>
+        <location filename="../ui/settings/ocr.py" line="48"/>
+        <location filename="../ui/settings/ocr.py" line="188"/>
         <source>Set up local PaddleOCR</source>
         <translation>Set up local PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="93"/>
         <source>Indexes</source>
-        <translation>Indexes</translation>
+        <translation type="vanished">Indexes</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="94"/>
+        <location filename="../ui/settings/index_status.py" line="115"/>
         <source>Rebuild indexes...</source>
         <translation>Rebuild indexes...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="144"/>
+        <location filename="../ui/settings/provider.py" line="155"/>
         <source>Add</source>
         <translation>Add</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="145"/>
+        <location filename="../ui/settings/provider.py" line="156"/>
         <source>Remove</source>
         <translation>Remove</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="147"/>
+        <location filename="../ui/settings/provider.py" line="158"/>
         <source>OpenAI-compatible</source>
         <translation>OpenAI-compatible</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ml_workers.py" line="59"/>
+        <location filename="../ui/settings/ml_workers.py" line="64"/>
         <source>ML workers</source>
         <translation>ML workers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ml_workers.py" line="60"/>
+        <location filename="../ui/settings/ml_workers.py" line="65"/>
         <source>Add SSH worker...</source>
         <translation>Add SSH worker...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="232"/>
+        <location filename="../ui/settings/dialog.py" line="259"/>
         <source>About</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="233"/>
+        <location filename="../ui/settings/dialog.py" line="260"/>
         <source>Save</source>
         <translation>Save</translation>
     </message>
@@ -2499,43 +4214,43 @@ Trigger: %2</translation>
         <translation type="vanished">Preparing OCR models</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="186"/>
-        <location filename="../ui/settings/ocr.py" line="111"/>
+        <location filename="../ui/settings/index_status.py" line="212"/>
+        <location filename="../ui/settings/ocr.py" line="117"/>
         <source>Ready</source>
         <translation>Ready</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="115"/>
+        <location filename="../ui/settings/ocr.py" line="121"/>
         <source>Preparing local OCR</source>
         <translation>Preparing local OCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="114"/>
+        <location filename="../ui/settings/ocr.py" line="120"/>
         <source>Local OCR setup: %1</source>
         <translation>Local OCR setup: %1</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="130"/>
+        <location filename="../ui/settings/ocr.py" line="137"/>
         <source>Local OCR Setup Failed</source>
         <translation>Local OCR Setup Failed</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="215"/>
+        <location filename="../ui/settings/ocr.py" line="222"/>
         <source>Local OCR setup could not be completed.</source>
         <translation>Local OCR setup could not be completed.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="147"/>
+        <location filename="../ui/settings/ocr.py" line="154"/>
         <source>Local PaddleOCR service is unavailable</source>
         <translation>Local PaddleOCR service is unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="152"/>
+        <location filename="../ui/settings/ocr.py" line="159"/>
         <source>Checking local PaddleOCR status</source>
         <translation>Checking local PaddleOCR status</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="157"/>
+        <location filename="../ui/settings/ocr.py" line="164"/>
         <source>Local PaddleOCR is ready</source>
         <translation>Local PaddleOCR is ready</translation>
     </message>
@@ -2544,27 +4259,25 @@ Trigger: %2</translation>
         <translation type="vanished">Local PaddleOCR runtime is installed; models are not ready</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="178"/>
+        <location filename="../ui/settings/ocr.py" line="185"/>
         <source>Local PaddleOCR is not installed</source>
         <translation>Local PaddleOCR is not installed</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="277"/>
         <source>English</source>
-        <translation>English</translation>
+        <translation type="vanished">English</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="278"/>
         <source>Simplified Chinese</source>
-        <translation>Simplified Chinese</translation>
+        <translation type="vanished">Simplified Chinese</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="303"/>
+        <location filename="../ui/settings/dialog.py" line="343"/>
         <source>Language Switch Failed</source>
         <translation>Language Switch Failed</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="304"/>
+        <location filename="../ui/settings/dialog.py" line="344"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -2581,118 +4294,118 @@ Trigger: %2</translation>
         <translation type="vanished">Embedding settings were saved, but the vector rebuild could not be queued.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="400"/>
+        <location filename="../ui/settings/dialog.py" line="467"/>
         <source>Rebuild text vectors?</source>
         <translation>Rebuild text vectors?</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="403"/>
-        <source>This change uses a different embedding space. Existing text vectors cannot be reused for current Knowledge content.</source>
-        <translation>This change uses a different embedding space. Existing text vectors cannot be reused for current Knowledge content.</translation>
+        <location filename="../ui/settings/dialog.py" line="470"/>
+        <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
+        <translation>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="408"/>
+        <location filename="../ui/settings/dialog.py" line="475"/>
         <source>Save and rebuild now</source>
         <translation>Save and rebuild now</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="412"/>
+        <location filename="../ui/settings/dialog.py" line="479"/>
         <source>Save; rebuild later</source>
         <translation>Save; rebuild later</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="162"/>
+        <location filename="../ui/settings/index_status.py" line="188"/>
         <source>Knowledge index service is unavailable</source>
         <translation>Knowledge index service is unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="169"/>
+        <location filename="../ui/settings/index_status.py" line="190"/>
         <source>Knowledge index status is unavailable</source>
         <translation>Knowledge index status is unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="106"/>
+        <location filename="../ui/settings/ocr.py" line="112"/>
         <source>Downloading OCR component</source>
         <translation>Downloading OCR component</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="107"/>
+        <location filename="../ui/settings/ocr.py" line="113"/>
         <source>Unpacking OCR component</source>
         <translation>Unpacking OCR component</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="108"/>
+        <location filename="../ui/settings/ocr.py" line="114"/>
         <source>Verifying OCR component</source>
         <translation>Verifying OCR component</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="109"/>
+        <location filename="../ui/settings/ocr.py" line="115"/>
         <source>Testing OCR component</source>
         <translation>Testing OCR component</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="110"/>
+        <location filename="../ui/settings/ocr.py" line="116"/>
         <source>Activating OCR component</source>
         <translation>Activating OCR component</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="188"/>
+        <location filename="../ui/settings/ocr.py" line="195"/>
         <source>Local OCR is unavailable in this build.</source>
         <translation>Local OCR is unavailable in this build.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="192"/>
+        <location filename="../ui/settings/ocr.py" line="199"/>
         <source>Local OCR download source is unavailable.</source>
         <translation>Local OCR download source is unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="196"/>
+        <location filename="../ui/settings/ocr.py" line="203"/>
         <source>Local OCR component could not be downloaded.</source>
         <translation>Local OCR component could not be downloaded.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="200"/>
+        <location filename="../ui/settings/ocr.py" line="207"/>
         <source>Local OCR bundle source is unavailable.</source>
         <translation>Local OCR bundle source is unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="208"/>
+        <location filename="../ui/settings/ocr.py" line="215"/>
         <source>Local OCR component failed integrity verification.</source>
         <translation>Local OCR component failed integrity verification.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="214"/>
+        <location filename="../ui/settings/ocr.py" line="221"/>
         <source>Local OCR component failed its self-test.</source>
         <translation>Local OCR component failed its self-test.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="160"/>
+        <location filename="../ui/settings/ocr.py" line="167"/>
         <source>Reinstall local PaddleOCR</source>
         <translation>Reinstall local PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="163"/>
+        <location filename="../ui/settings/ocr.py" line="170"/>
         <source>Local PaddleOCR requires repair</source>
         <translation>Local PaddleOCR requires repair</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="166"/>
+        <location filename="../ui/settings/ocr.py" line="173"/>
         <source>Repair local PaddleOCR</source>
         <translation>Repair local PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="168"/>
-        <location filename="../ui/settings/ocr.py" line="169"/>
+        <location filename="../ui/settings/ocr.py" line="175"/>
+        <location filename="../ui/settings/ocr.py" line="176"/>
         <source>Preparing local PaddleOCR</source>
         <translation>Preparing local PaddleOCR</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="172"/>
+        <location filename="../ui/settings/ocr.py" line="179"/>
         <source>Local PaddleOCR setup needs attention</source>
         <translation>Local PaddleOCR setup needs attention</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ocr.py" line="175"/>
+        <location filename="../ui/settings/ocr.py" line="182"/>
         <source>Try local PaddleOCR setup again</source>
         <translation>Try local PaddleOCR setup again</translation>
     </message>
@@ -2709,45 +4422,44 @@ Trigger: %2</translation>
         <translation type="vanished">Embedding settings changed elsewhere. Your edits are still shown; save again to reapply them.</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="93"/>
-        <location filename="../ui/settings/index_status.py" line="171"/>
+        <location filename="../ui/knowledge_index_ui.py" line="101"/>
+        <location filename="../ui/settings/index_status.py" line="192"/>
         <source>Checking Knowledge index status</source>
         <translation>Checking Knowledge index status</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="177"/>
         <source>Keyword: %1
 Text vectors: %2</source>
-        <translation>Keyword: %1
+        <translation type="vanished">Keyword: %1
 Text vectors: %2</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="187"/>
+        <location filename="../ui/settings/index_status.py" line="213"/>
         <source>Building</source>
         <translation>Building</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="188"/>
+        <location filename="../ui/settings/index_status.py" line="214"/>
         <source>Needs rebuild</source>
         <translation>Needs rebuild</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="189"/>
+        <location filename="../ui/settings/index_status.py" line="215"/>
         <source>Unavailable</source>
         <translation>Unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="190"/>
+        <location filename="../ui/settings/index_status.py" line="216"/>
         <source>Needs attention</source>
         <translation>Needs attention</translation>
     </message>
     <message>
-        <location filename="../ui/settings/index_status.py" line="192"/>
+        <location filename="../ui/settings/index_status.py" line="218"/>
         <source>Unknown status</source>
         <translation>Unknown status</translation>
     </message>
     <message>
-        <location filename="../ui/settings/ml_workers.py" line="48"/>
+        <location filename="../ui/settings/ml_workers.py" line="53"/>
         <source>{local_count} local, {ssh_count} SSH, {slots} execution slot(s).</source>
         <translation>{local_count} local, {ssh_count} SSH, {slots} execution slot(s).</translation>
     </message>
@@ -2756,8 +4468,8 @@ Text vectors: %2</translation>
         <translation type="vanished">This provider is managed by a deployment and cannot be removed here.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="55"/>
-        <location filename="../ui/settings/embedding.py" line="64"/>
+        <location filename="../ui/settings/conversation.py" line="58"/>
+        <location filename="../ui/settings/embedding.py" line="70"/>
         <source>None</source>
         <translation>None</translation>
     </message>
@@ -2765,12 +4477,17 @@ Text vectors: %2</translation>
 <context>
     <name>ShortcutSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="37"/>
+        <location filename="../ui/settings/shortcuts.py" line="63"/>
+        <source>Restore defaults</source>
+        <translation>Restore defaults</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="64"/>
         <source>Send or queue a message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="38"/>
+        <location filename="../ui/settings/shortcuts.py" line="65"/>
         <source>Steer the conversation</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2778,49 +4495,49 @@ Text vectors: %2</translation>
 <context>
     <name>SoftwareUpdateController</name>
     <message>
-        <location filename="../ui/software_update.py" line="92"/>
+        <location filename="../ui/software_update.py" line="93"/>
         <source>Software Update</source>
         <translation>Software Update</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="94"/>
+        <location filename="../ui/software_update.py" line="95"/>
         <source>Downloading Xenix {version}...</source>
         <translation>Downloading Xenix {version}...</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="176"/>
-        <location filename="../ui/software_update.py" line="183"/>
-        <location filename="../ui/software_update.py" line="190"/>
+        <location filename="../ui/software_update.py" line="178"/>
+        <location filename="../ui/software_update.py" line="186"/>
+        <location filename="../ui/software_update.py" line="194"/>
         <source>Updates</source>
         <translation>Updates</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="177"/>
+        <location filename="../ui/software_update.py" line="179"/>
         <source>Updates are unavailable in this build.</source>
         <translation>Updates are unavailable in this build.</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="184"/>
+        <location filename="../ui/software_update.py" line="187"/>
         <source>Xenix is up to date.</source>
         <translation>Xenix is up to date.</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="196"/>
+        <location filename="../ui/software_update.py" line="200"/>
         <source>Update available</source>
         <translation>Update available</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="198"/>
+        <location filename="../ui/software_update.py" line="202"/>
         <source>Xenix {version} is available. Download it now?</source>
         <translation>Xenix {version} is available. Download it now?</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="213"/>
+        <location filename="../ui/software_update.py" line="217"/>
         <source>Update ready</source>
         <translation>Update ready</translation>
     </message>
     <message>
-        <location filename="../ui/software_update.py" line="215"/>
+        <location filename="../ui/software_update.py" line="219"/>
         <source>Restart Xenix now to apply version {version}?</source>
         <translation>Restart Xenix now to apply version {version}?</translation>
     </message>
@@ -2828,102 +4545,102 @@ Text vectors: %2</translation>
 <context>
     <name>SshWorkerSetupWizard</name>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="121"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="137"/>
         <source>Set Up SSH Worker</source>
         <translation>Set Up SSH Worker</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="122"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="138"/>
         <source>SSH worker</source>
         <translation>SSH worker</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="123"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="139"/>
         <source>Configure a key-based SSH worker for ML workloads.</source>
         <translation>Configure a key-based SSH worker for ML workloads.</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="124"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="140"/>
         <source>Setup and validation</source>
         <translation>Setup and validation</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="125"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="141"/>
         <source>Create the remote environment and validate execution prerequisites.</source>
         <translation>Create the remote environment and validate execution prerequisites.</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="126"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="142"/>
         <source>Worker name</source>
         <translation>Worker name</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="127"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="143"/>
         <source>SSH alias</source>
         <translation>SSH alias</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="128"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="144"/>
         <source>Host</source>
         <translation>Host</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="129"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="145"/>
         <source>User</source>
         <translation>User</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="130"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="146"/>
         <source>Port</source>
         <translation>Port</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="131"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="147"/>
         <source>Identity file</source>
         <translation>Identity file</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="132"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="148"/>
         <source>Remote root</source>
         <translation>Remote root</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="133"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="149"/>
         <source>Python command</source>
         <translation>Python command</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="134"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="150"/>
         <source>Write SSH config</source>
         <translation>Write SSH config</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="135"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="151"/>
         <source>Set up remote environment</source>
         <translation>Set up remote environment</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="137"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="153"/>
         <source>Xenix will use key or agent-based SSH. Password and passphrase storage is not supported.</source>
         <translation>Xenix will use key or agent-based SSH. Password and passphrase storage is not supported.</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="139"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="155"/>
         <source>Run setup</source>
         <translation>Run setup</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="141"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="157"/>
         <source>Setup has not run yet.</source>
         <translation>Setup has not run yet.</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="155"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="171"/>
         <source>Running setup...</source>
         <translation>Running setup...</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="183"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="199"/>
         <source>Setup returned an invalid result.</source>
         <translation>Setup returned an invalid result.</translation>
     </message>
@@ -2969,7 +4686,7 @@ Text vectors: %2</translation>
 <context>
     <name>TaskLogView</name>
     <message>
-        <location filename="../ui/widgets/task_log_view.py" line="21"/>
+        <location filename="../ui/widgets/task_log_view.py" line="25"/>
         <source>Task logs will appear here.</source>
         <translation>Task logs will appear here.</translation>
     </message>
@@ -2977,53 +4694,53 @@ Text vectors: %2</translation>
 <context>
     <name>ThreadDetailView</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="129"/>
+        <location filename="../ui/conversation/presentation.py" line="130"/>
         <source>Error: {message}</source>
         <translation>Error: {message}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="175"/>
+        <location filename="../ui/conversation/presentation.py" line="176"/>
         <source>Thinking...</source>
         <translation>Thinking...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="179"/>
-        <location filename="../ui/conversation/presentation.py" line="186"/>
+        <location filename="../ui/conversation/presentation.py" line="180"/>
+        <location filename="../ui/conversation/presentation.py" line="187"/>
         <source>tool</source>
         <translation>tool</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="181"/>
+        <location filename="../ui/conversation/presentation.py" line="182"/>
         <source>Calling `{tool_name}`...</source>
         <translation>Calling `{tool_name}`...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="189"/>
+        <location filename="../ui/conversation/presentation.py" line="190"/>
         <source>`{tool_name}` {status}.</source>
         <translation>`{tool_name}` {status}.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="342"/>
+        <location filename="../ui/conversation/presentation.py" line="343"/>
         <source>completed</source>
         <translation>completed</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="344"/>
+        <location filename="../ui/conversation/presentation.py" line="345"/>
         <source>failed</source>
         <translation>failed</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="346"/>
+        <location filename="../ui/conversation/presentation.py" line="347"/>
         <source>cancelled</source>
         <translation>cancelled</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="348"/>
+        <location filename="../ui/conversation/presentation.py" line="349"/>
         <source>running</source>
         <translation>running</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="350"/>
+        <location filename="../ui/conversation/presentation.py" line="351"/>
         <source>requested</source>
         <translation>requested</translation>
     </message>
@@ -3070,6 +4787,10 @@ Text vectors: %2</translation>
     <message>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation type="vanished">Data files (*.csv *.xlsx *.xls)</translation>
+    </message>
+    <message>
+        <source>Start an analysis</source>
+        <translation type="vanished">Start an analysis</translation>
     </message>
 </context>
 <context>
@@ -3138,247 +4859,247 @@ Text vectors: %2</translation>
 <context>
     <name>ToolCallItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="356"/>
+        <location filename="../ui/conversation/presentation.py" line="357"/>
         <source>Running tool...</source>
         <translation>Running tool...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="358"/>
+        <location filename="../ui/conversation/presentation.py" line="359"/>
         <source>Ran tool</source>
         <translation>Ran tool</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="360"/>
+        <location filename="../ui/conversation/presentation.py" line="361"/>
         <source>Cancelled tool run</source>
         <translation>Cancelled tool run</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="362"/>
+        <location filename="../ui/conversation/presentation.py" line="363"/>
         <source>Searching knowledge...</source>
         <translation>Searching knowledge...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="364"/>
+        <location filename="../ui/conversation/presentation.py" line="365"/>
         <source>Searched knowledge</source>
         <translation>Searched knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="366"/>
+        <location filename="../ui/conversation/presentation.py" line="367"/>
         <source>Failed to search knowledge</source>
         <translation>Failed to search knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="368"/>
+        <location filename="../ui/conversation/presentation.py" line="369"/>
         <source>Cancelled knowledge search</source>
         <translation>Cancelled knowledge search</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="370"/>
+        <location filename="../ui/conversation/presentation.py" line="371"/>
         <source>Inspecting dataset...</source>
         <translation>Inspecting dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="372"/>
+        <location filename="../ui/conversation/presentation.py" line="373"/>
         <source>Inspected dataset</source>
         <translation>Inspected dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="374"/>
+        <location filename="../ui/conversation/presentation.py" line="375"/>
         <source>Cancelled dataset inspection</source>
         <translation>Cancelled dataset inspection</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="376"/>
+        <location filename="../ui/conversation/presentation.py" line="377"/>
         <source>Integrating data...</source>
         <translation>Integrating data...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="378"/>
+        <location filename="../ui/conversation/presentation.py" line="379"/>
         <source>Integrated data</source>
         <translation>Integrated data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="380"/>
+        <location filename="../ui/conversation/presentation.py" line="381"/>
         <source>Cancelled data integration</source>
         <translation>Cancelled data integration</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="382"/>
+        <location filename="../ui/conversation/presentation.py" line="383"/>
         <source>Profiling dataset...</source>
         <translation>Profiling dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <location filename="../ui/conversation/presentation.py" line="385"/>
         <source>Profiled dataset</source>
         <translation>Profiled dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="386"/>
+        <location filename="../ui/conversation/presentation.py" line="387"/>
         <source>Cancelled dataset profile</source>
         <translation>Cancelled dataset profile</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="388"/>
+        <location filename="../ui/conversation/presentation.py" line="389"/>
         <source>Drawing graph...</source>
         <translation>Drawing graph...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="390"/>
+        <location filename="../ui/conversation/presentation.py" line="391"/>
         <source>Drew graph</source>
         <translation>Drew graph</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="392"/>
+        <location filename="../ui/conversation/presentation.py" line="393"/>
         <source>Cancelled graph drawing</source>
         <translation>Cancelled graph drawing</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="394"/>
+        <location filename="../ui/conversation/presentation.py" line="395"/>
         <source>Cleaning dataset...</source>
         <translation>Cleaning dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="396"/>
+        <location filename="../ui/conversation/presentation.py" line="397"/>
         <source>Cleaned dataset</source>
         <translation>Cleaned dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="398"/>
+        <location filename="../ui/conversation/presentation.py" line="399"/>
         <source>Cancelled dataset cleaning</source>
         <translation>Cancelled dataset cleaning</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="400"/>
+        <location filename="../ui/conversation/presentation.py" line="401"/>
         <source>Querying dataset...</source>
         <translation>Querying dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="402"/>
+        <location filename="../ui/conversation/presentation.py" line="403"/>
         <source>Queried dataset</source>
         <translation>Queried dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="404"/>
+        <location filename="../ui/conversation/presentation.py" line="405"/>
         <source>Cancelled dataset query</source>
         <translation>Cancelled dataset query</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="406"/>
+        <location filename="../ui/conversation/presentation.py" line="407"/>
         <source>Transforming dataset...</source>
         <translation>Transforming dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="408"/>
+        <location filename="../ui/conversation/presentation.py" line="409"/>
         <source>Transformed dataset</source>
         <translation>Transformed dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="410"/>
+        <location filename="../ui/conversation/presentation.py" line="411"/>
         <source>Cancelled dataset transformation</source>
         <translation>Cancelled dataset transformation</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="412"/>
+        <location filename="../ui/conversation/presentation.py" line="413"/>
         <source>Selecting features...</source>
         <translation>Selecting features...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="414"/>
+        <location filename="../ui/conversation/presentation.py" line="415"/>
         <source>Selected features</source>
         <translation>Selected features</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="416"/>
+        <location filename="../ui/conversation/presentation.py" line="417"/>
         <source>Cancelled feature selection</source>
         <translation>Cancelled feature selection</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="418"/>
+        <location filename="../ui/conversation/presentation.py" line="419"/>
         <source>Loading model metadata...</source>
         <translation>Loading model metadata...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="420"/>
+        <location filename="../ui/conversation/presentation.py" line="421"/>
         <source>Loaded model metadata</source>
         <translation>Loaded model metadata</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="422"/>
+        <location filename="../ui/conversation/presentation.py" line="423"/>
         <source>Cancelled model metadata lookup</source>
         <translation>Cancelled model metadata lookup</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="424"/>
+        <location filename="../ui/conversation/presentation.py" line="425"/>
         <source>Training model...</source>
         <translation>Training model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="426"/>
+        <location filename="../ui/conversation/presentation.py" line="427"/>
         <source>Trained model</source>
         <translation>Trained model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="428"/>
+        <location filename="../ui/conversation/presentation.py" line="429"/>
         <source>Cancelled model training</source>
         <translation>Cancelled model training</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="430"/>
+        <location filename="../ui/conversation/presentation.py" line="431"/>
         <source>Tuning model...</source>
         <translation>Tuning model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="432"/>
+        <location filename="../ui/conversation/presentation.py" line="433"/>
         <source>Tuned model</source>
         <translation>Tuned model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="434"/>
+        <location filename="../ui/conversation/presentation.py" line="435"/>
         <source>Model tuning running in background</source>
         <translation>Model tuning running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="436"/>
+        <location filename="../ui/conversation/presentation.py" line="437"/>
         <source>Cancelled model tuning</source>
         <translation>Cancelled model tuning</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="438"/>
+        <location filename="../ui/conversation/presentation.py" line="439"/>
         <source>Applying model...</source>
         <translation>Applying model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="440"/>
+        <location filename="../ui/conversation/presentation.py" line="441"/>
         <source>Applied model</source>
         <translation>Applied model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="442"/>
+        <location filename="../ui/conversation/presentation.py" line="443"/>
         <source>Model training running in background</source>
         <translation>Model training running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="444"/>
+        <location filename="../ui/conversation/presentation.py" line="445"/>
         <source>Model apply running in background</source>
         <translation>Model apply running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="446"/>
+        <location filename="../ui/conversation/presentation.py" line="447"/>
         <source>Checking model task...</source>
         <translation>Checking model task...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="448"/>
+        <location filename="../ui/conversation/presentation.py" line="449"/>
         <source>Checked model task</source>
         <translation>Checked model task</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="450"/>
+        <location filename="../ui/conversation/presentation.py" line="451"/>
         <source>Cancelled model task check</source>
         <translation>Cancelled model task check</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="452"/>
+        <location filename="../ui/conversation/presentation.py" line="453"/>
         <source>Cancelled model apply</source>
         <translation>Cancelled model apply</translation>
     </message>
@@ -3391,12 +5112,12 @@ Text vectors: %2</translation>
         <translation type="vanished">Open tool call details</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="118"/>
+        <location filename="../ui/conversation/widgets/items.py" line="159"/>
         <source>Hide result</source>
         <translation>Hide result</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="118"/>
+        <location filename="../ui/conversation/widgets/items.py" line="159"/>
         <source>Show result</source>
         <translation>Show result</translation>
     </message>
@@ -3404,69 +5125,177 @@ Text vectors: %2</translation>
 <context>
     <name>UsageOverviewItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="467"/>
+        <location filename="../ui/conversation/presentation.py" line="468"/>
         <source> ({cached} cached)</source>
         <translation> ({cached} cached)</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="471"/>
-        <source>↑ {input} · ↓ {output}</source>
-        <translation>↑ {input} · ↓ {output}</translation>
+        <location filename="../ui/conversation/presentation.py" line="472"/>
+        <source>↑ {input}    ↓ {output}</source>
+        <translation>↑ {input}    ↓ {output}</translation>
     </message>
 </context>
 <context>
     <name>UserMessageEditor</name>
     <message>
-        <location filename="../ui/conversation/message_editor.py" line="18"/>
+        <location filename="../ui/conversation/message_editor.py" line="20"/>
         <source>Edit message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/message_editor.py" line="25"/>
-        <location filename="../ui/conversation/message_editor.py" line="73"/>
+        <location filename="../ui/conversation/message_editor.py" line="29"/>
+        <location filename="../ui/conversation/message_editor.py" line="81"/>
         <source>Attach files</source>
         <translation type="unfinished">Attach files</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/message_editor.py" line="26"/>
+        <location filename="../ui/conversation/message_editor.py" line="30"/>
         <source>Remove attachment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/message_editor.py" line="32"/>
+        <location filename="../ui/conversation/message_editor.py" line="38"/>
         <source>Attachments</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/message_editor.py" line="36"/>
+        <location filename="../ui/conversation/message_editor.py" line="42"/>
         <source>Save and send</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/message_editor.py" line="73"/>
+        <location filename="../ui/conversation/message_editor.py" line="81"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation type="unfinished">Data files (*.csv *.xlsx *.xls)</translation>
     </message>
 </context>
 <context>
+    <name>WorkbenchInspector</name>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="161"/>
+        <source>Results</source>
+        <translation>Results</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="162"/>
+        <source>Data</source>
+        <translation>Data</translation>
+    </message>
+    <message>
+        <source>Audit</source>
+        <translation type="vanished">Audit</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="541"/>
+        <location filename="../ui/workbench_inspector.py" line="163"/>
+        <source>Tasks</source>
+        <translation>Tasks</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="542"/>
+        <location filename="../ui/workbench_inspector.py" line="164"/>
+        <location filename="../ui/workbench_inspector.py" line="172"/>
+        <source>Background tasks</source>
+        <translation>Background tasks</translation>
+    </message>
+    <message>
+        <source>Close data and results</source>
+        <translation type="vanished">Close data and results</translation>
+    </message>
+    <message>
+        <source>This result is unavailable.</source>
+        <translation type="vanished">This result is unavailable.</translation>
+    </message>
+    <message>
+        <source>No results to preview yet.</source>
+        <translation type="vanished">No results to preview yet.</translation>
+    </message>
+    <message>
+        <source>All results</source>
+        <translation type="vanished">All results</translation>
+    </message>
+    <message>
+        <source>View audit details</source>
+        <translation type="vanished">View audit details</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation type="vanished">Open %1</translation>
+    </message>
+    <message>
+        <source>Evidence</source>
+        <translation type="vanished">Evidence</translation>
+    </message>
+    <message>
+        <source>Open Audit Center</source>
+        <translation type="vanished">Open Audit Center</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="173"/>
+        <source>Close panel</source>
+        <translation>Close panel</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="351"/>
+        <source>Preview unavailable. Open the original to view it.</source>
+        <translation>Preview unavailable. Open the original to view it.</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="368"/>
+        <source>No data yet. Attach a CSV or Excel file to an analysis.</source>
+        <translation>No data yet. Attach a CSV or Excel file to an analysis.</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="384"/>
+        <source>Back to result</source>
+        <translation>Back to result</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="388"/>
+        <source>All data</source>
+        <translation>All data</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="392"/>
+        <location filename="../ui/workbench_inspector.py" line="416"/>
+        <source>This data is unavailable.</source>
+        <translation>This data is unavailable.</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="420"/>
+        <source>Preview of up to 25 rows</source>
+        <translation>Preview of up to 25 rows</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="423"/>
+        <source>Use for this analysis</source>
+        <translation>Use for this analysis</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="429"/>
+        <source>Open source file</source>
+        <translation>Open source file</translation>
+    </message>
+</context>
+<context>
     <name>XenixStartup</name>
     <message>
-        <location filename="../app.py" line="144"/>
+        <location filename="../app.py" line="151"/>
         <source>Local database recovery</source>
         <translation>Local database recovery</translation>
     </message>
     <message>
-        <location filename="../app.py" line="146"/>
+        <location filename="../app.py" line="153"/>
         <source>Xenix could not initialize the local database.</source>
         <translation>Xenix could not initialize the local database.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="152"/>
+        <location filename="../app.py" line="159"/>
         <source>The database may belong to an unsupported development build or may be damaged. You can back it up and rebuild a fresh database now.</source>
         <translation>The database may belong to an unsupported development build or may be damaged. You can back it up and rebuild a fresh database now.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="159"/>
+        <location filename="../app.py" line="166"/>
         <source>Database: {path}
 
 Reason: {reason}</source>
@@ -3475,38 +5304,38 @@ Reason: {reason}</source>
 Reason: {reason}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="165"/>
+        <location filename="../app.py" line="172"/>
         <source>Back up and rebuild</source>
         <translation>Back up and rebuild</translation>
     </message>
     <message>
-        <location filename="../app.py" line="169"/>
+        <location filename="../app.py" line="176"/>
         <source>Open data folder</source>
         <translation>Open data folder</translation>
     </message>
     <message>
-        <location filename="../app.py" line="173"/>
-        <location filename="../app.py" line="222"/>
+        <location filename="../app.py" line="180"/>
+        <location filename="../app.py" line="232"/>
         <source>Exit</source>
         <translation>Exit</translation>
     </message>
     <message>
-        <location filename="../app.py" line="193"/>
+        <location filename="../app.py" line="203"/>
         <source>Xenix test build locked</source>
         <translation>Xenix test build locked</translation>
     </message>
     <message>
-        <location filename="../app.py" line="195"/>
+        <location filename="../app.py" line="205"/>
         <source>This Xenix test build is locked.</source>
         <translation>This Xenix test build is locked.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="201"/>
+        <location filename="../app.py" line="211"/>
         <source>Please purchase a license or download a licensed Xenix build from {url}.</source>
         <translation>Please purchase a license or download a licensed Xenix build from {url}.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="208"/>
+        <location filename="../app.py" line="218"/>
         <source>Reason: {reason}
 Trial expired at: {expires_at}
 State file: {state_path}</source>
@@ -3515,17 +5344,17 @@ Trial expired at: {expires_at}
 State file: {state_path}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="218"/>
+        <location filename="../app.py" line="228"/>
         <source>Buy license</source>
         <translation>Buy license</translation>
     </message>
     <message>
-        <location filename="../app.py" line="506"/>
+        <location filename="../app.py" line="534"/>
         <source>Unable to start Xenix</source>
         <translation>Unable to start Xenix</translation>
     </message>
     <message>
-        <location filename="../app.py" line="507"/>
+        <location filename="../app.py" line="535"/>
         <source>Xenix could not finish startup.
 
 {error}</source>
@@ -3537,8 +5366,8 @@ State file: {state_path}</translation>
 <context>
     <name>_OperationNotificationBar</name>
     <message>
-        <location filename="../ui/chatbot.py" line="78"/>
-        <location filename="../ui/chatbot.py" line="79"/>
+        <location filename="../ui/chatbot.py" line="81"/>
+        <location filename="../ui/chatbot.py" line="82"/>
         <source>Close</source>
         <translation>Close</translation>
     </message>

@@ -8,54 +8,18 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from enum import StrEnum
 import json
 import math
 from pathlib import Path
 from statistics import median
-from typing import Any, Iterable, Literal, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
-from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .judge_calibration import JudgeCalibrationReport
+from .report_input import CURRENT_REPORT_SCHEMA_VERSION, LoadedAgentReport, ReportQualification
 
 
 REPORT_POLICY_ID = "agent-harness-report-policy-v3"
-AGENT_REPORT_KIND = "xenix.agent_harness.cell"
-CURRENT_REPORT_SCHEMA_VERSION = 6
-LEGACY_REPORT_SCHEMA_VERSION = 4
-
-
-class ReportPolicyError(ValueError):
-    """A stable, content-free report rejection."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-class ReportQualification(StrEnum):
-    QUALIFIED = "qualified"
-    LEGACY_UNQUALIFIED = "legacy_unqualified"
-
-
-@dataclass(frozen=True)
-class LoadedAgentReport:
-    """One bounded Agent report after version dispatch and validation."""
-
-    schema_version: int
-    qualification: ReportQualification
-    payload: Mapping[str, Any]
-
-    @property
-    def case_id(self) -> str | None:
-        value = self.payload.get("case_id")
-        return value if isinstance(value, str) else None
-
-    @property
-    def run_id(self) -> str | None:
-        value = self.payload.get("run_id")
-        return value if isinstance(value, str) else None
 
 
 @dataclass(frozen=True)
@@ -114,35 +78,6 @@ class ReportComparison:
             "candidate": self.candidate.to_payload(),
             "metric_deltas": dict(self.metric_deltas),
         }
-
-
-def load_agent_report(path: Path) -> LoadedAgentReport:
-    """Read one Agent report; schema v4 remains diagnostic-only."""
-
-    payload = _load_json_object(path)
-    schema_version = payload.get("schema_version")
-    if schema_version == LEGACY_REPORT_SCHEMA_VERSION:
-        _validate_legacy_identity(payload)
-        return LoadedAgentReport(
-            schema_version=LEGACY_REPORT_SCHEMA_VERSION,
-            qualification=ReportQualification.LEGACY_UNQUALIFIED,
-            payload=payload,
-        )
-    if schema_version not in (5, CURRENT_REPORT_SCHEMA_VERSION):
-        raise ReportPolicyError("unsupported_report_schema")
-    _validate_report(payload)
-    return LoadedAgentReport(
-        schema_version=schema_version,
-        qualification=ReportQualification.QUALIFIED,
-        payload=payload,
-    )
-
-
-def load_agent_reports(paths: Iterable[Path]) -> tuple[LoadedAgentReport, ...]:
-    resolved = tuple(paths)
-    if not resolved:
-        raise ReportPolicyError("report_collection_size_invalid")
-    return tuple(load_agent_report(path) for path in resolved)
 
 
 def evaluate_characterization(
@@ -211,47 +146,27 @@ def compare_report_cohorts(
 
     baseline_shape = _profile_shape(baseline)
     candidate_shape = _profile_shape(candidate)
-    if baseline_shape == (3, 1):
-        baseline_decision = evaluate_formal_acceptance(
-            baseline,
-            calibrations=calibrations,
-        )
-    else:
-        baseline_decision = evaluate_characterization(baseline)
-    if candidate_shape == (3, 1):
-        candidate_decision = evaluate_formal_acceptance(
-            candidate,
-            calibrations=calibrations,
-        )
-    else:
-        candidate_decision = evaluate_characterization(candidate)
 
+    def decide(reports: Sequence[LoadedAgentReport], shape: tuple[int, int] | None) -> ReportPolicyDecision:
+        if shape == (3, 1):
+            return evaluate_formal_acceptance(reports, calibrations=calibrations)
+        return evaluate_characterization(reports)
+
+    baseline_decision = decide(baseline, baseline_shape)
+    candidate_decision = decide(candidate, candidate_shape)
     reasons: list[str] = []
     if baseline_shape != candidate_shape:
         reasons.append("comparison_repetition_policy_mismatch")
     if any(shape and all(shape) and shape != (3, 1) for shape in (baseline_shape, candidate_shape)):
         reasons.append("characterization_execution_modes_mixed")
-    if not _all_supported(baseline) or not _all_supported(candidate):
+    if baseline_shape is None or candidate_shape is None:
         reasons.append("legacy_report_not_comparable")
     if not reasons:
-        if baseline_shape is not None:
-            baseline_measurement_reasons = _measurement_reasons(
-                baseline,
-                headless_count=baseline_shape[0],
-                headed_count=baseline_shape[1],
-                require_semantic_prerequisites=False,
-            )
-            if baseline_measurement_reasons:
-                reasons.append("baseline_measurement_unqualified")
-        if candidate_shape is not None:
-            candidate_measurement_reasons = _measurement_reasons(
-                candidate,
-                headless_count=candidate_shape[0],
-                headed_count=candidate_shape[1],
-                require_semantic_prerequisites=False,
-            )
-            if candidate_measurement_reasons:
-                reasons.append("candidate_measurement_unqualified")
+        # A coherent summary can include failed outcomes. Acceptance is a separate gate.
+        if not baseline_decision.summary:
+            reasons.append("baseline_measurement_unqualified")
+        if not candidate_decision.summary:
+            reasons.append("candidate_measurement_unqualified")
         reasons.extend(_comparison_identity_reasons(baseline, candidate))
         reasons.extend(_comparison_judge_reasons(baseline, candidate, calibrations))
     comparable = not reasons
@@ -264,7 +179,7 @@ def compare_report_cohorts(
         reason_codes=_unique(reasons),
         baseline=baseline_decision,
         candidate=candidate_decision,
-        metric_deltas=(_metric_deltas(baseline, candidate) if comparable else {}),
+        metric_deltas=_metric_deltas(baseline_decision.summary, candidate_decision.summary) if comparable else {},
     )
 
 
@@ -308,6 +223,47 @@ def _decision(
     )
 
 
+def _report_outcome(payload: Mapping[str, Any]) -> tuple[str, str]:
+    """Execution failures take precedence over semantic checks and Judge verdicts."""
+    status = payload["run_status"]
+    budget = payload["budget"]
+    budget_reason = budget.get("exhaustion_reason")
+    stop_reason = budget_reason or payload.get("failure_kind") or ""
+    if status in {"invalid_setup", "measurement_error"}:
+        return "unscored", status
+    if stop_reason.startswith("invocation_token_limit"):
+        # Old reports may have overwritten a completed cell at the dispatch cap.
+        # Their original outcome cannot be recovered from the projected flag.
+        return "unscored", "invocation_budget_interference"
+    if (
+        status == "budget_exceeded"
+        and budget["status"] == "unverifiable"
+        and budget_reason == payload.get("failure_kind")
+    ):
+        # Older runners labelled a stop caused by missing usage as exhaustion.
+        # A real wall timeout still fails even if its interrupted usage is unknown.
+        return "unscored", "accounting_stopped_execution"
+    if status in {"budget_exceeded", "runtime_error"}:
+        return "fail", status
+    if status != "completed":
+        return "unscored", "execution_status_unknown"
+    if not payload["integrity"]["passed"]:
+        return "unscored", "integrity_not_passed"
+    semantic = payload["semantic"]
+    judge = payload["judge"]
+    if any(not check["passed"] for check in semantic["checks"]):
+        return "fail", "outcome_check_failed"
+    if not semantic["checks"]:
+        return "unscored", "outcome_evidence_missing"
+    if judge["required"]:
+        if judge["status"] == "completed" and judge["verdict"] in {"pass", "partial", "fail"}:
+            return judge["verdict"], "judge_verdict"
+        return "unscored", "judge_unavailable_or_inconclusive"
+    if semantic["verdict"] in {"pass", "partial", "fail"}:
+        return semantic["verdict"], "deterministic_verdict"
+    return "unscored", "outcome_not_evaluated"
+
+
 def _report_observation(report: LoadedAgentReport) -> dict[str, Any]:
     """Project task success separately from evaluator availability and resource coverage."""
 
@@ -317,42 +273,8 @@ def _report_observation(report: LoadedAgentReport) -> dict[str, Any]:
     status = payload["run_status"]
     budget = payload["budget"]
     judge = payload["judge"]
-    semantic = payload["semantic"]
     budget_reason = budget.get("exhaustion_reason")
-    stop_reason = budget_reason or payload.get("failure_kind") or ""
-    if status in {"invalid_setup", "measurement_error"}:
-        outcome, reason = "unscored", status
-    elif stop_reason.startswith("invocation_token_limit"):
-        # Old reports may have overwritten a completed cell at the dispatch cap.
-        # Their original outcome cannot be recovered from the projected flag.
-        outcome, reason = "unscored", "invocation_budget_interference"
-    elif (
-        status == "budget_exceeded"
-        and budget["status"] == "unverifiable"
-        and budget_reason == payload.get("failure_kind")
-    ):
-        # Older runners labelled a stop caused by missing usage as exhaustion.
-        # A real wall timeout still fails even if its interrupted usage is unknown.
-        outcome, reason = "unscored", "accounting_stopped_execution"
-    elif status in {"budget_exceeded", "runtime_error"}:
-        outcome, reason = "fail", status
-    elif status != "completed":
-        outcome, reason = "unscored", "execution_status_unknown"
-    elif not payload["integrity"]["passed"]:
-        outcome, reason = "unscored", "integrity_not_passed"
-    elif any(not check["passed"] for check in semantic["checks"]):
-        outcome, reason = "fail", "outcome_check_failed"
-    elif not semantic["checks"]:
-        outcome, reason = "unscored", "outcome_evidence_missing"
-    elif judge["required"]:
-        if judge["status"] == "completed" and judge["verdict"] in {"pass", "partial", "fail"}:
-            outcome, reason = judge["verdict"], "judge_verdict"
-        else:
-            outcome, reason = "unscored", "judge_unavailable_or_inconclusive"
-    elif semantic["verdict"] in {"pass", "partial", "fail"}:
-        outcome, reason = semantic["verdict"], "deterministic_verdict"
-    else:
-        outcome, reason = "unscored", "outcome_not_evaluated"
+    outcome, reason = _report_outcome(payload)
     metrics = payload["subject_metrics"]
     reported_responses = metrics.get("usage_reported_primary_response_count")
     admitted_rounds = budget.get("sampling_rounds_admitted")
@@ -608,12 +530,7 @@ def _comparison_judge_reasons(
     return _calibration_reasons(judged, calibrations)
 
 
-def _metric_deltas(
-    baseline: Sequence[LoadedAgentReport],
-    candidate: Sequence[LoadedAgentReport],
-) -> dict[str, float | int | None]:
-    left = _summarize_observations(tuple(_report_observation(report) for report in baseline))
-    right = _summarize_observations(tuple(_report_observation(report) for report in candidate))
+def _metric_deltas(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str, float | int | None]:
     keys = ("median_turn_seconds", "median_sampling_rounds", "median_reported_subject_tokens", "effective_subject_tokens_per_pass")
     deltas = {key: right[key] - left[key] if left[key] is not None and right[key] is not None else None for key in keys}
     deltas["pass_rate"] = (
@@ -636,87 +553,6 @@ def _all_supported(reports: Sequence[LoadedAgentReport]) -> bool:
         report.qualification is ReportQualification.QUALIFIED and report.schema_version in (5, CURRENT_REPORT_SCHEMA_VERSION)
         for report in reports
     )
-
-
-class _PolicyFields(BaseModel):
-    # Reports are local runner output. Validate what the policy consumes and let
-    # diagnostics evolve without making old measurements unreadable.
-    model_config = ConfigDict(strict=True, extra="ignore")
-
-
-class _CheckFields(_PolicyFields):
-    passed: bool
-
-
-class _IntegrityFields(_PolicyFields):
-    passed: bool
-
-
-class _SemanticFields(_PolicyFields):
-    verdict: Literal["pass", "partial", "fail", "inconclusive", "not_evaluated"]
-    checks: list[_CheckFields]
-
-
-class _JudgeFields(_PolicyFields):
-    required: bool
-    status: str
-    verdict: Literal["pass", "partial", "fail", "inconclusive", "not_evaluated"]
-    rubric_id: str | None = None
-    rubric_sha256: str | None = None
-    provider_model: str | None = None
-
-
-class _BudgetFields(_PolicyFields):
-    status: str
-    policy: dict[str, Any]
-    reported_subject_tokens: int
-    exhaustion_reason: str | None = None
-
-
-class _IdentityFields(_PolicyFields):
-    fixture_sha256: str | None = None
-    effective_settings_sha256: str | None = None
-    embedding_settings_sha256: str | None = None
-    judge_settings_sha256: str | None = None
-    harness_variant: str | None = None
-
-
-class _ReportFields(_PolicyFields):
-    report_kind: Literal["xenix.agent_harness.cell"]
-    case_id: str
-    run_id: str
-    provider_model: str
-    execution_mode: Literal["headless", "headed"]
-    run_status: str
-    failure_kind: str | None = None
-    semantic: _SemanticFields
-    integrity: _IntegrityFields
-    judge: _JudgeFields
-    budget: _BudgetFields
-    identity: _IdentityFields
-    subject_metrics: dict[str, Any]
-
-
-def _validate_legacy_identity(payload: Mapping[str, Any]) -> None:
-    if not isinstance(payload.get("case_id"), str) or not isinstance(payload.get("run_id"), str):
-        raise ReportPolicyError("legacy_report_identity_invalid")
-
-
-def _validate_report(payload: Mapping[str, Any]) -> None:
-    try:
-        _ReportFields.model_validate(payload)
-    except ValidationError as exc:
-        raise ReportPolicyError("report_shape_invalid") from exc
-
-
-def _load_json_object(path: Path) -> dict[str, Any]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, ValueError) as exc:
-        raise ReportPolicyError("report_json_invalid") from exc
-    if not isinstance(value, dict):
-        raise ReportPolicyError("report_json_invalid")
-    return value
 
 
 def _nested_value(payload: Mapping[str, Any], dotted: str) -> Any:

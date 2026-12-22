@@ -4,16 +4,20 @@ from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QFrame, QPlainTextEdit, QVBoxLayout, QWidget
 
 from ...services.ml.contracts import TaskLogEntry
+from ..design import style_panel, style_scrollbar
 
 
 class TaskLogView(QFrame):
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, transient_scrollbar: bool = False) -> None:
         super().__init__(parent)
         self.setFrameShape(QFrame.StyledPanel)
+        style_panel(self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         self._text = QPlainTextEdit(self)
         self._text.setReadOnly(True)
+        self._text.setFrameShape(QFrame.NoFrame)
+        style_scrollbar(self._text.verticalScrollBar(), transient=transient_scrollbar)
         layout.addWidget(self._text)
         self.retranslate_ui()
 

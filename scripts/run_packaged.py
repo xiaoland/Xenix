@@ -31,7 +31,7 @@ def _emit_startup_timing(event: str, start: float | None = None) -> None:
     print("\t".join(fields), file=sys.stderr, flush=True)
 
 
-def main() -> int:
+def main(*, consumer: bool = False) -> int:
     _emit_startup_timing("run_packaged.main.start")
 
     from xenix.packaged_runtime import configure_windows_frozen_process_environment
@@ -53,7 +53,7 @@ def main() -> int:
 
     _emit_startup_timing("run_packaged.import_xenix_main", import_start)
     call_start = time.perf_counter()
-    exit_code = application_main(sys.argv[1:])
+    exit_code = application_main(sys.argv[1:], consumer=consumer)
     _emit_startup_timing("run_packaged.application_main", call_start)
     return exit_code
 

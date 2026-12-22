@@ -11,7 +11,7 @@ subtree owners for `ml/`, `agent/`, `storage/`, or `llm/`.
 
 - Job scheduling authority lives in `JobScheduler`/`JobRow` (queue, dispatch,
   per-domain concurrency, cancel). A domain handler owns its domain row
-  lifecycle and reports only a terminal `JobOutcome`. `JobQueryService` is a
+  lifecycle and reports completion with `JobOutcome`. `JobQueryService` is a
   read-only feed projection. See
   [Job feed contract](../../../docs/20-prd-tdd/job-feed-contract.md).
 - ML task state, finalization, and artifact ownership stay in `MLTaskService`;

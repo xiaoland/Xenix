@@ -194,7 +194,24 @@ def test_manifest_rejects_mismatched_vector_runtime(tmp_path: Path, failure: str
         write_manifest.collect_artifacts(dist)
 
 
-@pytest.mark.parametrize("failure", ["missing", "name", "path", "oversized", "legacy"])
+def test_setup_size_is_advisory_but_manifest_must_match_local_file(tmp_path: Path) -> None:
+    plan, _ = _release_fixture(tmp_path)
+    plan.setup["bytes"] = 333_526_897
+    plan.manifest_path.write_text(json.dumps(plan.manifest), encoding="utf-8")
+    larger = publish_release.build_plan(
+        tmp_path,
+        manifest_path=plan.manifest_path,
+        expected_tag=plan.tag,
+        expected_commit=plan.manifest["commit"],
+        expected_promotion_pr=42,
+        expected_repository="xiaoland/Xenix",
+    )
+    assert larger.setup["bytes"] == 333_526_897
+    with pytest.raises(RuntimeError, match="artifact verification failed.*Setup"):
+        publish_release.verify_local_artifacts(larger)
+
+
+@pytest.mark.parametrize("failure", ["missing", "name", "path", "legacy"])
 def test_reject_invalid_publication_before_upload(tmp_path: Path, failure: str) -> None:
     plan, _ = _release_fixture(tmp_path)
     vector = next(item for item in plan.immutable if item["type"] == "knowledge_vector_runtime")
@@ -206,8 +223,6 @@ def test_reject_invalid_publication_before_upload(tmp_path: Path, failure: str) 
         vector.update(name="unversioned.zip", path="knowledge-vector/unversioned.zip")
     elif failure == "path":
         vector["path"] = f"velopack/{vector['name']}"
-    else:
-        plan.setup["bytes"] = 300_000_000
     plan.manifest_path.write_text(json.dumps(plan.manifest), encoding="utf-8")
     with pytest.raises(RuntimeError, match="vector|Setup|schema"):
         publish_release.build_plan(

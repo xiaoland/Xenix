@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QLabel, QSpinBox, QWidget
+from PySide6.QtWidgets import QCheckBox, QFormLayout, QLabel, QSpinBox, QWidget
 
 from ...services.ai_providers import AIModelOption
 from ...services.ai_settings import KnowledgeEmbeddingSettings
 from ...services.embedding_service import MAX_EMBEDDING_DIMENSIONS
+from ..picker import Picker
+from ..design import style_checkbox, style_input, style_text
 from ..semantic_identity import identify
 from .model_selection import replace_model_options
 
@@ -20,11 +22,15 @@ class EmbeddingSettings(QWidget):
         self._dimensions_label = QLabel()
         self._batch_size_label = QLabel()
         self._enabled_checkbox = QCheckBox()
-        self._model_selector = QComboBox()
+        self._model_selector = Picker()
+        style_text(self._title_label, "heading")
         self._dimensions_input = QSpinBox()
         self._dimensions_input.setRange(0, MAX_EMBEDDING_DIMENSIONS)
         self._batch_size_input = QSpinBox()
         self._batch_size_input.setRange(1, 2_048)
+        style_checkbox(self._enabled_checkbox)
+        style_input(self._dimensions_input)
+        style_input(self._batch_size_input)
 
         layout = QFormLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
