@@ -204,9 +204,6 @@ def test_prefix_identical_tail_variant_changes_only_validation_dependent_facts()
 
     assert original.preparation_facts.preparation_digest == changed.preparation_facts.preparation_digest
     assert original_result.facts.split.fold_identity_digest == changed_result.facts.split.fold_identity_digest
-    if original_result.facts.forecast_digest != changed_result.facts.forecast_digest:
-        for left, right in zip(original_result.records, changed_result.records, strict=True):
-            print(left.group_index, left.fold_index, left.forecast, right.forecast, right.forecast - left.forecast)
     assert original_result.facts.forecast_digest == changed_result.facts.forecast_digest
     assert original_result.facts.interval_digest == changed_result.facts.interval_digest
     assert original_result.candidate.metrics != changed_result.candidate.metrics

@@ -14,7 +14,7 @@ uv venv --python cpython-3.14.2-macos-x86_64-none .venv-intel
 .venv-intel/bin/python scripts/prepare_macos.py --dev
 ```
 
-准备脚本校验 PDM 锁，按哈希安装桌面依赖，生成技能目录与翻译。Intel 通过 [macos-intel.txt](../../scripts/macos-intel.txt) 覆盖缺少对应 wheel 的 LanceDB 与 cryptography 版本。更新依赖后需在两种架构上验证实际的向量写入和检索。仅构建时可以去掉 `--dev`。
+准备脚本校验 PDM 锁，按哈希安装桌面依赖，生成技能目录与翻译。Intel 通过 [macos-intel.txt](../../scripts/macos-intel.txt) 覆盖缺少对应 wheel 的 LanceDB 与 cryptography 版本。Intel 的 NumPy 和 SciPy 使用锁文件内同版本的 OpenBLAS 构建，以保持 Holt-Winters 的预测可复现。更新依赖后需在两种架构上验证实际的向量写入和检索，并在原生 Intel 运行器复核预测和区间摘要。仅构建时可以去掉 `--dev`。
 
 XGBoost、LightGBM 和 scikit-learn 共用随虚拟环境安装的 LLVM OpenMP。直接从源码运行时，将对应环境的库目录交给动态链接器。打包时脚本会自动设置该路径，安装后的应用不依赖 Homebrew 或环境变量。
 
