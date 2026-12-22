@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from ...services import answer_ui
 from ...services.agent import (
     ChatbotEvent,
     ChatbotEventAuthor,
@@ -164,6 +165,13 @@ class ChatTimeline(QWidget):
         if bubble is not None:
             QTimer.singleShot(0, bubble, lambda: reveal(bubble))
 
+    def refresh_answer_preference(self) -> None:
+        enabled = answer_ui.enabled()
+        for panel in self._answers.values():
+            if not enabled and panel.worker is not None:
+                panel.stop()
+            panel.setVisible(enabled or not panel.answer.prose)
+
     def stop_answers(self) -> None:
         for panel in self._answers.values():
             if panel.worker is not None:
@@ -272,16 +280,21 @@ class ChatTimeline(QWidget):
             panel = None
         if answer is None or (answer.disabled and answer.prose):
             return
+        created = panel is None
         if panel is None:
             panel = AnswerPanel(answer, bubble)
             self._answers[event.id] = panel
             panel.draft_requested.connect(self.draft_requested.emit)
             panel.activation_requested.connect(self._activate_answer)
-            if answer.auto_start and answer.source:
-                self._activate_answer(panel)
         bubble.attach_answer(panel)
+        if created and answer.auto_start and answer.source:
+            self._activate_answer(panel)
 
     def _activate_answer(self, panel: AnswerPanel) -> None:
+        # The user may have disabled interaction while this snapshot was in flight.
+        if not answer_ui.enabled():
+            panel.hide()
+            return
         # Only one answer owns an active guest in this timeline.
         self.stop_answers()
         panel.start()

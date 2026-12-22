@@ -103,14 +103,34 @@ class Readings:
     def margin(self) -> str | None:
         return self.value(r"^(?:当前|最优|最高|推荐|预计|增量|总|预估)*毛利(?:额)?(?:[（(]元[）)])?$")
 
-    def loss(self) -> int | None:
+    def net_change(self) -> int | None:
+        loss = self.loss("净回款")
+        if loss is not None:
+            return -loss
+        # Refunds and receipts have opposite signs. Only read an explicitly
+        # named change in net receipts or the total, never a refund amount.
+        totals = []
+        changes = []
+        for line in self.lines:
+            matches = re.findall(
+                r"(合计变化|合计净回款|(?<!后)净回款(?:合计)?(?:变化)?)\s*[:：]?\s*(增加|减少|[+−-])\s*([\d,]+)",
+                line,
+            )
+            for label, direction, raw in matches:
+                target = totals if "合计" in label else changes
+                target.append(int(raw.replace(",", "")) * (-1 if direction in {"−", "-", "减少"} else 1))
+        if totals:
+            return totals[0] if len(set(totals)) == 1 else None
+        return sum(changes) if changes else None
+
+    def loss(self, measure="毛利") -> int | None:
         observed = []
         for label, value, *details in self.figures:
             if re.search("少赚|损失|减少|降幅", label):
                 observed.extend(amounts(value))
             elif re.search("变化|差额|增减", label):
                 observed.extend(-n for n in amounts(value))
-            elif "毛利" in label:
+            elif measure in label:
                 for detail in details:
                     if re.search("不变|持平|无损失|Unchanged", detail):
                         observed.append(0)
@@ -118,7 +138,7 @@ class Readings:
                         observed.extend(amounts(detail)[:1])
                     elif re.search("more than|多赚|增加|多 ", detail):
                         observed.extend(-n for n in amounts(detail)[:1])
-        if not observed:
+        if not observed and measure == "毛利":
             for line in self.lines:
                 match = re.search(r"(少赚|损失|减少|多赚|增加)\s*[:：]?\s*([+-]?[\d,]+)", line)
                 if match:
@@ -578,8 +598,9 @@ class ScenarioTask(AnswerTask):
             self.observed.append("budget_key_presses=2")
         elif self.scenario == "month":
             initial = current()
-            check("east_evidence", "R07" in initial and "R10" in initial and "R12" not in initial and
-                  (-11000 in amounts(initial) or bool(re.search(r"减少\s*11,?000", initial))), initial)
+            east_decreased = readings(panel, visible).net_change() == -11000
+            check("east_evidence", "R07" in initial and "R10" in initial and "R12" not in initial
+                  and east_decreased, initial)
             table = next((w for w in panel.findChildren(AnswerTable) if visible(w)), None)
             if table is None:
                 return missing("monthly table")
@@ -596,8 +617,9 @@ class ScenarioTask(AnswerTask):
             QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(cell).center())
             if settle("select_south"):
                 south = current()
+                south_increased = readings(panel, visible).net_change() == 300
                 check("south_evidence", "R12" in south and "R07" not in south and "R10" not in south
-                      and 300 in amounts(south) and -300 not in amounts(south), south)
+                      and south_increased, south)
             self.observed.append("table_clicks=1")
         else:
             options = [w for w in panel.findChildren(QAbstractButton) if visible(w)

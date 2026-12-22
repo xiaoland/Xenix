@@ -456,7 +456,7 @@ class ChatWorkspace(QObject):
     # Tool actions and stop --------------------------------------------------
 
     def refresh_interactive_answers(self) -> None:
-        self._thread_detail_view.timeline.stop_answers()
+        self._thread_detail_view.timeline.refresh_answer_preference()
         if self.conversation_thread_id is not None and self.conversation_idle:
             snapshot = self._agent_harness_service.get_thread_snapshot(self.conversation_thread_id)
             self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
