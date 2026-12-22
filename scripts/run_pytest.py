@@ -23,6 +23,9 @@ def _default_basetemp() -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if sys.platform == "darwin":
+        # Keep Accelerate reductions single-threaded for numerical regression checks.
+        os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
     args = list(sys.argv[1:] if argv is None else argv)
     if "--direct" in args:
         args.remove("--direct")
