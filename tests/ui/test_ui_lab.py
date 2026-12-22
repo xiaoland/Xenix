@@ -48,11 +48,12 @@ def test_cli_lists_registered_scenarios() -> None:
         check=True,
         capture_output=True,
         text=True,
-        env={**os.environ, "PYTHONPATH": "src"},
+        env={**os.environ, "PYTHONPATH": "src", "PYTHONIOENCODING": "cp1252"},
     )
     payload = json.loads(result.stdout)
 
     assert tuple(item["id"] for item in payload) == SCENARIO_IDS
+    assert [item["title"] for item in payload] == [scenario.title for scenario in list_scenarios()]
 
 
 def test_missing_scenario_font_fails_instead_of_silently_capturing_icon_glyphs(qapp) -> None:

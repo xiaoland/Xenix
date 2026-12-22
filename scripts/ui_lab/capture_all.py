@@ -287,11 +287,11 @@ def main() -> int:
 
     if args.verify is not None:
         report = verify_captured_artifacts(args.verify)
-        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        print(json.dumps(report, sort_keys=True))
         return 0 if report["complete"] else 1
 
     batch = capture_all_scenarios(args.output.resolve(), args.scenario, prune_runs=args.prune_runs)
-    print(json.dumps(batch, ensure_ascii=False, sort_keys=True))
+    print(json.dumps(batch, sort_keys=True))
     return 0 if batch["reconciled"] else 1
 
 
