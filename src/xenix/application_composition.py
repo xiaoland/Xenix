@@ -7,6 +7,7 @@ composition root or an unrestricted service bag.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,6 +34,13 @@ if TYPE_CHECKING:
     from .services.storage.bootstrap import StorageContext
 
 
+def _desktop_ocr(paths: AppPaths, *, automatic: bool) -> PaddleOcrDeploymentService | None:
+    # The native runtime catalog ships a Windows executable.
+    if sys.platform == "darwin":
+        return None
+    return PaddleOcrDeploymentService(paths, automatic=automatic)
+
+
 def build_workbench_window(
     *,
     paths: AppPaths,
@@ -44,7 +52,7 @@ def build_workbench_window(
     consumer_session: ConsumerSession | None = None,
 ) -> MainWindow:
     """Assemble all handlers before recovery or dispatch starts."""
-    paddle_ocr_deployment = PaddleOcrDeploymentService(paths, automatic=consumer_session is not None)
+    paddle_ocr_deployment = _desktop_ocr(paths, automatic=consumer_session is not None)
     managed, account = (
         _managed_workbench(paths, lifetime, consumer_session, paddle_ocr_deployment)
         if consumer_session is not None else (None, None)
@@ -93,7 +101,7 @@ def build_workbench_window(
 
 def _managed_workbench(
     paths: AppPaths, lifetime: ApplicationLifetime, consumer_session: ConsumerSession,
-    paddle_ocr_deployment: PaddleOcrDeploymentService,
+    paddle_ocr_deployment: PaddleOcrDeploymentService | None,
 ) -> tuple[ManagedRuntime, WorkbenchAccount]:
     from .consumer_gateway import (
         ConsumerEmbeddingService,
@@ -130,14 +138,15 @@ def _managed_workbench(
 
 def _feature_windows(
     runtime: RuntimeServices, environment: SettingsEnvironment,
-    paddle_ocr_deployment: PaddleOcrDeploymentService, *, managed_models: bool,
+    paddle_ocr_deployment: PaddleOcrDeploymentService | None, *, managed_models: bool,
 ) -> WorkbenchWindows:
     workspace = runtime.workspace
     application = runtime.application
     agent_services = application.agent
-    from .services.update_service import UpdateService
+    from .runtime_profile import is_isolated_home_path
+    from .ui.macos_update import MacUpdateController, bundled_updater
 
-    update_service = UpdateService(environment.paths, environment.db_path)
+    bridge = None if is_isolated_home_path(environment.paths.home) or "--smoke-test" in sys.argv else bundled_updater()
     knowledge_workspace_service = KnowledgeWorkspaceService(
         knowledge_service=agent_services.knowledge,
         task_query=application.knowledge_tasks,
@@ -157,7 +166,7 @@ def _feature_windows(
             ai_settings_service=runtime.ai_settings,
             ml_worker_settings_service=runtime.ml_worker_settings,
             capabilities=SettingsCapabilities(
-                software_updates=True,
+                software_updates=sys.platform == "win32" or bridge is not None,
                 managed_models=managed_models,
                 ocr_deployment=paddle_ocr_deployment,
                 knowledge_index=application.knowledge_index,
@@ -189,11 +198,18 @@ def _feature_windows(
         )
 
     def create_auxiliary(owner: QWidget) -> AuxiliaryWindowCoordinator:
+        controller: MacUpdateController | SoftwareUpdateController | None = None
+        if bridge is not None:
+            controller = MacUpdateController(owner, bridge)
+        elif sys.platform == "win32":
+            from .services.update_service import UpdateService
+
+            controller = SoftwareUpdateController(owner, UpdateService(environment.paths, environment.db_path))
         return AuxiliaryWindowCoordinator(
             owner,
             settings_factory=create_settings,
             knowledge_factory=create_knowledge,
-            update_controller=SoftwareUpdateController(owner, update_service),
+            update_controller=controller,
         )
 
     return WorkbenchWindows(

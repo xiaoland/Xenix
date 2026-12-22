@@ -1,16 +1,16 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
-  defaultEdition, editions, type DownloadRequest, type DownloadResponse, type Edition, type EditionsResponse,
+  defaultEdition, downloadAddress, editions, type DownloadRequest, type DownloadResponse,
+  type DownloadVariable, type Edition, type EditionsResponse,
 } from "../lib/download";
 
 const DOWNLOAD_CONFIGURATION = {
-  "self-hosted": "XENIX_DOWNLOAD_URL",
   consumer: "XENIX_CONSUMER_DOWNLOAD_URL",
-  headless: "XENIX_HEADLESS_DOWNLOAD_URL",
-} as const satisfies Record<Edition, string>;
+  "consumer-macos-arm64": "XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL",
+  "consumer-macos-x86_64": "XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL",
+} as const satisfies Record<Edition, DownloadVariable>;
 
-type DownloadVariable = (typeof DOWNLOAD_CONFIGURATION)[Edition];
 type Env = { DB: D1Database } & Partial<Record<DownloadVariable, string>>;
 
 type DownloadContact =
@@ -36,9 +36,19 @@ function parseContact(value: string): DownloadContact | null {
   return null;
 }
 
-function configuredDownloadUrl(env: Env, edition: Edition): string | null {
-  const value = env[DOWNLOAD_CONFIGURATION[edition]]?.trim();
-  return value ? value : null;
+type DownloadTarget = { url: string; preview?: boolean };
+
+function configuredDownload(env: Env, edition: Edition): DownloadTarget | null {
+  const key = DOWNLOAD_CONFIGURATION[edition];
+  if (env[key]?.trim()) {
+    const url = downloadAddress(key, env[key]);
+    return url ? { url } : null;
+  }
+  if (edition === defaultEdition) return null;
+  const base = downloadAddress("XENIX_CONSUMER_MAC_PREVIEW_URL", env.XENIX_CONSUMER_MAC_PREVIEW_URL);
+  if (!base) return null;
+  const arch = edition === "consumer-macos-arm64" ? "arm64" : "x86_64";
+  return { url: `${base}/${arch}/Xenix.dmg`, preview: true };
 }
 
 function corsOrigin(origin: string): string {
@@ -86,19 +96,27 @@ app.use(
 );
 
 app.get("/health", (c) => {
-  const configured = configuredDownloadUrl(c.env, defaultEdition) !== null;
+  const configured = configuredDownload(c.env, defaultEdition) !== null;
   return c.json({
     ok: configured,
     service: "xenix-website-api",
     required: {
-      XENIX_DOWNLOAD_URL: configured,
+      XENIX_CONSUMER_DOWNLOAD_URL: configured,
     },
   }, configured ? 200 : 500);
 });
 
-app.get("/xenix/editions", (c) => c.json({
-  editions: editions.filter((edition) => configuredDownloadUrl(c.env, edition)),
-} satisfies EditionsResponse));
+app.get("/xenix/editions", (c) => {
+  const available: Edition[] = [];
+  const previews: Edition[] = [];
+  for (const edition of editions) {
+    const target = configuredDownload(c.env, edition);
+    if (!target) continue;
+    available.push(edition);
+    if (target.preview) previews.push(edition);
+  }
+  return c.json({ editions: available, ...(previews.length ? { previews } : {}) } satisfies EditionsResponse);
+});
 
 app.post("/xenix/download", async (c) => {
   const { contact: contactValue, edition = defaultEdition } = await readDownloadRequest(c.req.raw);
@@ -106,7 +124,7 @@ app.post("/xenix/download", async (c) => {
   if (!requested) {
     return c.json({ ok: false, code: "invalid_edition", message: "请选择有效的版本。" } satisfies DownloadResponse, 400);
   }
-  const downloadUrl = configuredDownloadUrl(c.env, requested);
+  const downloadUrl = configuredDownload(c.env, requested)?.url;
   if (!downloadUrl) {
     return c.json(
       {

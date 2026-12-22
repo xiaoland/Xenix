@@ -26,6 +26,7 @@ class ConversationSettingsEditor(QWidget):
         self._thread_title_model_label = QLabel()
         self._retry_attempts_label = QLabel()
         layout = QFormLayout(self)
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         layout.setContentsMargins(0, 0, 0, 0)
         for label, widget, semantic_id in (
             (self._default_model_label, self._default_model_selector, "settings.llm.default-model"),

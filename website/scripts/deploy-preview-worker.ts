@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { loadLocalDevVars, optionalEnv, requireEnv } from "./env";
 
 loadLocalDevVars();
-requireEnv("XENIX_DOWNLOAD_URL");
+requireEnv("XENIX_CONSUMER_DOWNLOAD_URL");
 requireEnv("XENIX_D1_DATABASE_ID");
 requireEnv("XENIX_D1_DATABASE_NAME");
 

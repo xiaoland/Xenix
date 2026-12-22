@@ -17,7 +17,7 @@ from .runtime_profile import (
     is_isolated_home_path,
     resolve_runtime_profile,
 )
-from .single_instance import SingleInstanceGuard
+from .single_instance import lock_workspace
 from .config import APP_NAME, CONSUMER_HOME_NAME
 
 
@@ -45,6 +45,9 @@ def build_argument_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None, *, consumer: bool = False) -> int:
     freeze_support()
     args = build_argument_parser().parse_args(list(argv) if argv is not None else None)
+    # Automated Mac checks must not move keyboard focus away from the user.
+    if args.smoke_test and sys.platform == "darwin":
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     # Resolve the typed profile, set the home, acquire the home-scoped mutex,
     # and only then import the application.  This guarantees that any future
     # app-level import-time path resolution sees the correct XENIX_APP_HOME
@@ -58,7 +61,7 @@ def main(argv: Sequence[str] | None = None, *, consumer: bool = False) -> int:
         os.environ["XENIX_APP_HOME"] = str(profile.runtime_home)
     _print_run_manifest(profile)
 
-    guard = SingleInstanceGuard(profile.mutex_name())
+    guard = lock_workspace(profile.runtime_home)
     try:
         from .app import run
 

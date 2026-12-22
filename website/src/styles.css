@@ -29,6 +29,7 @@ body {
 }
 
 button,
+select,
 input {
   font: inherit;
 }
@@ -285,7 +286,43 @@ h1 {
   gap: 0.7rem;
 }
 
+.mac-guide {
+  border-left: 3px solid #da9130;
+  padding-left: 0.9rem;
+  font-size: 0.95rem;
+}
+
+.mac-guide details {
+  margin-top: 0.5rem;
+}
+
+.mac-guide summary,
+.mac-guide a {
+  color: var(--color-primary-dark);
+  cursor: pointer;
+}
+
+.mac-guide ol {
+  padding-left: 1.3rem;
+  margin: 0.6rem 0;
+}
+
+.mac-guide li + li,
+.mac-guide a {
+  margin-top: 0.45rem;
+}
+
+.mac-guide a {
+  display: inline-block;
+}
+
+.download-form select {
+  background-color: var(--color-surface);
+  width: 100%;
+}
+
 .download-form {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -337,7 +374,7 @@ h1 {
 }
 
 .download-form button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.68;
 }
 

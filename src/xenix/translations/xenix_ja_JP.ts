@@ -168,13 +168,13 @@
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="53"/>
-        <source>Windows credentials are unavailable. Sign in again next time.</source>
-        <translation>Windows の資格情報を利用できません。次回はもう一度ログインしてください。</translation>
+        <source>Could not keep you signed in on this device. Sign in again next time.</source>
+        <translation>このデバイスでログイン状態を維持できませんでした。次回はもう一度ログインしてください。</translation>
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="54"/>
-        <source>Could not remove the saved Windows credential. Revoke this session on another device.</source>
-        <translation>保存した Windows の資格情報を削除できませんでした。別のデバイスからこのログインを取り消してください。</translation>
+        <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
+        <translation>保存したログイン情報を削除できませんでした。別のデバイスからこのログインを取り消してください。</translation>
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="55"/>

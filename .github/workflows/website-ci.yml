@@ -35,7 +35,7 @@ jobs:
 
       - run: pnpm run check
         env:
-          XENIX_DOWNLOAD_URL: https://downloads.example.invalid/Xenix-Setup.exe
+          XENIX_CONSUMER_DOWNLOAD_URL: https://downloads.example.invalid/consumer/Xenix-Setup.exe
 
       - name: Rehearse download with local D1
         run: pnpm run smoke:download

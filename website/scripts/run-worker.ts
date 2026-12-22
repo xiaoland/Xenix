@@ -1,3 +1,4 @@
+import { downloadAddress, downloadPaths, type DownloadVariable } from "../src/lib/download";
 import { writeFileSync } from "node:fs";
 import { DEFAULT_WORKER_PORT, loadLocalDevVars, optionalEnv, requireEnv } from "./env";
 import { migrateLocalD1, runWrangler } from "./wrangler";
@@ -11,11 +12,13 @@ if (!command || !["dev", "dry-run", "deploy"].includes(command)) {
 
 loadLocalDevVars();
 
-const downloadUrl = requireEnv("XENIX_DOWNLOAD_URL");
-const downloadBindings = ["--var", `XENIX_DOWNLOAD_URL:${downloadUrl}`];
-for (const key of ["XENIX_CONSUMER_DOWNLOAD_URL", "XENIX_HEADLESS_DOWNLOAD_URL"]) {
-  const url = optionalEnv(key);
-  if (url) downloadBindings.push("--var", `${key}:${url}`);
+const downloadBindings: string[] = [];
+for (const key of Object.keys(downloadPaths) as DownloadVariable[]) {
+  const value = key === "XENIX_CONSUMER_DOWNLOAD_URL" ? requireEnv(key) : optionalEnv(key);
+  if (!value) continue;
+  const url = downloadAddress(key, value);
+  if (!url) throw new Error(`${key} must point to the HTTPS consumer release at ${downloadPaths[key]}`);
+  downloadBindings.push("--var", `${key}:${url}`);
 }
 const workerName = optionalEnv("XENIX_WORKER_NAME") ?? "xenix-website-api";
 const workerRoute = command === "dev" ? undefined : optionalEnv("XENIX_WORKER_ROUTE");

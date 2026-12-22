@@ -2,13 +2,14 @@ from __future__ import annotations
 
 # This must remain the first application operation. Velopack may exit from run()
 # while handling install/update hooks.
-import velopack
-
-velopack.App().set_auto_apply_on_startup(False).run()
-
 import os
 import sys
 import time
+
+if sys.platform == "win32":
+    import velopack
+
+    velopack.App().set_auto_apply_on_startup(False).run()
 
 
 _STARTUP_TIMING_T0 = time.perf_counter()

@@ -116,8 +116,8 @@ Rectangle {
         text: "Xenix"
         color: "#242429"
         verticalAlignment: Text.AlignVCenter
-        font.family: "Consolas"
-        font.pointSize: 54
+        font.family: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
+        font.pointSize: Qt.platform.os === "osx" ? 72 : 54
         font.bold: true
     }
 
@@ -129,8 +129,8 @@ Rectangle {
         text: splash.stageText
         color: "#242429"
         verticalAlignment: Text.AlignVCenter
-        font.family: "Segoe UI"
-        font.pointSize: 10
+        font.family: Qt.platform.os === "osx" ? Qt.application.font.family : "Segoe UI"
+        font.pointSize: Qt.platform.os === "osx" ? 13 : 10
         font.bold: true
     }
 

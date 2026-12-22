@@ -9,6 +9,7 @@ from .knowledge_indexes import IndexTrigger, KnowledgeIndexOverview, KnowledgeIn
 from .knowledge_index_service import KnowledgeIndexService
 from .knowledge_service import KnowledgeDocumentSummary, KnowledgeService
 from .knowledge_task_query import KnowledgeTaskItem, KnowledgeTaskQueryService
+from .vision_ocr import VisionOcrService
 from .paddle_ocr import PaddleOcrDeploymentPort, PaddleOcrState, PaddleOcrStatus
 
 if TYPE_CHECKING:
@@ -115,7 +116,11 @@ class KnowledgeWorkspaceService:
 
     def _status(self, library_id: str, has_active_work: bool) -> KnowledgeWorkspaceStatus:
         if self._ocr is None:
-            ocr = PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "service_unavailable")
+            ocr = (
+                PaddleOcrStatus(PaddleOcrState.READY, runtime_id="apple-vision")
+                if VisionOcrService().is_ready()
+                else PaddleOcrStatus(PaddleOcrState.NOT_INSTALLED, "service_unavailable")
+            )
         else:
             ocr = self._ocr.workspace_status()
         indexes = self._indexes.status(library_id=library_id) if self._indexes else None

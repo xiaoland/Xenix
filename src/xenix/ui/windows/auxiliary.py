@@ -19,6 +19,7 @@ from ..settings.contracts import SettingsTab
 if TYPE_CHECKING:
     from ..knowledge_workspace import KnowledgeWorkspaceDialog
     from ..settings import SettingsDialog
+    from ..macos_update import MacUpdateController
     from ..software_update import SoftwareUpdateController
 
 
@@ -44,7 +45,7 @@ class AuxiliaryWindowCoordinator(QObject):
         *,
         settings_factory: SettingsWindowFactory,
         knowledge_factory: KnowledgeWindowFactory | None,
-        update_controller: SoftwareUpdateController | None = None,
+        update_controller: SoftwareUpdateController | MacUpdateController | None = None,
     ) -> None:
         super().__init__(parent)
         self._owner = parent

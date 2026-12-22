@@ -368,12 +368,21 @@ def _create_startup_shell() -> tuple[QApplication, AppPaths, TranslationManager]
     return app, paths, translation_manager
 
 
-def _prepare_runtime(paths: AppPaths, startup: _StartupPresentation, *, show: bool) -> AppPaths:
+def _prepare_runtime(
+    paths: AppPaths, startup: _StartupPresentation, *, show: bool, consumer: bool,
+) -> AppPaths:
     startup.stage(StartupStage.PREPARING_APP_DATA)
     step_start = time.perf_counter()
     paths = ensure_app_dirs(paths)
     _emit_startup_timing("ensure_app_dirs", step_start)
 
+    if not consumer:
+        _enforce_self_hosted_trial(paths, startup, show=show)
+    startup.load_runtime()
+    return paths
+
+
+def _enforce_self_hosted_trial(paths: AppPaths, startup: _StartupPresentation, *, show: bool) -> None:
     step_start = time.perf_counter()
     trial_lock_check = check_trial_lock(paths)
     _emit_startup_timing(
@@ -389,8 +398,6 @@ def _prepare_runtime(paths: AppPaths, startup: _StartupPresentation, *, show: bo
             _prompt_trial_lock(trial_lock_check)
             startup.app.processEvents()
         raise TrialLockStartupExit(trial_lock_check.reason.value)
-    startup.load_runtime()
-    return paths
 
 
 def _configure_startup_logging(paths: AppPaths, lifetime: ApplicationLifetime) -> Path:
@@ -480,7 +487,7 @@ def build_main_window(
     startup = _StartupPresentation(app, show if show_splash is None else show_splash)
     lifetime = ApplicationLifetime()
     try:
-        paths = _prepare_runtime(paths, startup, show=show)
+        paths = _prepare_runtime(paths, startup, show=show, consumer=consumer_session is not None)
         startup.stage(StartupStage.INITIALIZING_LOGGING)
         step_start = time.perf_counter()
         log_path = _configure_startup_logging(paths, lifetime)
@@ -526,13 +533,13 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
         consumer_session = None
         if consumer:
             from .consumer import ConsumerSession, consumer_api_url
-            from .consumer_credentials import WindowsCredentials
+            from .consumer_credentials import user_credentials
             from .runtime_profile import is_isolated_home_path
 
             api_url = consumer_api_url()
             credentials = None
-            if sys.platform == "win32" and not smoke_test and not is_isolated_home_path(get_app_paths().home):
-                credentials = WindowsCredentials(api_url)
+            if not smoke_test and not is_isolated_home_path(get_app_paths().home):
+                credentials = user_credentials(api_url)
             consumer_session = ConsumerSession(api_url, credentials)
         app, window = build_main_window(
             show=not smoke_test,
@@ -562,6 +569,10 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
 
     if smoke_test:
         try:
+            if sys.platform == "darwin":
+                # Resolve Qt Quick plugins and load the packaged scene without showing it.
+                splash = StartupSplash()
+                splash.close()
             run_smoke_checks(ensure_app_dirs(get_app_paths()))
             window.show()
             app.processEvents()

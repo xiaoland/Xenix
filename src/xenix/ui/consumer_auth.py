@@ -50,8 +50,8 @@ def account_error(code: str) -> str:
         "channel_unavailable": QCoreApplication.translate("Account", "WeChat Pay is unavailable. Try again later."),
         "order_state_conflict": QCoreApplication.translate("Account", "The order changed. Refresh to check its status."),
         "idempotency_conflict": QCoreApplication.translate("Account", "Order conflict. Check Orders before buying again."),
-        "credentials_unavailable": QCoreApplication.translate("Account", "Windows credentials are unavailable. Sign in again next time."),
-        "credentials_clear_failed": QCoreApplication.translate("Account", "Could not remove the saved Windows credential. Revoke this session on another device."),
+        "credentials_unavailable": QCoreApplication.translate("Account", "Could not keep you signed in on this device. Sign in again next time."),
+        "credentials_clear_failed": QCoreApplication.translate("Account", "Could not remove the saved sign-in information. Revoke this session on another device."),
         "restore_failed": QCoreApplication.translate("Account", "Could not verify the saved session. Check the connection and retry."),
         "signout_offline": QCoreApplication.translate("Account", "Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device."),
     }.get(code, QCoreApplication.translate("Account", "Account service unavailable. Try again later."))

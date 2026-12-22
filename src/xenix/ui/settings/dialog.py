@@ -126,6 +126,9 @@ class SettingsDialog(QDialog):
             self._conversation_settings = ConversationSettingsEditor()
             self._embedding_settings = EmbeddingSettings()
             self._ocr_settings = OcrSettings(capabilities.ocr_deployment)
+            self._ocr_card = Card(self._ocr_settings)
+            if capabilities.ocr_deployment is None:
+                self._ocr_card.hide()
             self._ml_workers = MLWorkers(ml_worker_settings_service)
             self._refresh_model_choices(self._saved_settings.providers)
             self._conversation_settings.load_settings(self._saved_settings.conversation)
@@ -201,7 +204,7 @@ class SettingsDialog(QDialog):
         else:
             add_tab(
                 SettingsTab.KNOWLEDGE_BASE, "ph.books",
-                Card(self._embedding_settings), Card(self._ocr_settings), Card(self._index_status),
+                Card(self._embedding_settings), self._ocr_card, Card(self._index_status),
             )
             add_tab(SettingsTab.ML_WORKERS, "ph.hard-drives", Card(self._ml_workers))
 

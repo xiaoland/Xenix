@@ -104,7 +104,8 @@ def _text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = Non
             families.insert(0, "Segoe UI Variable Display")
         font.setFamilies(families)
     points, default_weight = _TYPE[role]
-    font.setPointSizeF(points)
+    # Cocoa maps one point to one logical pixel. Match the 96 dpi design grid.
+    font.setPointSizeF(points * 96 / 72 if sys.platform == "darwin" else points)
     font.setWeight(default_weight if weight is None else weight)
     return font
 

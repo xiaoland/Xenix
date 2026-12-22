@@ -2,12 +2,14 @@
 
 from pathlib import Path
 import os
+import platform
 import sys
 import tomllib
 
 from PyInstaller.utils.hooks import copy_metadata, collect_all, collect_data_files, collect_dynamic_libs
 
 
+macos = sys.platform == "darwin"
 project_root = Path.cwd()
 src_root = project_root / "src"
 scripts_root = project_root / "scripts"
@@ -140,25 +142,30 @@ a = Analysis(
     hookspath=[str(scripts_root / "pyinstaller_hooks")],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["_polars_runtime_32", "mypy", "pytest", "_pytest", "jieba.lac_small", "jieba.analyse"],
+    excludes=(["velopack"] if macos else []) + ["_polars_runtime_32", "mypy", "pytest", "_pytest", "jieba.lac_small", "jieba.analyse"],
     noarchive=False,
     optimize=0,
 )
 # Analyse the complete import graph first so dependencies shared by optional
 # and built-in features remain available to the frozen interpreter.
 vector_files = {}
-for module, source, kind in a.pure:
-    if module.partition(".")[0] in {"pyarrow", "lancedb"}:
-        path = Path(source)
-        suffix = "/__init__.py" if path.name == "__init__.py" else ".py"
-        vector_files[module.replace(".", "/") + suffix] = path
-a.pure = [entry for entry in a.pure if entry[0].partition(".")[0] not in {"pyarrow", "lancedb"}]
+if not macos:
+    for module, source, kind in a.pure:
+        if module.partition(".")[0] in {"pyarrow", "lancedb"}:
+            path = Path(source)
+            suffix = "/__init__.py" if path.name == "__init__.py" else ".py"
+            vector_files[module.replace(".", "/") + suffix] = path
+    a.pure = [entry for entry in a.pure if entry[0].partition(".")[0] not in {"pyarrow", "lancedb"}]
 
 def keep_in_app(entry):
     destination, source, _ = entry
     name = Path(destination).as_posix()
     root = name.split("/", 1)[0]
-    if root in {"lancedb", "pyarrow", "pyarrow.libs"}:
+    # Analysis stores the sklearn OpenMP binary in binaries and its top-level
+    # alias in datas. Both must go before adding the shared runtime below.
+    if macos and Path(destination).name == "libomp.dylib":
+        return False
+    if not macos and root in {"lancedb", "pyarrow", "pyarrow.libs"}:
         vector_files[name] = Path(source)
         return False
     if name.startswith("PySide6/translations/"):
@@ -171,8 +178,16 @@ def keep_in_app(entry):
 
 a.binaries = [entry for entry in a.binaries if keep_in_app(entry)]
 a.datas = [entry for entry in a.datas if keep_in_app(entry)]
-catalog = write_vector_bundle(vector_files, Path(DISTPATH) / "knowledge-vector")
-a.datas.append(("xenix/resources/vector_catalog.json", str(catalog), "DATA"))
+if not macos:
+    catalog = write_vector_bundle(vector_files, Path(DISTPATH) / "knowledge-vector")
+    a.datas.append(("xenix/resources/vector_catalog.json", str(catalog), "DATA"))
+else:
+    # PyInstaller rewrites all OpenMP references to @rpath/libomp.dylib.
+    # The copy from sklearn alone lacks symbols required by Intel XGBoost.
+    runtime = Path(sys.prefix) / "share" / "xenix"
+    a.binaries.append(("libomp.dylib", str(runtime / "libomp.dylib"), "BINARY"))
+    a.binaries.append(("xenix-vision", str(runtime / "xenix-vision"), "BINARY"))
+    a.datas.append(("licenses/LLVM-OpenMP.txt", str(runtime / "LLVM-OpenMP-LICENSE.txt"), "DATA"))
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -181,7 +196,9 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name=bundle_name,
-    version=str(project_root / "build" / "xenix-version-info.txt"),
+    version=None if macos else str(project_root / "build" / "xenix-version-info.txt"),
+    target_arch=platform.machine() if macos else None,
+    codesign_identity=os.environ.get("XENIX_MAC_SIGN_IDENTITY") if macos else None,
     icon=str(project_root / "logo.ico"),
     debug=False,
     bootloader_ignore_signals=False,
@@ -191,12 +208,28 @@ exe = EXE(
     disable_windowed_traceback=False,
 )
 
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    upx_exclude=[],
-    name=bundle_name,
-)
+if macos:
+    version = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    app = BUNDLE(
+        exe, a.binaries, a.datas,
+        name=application["title"] + ".app",
+        icon=str(src_root / "xenix" / "resources" / "logo.png"),
+        bundle_identifier=application["pack_id"],
+        version=version,
+        info_plist={
+            "CFBundleVersion": version.split("+")[0].split("-")[0],
+            "LSMinimumSystemVersion": "15.0",
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            "CFBundleLocalizations": ["en", "zh-Hans", "zh-Hant", "ja"],
+        },
+    )
+else:
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=False,
+        upx_exclude=[],
+        name=bundle_name,
+    )

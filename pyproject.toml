@@ -37,7 +37,8 @@ dependencies = [
     "firecrawl-anydoc==0.2.4",
     "zstandard<1,>=0.23",
     "charset-normalizer<4,>=3.4",
-    "lancedb<1,>=0.34",
+    "lancedb<1,>=0.34; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "lancedb<1,>=0.25.3; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "pikepdf<11,>=10.10",
     "msoffcrypto-tool<7,>=6.0",
 ]
@@ -46,7 +47,8 @@ dependencies = [
 desktop = [
     "PySide6>=6.9.0",
     "qtawesome>=1.4.2",
-    "velopack==1.2.0",
+    "velopack==1.2.0; sys_platform == 'win32'",
+    "keyring>=25.6; sys_platform == 'darwin'",
     "segno~=1.6",
     "pywin32-ctypes>=0.2.3; sys_platform == \"win32\"",
 ]
@@ -94,6 +96,7 @@ release-identity = "python scripts/verify_release_identity.py"
 release-controls-audit = "python scripts/audit_release_controls.py"
 release-timings = "python scripts/report_native_workflow_timings.py"
 release-package = { composite = ["package", "smoke-package --verify-offline-reuse", "velopack", "release-manifest"] }
+release-package-consumer = { composite = ["package --edition consumer", "smoke-package --executable dist/xenix-consumer/xenix-consumer.exe --verify-offline-reuse", "velopack --edition consumer", "release-manifest --edition consumer"] }
 release-build = { composite = ["build-knowledge-ocr", "release-package"] }
 release-publish = "python scripts/publish_oss_release.py"
 pytest = { composite = ["prepare", "python scripts/run_pytest.py {args}"] }
@@ -404,6 +407,8 @@ files = [
     "src/xenix/ui/settings/ocr.py",
     "src/xenix/ui/settings/provider.py",
     "src/xenix/ui/software_update.py",
+    "src/xenix/ui/macos_update.py",
+    "src/xenix/services/vision_ocr.py",
     "src/xenix/ui/startup_splash.py",
     "src/xenix/ui/windows/__init__.py",
     "src/xenix/ui/windows/auxiliary.py",
@@ -414,6 +419,10 @@ strict = true
 show_error_codes = true
 pretty = true
 warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+module = "win32ctypes.*"
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_typed = true

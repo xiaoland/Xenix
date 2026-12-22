@@ -33,6 +33,7 @@ class EmbeddingSettings(QWidget):
         style_input(self._batch_size_input)
 
         layout = QFormLayout(self)
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addRow(self._title_label)
         for label, widget, semantic_id in (

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import pprint
 import re
 import shutil
@@ -16,6 +17,8 @@ from tempfile import TemporaryDirectory
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = PROJECT_ROOT / "src"
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
@@ -271,6 +274,13 @@ def _run_pyinstaller(
         python_base_prefix=Path(sys.base_prefix),
         platform=sys.platform,
     )
+    if sys.platform == "darwin":
+        runtime = Path(sys.prefix) / "share" / "xenix"
+        if not all((runtime / name).is_file() for name in ("libomp.dylib", "xenix-vision")):
+            raise RuntimeError("Run scripts/prepare_macos.py with this interpreter before packaging.")
+        environment["DYLD_LIBRARY_PATH"] = str(runtime)
+        environment["PYINSTALLER_STRICT_BUNDLE_CODESIGN_ERROR"] = "1"
+        environment["PYINSTALLER_VERIFY_BUNDLE_SIGNATURE"] = "1"
     environment["XENIX_PACKAGE_EDITION"] = edition
     environment["SOURCE_DATE_EPOCH"] = str(epoch)
     environment["PYTHONPATH"] = str(project_root / "src")
@@ -288,11 +298,11 @@ def _run_pyinstaller(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build the Windows bundle from the locked project environment.")
+    parser = argparse.ArgumentParser(description="Build the desktop bundle from the locked project environment.")
     parser.add_argument("--edition", choices=("self-hosted", "consumer"), default="self-hosted")
     parser.add_argument(
         "--dist-dir", type=Path,
-        help="Output root containing xenix/. Use a separate root when a previous bundle is running.",
+        help="Output root for the executable or macOS app. Use a separate root when a previous bundle is running.",
     )
     args = parser.parse_args()
     project_root = PROJECT_ROOT
@@ -307,25 +317,42 @@ def main() -> int:
 
         consumer_url = normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
         release_environment["RELEASES_OSS_PUBLIC_URL"] = os.environ.get("XENIX_CONSUMER_UPDATE_FEED", "")
+        if sys.platform == "win32" and os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
+            from scripts.release_urls import public_url
+            from scripts.windows_release import windows_release
+
+            public_url(consumer_url)
+            origin = public_url(os.environ.get("RELEASES_OSS_PUBLIC_URL", ""))
+            target = windows_release(args.edition)
+            release_environment["RELEASES_OSS_PUBLIC_URL"] = f"{origin}/{target.subdirectory}".rstrip("/")
         for name in ("XENIX_TRIAL_LOCK_DAYS", "XENIX_TRIAL_LOCK_STATE_SECRET", "XENIX_TRIAL_PURCHASE_URL"):
             release_environment.pop(name, None)
+    macos = sys.platform == "darwin"
+    if macos:
+        from scripts.macos_release import sparkle_settings
+
+        sparkle = sparkle_settings(os.environ, args.edition, platform.machine(), consumer_url)
+        # Velopack feeds and downloadable Paddle runtimes currently target Windows.
+        release_environment.pop("RELEASES_OSS_PUBLIC_URL", None)
     release_config = ReleaseConfig.from_environment(
         release_environment,
         release_build=args.edition == "self-hosted" and os.environ.get("XENIX_RELEASE_BUILD", "").strip() == "1",
-        public_release_build=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
+        public_release_build=not macos and os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
         build_commit=build_commit,
     )
     epoch = int(_resolve_build_epoch(project_root))
     with TemporaryDirectory(prefix="xenix-package-") as temporary:
         stage = Path(temporary)
         _stage_sources(project_root, stage)
-        _prepare_knowledge_ocr_catalog(
-            project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json",
-            stage,
-            required=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
-        )
+        if not macos:
+            _prepare_knowledge_ocr_catalog(
+                project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json",
+                stage,
+                required=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
+            )
         _write_generated_build_info(stage, app_version, build_commit, consumer_api_url=consumer_url)
-        _write_windows_version_info(stage, app_version, title=app["title"], executable=app["main_exe"])
+        if not macos:
+            _write_windows_version_info(stage, app_version, title=app["title"], executable=app["main_exe"])
         _write_generated_release_config(stage, release_config)
         print(f"Embedding app version: {app_version}")
         print(f"Embedding build commit: {build_commit}")
@@ -334,9 +361,16 @@ def main() -> int:
         else:
             print("Embedding startup trial lock: disabled")
         _normalize_mtimes(stage / "src", epoch)
+        output = project_root / "dist"
+        if macos:
+            output /= f"macos-{platform.machine()}"
         _run_pyinstaller(
-            stage, dist_dir=args.dist_dir or project_root / "dist", epoch=epoch, edition=args.edition,
+            stage, dist_dir=args.dist_dir or output, epoch=epoch, edition=args.edition,
         )
+        if macos and sparkle:
+            from scripts.macos_native import install_sparkle
+
+            install_sparkle((args.dist_dir or output) / f"{app['title']}.app", sparkle)
     return 0
 
 

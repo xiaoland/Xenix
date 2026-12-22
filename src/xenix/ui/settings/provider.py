@@ -108,6 +108,7 @@ class ProviderSettingsEditor(QWidget):
 
         provider_content = QWidget()
         provider_layout = QFormLayout(provider_content)
+        provider_layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         provider_layout.setContentsMargins(0, 0, 0, 0)
         selector_row = QHBoxLayout()
         selector_row.setSpacing(8)

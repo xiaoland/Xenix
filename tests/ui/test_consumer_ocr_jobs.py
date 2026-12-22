@@ -23,6 +23,8 @@ def paused_ocr_install(monkeypatch, tmp_path):
     """Keep the preparation visible until cancellation and always release its worker before shutdown."""
     monkeypatch.setenv("XENIX_KNOWLEDGE_OCR_CATALOG", str(tmp_path / "absent.json"))
     monkeypatch.setattr(SoftwareUpdateController, "can_auto_check", False)
+    # This fixture exercises a simulated install even on hosts without a native OCR archive.
+    monkeypatch.setattr("xenix.application_composition._desktop_ocr", PaddleOcrDeploymentService)
     entered, release = Event(), Event()
     install = PaddleOcrDeploymentService.install
 

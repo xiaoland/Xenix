@@ -25,7 +25,7 @@ publish_release = _load_script("publish_oss_release")
 write_manifest = _load_script("write_release_manifest")
 
 
-def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
+def _release_fixture(tmp_path: Path, *, version: str = "1.2.0", edition: str = "self-hosted"):
     commit = "a" * 40
     tag = f"v{version}"
     setup_name = "dev.lanzhijiang.xenix-win-x64-stable-Setup.exe"
@@ -59,7 +59,14 @@ def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
         "RELEASES-win-x64-stable": b"release-index",
     }
     dist = tmp_path / "dist"
-    embedded = dist / "xenix" / "_internal" / "xenix" / "resources"
+    if edition == "consumer":
+        def as_consumer(value: str) -> str:
+            return value.replace("dev.lanzhijiang.xenix-", "dev.lanzhijiang.xenix.consumer-").replace(
+                "win-x64-stable", "win-x64-consumer-stable",
+            )
+        payloads = {as_consumer(k): as_consumer(v.decode()).encode() for k, v in payloads.items()}
+    executable = "xenix-consumer" if edition == "consumer" else "xenix"
+    embedded = dist / executable / "_internal" / "xenix" / "resources"
     embedded.mkdir(parents=True)
     components = {ocr_name: "knowledge-ocr", vector_name: "knowledge-vector"}
     for name, data in payloads.items():
@@ -97,7 +104,7 @@ def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
         env.setenv("GITHUB_REPOSITORY", "xiaoland/Xenix")
         env.setenv("GITHUB_RUN_ID", "100")
         env.setenv("GITHUB_RUN_ATTEMPT", "2")
-        manifest_path = write_manifest.write_manifest(tmp_path, commit)
+        manifest_path = write_manifest.write_manifest(tmp_path, commit, edition)
     plan = publish_release.build_plan(
         tmp_path,
         manifest_path=manifest_path,
@@ -105,6 +112,7 @@ def _release_fixture(tmp_path: Path, *, version: str = "1.2.0"):
         expected_commit=commit,
         expected_promotion_pr=42,
         expected_repository="xiaoland/Xenix",
+        edition=edition,
     )
     return plan, payloads
 
@@ -375,3 +383,23 @@ def test_cleanup_refuses_live_tag_before_any_mutation(tmp_path: Path) -> None:
         publish_release.cleanup_orphans(plan.tag, store)
 
     assert store.objects == before
+
+
+def test_consumer_release_never_replaces_self_hosted_downloads(tmp_path: Path) -> None:
+    hosted, _ = _release_fixture(tmp_path / "hosted")
+    consumer, payloads = _release_fixture(tmp_path / "consumer", edition="consumer")
+    store = FakeReleaseStore()
+    publish_release.publish_release(hosted, store)
+    before = store.objects.copy()
+    store.mutations.clear()
+    publish_release.publish_release(consumer, store)
+    assert all(key.startswith("published/consumer/") for _, key in store.mutations)
+    assert all(store.objects[k] == v for k, v in before.items())
+    assert store.objects["published/consumer/Xenix-Setup.exe"] == payloads[consumer.setup["name"]]
+    assert store.mutations[-1][1] == "published/consumer/releases.win-x64-consumer-stable.json"
+    with pytest.raises(RuntimeError, match="edition"):
+        publish_release.build_plan(
+            consumer.root, manifest_path=consumer.manifest_path, expected_tag=consumer.tag,
+            expected_commit=consumer.manifest["commit"], expected_promotion_pr=42,
+            expected_repository="xiaoland/Xenix", edition="self-hosted",
+        )

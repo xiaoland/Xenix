@@ -5,6 +5,7 @@ import logging
 import os
 import queue
 import shutil
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -39,6 +40,7 @@ from .knowledge_pipeline import (
     ParsePlan,
     ParserRouter,
 )
+from .vision_ocr import VisionOcrService
 from .paddle_ocr import PaddleOcrDeploymentService, PaddleOcrService
 from .storage.layout import knowledge_import_result_path, knowledge_import_task_root
 from .windows_process_tree import arm_current_process_tree
@@ -345,7 +347,9 @@ def _select_parser(
     """Only OCR routes touch the automatic runtime. None suspends import for installation."""
     router = ParserRouter()
     if not request.automatic_ocr:
-        executor = parser or ParseExecutor(PaddleOcrService(PaddleOcrDeploymentService(request.paths)))
+        executor = parser or ParseExecutor(
+            VisionOcrService() if sys.platform == "darwin" else PaddleOcrService(PaddleOcrDeploymentService(request.paths))
+        )
         return executor, router.route(normalized, ocr_ready=executor.ocr_ready)
     plan = router.route(normalized, ocr_ready=True)
     if not plan.needs_ocr:

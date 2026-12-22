@@ -21,7 +21,7 @@ for relative_module in (
         if not source_file.is_file():
             continue
         entry = (str(source_file), str(destination_directory))
-        if source_file.suffix.casefold() == ".dll":
+        if source_file.suffix.casefold() in {".dll", ".dylib", ".so"}:
             binaries.append(entry)
         else:
             datas.append(entry)

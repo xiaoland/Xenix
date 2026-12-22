@@ -37,14 +37,14 @@ jobs:
 
       - name: Check required deployment variables
         run: |
-          test -n "$XENIX_DOWNLOAD_URL"
+          test -n "$XENIX_CONSUMER_DOWNLOAD_URL"
           test -n "$XENIX_PAGES_PROJECT_NAME"
           test -n "$XENIX_WORKER_NAME"
           test -n "$XENIX_WORKER_ROUTE"
           test -n "$XENIX_D1_DATABASE_NAME"
           test -n "$XENIX_D1_DATABASE_ID"
         env:
-          XENIX_DOWNLOAD_URL: ${{ vars.XENIX_DOWNLOAD_URL }}
+          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_PAGES_PROJECT_NAME: ${{ vars.XENIX_PAGES_PROJECT_NAME }}
           XENIX_WORKER_NAME: ${{ vars.XENIX_WORKER_NAME }}
           XENIX_WORKER_ROUTE: ${{ vars.XENIX_WORKER_ROUTE }}
@@ -53,7 +53,7 @@ jobs:
 
       - run: pnpm run check
         env:
-          XENIX_DOWNLOAD_URL: ${{ vars.XENIX_DOWNLOAD_URL }}
+          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_D1_DATABASE_NAME: ${{ vars.XENIX_D1_DATABASE_NAME }}
           XENIX_D1_DATABASE_ID: ${{ vars.XENIX_D1_DATABASE_ID }}
 
@@ -69,9 +69,10 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          XENIX_DOWNLOAD_URL: ${{ vars.XENIX_DOWNLOAD_URL }}
+          XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
+          XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL }}
+          XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL }}
           XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
-          XENIX_HEADLESS_DOWNLOAD_URL: ${{ vars.XENIX_HEADLESS_DOWNLOAD_URL }}
           XENIX_WORKER_NAME: ${{ vars.XENIX_WORKER_NAME }}
           XENIX_WORKER_ROUTE: ${{ vars.XENIX_WORKER_ROUTE }}
           XENIX_WORKER_ZONE_NAME: ${{ vars.XENIX_WORKER_ZONE_NAME }}

@@ -34,6 +34,8 @@ Group related commits by failure. For a newly relevant failure, preserve its sou
 
 ## Run the Development App
 
+macOS 的双架构虚拟环境、开发启动和安装包验证见 [macOS 桌面版](docs/40-deployment/macos-distribution.md)。
+
 Run code from the changed worktree. Its persistent `.runtime/dev` is the default data directory. When manual acceptance calls for an existing dataset or conversation history, set `XENIX_APP_HOME` to the designated development home or a compatible copy. For a restart, close the previous development instance and wait for it to exit before launching again. VS Code's **PDM: dev** task and **Xenix Native: Debug App** set up the default development environment.
 
 ```powershell
