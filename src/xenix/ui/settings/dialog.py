@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 from ...config import AppPaths
 from ...exceptions import report_exception
 from ...i18n import LANGUAGE_NAMES, TranslationManager
+from ...services import answer_ui
 from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
 from ...services.ai_settings import AISettings, AISettingsChange, AISettingsService
 from ...services.knowledge_indexes import KnowledgeIndexRequests
@@ -68,6 +70,7 @@ _DEFAULT_CAPABILITIES = SettingsCapabilities()
 
 class SettingsDialog(QDialog):
     agent_settings_saved = Signal()
+    interactive_answers_changed = Signal()
     embedding_settings_saved = Signal()
     ml_worker_settings_saved = Signal()
     software_update_requested = Signal()
@@ -93,6 +96,14 @@ class SettingsDialog(QDialog):
         self._about_dialog: AboutDialog | None = None
         self._shutdown = False
 
+        self._answer_preference = environment.paths.config / answer_ui.DISABLED_FILE
+        self._interactive = QCheckBox()
+        self._interactive.setChecked(not self._answer_preference.exists())
+        identify(self._interactive, "settings.general.interactive-answers")
+        self._interactive.clicked.connect(self._change_interactive_answers)
+        self._answer_hint = QLabel()
+        self._answer_hint.setWordWrap(True)
+        style_text(self._answer_hint, "caption")
         self._language_label = QLabel()
         self._language_selector = Picker()
         self._about_button = QPushButton()
@@ -156,6 +167,8 @@ class SettingsDialog(QDialog):
         language.addStretch()
         language.addWidget(self._language_selector)
         preferences.addLayout(language)
+        preferences.addWidget(self._interactive)
+        preferences.addWidget(self._answer_hint)
         divider = QFrame()
         divider.setFixedHeight(1)
         divider.setStyleSheet(f"background: {COLORS.line}")
@@ -242,6 +255,11 @@ class SettingsDialog(QDialog):
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Settings"))
         self._language_label.setText(self.tr("Interface language"))
+        self._interactive.setText(self.tr("Enable interactive answers"))
+        self._answer_hint.setText(self.tr(
+            "Run AI-generated controls locally to compare options and try different values. "
+            "Figures may be inaccurate. Turn off to show text only."
+        ))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.SHORTCUTS], self.tr("General"))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.KNOWLEDGE_BASE], self.tr("Knowledge Base"))
         self._shortcut_settings.retranslate_ui()
@@ -323,6 +341,19 @@ class SettingsDialog(QDialog):
         if index >= 0:
             self._language_selector.setCurrentIndex(index)
         self._language_selector.blockSignals(False)
+
+    def _change_interactive_answers(self, checked: bool) -> None:
+        try:
+            if checked:
+                self._answer_preference.unlink(missing_ok=True)
+            else:
+                self._answer_preference.parent.mkdir(parents=True, exist_ok=True)
+                self._answer_preference.touch()
+        except OSError as exc:
+            self._interactive.setChecked(not checked)
+            show_message("error", self, self.tr("Unable to save the interactive answer preference"), str(exc))
+            return
+        self.interactive_answers_changed.emit()
 
     def _on_language_changed(self, _index: int) -> None:
         locale_code = self._language_selector.currentData()

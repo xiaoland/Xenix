@@ -309,6 +309,8 @@ def event_display_blocks(event: ChatbotEvent) -> list[ChatbotBlock]:
         and (block.type.strip().lower() != "source_attachment" or chatbot_block_is_visible(block))
     ]
     if str(kind) == ChatbotEventKind.TEXT.value and str(author) == ChatbotEventAuthor.ASSISTANT.value:
+        if event.interactive_answer is not None:
+            return [ChatbotBlock(type="markdown", text=event.interactive_answer.prose)]
         return assistant_display_blocks(blocks, text=event.text, refusal=event.refusal)
     return blocks
 

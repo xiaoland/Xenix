@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import partial
 from typing import Any, Iterator
 
 from ...exceptions import NotFoundError, report_exception
@@ -17,6 +19,7 @@ from ..llm import (
 from ..llm.messages import MarkdownBlock
 from ..llm.providers import LLMRetryEvent
 from ..storage.models import ConversationMessageKind
+from .. import answer_ui
 from .chatbot_events import (
     ChatbotEvent,
     ChatbotEventAuthor,
@@ -63,6 +66,8 @@ class ChatProjection:
             or message.text
             or ""
         )
+        if message.kind is ConversationMessageKind.ASSISTANT:
+            text = answer_ui.visible_text(text, snapshot.thread.system_prompt)
         groups: dict[tuple[str, int], tuple[str, str | None, list[int]]] = {}
         for block in blocks:
             if isinstance(block, DatasetBlock):
@@ -85,8 +90,13 @@ class ChatProjection:
             attachments=tuple(MessageDraftAttachment(name, path, tuple(ids)) for name, path, ids in groups.values()),
         )
 
-    def events(self, snapshot: ConversationSnapshot) -> list[ChatbotEvent]:
+    def events(self, snapshot: ConversationSnapshot, *, fresh_answer: bool = False) -> list[ChatbotEvent]:
         canonical_events = project_chatbot_events(snapshot, tool_presentation_lookup=tool_presentation_for_name)
+        if answer_ui.MARKER in snapshot.thread.system_prompt:
+            self._project_answers(
+                canonical_events, fresh_answer=fresh_answer,
+                allow_postscript=answer_ui.RICH_MARKER in snapshot.thread.system_prompt,
+            )
         canonical_events = enrich_chatbot_events_with_source_attachments(
             snapshot,
             canonical_events,
@@ -104,6 +114,48 @@ class ChatProjection:
             if usage_event is not None:
                 events.append(usage_event)
         return events
+
+    def _project_answers(
+        self, events: list[ChatbotEvent], *, fresh_answer: bool, allow_postscript: bool = False,
+    ) -> None:
+        attachments: dict[int, int | None] = {}
+        enabled = answer_ui.enabled()
+        for event in events:
+            if event.author is ChatbotEventAuthor.USER:
+                attachments = {
+                    block["dataset_id"]: block.get("row_count")
+                    for block in event.content_blocks if block["type"] == "dataset"
+                }
+            if event.kind is not ChatbotEventKind.TEXT or event.author is not ChatbotEventAuthor.ASSISTANT or not event.text:
+                continue
+            answer = answer_ui.split_answer(event.text, allow_postscript=allow_postscript)
+            if answer is None:
+                continue
+            if not enabled or not answer.source:
+                event.interactive_answer = replace(answer, source="", disabled=not enabled)
+                continue
+            if answer.dataset_id is not None:
+                count = attachments.get(answer.dataset_id)
+                if count is None or count > 25 or self._dataset_service is None:
+                    event.interactive_answer = replace(answer, source="")
+                    continue
+                answer = replace(
+                    answer, row_count=count, load_rows=partial(self._answer_rows, answer.dataset_id, count),
+                )
+            event.interactive_answer = replace(answer, auto_start=fresh_answer and event is events[-1])
+
+    def _answer_rows(self, dataset_id: int, count: int) -> str | None:
+        """Read only the authorized attachment, and only when this answer is opened."""
+        assert self._dataset_service is not None
+        try:
+            frame = self._dataset_service.preview_dataset(dataset_id)
+            if frame.height == count and frame.estimated_size() <= 32768:
+                rows = frame.write_json()
+                if len(rows.encode()) <= 32768:
+                    return rows
+        except Exception as exc:
+            report_exception(exc)
+        return None
 
     def _enrich_dataset_audits(
         self,
@@ -173,16 +225,16 @@ class ChatProjection:
                     retry_events=[_retry_payload(event.retry)],
                 ),
             )
-        elif event.kind == "tool_progress":
+        elif event.kind in {"tool_progress", "answer_progress"}:
+            activity = build_activity_chatbot_event(pending_message_id=event.pending_message_id, sequence_index=0)
+            if event.kind == "answer_progress":
+                activity.summary = "interactive_answer"
             yield LiveChatEvent(
                 kind="activity",
                 thread_id=thread_id,
                 pending_message_id=event.pending_message_id,
                 client_submission_id=client_submission_id,
-                chatbot_event=build_activity_chatbot_event(
-                    pending_message_id=event.pending_message_id,
-                    sequence_index=0,
-                ),
+                chatbot_event=activity,
             )
 
     def _resolve_dataset_source_presentation(self, dataset_id: int) -> DatasetSourcePresentation | None:

@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ...exceptions import ValidationError
+from .. import answer_ui
 from ..storage.models import (
     ConversationMessageKind,
     ConversationMessageRow,
@@ -102,7 +103,11 @@ def build_provider_messages(
     tool_registry: AgentToolRegistry,
     context_messages_provider: Callable[[ConversationSnapshot], list[ProviderMessage]] | None = None,
 ) -> list[ProviderMessage]:
-    rows: list[ProviderMessage] = [ProviderMessage(role="system", content=snapshot.thread.system_prompt)]
+    prompt = snapshot.thread.system_prompt
+    interactive = answer_ui.MARKER in prompt
+    if interactive and not answer_ui.enabled():
+        prompt = prompt.partition(answer_ui.MARKER)[0].rstrip()
+    rows: list[ProviderMessage] = [ProviderMessage(role="system", content=prompt)]
     if context_messages_provider is not None:
         # Composition injects provider-neutral contextual instructions.
         # They are derived from finalized Messages only and never mutate
@@ -125,7 +130,10 @@ def build_provider_messages(
             calls = [row] if row.kind is ConversationMessageKind.TOOL_CALL else []
             while messages and messages[0].kind is ConversationMessageKind.TOOL_CALL:
                 calls.append(messages.popleft())
-            rows.append(_assistant_turn(row, calls, tool_registry))
+            turn = _assistant_turn(row, calls, tool_registry)
+            if interactive and turn.content:
+                turn.content = answer_ui.visible_text(turn.content, snapshot.thread.system_prompt)
+            rows.append(turn)
         elif row.kind is ConversationMessageKind.TOOL_RESULT and row.tool_call_message_id is not None:
             call = calls_by_id.get(row.tool_call_message_id)
             if call is not None:

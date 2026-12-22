@@ -224,6 +224,75 @@
     </message>
 </context>
 <context>
+    <name>AnswerPanel</name>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <source>Draft a request for a text answer</source>
+        <translation>文章での説明を求める下書きを作成</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <source>This answer has no readable explanation.</source>
+        <translation>この回答には文章での説明がありません。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <source>Please explain the result in plain text, including the key figures.</source>
+        <translation>結果を文章で説明し、主な数値を示してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <source>Explore this answer</source>
+        <translation>回答を操作する</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <source>Preparing interactive answer…</source>
+        <translation>操作画面を準備中…</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <source>Interaction unavailable. You can still ask a follow-up below.</source>
+        <translation>操作画面を利用できません。下の入力欄から引き続き質問できます。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <source>Add to follow-up</source>
+        <translation>追加の質問に挿入</translation>
+    </message>
+</context>
+<context>
+    <name>AnswerTable</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="167"/>
+        <source>Total</source>
+        <translation>合計</translation>
+    </message>
+</context>
+<context>
+    <name>Figure</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="90"/>
+        <source>baseline</source>
+        <translation>基準</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="92"/>
+        <source>Unchanged from {base}</source>
+        <translation>{base}と同じ</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="94"/>
+        <source>{amount} less than {base}</source>
+        <translation>{base}より {amount} 少ない</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="96"/>
+        <source>{amount} more than {base}</source>
+        <translation>{base}より {amount} 多い</translation>
+    </message>
+</context>
+<context>
     <name>ChatComposer</name>
     <message>
         <location filename="../ui/conversation/composer.py" line="258"/>
@@ -321,6 +390,11 @@
 </context>
 <context>
     <name>ChatMessageBubble</name>
+    <message>
+        <location filename="../ui/conversation/widgets/message.py" line="345"/>
+        <source>Building interactive answer…</source>
+        <translation>操作できる回答を生成中…</translation>
+    </message>
     <message>
         <location filename="../ui/conversation/widgets/message.py" line="277"/>
         <source>Edit</source>
@@ -2720,6 +2794,21 @@ Trigger: %2</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <source>Unable to save the interactive answer preference</source>
+        <translation>対話型の回答の設定を保存できませんでした</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="260"/>
+        <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
+        <translation>AI が生成した操作画面を端末上で実行し、選択肢の比較や試算ができます。数値に誤りが含まれる場合があります。オフにすると文章のみを表示します。</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="258"/>
+        <source>Enable interactive answers</source>
+        <translation>対話型の回答を有効にする</translation>
+    </message>
     <message>
         <location filename="../ui/knowledge_index_ui.py" line="101"/>
         <location filename="../ui/settings/index_status.py" line="192"/>

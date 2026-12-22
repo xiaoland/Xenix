@@ -14,6 +14,10 @@ def run_smoke_checks(paths: AppPaths) -> None:
     from .services.text_classification_packaged_smoke import run_text_classification_packaged_smoke
     from .services.text_discovery_packaged_smoke import run_text_discovery_packaged_smoke
 
+    import sys
+
+    if sys.platform == "win32":
+        _check_answer_runtime()
     _check_tabular_runtime(paths)
     _check_graph_rendering(paths)
     _check_xgboost()
@@ -121,3 +125,33 @@ def _check_xgboost() -> None:
     xgboost_estimator.fit([[0.0], [1.0], [2.0], [3.0]], [0.0, 1.0, 2.0, 3.0])
     if len(xgboost_estimator.predict([[1.5]])) != 1:
         raise RuntimeError("XGBoost packaged runtime smoke fit failed.")
+
+
+def _check_answer_runtime() -> None:
+    """Exercise the packaged Node, compiler, WebAssembly guest and native draft boundary."""
+    from PySide6.QtCore import QEventLoop
+    from PySide6.QtWidgets import QPushButton
+
+    from .services.answer_ui import InteractiveAnswer
+    from .ui.conversation.answer_panel import AnswerPanel
+
+    loop = QEventLoop()
+    panel = AnswerPanel(InteractiveAnswer("Smoke", 'function Answer(){return <Draft text="Review"/>}'), None)
+    drafts: list[str] = []
+    panel.draft_requested.connect(drafts.append)
+    panel.start()
+    try:
+        if panel.worker is not None and panel.status == "loading":
+            panel.worker.failed.connect(lambda _: loop.quit())
+            panel.worker.rendered.connect(lambda _: loop.quit())
+            loop.exec()
+        if panel.status != "ready":
+            raise RuntimeError(f"Interactive answer smoke failed: {panel.status}")
+        for button in panel.findChildren(QPushButton):
+            if button.accessibleIdentifier() == "chat.answer.draft":
+                button.click()
+        if drafts != ["Review"]:
+            raise RuntimeError("Interactive follow-up was not editable")
+    finally:
+        panel.stop()
+        panel.deleteLater()

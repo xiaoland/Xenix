@@ -8,6 +8,33 @@ The [LLM conversation boundary](../20-prd-tdd/llm-conversation-boundary.md) is t
 
 Exact records, event shapes, Tool schemas, fields, registries, and method signatures remain source and test truth. UI rendering contracts remain in typed Chatbot events, UI code, and integration tests.
 
+## Agent Harness 的设计原则
+
+**减少模型必须做出的决定，与限制模型能够表达的东西，是两件不同的事。**
+
+设计工具、上下文和回答界面时，先区分哪些决定取决于用户目标，哪些细节每次都能由系统可靠地处理。
+让系统承担后者，给前者保留组合和改写的空间。例如，绘图服务可以绑定已选数据集并提供默认样式，Agent 仍能根据问题决定比较哪些指标、如何分组和排列视图。
+涉及业务含义的选择要保留依据。退款按发生月还是订单月归属会改变净回款，应优先采用用户已给出的规则，确实缺失且影响结论时再询问。
+
+遇到模型反复出错，先看它当时拿到了什么信息、必须做哪些选择、能否从执行反馈中发现偏差。用同一任务和一个改变业务条件的变体复验，既看常见请求能否更容易答对，也看原来能表达的合理解法是否仍然可用。
+数据访问权限、执行安全和结果归属由各自的服务边界强制执行，不能依赖模型自行遵守。
+
+## 完整回答中的交互
+
+支持交互的新会话保存版本化的[回答约定](../../src/xenix/services/answer_ui.py)。关闭后，发送给模型的系统消息移除交互指令，重新开启后继续使用原版本。后续轮次只发送历史助手回答的可读正文，不重复发送 JSX。模型先给可单独阅读的结论，再按需要用 JSX 表达局部状态和联动。原始消息仍由 Conversation 保存。只有带该约定的助手回答可以投影出交互内容，复制、普通阅读和业务评估只取正文，界面不解释用户消息、工具结果或历史代码示例。
+
+[会话投影](../../src/xenix/services/agent/chat_projection.py)在启动交互时只为本轮附件中的小表提供按数据集 ID 解析的只读副本，不接受文件路径、跨轮引用或截断预览。引用无效时保留文字。受支持的是最多 25 行且序列化不超过 32 KiB 的完整表，试算不会创建或代替正式成果。
+
+[工作进程](../../scripts/answer_ui/worker.cjs)将 JSX 编译成 JavaScript，只在 QuickJS 的 Wasm 实例中运行生成的程序。Windows Job 限制单进程和内存，分配失败时不发送源码。Node 负责转译并仅获准读取运行目录。生成程序的网络隔离依靠 QuickJS 没有宿主网络接口，Windows Job 本身不限制网络。宿主向实例提供局部状态、数据和组件构造函数。程序没有文件、网络、Qt、工具或发送消息的接口。[桌面接收边界](../../src/xenix/ui/conversation/answer_runtime.py)校验版本、展示树和数据范围，超时或失败时只撤下当前交互。
+
+[原生面板](../../src/xenix/ui/conversation/answer_panel.py)按语义组合内容。[数值和表格](../../src/xenix/ui/conversation/answer_widgets.py)接收原始数值、单位和基准。宿主从同一对值计算差额，按列计算指定的合计，并处理数值对齐、数据条和窄窗口滚动。编号等字符串按原样显示。用户可以切换情景、展开依据、选中明细、调整步进滑块或填写自定义口径。趋势折线与阶梯线的含义由生成程序选择，桌面不推断哪种业务方案最优。
+
+版本 1.1 接受唯一完整的专用代码块后附带普通说明，合并前后正文用于阅读与复制。普通代码围栏和成果链接均保留。多段、无效、未闭合或没有正文的专用代码块不运行，旧版约定继续要求代码块位于回答末尾。缺少正文时可起草要求补充文字的追问。自定义追问输入只留在原生控件，点击带入时和当前条件一起追加至输入框，工作进程无法读取。
+
+[服务流](../../src/xenix/services/llm/service.py)在一次尝试中识别到完整的交互起始行时，允许提前发送一次进度事件。原生进度条遵循系统动效设置，重试、取消或最终快照会移除占位。半成品源码、正文和链接不进入进度事件，只有成功提交的回答可交互。
+
+[时间线](../../src/xenix/ui/conversation/timeline.py)只为刚提交的最终回答自动启动交互。同一消息与相同源码、数据的完整刷新复用已有面板。每条时间线只允许一个活跃实例。切换会话或关闭窗口释放实例，重开后需手动启动。带入追问只追加可编辑文字，用户确认发送的内容才进入下一轮。
+
 ## Local Seams
 
 - **UI feature ownership:** `MainWindow` owns shell layout and top-level navigation; `ChatWorkspace` owns conversation coordination and `ThreadDetailView` owns rendering. The shell does not own Settings, Knowledge, Jobs, or Audit Center service composition. The auxiliary-window coordinator receives feature factories from the application and shuts update/dialog work down before application services. History receives summaries and action ports; opening a thread remains a shell command. Provider editing owns an in-memory draft, while SettingsDialog owns persistence; OCR owns its own generation and shutdown. Runtime/benchmark observers obtain application service handles from the composition callback, never through widget storage or service fields.

@@ -34,6 +34,7 @@ from ..icons import scroll_to_bottom_icon
 from .. import motion
 from ..motion import PopIn, reveal, tween
 from ..semantic_identity import identify
+from .answer_panel import AnswerPanel
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
 from .widgets import ChatMessageBubble, ConnectionRetryItem, ToolCallItem, UsageOverviewItem
 
@@ -41,6 +42,7 @@ _SCROLL_FOLLOW_THRESHOLD = 24
 
 
 class ChatTimeline(QWidget):
+    draft_requested = Signal(str)
     service_link_activated = Signal(str)
     source_file_activated = Signal(str)
     message_edit_requested = Signal(object)
@@ -51,6 +53,7 @@ class ChatTimeline(QWidget):
         self._thinking_bubble: ChatMessageBubble | None = None
         self._event_widgets_by_id: dict[int | str, QWidget] = {}
         self._message_bubbles_by_id: dict[int | str, ChatMessageBubble] = {}
+        self._answers: dict[str, AnswerPanel] = {}
         self._artifact_resolver: ArtifactResolver | None = None
         self._auto_follow_latest = True
         self._scroll_to_latest_token = 0
@@ -145,7 +148,11 @@ class ChatTimeline(QWidget):
 
     def render_events(self, events: list[ChatbotEvent]) -> None:
         self.hide_thinking_indicator()
-        self.clear_messages()
+        retained = {event.id: event.interactive_answer for event in events if event.interactive_answer}
+        for key, panel in list(self._answers.items()):
+            if retained.get(key) != panel.answer:
+                self._answers.pop(key).stop()
+        self._clear_widgets()
         for event in events:
             self.add_event(event, auto_scroll=False)
         self._auto_follow_latest = True
@@ -157,7 +164,17 @@ class ChatTimeline(QWidget):
         if bubble is not None:
             QTimer.singleShot(0, bubble, lambda: reveal(bubble))
 
+    def stop_answers(self) -> None:
+        for panel in self._answers.values():
+            if panel.worker is not None:
+                panel.stop()
+
     def clear_messages(self) -> None:
+        self.stop_answers()
+        self._answers.clear()
+        self._clear_widgets()
+
+    def _clear_widgets(self) -> None:
         self._jump.stop()
         self._thinking_bubble = None
         self._event_widgets_by_id.clear()
@@ -234,7 +251,7 @@ class ChatTimeline(QWidget):
             # only UI-hidden attachment blocks remain in the Event stream but
             # must not allocate an empty visual card.
             return None
-        return self.add_message(
+        bubble = self.add_message(
             self._event_author_label(event.author),
             blocks,
             message_id=event.source_message_ids[0] if event.source_message_ids else None,
@@ -242,6 +259,32 @@ class ChatTimeline(QWidget):
             auto_scroll=auto_scroll,
             actions=event.kind is ChatbotEventKind.TEXT and bool(event.source_message_ids),
         )
+        self._attach_answer(event, bubble)
+        return bubble
+
+    def _attach_answer(self, event: ChatbotEvent, bubble: ChatMessageBubble) -> None:
+        answer = event.interactive_answer
+        panel = self._answers.get(event.id)
+        if panel is not None and panel.answer != answer:
+            self._answers.pop(event.id).stop()
+            panel.hide()
+            panel.deleteLater()
+            panel = None
+        if answer is None or (answer.disabled and answer.prose):
+            return
+        if panel is None:
+            panel = AnswerPanel(answer, bubble)
+            self._answers[event.id] = panel
+            panel.draft_requested.connect(self.draft_requested.emit)
+            panel.activation_requested.connect(self._activate_answer)
+            if answer.auto_start and answer.source:
+                self._activate_answer(panel)
+        bubble.attach_answer(panel)
+
+    def _activate_answer(self, panel: AnswerPanel) -> None:
+        # Only one answer owns an active guest in this timeline.
+        self.stop_answers()
+        panel.start()
 
     def _activity_blocks(self, event: ChatbotEvent) -> list[ChatbotBlock]:
         if event.content_blocks:
@@ -256,6 +299,7 @@ class ChatTimeline(QWidget):
             auto_scroll=False,
         )
         self._thinking_bubble = bubble
+        bubble.set_answer_progress(event.summary == "interactive_answer")
         if auto_scroll:
             self._scroll_to_latest()
         return bubble
@@ -289,6 +333,7 @@ class ChatTimeline(QWidget):
             existing.set_event(event)
         elif isinstance(existing, ChatMessageBubble):
             existing.set_blocks(display_blocks)
+            self._attach_answer(event, existing)
         if auto_scroll:
             self._scroll_to_latest()
 
@@ -312,10 +357,14 @@ class ChatTimeline(QWidget):
                 return
             self._thinking_bubble = bubble
         bubble.set_blocks(self._activity_blocks(event))
+        bubble.set_answer_progress(event.summary == "interactive_answer")
         if auto_scroll:
             self._scroll_to_latest()
 
     def _remove_event_widget(self, event_id: str) -> None:
+        panel = self._answers.pop(event_id, None)
+        if panel is not None:
+            panel.stop()
         widget = self._event_widgets_by_id.pop(event_id, None)
         if widget is None:
             widget = self._message_bubbles_by_id.get(event_id)

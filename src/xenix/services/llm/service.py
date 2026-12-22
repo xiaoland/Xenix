@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from ...config import AppPaths
 from ...exceptions import NotFoundError, ValidationError
+from .. import answer_ui
 from ..ai_providers import (
     DEFAULT_FQ_MODEL_KEY as DEFAULT_FQ_MODEL_KEY,
     DEFAULT_MODEL_KEY as DEFAULT_MODEL_KEY,
@@ -237,8 +238,21 @@ class LLMService:
                     # Tool-call-progress deltas carry no text content, so they
                     # stream live to keep the UI progress indicator immediate.
                     buffered_events = []
+                    # Only a phase change may cross the retry boundary. Partial JSX,
+                    # text and links stay private until the attempt succeeds.
+                    watch_answer = bool(messages and answer_ui.MARKER in messages[0].content)
+                    prefix = ""
                     events = stream(messages, tools)
                     for event in events:
+                        if watch_answer and event.delta_text:
+                            prefix += event.delta_text
+                            if len(prefix) > 32768:
+                                watch_answer = False
+                            elif "\n" in event.delta_text and "xenix-ui" in prefix:
+                                complete_lines = prefix.rpartition("\n")[0]
+                                if answer_ui.split_answer(complete_lines) is not None:
+                                    watch_answer = False
+                                    yield ProviderStreamEvent(answer_progress=True)
                         if self._is_live_tool_call_progress(event):
                             yield event
                             continue

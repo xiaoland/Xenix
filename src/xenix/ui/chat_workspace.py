@@ -177,6 +177,7 @@ class ChatWorkspace(QObject):
 
     def shutdown(self) -> None:
         self._closed = True
+        self._thread_detail_view.timeline.stop_answers()
         if self._admit_chat:
             self.pause_hosted_chats()
         self._inputs.shutdown()
@@ -453,6 +454,12 @@ class ChatWorkspace(QObject):
             self._links.activate(uri, self.conversation_thread_id)
 
     # Tool actions and stop --------------------------------------------------
+
+    def refresh_interactive_answers(self) -> None:
+        self._thread_detail_view.timeline.stop_answers()
+        if self.conversation_thread_id is not None and self.conversation_idle:
+            snapshot = self._agent_harness_service.get_thread_snapshot(self.conversation_thread_id)
+            self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
 
     def open_thread(self, thread_id: int) -> None:
         try:

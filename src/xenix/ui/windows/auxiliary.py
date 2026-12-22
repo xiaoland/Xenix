@@ -36,6 +36,7 @@ class AuxiliaryWindowCoordinator(QObject):
     """
 
     settings_saved = Signal()
+    interactive_answers_changed = Signal()
 
     def __init__(
         self,
@@ -67,6 +68,7 @@ class AuxiliaryWindowCoordinator(QObject):
             dialog = self._settings_factory(self._owner)
             self._settings_dialog = dialog
             dialog.agent_settings_saved.connect(self.settings_saved)
+            dialog.interactive_answers_changed.connect(self.interactive_answers_changed)
             dialog.destroyed.connect(self._forget_settings_dialog)
             self._wire_settings_updates(dialog)
         dialog.show_tab(tab)

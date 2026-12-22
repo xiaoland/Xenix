@@ -150,6 +150,7 @@ class MainWindow(QMainWindow):
         self._reload_conversation_shortcuts()
 
     def _connect_feature_navigation(self) -> None:
+        self._auxiliary_windows.interactive_answers_changed.connect(self._chat_workspace.refresh_interactive_answers)
         self._chat_workspace.conversation_changed.connect(self._sync_inspector_thread)
         self._chat_workspace.conversation_selected.connect(self._show_conversation)
         self._chat_workspace.artifact_preview_requested.connect(self._inspect_artifact)

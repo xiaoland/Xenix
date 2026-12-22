@@ -12,6 +12,7 @@ from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
 
 class _SettingsWindow(QWidget):
     agent_settings_saved = Signal()
+    interactive_answers_changed = Signal()
     software_update_requested = Signal()
 
     def __init__(self, parent: QWidget) -> None:

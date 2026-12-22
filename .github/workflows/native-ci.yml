@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
       - uses: ./.github/actions/setup-native
-      - name: Prepare generated runtime resources
+      - name: Prepare generated resources and locked interactive answer runtime
         run: pdm run prepare
       - name: Run static checks and preflights
         run: pdm run check

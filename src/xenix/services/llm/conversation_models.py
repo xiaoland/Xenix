@@ -150,7 +150,7 @@ class PendingSampling:
 
 @dataclass(frozen=True)
 class ConversationLiveEvent:
-    kind: Literal["sampling_started", "retry", "tool_progress"]
+    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress"]
     pending_message_id: int
     retry: LLMRetryEvent | None = None
     staged_call_id: int | None = None

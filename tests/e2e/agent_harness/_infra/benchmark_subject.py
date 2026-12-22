@@ -64,6 +64,9 @@ class StreamMeasurements:
             self.snapshot = snapshot
             if event_kind == "snapshot" and bool(getattr(event, "is_final", False)):
                 self.final_snapshot_seen = True
+                observe_projection = getattr(case, "observe_projection", None)
+                if observe_projection is not None:
+                    observe_projection(event.chatbot_events)
             if not self.source_state_captured:
                 self.source_state = case.capture_source_state(
                     snapshot=snapshot,

@@ -27,6 +27,11 @@ polars_datas = (
     + collect_data_files("fastexcel")
 )
 skill_catalog = src_root / "xenix" / "services" / "agent" / "skills" / "catalog.json"
+prepared = project_root / ".runtime" / "answer-ui"
+answer_runtime = [
+    (str(prepared / "worker.cjs"), "xenix/answer-ui"),
+    (str(prepared / "node_modules"), "xenix/answer-ui/node_modules"),
+]
 knowledge_binaries = []
 knowledge_datas = []
 knowledge_hiddenimports = []
@@ -75,6 +80,7 @@ a = Analysis(
         (str(src_root / "xenix" / "translations"), "xenix/translations"),
         (str(skill_catalog), "xenix/services/agent/skills"),
     ]
+    + answer_runtime
     + collect_xenix_worker_source()
     + xgboost_datas
     + polars_datas

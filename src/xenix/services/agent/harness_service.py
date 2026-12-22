@@ -32,7 +32,8 @@ from ..llm import (
 )
 from ..llm.providers import AgentProvider
 from ..llm.service import LLMModelOption, LLMService
-from ..storage.models import ConversationThreadRow
+from ..storage.models import ConversationThreadRow, default_agent_thread_system_prompt
+from .. import answer_ui
 from .chat_projection import ChatProjection
 from .chatbot_events import (
     ChatbotEvent,
@@ -96,6 +97,10 @@ class AgentHarnessService:
             CreateConversationThreadInput(
                 title=title,
                 project_id=project_id,
+                system_prompt=(
+                    default_agent_thread_system_prompt(interface_locale) + answer_ui.INSTRUCTIONS
+                    if answer_ui.runtime_available() else None
+                ),
                 interface_locale=interface_locale,
                 selected_fq_model_key=selected,
             )

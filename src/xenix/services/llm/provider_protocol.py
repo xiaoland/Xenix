@@ -95,6 +95,8 @@ class ProviderStreamEvent:
     response: ProviderResponse | None = None
     raw_payload: dict[str, Any] = field(default_factory=dict)
 
+    answer_progress: bool = False
+
     @property
     def is_tool_call_delta(self) -> bool:
         return self.tool_call_delta

@@ -224,6 +224,75 @@
     </message>
 </context>
 <context>
+    <name>AnswerPanel</name>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <source>Draft a request for a text answer</source>
+        <translation>草擬追問，請 AI 用文字說明</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <source>This answer has no readable explanation.</source>
+        <translation>這則回答缺少文字說明。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <source>Please explain the result in plain text, including the key figures.</source>
+        <translation>請用文字說明結果，並列出關鍵數字。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <source>Explore this answer</source>
+        <translation>開啟互動面板</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <source>Preparing interactive answer…</source>
+        <translation>正在準備互動內容…</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <source>Interaction unavailable. You can still ask a follow-up below.</source>
+        <translation>互動內容暫時無法使用。你仍可在下方繼續提問。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <source>Add to follow-up</source>
+        <translation>帶入追問</translation>
+    </message>
+</context>
+<context>
+    <name>AnswerTable</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="167"/>
+        <source>Total</source>
+        <translation>合計</translation>
+    </message>
+</context>
+<context>
+    <name>Figure</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="90"/>
+        <source>baseline</source>
+        <translation>基準</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="92"/>
+        <source>Unchanged from {base}</source>
+        <translation>與{base}持平</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="94"/>
+        <source>{amount} less than {base}</source>
+        <translation>比{base}少 {amount}</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="96"/>
+        <source>{amount} more than {base}</source>
+        <translation>比{base}多 {amount}</translation>
+    </message>
+</context>
+<context>
     <name>ChatComposer</name>
     <message>
         <location filename="../ui/conversation/composer.py" line="258"/>
@@ -321,6 +390,11 @@
 </context>
 <context>
     <name>ChatMessageBubble</name>
+    <message>
+        <location filename="../ui/conversation/widgets/message.py" line="345"/>
+        <source>Building interactive answer…</source>
+        <translation>正在產生互動內容…</translation>
+    </message>
     <message>
         <location filename="../ui/conversation/widgets/message.py" line="277"/>
         <source>Edit</source>
@@ -2720,6 +2794,21 @@ Trigger: %2</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <source>Unable to save the interactive answer preference</source>
+        <translation>無法儲存互動式回答設定</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="260"/>
+        <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
+        <translation>在本機執行 AI 產生的互動控制項，方便比較方案和試算。計算結果可能有誤，關閉後只顯示文字。</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="258"/>
+        <source>Enable interactive answers</source>
+        <translation>啟用互動式回答</translation>
+    </message>
     <message>
         <location filename="../ui/knowledge_index_ui.py" line="101"/>
         <location filename="../ui/settings/index_status.py" line="192"/>

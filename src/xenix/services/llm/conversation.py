@@ -375,6 +375,8 @@ def _forward_progress(
         if isinstance(event, LLMRetryEvent):
             yield ConversationLiveEvent(kind="retry", pending_message_id=pending_message_id, retry=event)
             continue
+        if event.answer_progress:
+            yield ConversationLiveEvent(kind="answer_progress", pending_message_id=pending_message_id)
         if event.is_tool_call_delta:
             yield ConversationLiveEvent(kind="tool_progress", pending_message_id=pending_message_id)
         if event.response is not None:

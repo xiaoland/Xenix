@@ -21,6 +21,7 @@ from ..llm.conversation_models import ConversationSnapshot
 from ..llm.messages import blocks_from_payload, blocks_to_json
 from ..llm.tool_protocol import canonical_tool_result_value
 from ..storage.models import ConversationMessageKind, ConversationMessageRow, ConversationToolResultStatus
+from ..answer_ui import InteractiveAnswer
 from .tool_presentations import ToolPresentation, tool_presentation_for_name
 
 
@@ -58,6 +59,7 @@ class ChatbotEvent(SQLModel):
     # Consumers decide whether a value is user-visible; the Harness must not
     # turn an Assistant Message into a second, display-oriented serializer.
     text: str | None = None
+    interactive_answer: InteractiveAnswer | None = Field(default=None, exclude=True)
     reasoning: str | None = None
     refusal: str | None = None
     source_message_ids: list[int] = Field(default_factory=list)

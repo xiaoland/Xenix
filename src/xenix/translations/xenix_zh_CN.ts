@@ -290,6 +290,75 @@
     </message>
 </context>
 <context>
+    <name>AnswerPanel</name>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <source>Draft a request for a text answer</source>
+        <translation>起草追问，请 AI 用文字说明</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <source>This answer has no readable explanation.</source>
+        <translation>这条回答缺少文字说明。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <source>Please explain the result in plain text, including the key figures.</source>
+        <translation>请用文字解释结果，并列出关键数字。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <source>Explore this answer</source>
+        <translation>打开交互面板</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <source>Preparing interactive answer…</source>
+        <translation>正在准备交互内容…</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <source>Interaction unavailable. You can still ask a follow-up below.</source>
+        <translation>交互内容暂时不可用。你仍可在下方追问。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <source>Add to follow-up</source>
+        <translation>带入追问</translation>
+    </message>
+</context>
+<context>
+    <name>AnswerTable</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="167"/>
+        <source>Total</source>
+        <translation>合计</translation>
+    </message>
+</context>
+<context>
+    <name>Figure</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="90"/>
+        <source>baseline</source>
+        <translation>基准</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="92"/>
+        <source>Unchanged from {base}</source>
+        <translation>与{base}持平</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="94"/>
+        <source>{amount} less than {base}</source>
+        <translation>比{base}少 {amount}</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="96"/>
+        <source>{amount} more than {base}</source>
+        <translation>比{base}多 {amount}</translation>
+    </message>
+</context>
+<context>
     <name>ChatComposer</name>
     <message>
         <location filename="../ui/conversation/composer.py" line="258"/>
@@ -391,6 +460,11 @@
 </context>
 <context>
     <name>ChatMessageBubble</name>
+    <message>
+        <location filename="../ui/conversation/widgets/message.py" line="345"/>
+        <source>Building interactive answer…</source>
+        <translation>正在生成交互内容…</translation>
+    </message>
     <message>
         <location filename="../ui/conversation/widgets/message.py" line="277"/>
         <source>Edit</source>
@@ -3991,6 +4065,21 @@ Trigger: %2</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <source>Unable to save the interactive answer preference</source>
+        <translation>无法保存交互式回答设置</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="260"/>
+        <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
+        <translation>在本机运行 AI 生成的交互控件，方便比较方案和试算。计算结果可能有误，关闭后只显示文字。</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="258"/>
+        <source>Enable interactive answers</source>
+        <translation>启用交互式回答</translation>
+    </message>
     <message>
         <location filename="../ui/settings/dialog.py" line="244"/>
         <location filename="../ui/settings/dialog.py" line="389"/>

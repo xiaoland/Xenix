@@ -263,6 +263,75 @@
     </message>
 </context>
 <context>
+    <name>AnswerPanel</name>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <source>Draft a request for a text answer</source>
+        <translation>Draft a request for a text answer</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <source>This answer has no readable explanation.</source>
+        <translation>This answer has no readable explanation.</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <source>Please explain the result in plain text, including the key figures.</source>
+        <translation>Please explain the result in plain text, including the key figures.</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <source>Explore this answer</source>
+        <translation>Explore this answer</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <source>Preparing interactive answer…</source>
+        <translation>Preparing interactive answer…</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <source>Interaction unavailable. You can still ask a follow-up below.</source>
+        <translation>Interaction unavailable. You can still ask a follow-up below.</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <source>Add to follow-up</source>
+        <translation>Add to follow-up</translation>
+    </message>
+</context>
+<context>
+    <name>AnswerTable</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="167"/>
+        <source>Total</source>
+        <translation>Total</translation>
+    </message>
+</context>
+<context>
+    <name>Figure</name>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="90"/>
+        <source>baseline</source>
+        <translation>baseline</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="92"/>
+        <source>Unchanged from {base}</source>
+        <translation>Unchanged from {base}</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="94"/>
+        <source>{amount} less than {base}</source>
+        <translation>{amount} less than {base}</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_widgets.py" line="96"/>
+        <source>{amount} more than {base}</source>
+        <translation>{amount} more than {base}</translation>
+    </message>
+</context>
+<context>
     <name>ChatComposer</name>
     <message>
         <location filename="../ui/conversation/composer.py" line="258"/>
@@ -364,6 +433,11 @@
 </context>
 <context>
     <name>ChatMessageBubble</name>
+    <message>
+        <location filename="../ui/conversation/widgets/message.py" line="345"/>
+        <source>Building interactive answer…</source>
+        <translation>Building interactive answer…</translation>
+    </message>
     <message>
         <location filename="../ui/conversation/widgets/message.py" line="277"/>
         <source>Edit</source>
@@ -3854,6 +3928,21 @@ Trigger: %2</translation>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="354"/>
+        <source>Unable to save the interactive answer preference</source>
+        <translation>Unable to save the interactive answer preference</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="260"/>
+        <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
+        <translation>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="258"/>
+        <source>Enable interactive answers</source>
+        <translation>Enable interactive answers</translation>
+    </message>
     <message>
         <location filename="../ui/settings/dialog.py" line="244"/>
         <location filename="../ui/settings/dialog.py" line="389"/>

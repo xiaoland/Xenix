@@ -137,6 +137,7 @@ class ThreadDetailView(QWidget):
         self.timeline.source_file_activated.connect(self.source_file_activated.emit)
         self.timeline.message_edit_requested.connect(self.message_edit_requested.emit)
         self.timeline.message_copy_requested.connect(self.message_copy_requested.emit)
+        self.timeline.draft_requested.connect(self._add_answer_draft)
 
         root = QVBoxLayout(self)
         root.setObjectName("threadDetailLayout")
@@ -162,6 +163,12 @@ class ThreadDetailView(QWidget):
         super().changeEvent(event)
 
     # Timeline forwarding -----------------------------------------------------
+
+    def _add_answer_draft(self, text: str) -> None:
+        editor = self.composer.editor
+        if editor.isEnabled() and not editor.isReadOnly():
+            editor.appendPlainText(text)
+            editor.setFocus()
 
     def set_artifact_resolver(self, resolver: Any) -> None:
         self.timeline.set_artifact_resolver(resolver)

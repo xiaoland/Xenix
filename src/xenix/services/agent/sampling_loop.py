@@ -127,7 +127,7 @@ class SamplingLoop:
                 pending_message_id=pending_id,
                 client_submission_id=client_submission_id,
                 snapshot=snapshot,
-                chatbot_events=self._projection.events(snapshot),
+                chatbot_events=self._projection.events(snapshot, fresh_answer=finished and not pending.tool_count),
                 is_final=finished,
             )
             return None if finished else snapshot.messages[-1].id

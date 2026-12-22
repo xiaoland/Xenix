@@ -285,7 +285,10 @@ class HeadedBenchmarkCell:
 
         self._attach_sources(submission)
         view = self.window._thread_detail_view  # noqa: SLF001
-        self._control("chat.composer.editor").setPlainText(str(getattr(submission, "text", "") or ""))
+        editor = self._control("chat.composer.editor")
+        request = str(getattr(submission, "text", "") or "")
+        if editor.toPlainText() != request:
+            editor.setPlainText(request)
         self._send_and_observe(measurements, case, services)
 
         snapshot = measurements.snapshot
@@ -308,6 +311,9 @@ class HeadedBenchmarkCell:
                 ),
             )
         )
+        interact = getattr(case, "observe_desktop", None)
+        if interact is not None and rendered:
+            interact(view, view.timeline.message_bubbles_by_id[terminal_id], self.wait_until)
 
     def _attach_sources(self, submission: Any) -> None:
         attachments = tuple(
@@ -342,8 +348,12 @@ class HeadedBenchmarkCell:
         """Observe only this submission and detach both listeners even on timeout."""
         harness_failure: list[object] = []
 
+        progress = getattr(case, "observe_desktop_progress", None)
+
         def observe(event: Any) -> None:
             measurements.observe(event, case=case, services=services)
+            if progress is not None and event.kind == "activity":
+                progress(self.window._thread_detail_view)
 
         def record_failure(failure: object) -> None:
             harness_failure.append(failure)

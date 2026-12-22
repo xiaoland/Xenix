@@ -193,6 +193,11 @@ class _CellExecution:
         if not submissions:
             raise BenchmarkInputError("task_has_no_submissions")
         for index, submission in enumerate(submissions, start=1):
+            desktop_followup = getattr(case, "desktop_followup", None)
+            if index > 1 and desktop_followup and self.request.identity.execution_mode is BenchmarkExecutionMode.HEADED:
+                submission = desktop_followup(submission)
+                if submission is None:
+                    break
             self._run_turn(index, submission, paths, build_submissions is not None)
             if self.status is not BenchmarkRunStatus.COMPLETED:
                 break

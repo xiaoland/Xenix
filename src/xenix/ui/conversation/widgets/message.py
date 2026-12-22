@@ -10,12 +10,14 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QProgressBar,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from ... import motion
 from ...design import COLORS, GEOMETRY, style_button, style_panel, style_text
 from ...icons import EDIT_OUTLINE_ICON, icon
 from ...markdown_renderer import render_chat_markdown
@@ -319,6 +321,35 @@ class ChatMessageBubble(QFrame):
         elif self._card.objectName() == "chatMessageSystem":
             self._card.setMaximumWidth(max(320, int(width * 0.78)))
 
+    _answer_progress: QProgressBar | None = None
+
+    def set_answer_progress(self, active: bool) -> None:
+        if active and self._answer_progress is None:
+            progress = identify(QProgressBar(), "chat.answer.generating")
+            if motion.duration(self, 200):
+                progress.setRange(0, 0)
+            else:
+                progress.setRange(0, 1)
+                progress.setValue(1)
+            progress.setTextVisible(False)
+            progress.setFixedHeight(5)
+            self._card.layout().addWidget(progress)
+            self._answer_progress = progress
+        if self._answer_progress is not None:
+            self._answer_progress.setVisible(active)
+            if active:
+                self._show_answer_progress()
+
+    def _show_answer_progress(self) -> None:
+        assert self._answer_progress is not None
+        title = self.tr("Building interactive answer…")
+        self._answer_progress.setAccessibleName(title)
+        self._browser.setHtml(title)
+
+    def attach_answer(self, panel: QWidget) -> None:
+        self._card.layout().addWidget(panel)
+        panel.show()
+
     def set_blocks(self, blocks: list[ChatbotBlock]) -> None:
         self._blocks = list(blocks)
         self._browser.setHtml(self._render_blocks(self._blocks))
@@ -328,6 +359,8 @@ class ChatMessageBubble(QFrame):
         if self._author_label is not None:
             self._author_label.setText(self._display_author())
         self._browser.setHtml(self._render_blocks(self._blocks))
+        if self._answer_progress is not None and not self._answer_progress.isHidden():
+            self._show_answer_progress()
 
     def _source_attachment_target(self, block: ChatbotBlock) -> str | None:
         if not block.is_openable:
