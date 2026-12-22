@@ -185,6 +185,11 @@ def _install(
         candidate.rename(generation)
 
 
+def uses_external_vector_runtime() -> bool:
+    # macOS signs the native extensions inside the app bundle.
+    return bool(getattr(sys, "frozen", False)) and sys.platform != "darwin"
+
+
 def mount_vector_runtime(
     *,
     download: bool = True,
@@ -192,7 +197,7 @@ def mount_vector_runtime(
     cancelled: _Cancelled | None = None,
 ) -> None:
     """Attach a verified generation without importing pandas or either engine."""
-    if not getattr(sys, "frozen", False) or any(isinstance(finder, _VectorFinder) for finder in sys.meta_path):
+    if not uses_external_vector_runtime() or any(isinstance(finder, _VectorFinder) for finder in sys.meta_path):
         return
     while not _INSTALL_LOCK.acquire(timeout=0.1 if download else 0):
         if not download:

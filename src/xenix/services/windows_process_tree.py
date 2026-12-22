@@ -66,10 +66,14 @@ def limit_worker(pid: int, memory_bytes: int) -> int:
 
 
 def close_worker_job(handle: int) -> None:
+    if sys.platform != "win32":
+        raise OSError("Job Objects require Windows")
     ctypes.WinDLL("kernel32").CloseHandle(wintypes.HANDLE(handle))
 
 
 def _assign_job(pid: int | None, memory_bytes: int) -> int:
+    if sys.platform != "win32":
+        raise OSError("Job Objects require Windows")
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
     kernel32.CreateJobObjectW.restype = wintypes.HANDLE

@@ -1,13 +1,15 @@
 # Xenix Website
 
-The download form offers the editions configured in the Worker. `XENIX_DOWNLOAD_URL` still selects the existing self-hosted Windows download. Set `XENIX_CONSUMER_DOWNLOAD_URL` and `XENIX_HEADLESS_DOWNLOAD_URL` after promoting those artifacts.
+官网只提供消费版。Windows 安装包指向发布目录下的 `consumer/Xenix-Setup.exe`。旧自托管和 Headless 变量不再生效。
+
+Mac 预览版使用 `XENIX_CONSUMER_MAC_PREVIEW_URL`，指向已验证的 `macos/consumer` 目录。正式版按架构优先，未配置的平台自动隐藏。详见 [Mac 分发](../docs/40-deployment/macos-distribution.md)。
 
 Standalone Xenix website for Cloudflare Pages plus a Cloudflare Worker API.
 The root path `/` is the public Xenix homepage.
 
 ## Required Runtime Configuration
 
-`XENIX_DOWNLOAD_URL` is required. It has no default value by design.
+`XENIX_CONSUMER_DOWNLOAD_URL` is required. It has no default value by design.
 
 ## Local development
 
@@ -25,7 +27,7 @@ In a second terminal in `website/`, run `pnpm run dev`. Vite proxies same-origin
 
 Production GitHub Actions variables:
 
-- `XENIX_DOWNLOAD_URL`
+- `XENIX_CONSUMER_DOWNLOAD_URL`
 - `XENIX_PAGES_PROJECT_NAME`
 - `XENIX_WORKER_NAME`
 - `XENIX_WORKER_ROUTE`, for example `example.com/api/*`
@@ -59,7 +61,7 @@ pnpm exec wrangler d1 migrations apply "$XENIX_D1_DATABASE_NAME" --remote --conf
 ## Checks
 
 ```sh
-XENIX_DOWNLOAD_URL="https://downloads.example.invalid/Xenix-Setup.exe" pnpm run check
+XENIX_CONSUMER_DOWNLOAD_URL="https://downloads.example.invalid/consumer/Xenix-Setup.exe" pnpm run check
 pnpm run smoke:download
 ```
 

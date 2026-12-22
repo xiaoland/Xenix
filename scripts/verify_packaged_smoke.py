@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,7 @@ _KNOWLEDGE_MARKER_FIELDS = (
     "paddle_native_activation",
     "paddle_native_deployment",
     "paddle_native_retrieval",
+    "vision_native_retrieval",
     "pdfium_render",
     "pikepdf",
     "same_sha_reimport",
@@ -44,7 +46,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--executable",
         default=None,
-        help="Path to the packaged executable. Defaults to dist/xenix/xenix.exe.",
+        help="Path to the packaged executable. Defaults to the host architecture self-hosted application.",
     )
     parser.add_argument(
         "--timeout-seconds",
@@ -65,6 +67,8 @@ def resolve_executable(explicit_path: str | None) -> Path:
         return Path(explicit_path).resolve()
 
     project_root = Path(__file__).resolve().parents[1]
+    if sys.platform == "darwin":
+        return project_root / "dist" / f"macos-{platform.machine()}" / "Xenix.app" / "Contents" / "MacOS" / "xenix"
     return (project_root / "dist" / "xenix" / "xenix.exe").resolve()
 
 
@@ -198,7 +202,9 @@ def _verify_runtime_evidence(runtime_root: Path, *, check_ocr: bool) -> None:
         "document_removal": "remove a Knowledge document through its lifecycle service",
         "same_sha_reimport": "re-import removed Knowledge content as a fresh identity",
     }
-    if check_ocr:
+    if sys.platform == "darwin":
+        required["vision_native_retrieval"] = "retrieve image and scanned PDF text with Apple Vision"
+    elif check_ocr:
         required.update({
             "paddle_native_activation": "activate the native Knowledge OCR archive",
             "paddle_native_retrieval": "retrieve text from the native OCR import",
@@ -218,13 +224,19 @@ def main() -> int:
         runtime_root = Path(runtime_home)
         environment = os.environ.copy()
         environment["XENIX_APP_HOME"] = str(runtime_root)
-        vector_dir = executable.parent.parent / "knowledge-vector"
-        vector_catalog = json.loads((vector_dir / "vector_catalog.json").read_text(encoding="utf-8"))
-        archive = vector_dir / vector_catalog["artifact_name"]
-        if not archive.is_file() or archive.parent != vector_dir:
-            raise RuntimeError("The packaged vector component is missing.")
-        environment["XENIX_VECTOR_SMOKE_ARCHIVE"] = str(archive.resolve())
-        check_ocr = _prepare_ocr_smoke_inputs(environment)
+        if sys.platform == "darwin":
+            # Do not let a developer's environment supply libraries missing from the bundle.
+            for key in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "XENIX_KNOWLEDGE_OCR_SMOKE_ARCHIVE"):
+                environment.pop(key, None)
+            check_ocr = False
+        else:
+            vector_dir = executable.parent.parent / "knowledge-vector"
+            vector_catalog = json.loads((vector_dir / "vector_catalog.json").read_text(encoding="utf-8"))
+            archive = vector_dir / vector_catalog["artifact_name"]
+            if not archive.is_file() or archive.parent != vector_dir:
+                raise RuntimeError("The packaged vector component is missing.")
+            environment["XENIX_VECTOR_SMOKE_ARCHIVE"] = str(archive.resolve())
+            check_ocr = _prepare_ocr_smoke_inputs(environment)
 
         print("Packaged smoke: first launch and component activation", flush=True)
         _run_frozen_checks(executable, runtime_root, environment, timeout=args.timeout_seconds)

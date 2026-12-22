@@ -1,8 +1,9 @@
-"""The consumer edition keeps one current Windows user credential per deployment."""
+"""The consumer edition keeps one user credential in the OS store per deployment."""
 
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
 from hashlib import sha256
 from typing import Protocol
@@ -25,7 +26,7 @@ class WindowsCredentials:
         self._target = "XenixConsumer/" + sha256(api_url.encode()).hexdigest()
 
     def read(self) -> Credential | None:
-        from win32ctypes.pywin32 import pywintypes, win32cred  # type: ignore[import-untyped]
+        from win32ctypes.pywin32 import pywintypes, win32cred
 
         try:
             record = win32cred.CredRead(self._target, win32cred.CRED_TYPE_GENERIC)
@@ -61,3 +62,13 @@ class WindowsCredentials:
         except pywintypes.error as exc:
             if exc.winerror != 1168:
                 raise OSError("Cannot clear the Windows credential") from None
+
+
+def user_credentials(api_url: str) -> CredentialStore | None:
+    if sys.platform == "win32":
+        return WindowsCredentials(api_url)
+    if sys.platform == "darwin":
+        from .macos_credentials import MacCredentials
+
+        return MacCredentials(api_url)
+    return None

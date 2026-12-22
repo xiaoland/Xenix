@@ -1,9 +1,30 @@
-/** 客户端和下载服务共同使用的版本标识与返回值。旧客户端省略版本时下载自部署版。 */
-export const editions = ["self-hosted", "consumer", "headless"] as const;
+/** 官网仅提供消费版。省略平台时默认 Windows。 */
+export const editions = ["consumer", "consumer-macos-arm64", "consumer-macos-x86_64"] as const;
 export type Edition = (typeof editions)[number];
-export const defaultEdition: Edition = "self-hosted";
+export const defaultEdition: Edition = "consumer";
 
-export type EditionsResponse = { editions: Edition[] };
+// Match the public aliases produced by Native Release, including their edition directory.
+export const downloadPaths = {
+  XENIX_CONSUMER_DOWNLOAD_URL: "/consumer/Xenix-Setup.exe",
+  XENIX_CONSUMER_MAC_PREVIEW_URL: "/macos/consumer",
+  XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: "/macos/consumer/arm64/Xenix.dmg",
+  XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: "/macos/consumer/x86_64/Xenix.dmg",
+} as const;
+export type DownloadVariable = keyof typeof downloadPaths;
+
+export function downloadAddress(key: DownloadVariable, value?: string): string | undefined {
+  const source = value?.trim();
+  if (!source || !URL.canParse(source)) return;
+  const url = new URL(source);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return;
+  if (key === "XENIX_CONSUMER_MAC_PREVIEW_URL") url.pathname = url.pathname.replace(/\/+$/, "");
+  return url.pathname.endsWith(downloadPaths[key]) ? url.href : undefined;
+}
+
+export type EditionsResponse = {
+  editions: Edition[];
+  previews?: Edition[];
+};
 export type DownloadRequest = { contact: string; edition?: Edition };
 export type DownloadResponse =
   | { ok: true; downloadUrl: string; message: string }

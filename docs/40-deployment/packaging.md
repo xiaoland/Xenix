@@ -6,6 +6,8 @@ Release operators and packaging engineers use this runbook to build or distribut
 
 ## Bundle Gate
 
+macOS 使用独立的 [应用打包与镜像验收流程](macos-distribution.md)。下文的 Velopack 流程仅适用于 Windows。
+
 Run the source bundle checks from a clean, synchronized environment:
 
 ```text
@@ -18,7 +20,7 @@ pdm run smoke-package --verify-offline-reuse
 
 If a running bundle holds files under the default output directory, build into a separate root instead of interrupting that application: `pdm run package --dist-dir dist/review`, then `pdm run smoke-package --executable dist/review/xenix/xenix.exe`. The alternate root still uses the same clean build, runtime resources, and isolated DLL search path. Default release commands continue to use `dist/xenix`.
 
-Packaging embeds the Git commit and validated release URL, trial lock, purchase URL, and supplied OpenTelemetry settings. Formal release builds require the trial lock and purchase URL. Public releases also require HTTPS `RELEASES_OSS_PUBLIC_URL`. Embedded lock secrets and OTLP headers are extractable. `xenix.release_config.ReleaseConfig` owns names and validation.
+Packaging embeds the Git commit, validated release URL and supplied OpenTelemetry settings. Only self-hosted formal builds require a trial lock and purchase URL. Consumer packages omit these settings and skip the startup trial check. Public releases also require HTTPS `RELEASES_OSS_PUBLIC_URL`. Embedded lock secrets and OTLP headers are extractable. `xenix.release_config.ReleaseConfig` owns names and validation.
 
 Each invocation of `scripts/package_app.py` stages the current sources and build inputs in a temporary directory. Compilation, catalog generation, release configuration, timestamp normalization and the PyInstaller cache stay there. A concurrent source launch uses its own development settings. Use separate output roots for simultaneous builds.
 

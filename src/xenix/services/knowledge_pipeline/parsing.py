@@ -10,6 +10,7 @@ from typing import Any
 from ...exceptions import ValidationError
 from ..knowledge_formats import KNOWLEDGE_FORMAT_REGISTRY, KnowledgeFormatRegistry
 from ..knowledge_pdf import parse_native_pdf
+from ..vision_ocr import VisionOcrService, VisionSession
 from ..paddle_ocr import NATIVE_OCR_PROTOCOL_VERSION, PaddleOcrService, PaddleOcrSession
 from .anydoc_adapter import AnyDocParserProvider
 from .contracts import (
@@ -59,7 +60,7 @@ class _PdfParserProvider:
         if not ocr_pages:
             return ParsedContent(document, ocr=OcrBatchResult(unavailable_pages=tuple(context.plan.unavailable_pages)))
         assert context.ocr_executor is not None
-        ocr = _append_paddle_ocr_pages(
+        ocr = _append_ocr_pages(
             document,
             pdf_path=context.normalized.path,
             page_indexes=ocr_pages,
@@ -109,7 +110,7 @@ class _ImageParserProvider:
 class ParseExecutor:
     def __init__(
         self,
-        ocr_service: PaddleOcrService | None = None,
+        ocr_service: PaddleOcrService | VisionOcrService | None = None,
         *,
         registry: KnowledgeFormatRegistry = KNOWLEDGE_FORMAT_REGISTRY,
         providers: tuple[DocumentParserProvider, ...] | None = None,
@@ -167,6 +168,7 @@ class ParseExecutor:
             )
         parser_output_sha256 = _docling_document_sha256(content.document)
         ocr = content.ocr
+        vision = isinstance(self._ocr, VisionOcrService)
         warnings = list(content.warnings)
         if ocr.unavailable_pages:
             warnings.append("ocr_projection_unavailable")
@@ -175,7 +177,7 @@ class ParseExecutor:
             pipeline={
                 "probe": dict(probe.facts),
                 "normalizer": dict(normalized.descriptor),
-                "router": _routing_evidence(plan),
+                "router": _routing_evidence(plan, vision=vision),
                 "parser": {
                     "content_ir": "DoclingDocument",
                     "version": 2,
@@ -189,13 +191,13 @@ class ParseExecutor:
                     "input_sha256": parser_input_sha256,
                     "output_sha256": parser_output_sha256,
                 },
-                "ocr": _ocr_evidence(ocr, plan, normalized, parser_input_sha256, ocr_runtime_descriptor),
+                "ocr": _ocr_evidence(ocr, plan, normalized, parser_input_sha256, ocr_runtime_descriptor, vision=vision),
             },
             warnings=warnings,
             projections=ocr.projections(page_scoped=normalized.parser_format == "pdf"),
         )
 
-    def _open_ocr(self, stack: ExitStack, work_dir: Path, *, automatic: bool) -> PaddleOcrSession:
+    def _open_ocr(self, stack: ExitStack, work_dir: Path, *, automatic: bool) -> PaddleOcrSession | VisionSession:
         """Only startup errors can request automatic repair. A later projection failure belongs to its page."""
         assert self._ocr is not None
         try:
@@ -212,14 +214,14 @@ class ParseExecutor:
             ) from exc
 
 
-def _routing_evidence(plan: ParsePlan) -> dict[str, object]:
+def _routing_evidence(plan: ParsePlan, *, vision: bool) -> dict[str, object]:
     return {
         "policy_version": plan.policy_version,
         "merge_strategy": plan.merge_strategy.value,
         "units": [
             {
                 "scope": unit.scope,
-                "route_id": unit.route_id,
+                "route_id": unit.route_id.replace("paddleocr-", "apple-vision-") if vision else unit.route_id,
                 "reason": unit.reason,
                 **({"page": unit.page} if unit.page is not None else {}),
                 **({"evidence": unit.evidence} if unit.evidence else {}),
@@ -235,11 +237,14 @@ def _ocr_evidence(
     normalized: NormalizedSource,
     parser_input_sha256: str,
     ocr_runtime_descriptor: dict[str, object] | None,
+    *,
+    vision: bool,
 ) -> dict[str, object]:
+    engine = "apple-vision" if vision else "paddle-inference"
     return {
-        "service": "paddle-inference",
+        "service": engine,
         "package": runtime_package(
-            "paddle-inference",
+            engine,
             str(
                 (ocr_runtime_descriptor or {}).get(
                     "engine_version",
@@ -247,11 +252,11 @@ def _ocr_evidence(
                 )
             ),
         ),
-        "backend": "xenix-native-worker",
+        "backend": "Vision.framework" if vision else "xenix-native-worker",
         "options": {
             "page_scoped": normalized.parser_format == "pdf",
             "projection": "text",
-            "protocol": NATIVE_OCR_PROTOCOL_VERSION,
+            **({} if vision else {"protocol": NATIVE_OCR_PROTOCOL_VERSION}),
         },
         "status": ocr.status,
         "ready": plan.ocr_ready,
@@ -299,7 +304,7 @@ def _combined_projection_sha256(payload_hashes: Iterable[tuple[int, str]]) -> st
 
 
 def _recognize_projection(
-    ocr_service: PaddleOcrSession,
+    ocr_service: PaddleOcrSession | VisionSession,
     image_path: Path,
     *,
     output_path: Path,
@@ -331,14 +336,14 @@ def _image_docling_document(path: Path):
     return document
 
 
-def _append_paddle_ocr_pages(
+def _append_ocr_pages(
     document: Any,
     *,
     pdf_path: Path,
     page_indexes: list[int],
     unavailable_pages: list[int],
     work_dir: Path,
-    ocr_service: PaddleOcrSession,
+    ocr_service: PaddleOcrSession | VisionSession,
 ) -> OcrBatchResult:
     import pypdfium2
 
@@ -351,6 +356,7 @@ def _append_paddle_ocr_pages(
             page = pdf[page_index]
             try:
                 image_path = work_dir / f"ocr-page-{page_index + 1}.png"
+                page_width, page_height = page.get_size()
                 page.render(scale=2).to_pil().save(image_path)
             finally:
                 page.close()
@@ -364,7 +370,9 @@ def _append_paddle_ocr_pages(
             if payload is None:
                 unavailable_pages.append(page_number)
                 continue
-            item_count += _append_ocr_text(document, payload, page_no=page_number)
+            item_count += _append_ocr_text(
+                document, payload, page_no=page_number, page_size=(page_width, page_height)
+            )
             succeeded_pages.append(page_number)
             payload_hashes.append(
                 (
@@ -387,14 +395,19 @@ def _append_paddle_ocr_pages(
     )
 
 
-def _append_ocr_text(document: Any, payload: Any, *, page_no: int) -> int:
+def _append_ocr_text(
+    document: Any, payload: Any, *, page_no: int, page_size: tuple[float, float] | None = None,
+) -> int:
     from docling_core.types.doc import BoundingBox, DocItemLabel, ProvenanceItem
 
     count = 0
-    for text, bbox in _paddle_text_boxes(payload):
+    for text, bbox in _ocr_text_boxes(payload):
         clean = text.strip()
         if not clean:
             continue
+        if page_size and "width" in payload and "height" in payload:
+            sx, sy = page_size[0] / payload["width"], page_size[1] / payload["height"]
+            bbox = (bbox[0] * sx, bbox[1] * sy, bbox[2] * sx, bbox[3] * sy)
         document.add_text(
             DocItemLabel.TEXT,
             clean,
@@ -408,7 +421,7 @@ def _append_ocr_text(document: Any, payload: Any, *, page_no: int) -> int:
     return count
 
 
-def _paddle_text_boxes(payload: Any) -> list[tuple[str, tuple[float, float, float, float]]]:
+def _ocr_text_boxes(payload: Any) -> list[tuple[str, tuple[float, float, float, float]]]:
     matches: list[tuple[str, tuple[float, float, float, float]]] = []
     if isinstance(payload, dict):
         regions = payload.get("regions")
@@ -430,10 +443,10 @@ def _paddle_text_boxes(payload: Any) -> list[tuple[str, tuple[float, float, floa
                 polygon = polygons[index] if isinstance(polygons, list) and index < len(polygons) else None
                 matches.append((str(raw_text), _polygon_bbox(polygon)))
         for value in payload.values():
-            matches.extend(_paddle_text_boxes(value))
+            matches.extend(_ocr_text_boxes(value))
     elif isinstance(payload, list):
         for value in payload:
-            matches.extend(_paddle_text_boxes(value))
+            matches.extend(_ocr_text_boxes(value))
     return matches
 
 

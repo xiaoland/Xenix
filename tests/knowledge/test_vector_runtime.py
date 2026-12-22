@@ -26,6 +26,7 @@ from xenix.services.vector_runtime import (
 @pytest.fixture
 def frozen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("xenix.services.vector_runtime.uses_external_vector_runtime", lambda: True)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "app"), raising=False)
     monkeypatch.setattr(sys, "meta_path", list(sys.meta_path))
@@ -196,3 +197,12 @@ def test_unsafe_catalog_is_rejected_before_extraction(bundle: Path, bad_name: st
     with pytest.raises(VectorRuntimeUnavailable):
         mount_vector_runtime()
     assert not get_app_paths().cache.exists()
+
+
+@pytest.mark.parametrize("platform, external", [("darwin", False), ("win32", True)])
+def test_frozen_engine_delivery(monkeypatch, platform, external):
+    from xenix.services.vector_runtime import uses_external_vector_runtime
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", platform)
+    assert uses_external_vector_runtime() is external

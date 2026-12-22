@@ -8,6 +8,14 @@ installation root.
 
 Packaging reports the exact Windows Setup size and warns at 300,000,000 bytes for both editions. The target is advisory. Publication still verifies file lengths and hashes against the manifest. Interactive answers ship with the desktop for offline use. Knowledge OCR and the semantic search engine are separate immutable artifacts. OCR is installed when the user chooses local OCR setup. The vector engine is installed for the first eligible index operation, a search requiring a matching existing index, or replay of an older Arrow-backed evaluation sample.
 
+## 发行版隔离与官网切换
+
+默认发布保留自托管版的更新路径。为仓库设置 `XENIX_CONSUMER_RELEASE_ENABLED=true` 后，同一标签独立构建和验证消费版。在 `native-release` 环境中配置生产 HTTPS 地址 `XENIX_CONSUMER_API_URL`，`RELEASES_OSS_PUBLIC_URL` 指向 OSS 的 `published` 目录，末尾不带斜杠。自托管版打包步骤独享试用配置。
+
+消费版安装 ID 和更新渠道取自 [release.toml](../../release.toml)，默认数据目录为 `%LOCALAPPDATA%\XenixConsumer`。下文中的自托管版发布步骤对消费版也适用，所有对象均在 `published/consumer/` 下，包括安装包、OCR 和向量组件、清单、历史副本与 `releases.win-x64-consumer-stable.json`。发布和清理命令使用 `--edition consumer`。禁止用自托管版的安装包替代消费版或切换已安装客户端的渠道。
+
+首次上线时先发布并验证消费版，设置网站变量 `XENIX_CONSUMER_DOWNLOAD_URL` 为 `<RELEASES_OSS_PUBLIC_URL>/consumer/Xenix-Setup.exe`，再运行 Website Deploy Production。旧的 `XENIX_DOWNLOAD_URL` 不生效。官网不展示自托管版或 Headless。
+
 ## Promotion and Release Authority
 
 `develop` is the integration line. Promote it through a same-repository
@@ -35,6 +43,10 @@ Consequently, a historical promotion is eligible only if that commit already
 contains this supported workflow/protocol. The local preflight is mandatory:
 tagging a pre-protocol commit can produce no remote workflow run rather than a
 remote rejection.
+
+## 本地 API 预览
+
+仅在官网明确说明账号服务未开放的分发演练中，将受保护环境的 `XENIX_LOCAL_API_PREVIEW` 设为 `1`，同时显式设置 `XENIX_CONSUMER_API_URL=http://127.0.0.1:8788`。此地址指向用户自己的机器，仅限 Windows 消费版和未公证的 Mac 消费版，更新源仍要求公网 HTTPS。发布完成即移除预览开关。上线账号服务时设置公网 HTTPS 地址，发布新版本并更新官网提示。
 
 ## One-Tag Release Procedure
 

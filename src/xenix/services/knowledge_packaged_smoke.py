@@ -33,7 +33,7 @@ from .paddle_ocr import (
 from .storage import StorageBootstrapService
 from .storage.layout import knowledge_import_result_path
 from .storage.repositories import KnowledgeRepository
-from .vector_runtime import ensure_vector_runtime
+from .vector_runtime import ensure_vector_runtime, uses_external_vector_runtime
 
 
 def run_knowledge_packaged_smoke(paths: AppPaths) -> None:
@@ -64,7 +64,20 @@ def run_knowledge_packaged_smoke(paths: AppPaths) -> None:
 
         _smoke_vector_search(smoke_paths)
 
-        native_ocr_activated, native_ocr_retrieval = _smoke_native_ocr(root, smoke_paths)
+        vision = sys.platform == "darwin"
+        if vision:
+            from PIL import Image, ImageDraw, ImageFont
+
+            image = Image.new("RGB", (1200, 270), "white")
+            font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 100)
+            ImageDraw.Draw(image).text((35, 35), "BOARDING PASS", font=font, fill="black")
+            for suffix in ("png", "pdf"):
+                sample = root / f"vision.{suffix}"
+                image.save(sample)
+                _verify_ocr_retrieval(smoke_paths, sample, generation_id=None)
+            native_ocr_activated = native_ocr_retrieval = False
+        else:
+            native_ocr_activated, native_ocr_retrieval = _smoke_native_ocr(root, smoke_paths)
 
     marker = paths.state / "knowledge-smoke.json"
     marker.write_text(
@@ -83,7 +96,8 @@ def run_knowledge_packaged_smoke(paths: AppPaths) -> None:
                 "document_removal": True,
                 "same_sha_reimport": True,
                 "lancedb": True,
-                "paddle_native_deployment": True,
+                "vision_native_retrieval": vision,
+                "paddle_native_deployment": not vision,
                 "paddle_native_activation": native_ocr_activated,
                 "paddle_native_retrieval": native_ocr_retrieval,
             },
@@ -251,7 +265,7 @@ def _import_documents(
 
 
 def _smoke_vector_search(smoke_paths: AppPaths) -> None:
-    if getattr(sys, "frozen", False) and any(find_spec(name) for name in ("lancedb", "pyarrow")):
+    if uses_external_vector_runtime() and any(find_spec(name) for name in ("lancedb", "pyarrow")):
         raise RuntimeError("Vector packages were loaded before the first vector operation.")
     ensure_vector_runtime()
     vector_store = LanceKnowledgeVectorStore(smoke_paths)
@@ -325,6 +339,10 @@ def _smoke_ocr_retrieval(root: Path, smoke_paths: AppPaths, generation_id: str) 
     image_suffix = ".jpg" if image_header.startswith(b"\xff\xd8\xff") else ".png"
     import_image = root / f"native-ocr-retrieval{image_suffix}"
     shutil.copy2(ocr_image, import_image)
+    _verify_ocr_retrieval(smoke_paths, import_image, generation_id)
+
+
+def _verify_ocr_retrieval(smoke_paths: AppPaths, import_image: Path, generation_id: str | None) -> None:
     ocr_storage = StorageBootstrapService().initialize(smoke_paths)
     knowledge = KnowledgeService(ocr_storage.session_factory)
     derivation = KnowledgeDerivationService(
@@ -349,12 +367,13 @@ def _smoke_ocr_retrieval(root: Path, smoke_paths: AppPaths, generation_id: str) 
         derived = derivation.derive_now(derivation_view.job_id)
         if not derived.retrieval_ready:
             raise RuntimeError("Native OCR retrieval projection is unavailable.")
-        matches = knowledge.lookup("BOARDING", top_k=5)
+        matches = knowledge.lookup("BOARDING", document_ids=[imported.document_id], top_k=5)
         if not matches or "BOARDING" not in matches[0].quote:
             raise RuntimeError("Native OCR text did not reach Knowledge lookup.")
         worker_result = read_worker_result(knowledge_import_result_path(smoke_paths, imported.import_id))
         recorded_runtime = worker_result.pipeline.get("ocr", {}).get("runtime")
-        if not isinstance(recorded_runtime, dict) or (recorded_runtime.get("generation_id") != generation_id):
+        key, expected = ("engine", "apple-vision") if generation_id is None else ("generation_id", generation_id)
+        if not isinstance(recorded_runtime, dict) or recorded_runtime.get(key) != expected:
             raise RuntimeError("Native OCR runtime provenance was not recorded.")
 
     finally:

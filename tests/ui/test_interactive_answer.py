@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 import pytest
 from sqlmodel import select
 
-from tests.support.ui_queries import find_control
+from tests.support.ui_queries import find_control, find_controls
 from tests.ui.test_settings_dialog import _build_dialog
 from tests.ui.test_connected_conversation_acceptance import _build_connected_window, _model_switch_settings
 from xenix.services import answer_ui
@@ -203,7 +203,7 @@ function Answer() {
     window._chat_workspace.open_thread(window.conversation_thread_id)
     qtbot.waitUntil(lambda: any(w.isVisible() and "240 yuan" == w.text() for w in panel.findChildren(QLabel)))
     view.composer.editor.setPlainText("Existing draft.")
-    qtbot.mouseClick(find_control(panel, "chat.answer.draft", QPushButton), Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(_draft_button(panel), Qt.MouseButton.LeftButton)
     assert view.composer.editor.toPlainText() == "Existing draft.\nBuy 3 lots."
     assert len(responses) == 1
     view.composer.editor.appendPlainText("Confirm.")
@@ -275,6 +275,13 @@ def _click(qtbot, panel, text):
     qtbot.waitUntil(lambda: panel.status == "ready")
 
 
+def _draft_button(panel: AnswerPanel) -> QPushButton:
+    # The previous render tree is hidden until Qt processes deleteLater().
+    visible = [w for w in find_controls(panel, "chat.answer.draft", QPushButton) if w.isVisible()]
+    assert len(visible) == 1
+    return visible[0]
+
+
 def _table(panel):
     return next(w for w in panel.findChildren(AnswerTable) if w.isVisible())
 
@@ -313,7 +320,7 @@ def test_bundle_keeps_expanded_comparisons_local_across_scenario_switches(qtbot,
     assert "乙套" in _visible_text(panel) and "1,845 元" in _visible_text(panel)
     assert _table(panel).item(1, 4).text() == "推荐"
     with qtbot.waitSignal(panel.draft_requested) as captured:
-        find_control(panel, "chat.answer.draft", QPushButton).click()
+        _draft_button(panel).click()
     assert captured.args[0].startswith("无糖茶缺货")
 
 
@@ -358,16 +365,14 @@ def test_custom_rule_stays_in_an_editable_draft(qtbot, reply):
     custom = next(w for w in panel.findChildren(QRadioButton) if w.isVisible() and w.text() == "自定义口径")
     qtbot.mouseClick(custom, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: panel.status == "ready" and panel.findChild(QLineEdit) is not None)
-    action = next(w for w in panel.findChildren(QPushButton)
-                  if w.isVisible() and w.accessibleIdentifier() == "chat.answer.draft")
+    action = _draft_button(panel)
     assert not action.isEnabled()
     entry = panel.findChild(QLineEdit)
     entry.setText("以银行入账日为准。")
     panel.changeEvent(QEvent(QEvent.Type.LanguageChange))
     assert next(w for w in panel.findChildren(QLineEdit) if w.isVisible()).text() == "以银行入账日为准。"
     with qtbot.waitSignal(panel.draft_requested) as captured:
-        next(w for w in panel.findChildren(QPushButton)
-             if w.isVisible() and w.accessibleIdentifier() == "chat.answer.draft").click()
+        _draft_button(panel).click()
     assert captured.args == ["以银行入账日为准。\n请按这个口径汇总 6 月净回款，并标明排名。"]
 
 

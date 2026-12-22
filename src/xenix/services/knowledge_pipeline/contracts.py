@@ -16,6 +16,7 @@ from ..paddle_ocr.contracts import MAX_PROTOCOL_MESSAGE_BYTES
 
 if TYPE_CHECKING:
     from ..paddle_ocr import PaddleOcrSession
+    from ..vision_ocr import VisionSession
 
 MAX_OCR_RESULT_BYTES = MAX_PROTOCOL_MESSAGE_BYTES
 MAX_SOURCE_BYTES = 512 * 1024 * 1024
@@ -225,7 +226,7 @@ class ParserExecutionContext:
     normalized: NormalizedSource
     plan: ParsePlan
     work_dir: Path
-    ocr_executor: PaddleOcrSession | None
+    ocr_executor: PaddleOcrSession | VisionSession | None
 
 
 @dataclass(frozen=True)

@@ -196,13 +196,13 @@
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="53"/>
-        <source>Windows credentials are unavailable. Sign in again next time.</source>
-        <translation>Windows 凭据不可用，下次使用时需要重新登录。</translation>
+        <source>Could not keep you signed in on this device. Sign in again next time.</source>
+        <translation>无法在这台设备上保持登录，下次使用时请重新登录。</translation>
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="54"/>
-        <source>Could not remove the saved Windows credential. Revoke this session on another device.</source>
-        <translation>无法删除已保存的 Windows 凭据，请在其他设备上撤销此次登录。</translation>
+        <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
+        <translation>无法删除已保存的登录信息，请在其他设备上撤销此次登录。</translation>
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="55"/>

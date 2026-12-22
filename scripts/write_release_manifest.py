@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
 import platform
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.windows_release import windows_release  # noqa: E402
 
 
 def _sha256(path: Path) -> str:
@@ -47,15 +54,11 @@ def _runtime_artifact(directory: Path, catalog: dict, artifact_type: str) -> dic
     }
 
 
-def _desktop_artifacts(directory: Path) -> list[dict[str, object]]:
+def _desktop_artifacts(directory: Path, feeds: tuple[str, ...]) -> list[dict[str, object]]:
     artifacts: list[dict[str, object]] = []
     for path in sorted(directory.glob("*")):
         if path.is_file():
-            artifact_type = "update_feed" if path.name in {
-                "assets.win-x64-stable.json",
-                "releases.win-x64-stable.json",
-                "RELEASES-win-x64-stable",
-            } else "desktop_release"
+            artifact_type = "update_feed" if path.name in feeds else "desktop_release"
             artifacts.append(
                 {
                     "type": artifact_type,
@@ -87,9 +90,9 @@ def _ocr_artifact(dist: Path) -> dict[str, object]:
 
 
 
-def _vector_artifact(dist: Path) -> dict[str, object]:
+def _vector_artifact(dist: Path, executable: str) -> dict[str, object]:
     vector_path = dist / "knowledge-vector" / "vector_catalog.json"
-    embedded = dist / "xenix" / "_internal" / "xenix" / "resources" / vector_path.name
+    embedded = dist / Path(executable).stem / "_internal" / "xenix" / "resources" / vector_path.name
     if not vector_path.is_file() or not embedded.is_file():
         raise RuntimeError("Knowledge vector runtime catalog is missing from the release.")
     data = vector_path.read_bytes()
@@ -108,11 +111,16 @@ def _vector_artifact(dist: Path) -> dict[str, object]:
     return _runtime_artifact(vector_path.parent, vector, "knowledge_vector_runtime")
 
 
-def collect_artifacts(dist: Path) -> list[dict[str, object]]:
-    return [*_desktop_artifacts(dist / "velopack"), _ocr_artifact(dist), _vector_artifact(dist)]
+def collect_artifacts(dist: Path, edition: str = "self-hosted") -> list[dict[str, object]]:
+    target = windows_release(edition)
+    return [
+        *_desktop_artifacts(dist / "velopack", target.feeds),
+        _ocr_artifact(dist),
+        _vector_artifact(dist, target.executable),
+    ]
 
 
-def write_manifest(root: Path, commit: str) -> Path:
+def write_manifest(root: Path, commit: str, edition: str = "self-hosted") -> Path:
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     release = tomllib.loads((root / "release.toml").read_text(encoding="utf-8"))
     configured_commit = os.environ.get("XENIX_BUILD_COMMIT", "").strip().lower()
@@ -120,7 +128,7 @@ def write_manifest(root: Path, commit: str) -> Path:
         raise RuntimeError(
             "Release manifest commit does not match the packaged build commit."
         )
-    artifacts = collect_artifacts(root / "dist")
+    artifacts = collect_artifacts(root / "dist", edition)
     tag = os.environ.get("XENIX_RELEASE_TAG", "").strip() or None
     promotion_pr = _optional_positive_int("XENIX_PROMOTION_PR")
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip() or None
@@ -139,6 +147,7 @@ def write_manifest(root: Path, commit: str) -> Path:
             )
     manifest = {
         "schema_version": 4,
+        "edition": edition,
         "version": project["version"],
         "commit": commit,
         "release": {
@@ -166,9 +175,12 @@ def write_manifest(root: Path, commit: str) -> Path:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--edition", choices=("consumer", "self-hosted"), default="self-hosted")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
-    print(write_manifest(root, commit))
+    print(write_manifest(root, commit, args.edition))
     return 0
 
 

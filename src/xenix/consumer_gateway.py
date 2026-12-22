@@ -9,6 +9,7 @@ from hashlib import sha256
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
 from socket import SHUT_RDWR, socket
 from socket import close as close_socket
+import sys
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -132,10 +133,12 @@ class ConsumerTurn:
         if connection := self.connection:
             with suppress(OSError):
                 connection.shutdown(SHUT_RDWR)
-            # On Windows shutdown alone leaves select waiting. The response's
-            # makefile also keeps socket.close() from releasing the handle.
-            with suppress(OSError):
-                close_socket(connection.detach())
+            # On macOS, closing the descriptor here can strand the reader in poll.
+            # Let its HTTPConnection close after shutdown wakes it. On Windows
+            # shutdown alone leaves select waiting and makefile retains the handle.
+            if sys.platform == "win32":
+                with suppress(OSError):
+                    close_socket(connection.detach())
 
 
 _turn: ContextVar[ConsumerTurn | None] = ContextVar("consumer_turn", default=None)

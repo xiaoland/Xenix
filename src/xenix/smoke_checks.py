@@ -20,7 +20,11 @@ def run_smoke_checks(paths: AppPaths) -> None:
         _check_answer_runtime()
     _check_tabular_runtime(paths)
     _check_graph_rendering(paths)
-    _check_xgboost()
+    _check_boosting_engines()
+    from .ui.macos_update import bundled_updater, load_updater
+
+    if bridge := bundled_updater():
+        load_updater(bridge)  # Resolve Sparkle without starting its scheduler or opening windows.
     run_forecasting_packaged_smoke()
     run_recommendation_packaged_smoke()
     run_text_classification_packaged_smoke()
@@ -118,13 +122,22 @@ def _check_graph_rendering(paths: AppPaths) -> None:
         raise RuntimeError("Wordcloud smoke render failed.")
 
 
-def _check_xgboost() -> None:
-    from .services.ml.models.regression import XGBoostRegressionService
+def _check_boosting_engines() -> None:
+    import pandas as pd
+
+    from .services.ml.models.regression import LightGBMRegressionService, XGBoostRegressionService
 
     xgboost_estimator = XGBoostRegressionService._build_estimator(n_estimators=2, max_depth=1, learning_rate=0.5)
     xgboost_estimator.fit([[0.0], [1.0], [2.0], [3.0]], [0.0, 1.0, 2.0, 3.0])
     if len(xgboost_estimator.predict([[1.5]])) != 1:
         raise RuntimeError("XGBoost packaged runtime smoke fit failed.")
+
+    # Exercise both OpenMP consumers in the same process.
+    lightgbm = LightGBMRegressionService._build_estimator(n_estimators=2, max_depth=1, min_child_samples=1)
+    features = pd.DataFrame({"value": [0.0, 1.0, 2.0, 3.0]})
+    lightgbm.fit(features, [0.0, 1.0, 2.0, 3.0])
+    if len(lightgbm.predict(features.iloc[:1])) != 1:
+        raise RuntimeError("LightGBM packaged runtime smoke fit failed.")
 
 
 def _check_answer_runtime() -> None:

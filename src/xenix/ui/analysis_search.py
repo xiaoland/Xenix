@@ -151,6 +151,10 @@ class AnalysisSearch(QFrame):
             if event.key() == Qt.Key.Key_Escape:
                 self.dismiss()
                 return True
+            # macOS does not activate a QListWidget row on Return.
+            if watched is self._listing and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._choose_current()
+                return True
             if watched is self._query and event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up):
                 if count := self._listing.count():
                     step = 1 if event.key() == Qt.Key.Key_Down else -1

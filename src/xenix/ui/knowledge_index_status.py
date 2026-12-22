@@ -34,9 +34,10 @@ class KnowledgeIndexStatusRequest(QObject):
         self._future = future
         future.add_done_callback(self._on_done)
 
-    def cancel(self) -> None:
-        if self._future is not None:
-            self._future.cancel()
+    def cancel(self) -> bool:
+        """Keep a running read attached until it emits its generation's result."""
+        future = self._future
+        return future is None or future.cancel()
 
     def _on_done(self, future: Future[KnowledgeIndexOverview]) -> None:
         self._future = None

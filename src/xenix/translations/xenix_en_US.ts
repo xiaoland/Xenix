@@ -196,13 +196,13 @@
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="53"/>
-        <source>Windows credentials are unavailable. Sign in again next time.</source>
-        <translation>Windows credentials are unavailable. Sign in again next time.</translation>
+        <source>Could not keep you signed in on this device. Sign in again next time.</source>
+        <translation>Could not keep you signed in on this device. Sign in again next time.</translation>
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="54"/>
-        <source>Could not remove the saved Windows credential. Revoke this session on another device.</source>
-        <translation>Could not remove the saved Windows credential. Revoke this session on another device.</translation>
+        <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
+        <translation>Could not remove the saved sign-in information. Revoke this session on another device.</translation>
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="55"/>

@@ -34,7 +34,7 @@ class ManagedRuntime:
     embedding: EmbeddingService
     embedding_settings: EmbeddingSettingsSource
     workers: MLWorkerSettingsService
-    automatic_ocr: PaddleOcrDeploymentService
+    automatic_ocr: PaddleOcrDeploymentService | None
 
 
 def build_runtime_services(

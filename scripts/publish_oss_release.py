@@ -7,7 +7,6 @@ import os
 import re
 import sys
 import time
-import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -17,20 +16,8 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.oss_release_store import OssReleaseStore  # noqa: E402
+from scripts.windows_release import WindowsRelease, windows_release  # noqa: E402
 
-
-FEED_NAMES = {
-    "assets.win-x64-stable.json",
-    "releases.win-x64-stable.json",
-    "RELEASES-win-x64-stable",
-}
-ASSETS_FEED_NAME = "assets.win-x64-stable.json"
-CANONICAL_FEED_NAME = "releases.win-x64-stable.json"
-FEED_PUBLICATION_ORDER = (
-    "RELEASES-win-x64-stable",
-    ASSETS_FEED_NAME,
-    CANONICAL_FEED_NAME,
-)
 MANIFEST_SCHEMA_VERSION = 4
 RELEASE_PROTOCOL_VERSION = 1
 ARTIFACT_TYPES = {"desktop_release", "update_feed", "knowledge_ocr_runtime", "knowledge_vector_runtime"}
@@ -87,7 +74,7 @@ def public_feed_data(
     release_data: bytes,
     artifact_names: set[str],
 ) -> bytes:
-    if name != ASSETS_FEED_NAME:
+    if not name.startswith("assets."):
         return release_data
     assets = json.loads(release_data)
     if not isinstance(assets, list):
@@ -210,12 +197,13 @@ def _validate_artifact_inventory(artifacts: object, *, schema_version: int) -> l
 
 
 def partition_artifacts(
-    artifacts: list[dict],
+    artifacts: list[dict], target: WindowsRelease, version: str,
 ) -> tuple[list[dict], dict[str, dict], dict]:
+    feed_names = set(target.feeds)
     feeds = {
         item["name"]: item
         for item in artifacts
-        if item["name"] in FEED_NAMES
+        if item["name"] in feed_names
     }
     setups = [
         item
@@ -225,11 +213,15 @@ def partition_artifacts(
     ]
     if len(setups) != 1:
         raise RuntimeError("Release must contain exactly one Windows Setup.")
-    if set(feeds) != FEED_NAMES or any(
+    package = f"{target.pack_id}-{version}-{target.channel}-full.nupkg"
+    if (setups[0]["name"] != f"{target.pack_id}-{target.channel}-Setup.exe"
+            or not any(item["name"] == package for item in artifacts)):
+        raise RuntimeError("Windows Setup or full package belongs to a different edition or version.")
+    if set(feeds) != feed_names or any(
         item["type"] != "update_feed" for item in feeds.values()
     ):
         raise RuntimeError("Release update feed set is invalid.")
-    excluded_names = FEED_NAMES | {setups[0]["name"]}
+    excluded_names = feed_names | {setups[0]["name"]}
     immutable = [item for item in artifacts if item["name"] not in excluded_names]
     if not immutable:
         raise RuntimeError("Release has no immutable package artifacts.")
@@ -238,6 +230,7 @@ def partition_artifacts(
 
 @dataclass(frozen=True)
 class PublicationPlan:
+    target: WindowsRelease
     root: Path
     manifest_path: Path
     manifest: dict
@@ -270,6 +263,7 @@ def build_plan(
     expected_commit: str,
     expected_promotion_pr: int | None,
     expected_repository: str | None,
+    edition: str = "self-hosted",
 ) -> PublicationPlan:
     manifest_path = manifest_path.resolve()
     try:
@@ -283,8 +277,12 @@ def build_plan(
         expected_promotion_pr=expected_promotion_pr,
         expected_repository=expected_repository,
     )
-    immutable, feeds, setup = partition_artifacts(artifacts)
+    if manifest.get("edition", "self-hosted") != edition:
+        raise RuntimeError("Release manifest edition does not match the requested target.")
+    target = windows_release(edition)
+    immutable, feeds, setup = partition_artifacts(artifacts, target, manifest["version"])
     return PublicationPlan(
+        target=target,
         root=root.resolve(),
         manifest_path=manifest_path,
         manifest=manifest,
@@ -315,7 +313,7 @@ def _history_prefix(plan: PublicationPlan) -> str:
     workflow = plan.manifest["workflow"]
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     return (
-        "published/publication-history/"
+        f"{plan.target.prefix}publication-history/"
         f"{plan.tag}/{workflow['run_id']}-{workflow['run_attempt']}-"
         f"{stamp}-{uuid4().hex[:8]}"
     )
@@ -324,7 +322,8 @@ def _history_prefix(plan: PublicationPlan) -> str:
 def publish_release(plan: PublicationPlan, store: OssReleaseStore) -> PublicationResult:
     print("phase=verify-local-artifacts", flush=True)
     verify_local_artifacts(plan)
-    canonical_key = f"published/{CANONICAL_FEED_NAME}"
+    target = plan.target
+    canonical_key = f"{target.prefix}{target.feeds[-1]}"
     if store.exists(canonical_key):
         current = current_release_version(store.read(canonical_key))
         if current is not None and _stable_semver(current) > _stable_semver(plan.version):
@@ -335,7 +334,7 @@ def publish_release(plan: PublicationPlan, store: OssReleaseStore) -> Publicatio
     publication_started = time.monotonic()
     print("phase=publish-immutable-artifacts", flush=True)
     for item in plan.immutable:
-        key = f"published/{item['name']}"
+        key = f"{target.prefix}{item['name']}"
         store.upload_file(
             key,
             _artifact_path(plan, item),
@@ -344,28 +343,28 @@ def publish_release(plan: PublicationPlan, store: OssReleaseStore) -> Publicatio
         store.verify_public(key, item["sha256"])
 
     manifest_data = plan.manifest_path.read_bytes()
-    manifest_key = f"published/release-manifests/{plan.tag}.json"
+    manifest_key = f"{target.prefix}release-manifests/{plan.tag}.json"
     store.put_bytes_immutable(manifest_key, manifest_data)
     store.verify_public(manifest_key, digest(manifest_data))
 
     visibility_started = time.monotonic()
     history_prefix = _history_prefix(plan)
     mutable_keys = [
-        f"published/{plan.setup['name']}",
-        "published/Xenix-Setup.exe",
-        *(f"published/{name}" for name in FEED_PUBLICATION_ORDER),
+        f"{target.prefix}{plan.setup['name']}",
+        f"{target.prefix}Xenix-Setup.exe",
+        *(f"{target.prefix}{name}" for name in target.feeds),
     ]
     print(f"phase=snapshot-live-projections history={history_prefix}", flush=True)
     for key in mutable_keys:
         if store.exists(key):
             store.copy(
                 key,
-                f"{history_prefix}/{key.removeprefix('published/')}",
+                f"{history_prefix}/{key.removeprefix(target.prefix)}",
                 immutable=True,
             )
 
     print("phase=publish-setup-projections", flush=True)
-    generated_setup_key = f"published/{plan.setup['name']}"
+    generated_setup_key = f"{target.prefix}{plan.setup['name']}"
     store.upload_file(
         generated_setup_key,
         _artifact_path(plan, plan.setup),
@@ -374,7 +373,7 @@ def publish_release(plan: PublicationPlan, store: OssReleaseStore) -> Publicatio
     )
     store.verify_public(generated_setup_key, plan.setup["sha256"])
     store.require_no_cache(generated_setup_key)
-    alias_key = "published/Xenix-Setup.exe"
+    alias_key = f"{target.prefix}Xenix-Setup.exe"
     store.copy(
         generated_setup_key,
         alias_key,
@@ -386,11 +385,11 @@ def publish_release(plan: PublicationPlan, store: OssReleaseStore) -> Publicatio
 
     print("phase=publish-feeds", flush=True)
     artifact_names = {item["name"] for item in plan.artifacts}
-    for name in FEED_PUBLICATION_ORDER:
+    for name in target.feeds:
         item = plan.feeds[name]
         source = _artifact_path(plan, item).read_bytes()
         data = public_feed_data(name, source, artifact_names)
-        key = f"published/{name}"
+        key = f"{target.prefix}{name}"
         store.put_bytes_mutable(key, data)
         store.verify_public(key, digest(data))
         store.require_no_cache(key)
@@ -453,13 +452,14 @@ def _optional_positive_int(raw: str) -> int | None:
     return parsed
 
 
-def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
+def cleanup_orphans(tag: str, store: OssReleaseStore, edition: str = "self-hosted") -> None:
     """Remove a failed tag's own Velopack packages and immutable manifest."""
     if not tag.startswith("v"):
         raise RuntimeError("Release cleanup requires a vX.Y.Z tag.")
     version = tag[1:]
     target_version = _stable_semver(version)
-    manifest_key = f"published/release-manifests/{tag}.json"
+    target = windows_release(edition)
+    manifest_key = f"{target.prefix}release-manifests/{tag}.json"
     if not store.exists(manifest_key):
         print(f"cleanup_manifest_missing key={manifest_key}")
         return
@@ -473,19 +473,18 @@ def cleanup_orphans(tag: str, store: OssReleaseStore) -> None:
         expected_promotion_pr=None,
         allow_legacy_cleanup=True,
     )
-    canonical_key = f"published/{CANONICAL_FEED_NAME}"
+    canonical_key = f"{target.prefix}{target.feeds[-1]}"
     if store.exists(canonical_key):
         current = current_release_version(store.read(canonical_key))
         if current is not None and target_version <= _stable_semver(current):
             raise RuntimeError(f"Cannot clean {tag}: canonical release is {current}.")
 
-    release_path = Path(__file__).resolve().parents[1] / "release.toml"
-    with release_path.open("rb") as stream:
-        app = tomllib.load(stream)["application"]
-    package_prefix = f"{app['pack_id']}-{version}-{app['channel']}"
+    if manifest.get("edition", "self-hosted") != edition:
+        raise RuntimeError("Cannot clean a different edition.")
+    package_prefix = f"{target.pack_id}-{version}-{target.channel}"
     package_names = {f"{package_prefix}-{kind}.nupkg" for kind in ("full", "delta")}
     keys = [
-        f"published/{item['name']}"
+        f"{target.prefix}{item['name']}"
         for item in artifacts
         if item["type"] == "desktop_release"
         and item["name"] in package_names
@@ -522,12 +521,13 @@ def main() -> int:
         "--repository",
         default=os.environ.get("GITHUB_REPOSITORY", ""),
     )
+    parser.add_argument("--edition", choices=("consumer", "self-hosted"), default="self-hosted")
     args = parser.parse_args()
     if args.cleanup_tag:
         store = OssReleaseStore.from_environment(
             checkpoint_root=Path("build") / "release-upload-checkpoints",
         )
-        cleanup_orphans(args.cleanup_tag, store)
+        cleanup_orphans(args.cleanup_tag, store, args.edition)
         return 0
     promotion_pr = _optional_positive_int(args.promotion_pr)
     if not args.tag or not args.commit or not args.repository:
@@ -542,6 +542,7 @@ def main() -> int:
         expected_commit=args.commit,
         expected_promotion_pr=promotion_pr,
         expected_repository=args.repository,
+        edition=args.edition,
     )
     store = OssReleaseStore.from_environment(
         checkpoint_root=root / "build" / "release-upload-checkpoints",

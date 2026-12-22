@@ -288,6 +288,7 @@ def test_settings_dialog_discards_status_from_previous_activation(
         qtbot.waitUntil(lambda: not dialog.isVisible(), timeout=3_000)
         dialog.show()
         qtbot.waitUntil(dialog.isVisible, timeout=3_000)
+        qapp.processEvents()  # Deliver the zero-delay refresh while the first read is blocked.
         assert indexes.calls == 1
 
         indexes.release[0].set()

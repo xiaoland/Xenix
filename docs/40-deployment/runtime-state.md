@@ -12,6 +12,8 @@ Windows 桌面默认启用。设置 → 常规 → 启用交互式回答会立�
 
 ## Locate and Inspect
 
+macOS 自托管版默认使用 `~/Library/Application Support/Xenix`，消费版使用 `~/Library/Application Support/XenixConsumer`。桌面版和 Headless 通过 `state/headless.lock` 互斥访问同一目录。进程退出后系统释放锁，文件可以保留。
+
 `XENIX_APP_HOME` selects an explicit runtime home; otherwise Xenix uses its platform default. On Windows this is normally `%LOCALAPPDATA%\Xenix`. Resolve the active home before acting, especially when tests or isolated runs override it.
 
 Development defaults to the current worktree's persistent `.runtime/dev`. For manual acceptance with data from another worktree, explicitly select the intended home. Use a separate copy when the newer code must migrate data that the original branch still uses. Preserve the referenced app-owned files and verify their paths resolve inside the copy before using it. [Run the development app](../../CONTRIBUTING.md#run-the-development-app)

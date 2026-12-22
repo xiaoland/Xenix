@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import os
 import secrets
-import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -28,7 +27,6 @@ from .config import AppPaths, default_app_home, ensure_app_dirs, get_app_paths
 from .exceptions import InvalidStateTransitionError, NotFoundError, ValidationError
 from .observability import LLM_USAGE_JOURNAL_FILE_NAME, LocalLLMUsageObservability
 from .runtime_composition import build_runtime_services
-from .runtime_profile import workspace_mutex_name
 from .services.agent.contracts import SubmitUserTurnInput
 from .services.dataset_contracts import (
     RegisterDatasetInput,
@@ -42,7 +40,7 @@ from .services.storage.models import (
     DatasetSourceFormat,
     ProjectRow,
 )
-from .single_instance import SingleInstanceGuard
+from .single_instance import lock_workspace
 
 MAX_DATASET_BYTES = 64 * 1024 * 1024
 PositiveID = Annotated[int, PathParam(gt=0)]
@@ -72,20 +70,6 @@ def _workspace(request: Request) -> Workspace:
 
 
 CurrentWorkspace = Annotated[Workspace, Depends(_workspace)]
-
-
-def _lock_workspace(paths: AppPaths, lifetime: ApplicationLifetime) -> None:
-    if sys.platform == "win32":
-        # The same home-scoped mutex is used when opening a desktop workspace.
-        guard = SingleInstanceGuard(workspace_mutex_name(paths.home))
-        lifetime.add_cleanup("workspace lock", guard.close)
-        return
-
-    import fcntl
-
-    lock = (paths.state / "headless.lock").open("a+b")
-    lifetime.add_cleanup("workspace lock", lock.close)
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 @dataclass(frozen=True)
@@ -118,7 +102,7 @@ def create_app(*, paths: AppPaths, token: str) -> FastAPI:
         lifetime = ApplicationLifetime()
         try:
             ensure_app_dirs(paths)
-            _lock_workspace(paths, lifetime)
+            lifetime.add_cleanup("workspace lock", lock_workspace(paths.home).close)
             storage = StorageBootstrapService().initialize(paths)
             lifetime.add_cleanup("database", storage.engine.dispose)
             runtime = build_runtime_services(

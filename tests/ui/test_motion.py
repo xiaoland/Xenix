@@ -142,7 +142,9 @@ def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbo
     owner.setGeometry(screen.center().x() - owner.width() // 2, top, owner.width(), owner.height())
     with qtbot.waitExposed(owner):
         owner.show()
+    owner.raise_()
     owner.activateWindow()
+    box.setFocus()
     qtbot.waitUntil(lambda: owner.isActiveWindow() and box.hasFocus())
     changes = []
     box.currentIndexChanged.connect(changes.append)
@@ -150,11 +152,19 @@ def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbo
     previous = QApplication.isEffectEnabled(effect)
     overlay = box.view().window()
     slide = box._slide
+
+    def activate_popup_owner():
+        # Offscreen can activate the popup as a separate window. Cocoa keeps the owner active.
+        if QApplication.platformName() == "offscreen" and QApplication.activeWindow() is overlay:
+            owner.activateWindow()
+            QApplication.processEvents()
+
     # Let Qt deliver the native popup's expose and focus events before sending
     # keys, without advancing the animation while the window is being mapped.
     with qtbot.waitExposed(overlay):
         qtbot.mouseClick(box, Qt.MouseButton.LeftButton)
         slide.pause()
+    activate_popup_owner()
     slide.resume()
     assert QApplication.isEffectEnabled(effect) == previous
     assert QApplication.activePopupWidget() is overlay
@@ -182,6 +192,7 @@ def test_picker_opens_from_the_attached_edge_and_accepts_keys_during_motion(qtbo
     # Deliver Qt's queued popup activation before the next key sequence. Even a plain
     # QComboBox otherwise activates its already hidden popup after Return on offscreen.
     QApplication.processEvents()
+    activate_popup_owner()
     qtbot.keyClick(box.view(), Qt.Key.Key_Down)
     qtbot.keyClick(box.view(), Qt.Key.Key_Return)
     assert changes == [1] and not overlay.isVisible()
@@ -204,6 +215,7 @@ def test_composer_picker_wheel_focus_long_names_and_reduced_motion(qtbot):
     box = composer.model_picker
     box.setStyleSheet(box.styleSheet() + "QComboBox { widget-animation-duration: 0; }")
     composer.show()
+    composer.raise_()
     composer.activateWindow()
     composer.editor.setFocus()
     qtbot.waitUntil(composer.editor.hasFocus)
