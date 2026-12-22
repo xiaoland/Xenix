@@ -10,6 +10,7 @@ import pandas as pd
 
 from ...exceptions import ValidationError
 from .contracts import (
+    FitTaskRequest,
     ForecastFoldFact,
     ForecastOptions,
     ForecastPreparationFacts,
@@ -32,10 +33,41 @@ class PreparedForecastSeries:
 
 
 @dataclass(frozen=True)
+class ForecastColumns:
+    """Time and target identify a series. The optional group makes the time key local to a series."""
+
+    time: str
+    target: str
+    group: str | None = None
+
+    @classmethod
+    def from_request(cls, request: FitTaskRequest) -> ForecastColumns:
+        # Preserve the forecast-specific error codes used by repair feedback.
+        selected: dict[str, str] = {}
+        for role in ("time", "target", "group"):
+            columns = request.columns_for(role)
+            if len(columns) > 1:
+                raise ValidationError(
+                    f"Forecasting accepts at most one {role} column.",
+                    error_code=f"forecast_invalid_{role}_role",
+                )
+            if columns:
+                selected[role] = columns[0]
+            elif role != "group":
+                raise ValidationError(
+                    f"Forecasting requires exactly one {role} column.",
+                    error_code=f"forecast_missing_{role}_role",
+                )
+        return cls(time=selected["time"], target=selected["target"], group=selected.get("group"))
+
+    @property
+    def key(self) -> list[str]:
+        return [self.time] if self.group is None else [self.group, self.time]
+
+
+@dataclass(frozen=True)
 class PreparedForecastPanel:
-    time_column: str
-    target_column: str
-    group_column: str | None
+    columns: ForecastColumns
     frequency: ForecastFrequency
     calendar_anchor: str
     groups: tuple[PreparedForecastSeries, ...]
@@ -87,17 +119,66 @@ class RollingForecastFold:
 def prepare_forecast_panel(
     dataframe: pd.DataFrame,
     *,
-    time_column: str,
-    target_column: str,
-    group_column: str | None,
+    columns: ForecastColumns,
     options: ForecastOptions,
     source_dataset_snapshot_digest: str,
 ) -> PreparedForecastPanel:
     """Validate and order a complete regular panel without repairing it."""
 
-    selected_columns = [time_column, target_column]
-    if group_column is not None:
-        selected_columns.append(group_column)
+    working = _normalized_panel(dataframe, columns)
+    grouped_frames, reference_times = _aligned_groups(working, columns)
+    resolved_frequency, calendar_anchor = _resolve_frequency(reference_times, options.frequency)
+    prepared_groups = tuple(
+        PreparedForecastSeries(
+            group_index=index,
+            group_value=group_value,
+            times=pd.DatetimeIndex(group_frame[columns.time]),
+            values=group_frame[columns.target].to_numpy(dtype=float, copy=True),
+        )
+        for index, (group_value, group_frame) in enumerate(grouped_frames, start=1)
+    )
+    observation_count = int(sum(len(group.values) for group in prepared_groups))
+    preparation_digest = _digest_json(
+        {
+            "policy_key": FORECAST_PREPARATION_POLICY,
+            "time_column": columns.time,
+            "target_column": columns.target,
+            "group_column": columns.group,
+            "frequency": resolved_frequency,
+            "calendar_anchor": calendar_anchor,
+            "seasonal_period": options.seasonal_period,
+            "group_count": len(prepared_groups),
+            "groups": [_canonical_group_key(group.group_value) for group in prepared_groups],
+            "timestamps": [timestamp.isoformat() for timestamp in reference_times],
+        }
+    )
+    preparation_facts = ForecastPreparationFacts(
+        time_column=columns.time,
+        target_column=columns.target,
+        group_column=columns.group,
+        frequency=resolved_frequency,
+        seasonal_period=options.seasonal_period,
+        group_count=len(prepared_groups),
+        observation_count=observation_count,
+        duplicate_key_count=0,
+        missing_period_count=0,
+        non_finite_target_count=0,
+        preparation_digest=preparation_digest,
+    )
+    return PreparedForecastPanel(
+        columns=columns,
+        frequency=resolved_frequency,
+        calendar_anchor=calendar_anchor,
+        groups=prepared_groups,
+        preparation_facts=preparation_facts,
+        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
+    )
+
+
+def _normalized_panel(dataframe: pd.DataFrame, columns: ForecastColumns) -> pd.DataFrame:
+    selected_columns = [columns.time, columns.target]
+    if columns.group is not None:
+        selected_columns.append(columns.group)
     missing_columns = [column for column in selected_columns if column not in dataframe.columns]
     if missing_columns:
         raise ValidationError(
@@ -111,7 +192,7 @@ def prepare_forecast_panel(
         )
 
     working = dataframe.loc[:, selected_columns].copy()
-    parsed_times = pd.to_datetime(working[time_column], errors="coerce")
+    parsed_times = pd.to_datetime(working[columns.time], errors="coerce")
     invalid_time_count = int(parsed_times.isna().sum())
     if invalid_time_count:
         raise ValidationError(
@@ -119,9 +200,9 @@ def prepare_forecast_panel(
             error_code="forecast_invalid_time",
             error_details={"invalid_time_count": invalid_time_count},
         )
-    working[time_column] = parsed_times
+    working[columns.time] = parsed_times
 
-    numeric_target = pd.to_numeric(working[target_column], errors="coerce")
+    numeric_target = pd.to_numeric(working[columns.target], errors="coerce")
     finite_mask = np.isfinite(numeric_target.to_numpy(dtype=float, na_value=np.nan))
     non_finite_target_count = int((~finite_mask).sum())
     if non_finite_target_count:
@@ -130,10 +211,10 @@ def prepare_forecast_panel(
             error_code="forecast_non_finite_target",
             error_details={"non_finite_target_count": non_finite_target_count},
         )
-    working[target_column] = numeric_target.astype(float)
+    working[columns.target] = numeric_target.astype(float)
 
-    if group_column is not None:
-        missing_group_count = int(working[group_column].isna().sum())
+    if columns.group is not None:
+        missing_group_count = int(working[columns.group].isna().sum())
         if missing_group_count:
             raise ValidationError(
                 "Forecast group values cannot be missing.",
@@ -141,8 +222,7 @@ def prepare_forecast_panel(
                 error_details={"missing_group_count": missing_group_count},
             )
 
-    key_columns = [time_column] if group_column is None else [group_column, time_column]
-    duplicate_key_count = int(working.duplicated(subset=key_columns, keep=False).sum())
+    duplicate_key_count = int(working.duplicated(subset=columns.key, keep=False).sum())
     if duplicate_key_count:
         raise ValidationError(
             "Forecast input contains duplicate time keys; aggregate them explicitly before training.",
@@ -150,7 +230,13 @@ def prepare_forecast_panel(
             error_details={"duplicate_key_count": duplicate_key_count},
         )
 
-    grouped_frames = _ordered_group_frames(working, group_column=group_column, time_column=time_column)
+    return working
+
+
+def _aligned_groups(
+    working: pd.DataFrame, columns: ForecastColumns,
+) -> tuple[list[tuple[Any | None, pd.DataFrame]], pd.DatetimeIndex]:
+    grouped_frames = _ordered_group_frames(working, columns)
     if len(grouped_frames) > MAX_FORECAST_GROUPS:
         raise ValidationError(
             f"Forecasting supports at most {MAX_FORECAST_GROUPS} independent groups.",
@@ -160,68 +246,21 @@ def prepare_forecast_panel(
     if not grouped_frames:
         raise ValidationError("Forecast input must contain at least one observation.", error_code="forecast_empty")
 
-    reference_times = pd.DatetimeIndex(grouped_frames[0][1][time_column])
+    reference_times = pd.DatetimeIndex(grouped_frames[0][1][columns.time])
     if len(reference_times) < 2:
         raise ValidationError(
             "Forecasting requires at least two ordered observations per group.",
             error_code="forecast_insufficient_history",
         )
     for _group_value, group_frame in grouped_frames[1:]:
-        group_times = pd.DatetimeIndex(group_frame[time_column])
+        group_times = pd.DatetimeIndex(group_frame[columns.time])
         if not group_times.equals(reference_times):
             raise ValidationError(
                 "Forecast groups must have the same regular timestamps and aligned cutoff.",
                 error_code="forecast_unaligned_groups",
             )
 
-    resolved_frequency, calendar_anchor = _resolve_frequency(reference_times, options.frequency)
-    prepared_groups = tuple(
-        PreparedForecastSeries(
-            group_index=index,
-            group_value=group_value,
-            times=pd.DatetimeIndex(group_frame[time_column]),
-            values=group_frame[target_column].to_numpy(dtype=float, copy=True),
-        )
-        for index, (group_value, group_frame) in enumerate(grouped_frames, start=1)
-    )
-    observation_count = int(sum(len(group.values) for group in prepared_groups))
-    preparation_digest = _digest_json(
-        {
-            "policy_key": FORECAST_PREPARATION_POLICY,
-            "time_column": time_column,
-            "target_column": target_column,
-            "group_column": group_column,
-            "frequency": resolved_frequency,
-            "calendar_anchor": calendar_anchor,
-            "seasonal_period": options.seasonal_period,
-            "group_count": len(prepared_groups),
-            "groups": [_canonical_group_key(group.group_value) for group in prepared_groups],
-            "timestamps": [timestamp.isoformat() for timestamp in reference_times],
-        }
-    )
-    preparation_facts = ForecastPreparationFacts(
-        time_column=time_column,
-        target_column=target_column,
-        group_column=group_column,
-        frequency=resolved_frequency,
-        seasonal_period=options.seasonal_period,
-        group_count=len(prepared_groups),
-        observation_count=observation_count,
-        duplicate_key_count=0,
-        missing_period_count=0,
-        non_finite_target_count=0,
-        preparation_digest=preparation_digest,
-    )
-    return PreparedForecastPanel(
-        time_column=time_column,
-        target_column=target_column,
-        group_column=group_column,
-        frequency=resolved_frequency,
-        calendar_anchor=calendar_anchor,
-        groups=prepared_groups,
-        preparation_facts=preparation_facts,
-        source_dataset_snapshot_digest=source_dataset_snapshot_digest,
-    )
+    return grouped_frames, reference_times
 
 
 def build_rolling_folds(
@@ -322,16 +361,13 @@ def build_forecast_split_facts(
 
 
 def _ordered_group_frames(
-    frame: pd.DataFrame,
-    *,
-    group_column: str | None,
-    time_column: str,
+    frame: pd.DataFrame, columns: ForecastColumns,
 ) -> list[tuple[Any | None, pd.DataFrame]]:
-    if group_column is None:
-        return [(None, frame.sort_values(time_column, kind="stable").reset_index(drop=True))]
+    if columns.group is None:
+        return [(None, frame.sort_values(columns.time, kind="stable").reset_index(drop=True))]
     groups = [
-        (group_value, group_frame.sort_values(time_column, kind="stable").reset_index(drop=True))
-        for group_value, group_frame in frame.groupby(group_column, sort=False, observed=True)
+        (group_value, group_frame.sort_values(columns.time, kind="stable").reset_index(drop=True))
+        for group_value, group_frame in frame.groupby(columns.group, sort=False, observed=True)
     ]
     groups.sort(key=lambda item: _canonical_group_key(item[0]))
     return groups

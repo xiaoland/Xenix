@@ -12,12 +12,16 @@ from .storage.repositories import ConversationRepository, DatasetRepository, Pro
 
 @dataclass(frozen=True)
 class ProjectOverview:
+    """会话按当前归属列出，数据按登记项目列出。项目成果另由 AuditQueryService 按生成会话汇总。"""
+
     project: ProjectRow
     conversations: tuple[ConversationThreadRow, ...]
     datasets: tuple[DatasetRow, ...]
 
 
 class ProjectWorkspaceService:
+    """管理用户命名的项目。没有选择项目时，会话可以独立存在，导入的数据使用默认存储项目。"""
+
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
         self._projects = ProjectRepository()

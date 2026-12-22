@@ -8,7 +8,7 @@ import pytest
 
 from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.exceptions import ValidationError
-from xenix.services.agent.tools import build_agent_tools
+from xenix.services.agent.tools import ToolServices, build_agent_tools
 from xenix.services.llm.tool_registry import AgentToolRegistry
 from xenix.services.analysis_profile import (
     AnalysisProfileService,
@@ -151,12 +151,14 @@ def test_analysis_profile_is_registered_as_one_atomic_read_only_tool(
     paths, datasets, dataset = _registered_dataset(monkeypatch, tmp_path)
     data_transform = Mock()
     registrations = build_agent_tools(
-        paths=paths,
-        dataset_service=datasets,
-        data_cleaning_service=Mock(),
-        data_transform_service=data_transform,
-        ml_service=Mock(),
-        artifact_service=Mock(),
+        ToolServices(
+            paths=paths,
+            dataset_service=datasets,
+            data_cleaning_service=Mock(),
+            data_transform_service=data_transform,
+            ml_service=Mock(),
+            artifact_service=Mock(),
+        ),
     )
 
     registry = AgentToolRegistry(registrations)

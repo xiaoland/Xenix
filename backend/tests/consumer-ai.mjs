@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { eq } from 'drizzle-orm'
+import { aiRequests, finish, grantCredits, recordUsage, recoverWallets, reserve } from '../dist/test-support.js'
+import { chat, embed, markedText, sample } from './consumer-http.mjs'
+
+
+export async function modelRequests({ call, fake, advance, sql, logins }) {
+  const { token } = logins.signedIn
+  await call('/v1/wallet', { token, ...sample('wallet', 'ok') })
+  await call('/v1/wallet', { status: 401, code: 'session_invalid', ...sample('wallet', 'unauthorized') })
+  const chatPath = '/v1/chat/completions'
+  const embedPath = '/v1/embeddings'
+  const aiPath = '/v1/ai/requests/'
+  const id = randomUUID()
+  const compatibility = { ...chat, stream: true, stream_options: { include_usage: false },
+    tools: [{ type: 'function', function: { name: 'inspect', parameters: { type: 'object' } } }] }
+  const frames = await call(chatPath, { method: 'POST', token, id, body: compatibility, ...sample('chat', 'stream') })
+  assert.equal(frames.at(-1).data, '[DONE]')
+  assert.equal(frames.at(-2).data.usage.total_tokens, 4)
+  const sentUpstream = fake.upstreamTraffic.at(-1)
+  assert.equal(sentUpstream.body.model, 'private-upstream-chat')
+  assert.equal(sentUpstream.auth, 'Bearer private-upstream-test-secret')
+  assert.equal(sentUpstream.body.max_tokens, 4)
+  assert.equal(sentUpstream.body.stream_options.include_usage, true)
+  assert.deepEqual(sentUpstream.body.tools, compatibility.tools)
+  const before = fake.upstreamTraffic.length
+  const duplicate = await call(chatPath, { method: 'POST', token, id, body: compatibility, status: 409, code: 'request_already_accepted',
+    ...sample('chat', 'duplicate') })
+  assert.equal(duplicate.error.statusUrl, aiPath + id)
+  assert.equal(fake.upstreamTraffic.length, before)
+  const settled = await call(aiPath + id, { token, ...sample('request', 'settled') })
+  assert.equal(settled.state, 'settled')
+  assert.equal(settled.charged, 3)
+  await call(aiPath + id, { token: logins.wechatSession.token, status: 404, code: 'not_found', ...sample('request', 'missing') })
+
+  await call(chatPath, { method: 'POST', token, id: randomUUID(), body: chat, ...sample('chat', 'json') })
+  await call(chatPath, { method: 'POST', token, id: randomUUID(), body: { ...chat, max_tokens: 65 }, status: 413,
+    code: 'request_too_large', ...sample('chat', 'too_large') })
+  const embedId = randomUUID()
+  await call(embedPath, { method: 'POST', token, id: embedId, body: embed, ...sample('embeddings', 'ok') })
+  await call(embedPath, { method: 'POST', token, id: embedId, body: embed, status: 409,
+    code: 'request_already_accepted', ...sample('embeddings', 'duplicate') })
+  await call(embedPath, { method: 'POST', token, id: randomUUID(), body: { ...embed, model: 'upstream' }, status: 400,
+    code: 'invalid_request', ...sample('embeddings', 'invalid_model') })
+  fake.mode('bad-dimensions')
+  advance(1)
+  const bad = randomUUID()
+  await call(embedPath, { method: 'POST', token, id: bad, body: embed, status: 502,
+    code: 'model_failed', ...sample('embeddings', 'upstream_failed') })
+  assert.equal((await call(aiPath + bad, { token, ...sample('request', 'released') })).state, 'released')
+  fake.mode('normal')
+  const first = await call('/v1/usage?limit=1', { token, ...sample('usage', 'page') })
+  const second = await call('/v1/usage?limit=1&cursor=' + first.nextCursor, { token })
+  assert.notEqual(first.items[0].requestId, second.items[0].requestId)
+  await call('/v1/usage?cursor=*', { token, status: 400, code: 'invalid_cursor', ...sample('usage', 'invalid_cursor') })
+  const entryPage = await call('/v1/wallet/entries?limit=1', { token, ...sample('entries', 'page') })
+  const next = await call('/v1/wallet/entries?limit=1&cursor=' + entryPage.nextCursor, { token })
+  assert.notEqual(entryPage.items[0].id, next.items[0].id)
+  await call('/v1/wallet/entries?cursor=*', { token, status: 400, code: 'invalid_cursor', ...sample('entries', 'invalid_cursor') })
+  const found = await sql(`select count(*)::int as count from (
+    select to_jsonb(r)::text as record from ai_requests r union all select to_jsonb(l)::text from credit_ledger l
+    union all select to_jsonb(c)::text from wallet_commands c
+    union all select to_jsonb(a)::text from ai_reservation_allocations a
+  ) facts where position($1 in record) > 0 or position('model response' in record) > 0
+    or position('private-upstream' in record) > 0 or position('call_fixture' in record) > 0`, [markedText])
+  assert.equal(found.rows[0].count, 0)
+}
+
+export async function interruptedStreams({ call, fake, fetchApi, logins }) {
+  const { token } = logins.signedIn
+  const chatPath = '/v1/chat/completions'
+  const statusOf = (id) => call('/v1/ai/requests/' + id, { token })
+  for (const [mode, outcome, charged] of [
+    ['missing', 'missing_usage', 0], ['over-budget', 'invalid_usage', 0],
+    ['duplicate-usage', 'invalid_usage', 0], ['late-output', 'invalid_usage', 0],
+    ['truncated', 'model_failed', 0], ['empty', 'missing_usage', 0], ['usage-then-truncated', 'interrupted', 3],
+  ]) {
+    fake.mode(mode)
+    const id = randomUUID()
+    const frames = await call(chatPath, { method: 'POST', token, id, body: { ...chat, stream: true },
+      ...(mode === 'missing' ? sample('chat', 'stream_error') : {}) })
+    assert.equal(frames.at(-1).event, 'error')
+    assert.ok(!frames.some(({ data }) => data === '[DONE]'))
+    assert.ok(!frames.some(({ data }) => data.usage || data.choices?.[0]?.delta?.content === 'late'), mode)
+    const final = await statusOf(id)
+    assert.equal(final.outcome, outcome, mode)
+    assert.equal(final.charged, charged)
+    assert.equal(final.state, charged ? 'settled' : 'released')
+  }
+  // A parseable JSON prefix without end-of-body must not settle after a timeout.
+  fake.mode('json-hang')
+  const incomplete = randomUUID()
+  await call(chatPath, { method: 'POST', token, id: incomplete, body: chat, status: 502, code: 'model_failed' })
+  assert.equal((await statusOf(incomplete)).state, 'released')
+  fake.mode('unavailable')
+  const unavailable = randomUUID()
+  const upstreamError = await call(chatPath, { method: 'POST', token, id: unavailable, body: { ...chat, stream: true },
+    status: 502, code: 'model_failed', ...sample('chat', 'upstream_failed') })
+  assert.doesNotMatch(JSON.stringify(upstreamError), /CONTENT_MUST_NOT/)
+  assert.equal((await statusOf(unavailable)).state, 'released')
+  for (const [mode, state, charged] of [['slow', 'settled', 3], ['slow-missing', 'released', 0], ['hang', 'released', 0]]) {
+    fake.mode(mode)
+    const id = randomUUID()
+    const signal = new AbortController()
+    const response = await fetchApi(chatPath, { method: 'POST', id, token, body: { ...chat, stream: true }, signal: signal.signal })
+    const reader = response.body.getReader()
+    const first = Buffer.from((await reader.read()).value).toString()
+    assert.match(first, /tool_calls/)
+    signal.abort()
+    await reader.cancel().catch(() => undefined)
+    const until = Date.now() + 2500
+    let status = await statusOf(id)
+    while (status.state === 'reserved' && Date.now() < until) {
+      await delay(25)
+      status = await statusOf(id)
+    }
+    assert.equal(status.state, state, mode)
+    assert.equal(status.charged, charged)
+    if (charged) assert.equal(status.outcome, 'interrupted')
+  }
+  fake.mode('normal')
+}
+
+export async function walletSettlement({ sql, clock, login, db, wallet, call, advance }) {
+  await sql(`insert into credit_grant_policies (plan, version, "effectiveAt", credits) values ('signup', 2, $1, 0)`, [clock()])
+  const account = await login('lots@example.com')
+  const { token } = account
+  const grant = (sourceRef, credits, expiry, startsAt) => db.transaction((tx) => grantCredits(tx, {
+    accountId: account.accountId, bucket: 'purchase', sourceType: 'test', sourceRef, credits, expiresAt: expiry, startsAt,
+  }, clock()))
+  await grant('future', 80, undefined, new Date(clock().getTime() + 30_000))
+  const later = await grant('later', 3)
+  const earlier = await grant('earlier', 2, new Date(clock().getTime() + 1_000))
+  assert.equal(await grant('later', 3), later)
+  await assert.rejects(grant('later', 4), { name: 'Error' })
+  await assert.rejects(grant('later', 0), { name: 'Error' })
+  assert.equal((await wallet(token)).available, 5)
+  const session = (await call('/v1/auth/sessions', { token })).sessions.find(({ current }) => current)
+  const reserveFor = (id, limits = {}) => reserve(db, {
+    accountId: account.accountId, sessionId: session.id, requestId: id, operation: 'chat',
+    inputLimit: 2, outputLimit: 4, leaseMs: 5000, concurrency: 4, ...limits,
+  }, clock)
+  const [first, second] = await Promise.all([reserveFor(randomUUID()), reserveFor(randomUUID())])
+  const accepted = first.request ?? second.request
+  assert.ok(accepted)
+  assert.equal(first.error ?? second.error, 'insufficient_credits')
+  const allocs = await sql(`select "lotId", amount from ai_reservation_allocations where request = $1 order by position`, [accepted.id])
+  assert.deepEqual(allocs.rows, [{ lotId: earlier, amount: 2 }, { lotId: later, amount: 3 }])
+  assert.equal((await wallet(token)).available, 0)
+  await call('/v1/ai/requests/' + accepted.requestId, { token, ...sample('request', 'reserved') })
+  await call('/v1/chat/completions', { method: 'POST', token, id: randomUUID(), body: chat, status: 402,
+    code: 'insufficient_credits', ...sample('chat', 'insufficient_credits') })
+  await call('/v1/embeddings', { method: 'POST', token, id: randomUUID(), body: embed, status: 402,
+    code: 'insufficient_credits', ...sample('embeddings', 'insufficient_credits') })
+  advance(1001)
+  assert.equal(await recordUsage(db, accepted, { inputTokens: 1, outputTokens: 0 }, false, clock), true)
+  assert.equal((await finish(db, accepted, clock)).charged, 1)
+  assert.equal((await finish(db, accepted, clock)).state, 'settled')
+  const lots = await sql(`select "sourceRef", available, reserved, spent, expired from credit_lots
+    where "accountId" = $1 order by "sourceRef"`, [account.accountId])
+  assert.deepEqual(lots.rows, [
+    { sourceRef: 'earlier', available: 0, reserved: 0, spent: 1, expired: 1 },
+    { sourceRef: 'future', available: 80, reserved: 0, spent: 0, expired: 0 },
+    { sourceRef: 'later', available: 3, reserved: 0, spent: 0, expired: 0 },
+  ])
+  await grant('crash-expiring', 2, new Date(clock().getTime() + 1000))
+  const crash = (await reserveFor(randomUUID(), { outputLimit: 1 })).request
+  const persisted = (await reserveFor(randomUUID(), { outputLimit: 1 })).request
+  assert.ok(crash && persisted)
+  assert.equal(await recordUsage(db, persisted, { inputTokens: 1, outputTokens: 1 }, true, clock), true)
+  await grant('expire-unreserved', 7, new Date(clock().getTime() + 1000))
+  advance(5001)
+  assert.equal(await finish(db, crash, clock), undefined)
+  await Promise.all([recoverWallets(db, clock), recoverWallets(db, clock)])
+  await recoverWallets(db, clock)
+  const recovered = await db.select().from(aiRequests).where(eq(aiRequests.accountId, account.accountId))
+  assert.equal(recovered.find(({ id }) => id === crash.id).state, 'released')
+  assert.equal(recovered.find(({ id }) => id === persisted.id).charged, 2)
+  assert.equal(recovered.find(({ id }) => id === persisted.id).outcome, 'interrupted')
+  assert.equal(await recordUsage(db, crash, { inputTokens: 1, outputTokens: 1 }, true, clock), false)
+  assert.equal((await wallet(token)).available, 1)
+  const expired = await sql(`select "sourceRef", available, expired from credit_lots where "sourceRef" like '%expir%' order by "sourceRef"`)
+  assert.deepEqual(expired.rows, [
+    { sourceRef: 'crash-expiring', available: 0, expired: 2 },
+    { sourceRef: 'expire-unreserved', available: 0, expired: 7 },
+  ])
+  const sums = await sql(`select count(*)::int as invalid from credit_lots
+    where granted <> available + reserved + frozen + spent + expired`)
+  assert.equal(sums.rows[0].invalid, 0)
+  await sql(`insert into model_rates (model, operation, version, "effectiveAt", "inputPerMillion", "outputPerMillion")
+      values ('chat', 'chat', 2, $1, 0, 0)`, [clock()])
+  const zeroId = randomUUID()
+  const zero = (await reserveFor(zeroId)).request
+  assert.equal(zero.budget, 0)
+  const replay = await reserveFor(zeroId)
+  assert.equal(replay.conflict, false)
+  assert.equal(replay.replay.id, zero.id)
+  assert.equal((await reserveFor(zeroId, { outputLimit: 3 })).conflict, true)
+  assert.equal((await finish(db, zero, clock)).state, 'released')
+  await call('/v1/auth/session', { method: 'DELETE', token, status: 204 })
+  assert.equal((await reserveFor(randomUUID())).error, 'session_invalid')
+}

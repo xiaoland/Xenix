@@ -175,15 +175,15 @@ def test_unsuccessful_fit_leaves_no_published_results_or_followup(
         task = ml.fit_with_evaluate(request)
     else:
         prepared, resume = Event(), Event()
-        finalize = tasks._finalize_training_task
+        prepare = tasks._results.prepare
 
         def pause_after_staging(*args, **kwargs):
-            result = finalize(*args, **kwargs)
+            result = prepare(*args, **kwargs)
             prepared.set()
             assert resume.wait(20)
             return result
 
-        monkeypatch.setattr(tasks, "_finalize_training_task", pause_after_staging)
+        monkeypatch.setattr(tasks._results, "prepare", pause_after_staging)
         task = ml.fit_with_evaluate(request)
         try:
             assert prepared.wait(20)
@@ -301,45 +301,7 @@ def test_public_cancel_stops_queued_and_legacy_ml_tasks(scheduled_clustering, st
         }
 
 
-def test_kmeans_service_fit_evaluate_assignment_and_apply_lineage(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    assert sha256(TRAIN_PATH.read_bytes()).hexdigest() == TRAIN_SHA256
-    assert sha256(APPLY_PATH.read_bytes()).hexdigest() == APPLY_SHA256
-    storage, datasets, tasks, ml = _services(monkeypatch, tmp_path)
-    training_dataset = _register_dataset(datasets, TRAIN_PATH)
-    apply_dataset = _register_dataset(
-        datasets,
-        APPLY_PATH,
-        project_id=training_dataset.project_id,
-    )
-    training_source_digest = sha256(Path(training_dataset.source_path).read_bytes()).hexdigest()
-    apply_source_digest = sha256(Path(apply_dataset.source_path).read_bytes()).hexdigest()
-
-    with storage.session_factory() as session:
-        conversation = ConversationThreadRow(title="Customer segments")
-        session.add(conversation)
-        session.commit()
-        origin = ExecutionOrigin(thread_id=conversation.id, explanation="Group customers by purchasing behavior to plan segment-specific campaigns.")
-    binding = _binding(ml, training_dataset.id, "clustering.kmeans")
-    completed_fit = _fit(
-        ml,
-        tasks,
-        binding_id=binding.id,
-        model_key="clustering.kmeans",
-        params={"n_clusters": 3, "n_init": 20, "max_iter": 300, "random_state": 42},
-        origin=origin,
-    )
-    fit_payload = completed_fit.result_payload or {}
-    assignment_dataset = datasets.get_dataset(fit_payload["result_dataset_id"])
-    assert assignment_dataset.derived_from_dataset_id == training_dataset.id
-    assert assignment_dataset.ml_task_id == completed_fit.id
-    assignment_frame = pl.read_parquet(assignment_dataset.source_path)
-    assert assignment_frame.height == 78
-    assert assignment_frame.columns[-1] == "cluster_id"
-    assert assignment_frame["cluster_id"].n_unique() == 3
-
+def _assert_published_clustering_evidence(completed_fit, ml, origin, tasks):
     fit_artifacts = tasks.list_ml_task_artifacts(completed_fit.id)
     training_report = next(
         artifact
@@ -379,6 +341,49 @@ def test_kmeans_service_fit_evaluate_assignment_and_apply_lineage(
     assert evaluation_report.ready_to_open is True
     assert evaluation_report.artifact_id
     assert Path(evaluation_report.absolute_path).is_file()
+    return trained_model
+
+
+def test_kmeans_service_fit_evaluate_assignment_and_apply_lineage(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    assert sha256(TRAIN_PATH.read_bytes()).hexdigest() == TRAIN_SHA256
+    assert sha256(APPLY_PATH.read_bytes()).hexdigest() == APPLY_SHA256
+    storage, datasets, tasks, ml = _services(monkeypatch, tmp_path)
+    training_dataset = _register_dataset(datasets, TRAIN_PATH)
+    apply_dataset = _register_dataset(
+        datasets,
+        APPLY_PATH,
+        project_id=training_dataset.project_id,
+    )
+    training_source_digest = sha256(Path(training_dataset.source_path).read_bytes()).hexdigest()
+    apply_source_digest = sha256(Path(apply_dataset.source_path).read_bytes()).hexdigest()
+
+    with storage.session_factory() as session:
+        conversation = ConversationThreadRow(title="Customer segments")
+        session.add(conversation)
+        session.commit()
+        origin = ExecutionOrigin(thread_id=conversation.id, explanation="Group customers by purchasing behavior to plan segment-specific campaigns.")
+    binding = _binding(ml, training_dataset.id, "clustering.kmeans")
+    completed_fit = _fit(
+        ml,
+        tasks,
+        binding_id=binding.id,
+        model_key="clustering.kmeans",
+        params={"n_clusters": 3, "n_init": 20, "max_iter": 300, "random_state": 42},
+        origin=origin,
+    )
+    fit_payload = completed_fit.result_payload or {}
+    assignment_dataset = datasets.get_dataset(fit_payload["result_dataset_id"])
+    assert assignment_dataset.derived_from_dataset_id == training_dataset.id
+    assert assignment_dataset.ml_task_id == completed_fit.id
+    assignment_frame = pl.read_parquet(assignment_dataset.source_path)
+    assert assignment_frame.height == 78
+    assert assignment_frame.columns[-1] == "cluster_id"
+    assert assignment_frame["cluster_id"].n_unique() == 3
+
+    trained_model = _assert_published_clustering_evidence(completed_fit, ml, origin, tasks)
 
     training_apply = ml.apply(
         ApplyWithFilesInput(

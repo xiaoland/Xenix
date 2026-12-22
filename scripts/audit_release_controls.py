@@ -69,6 +69,14 @@ def validate_controls(
     repository_environments: dict[str, Any],
 ) -> list[str]:
     failures: list[str] = []
+    failures.extend(_validate_main(rulesets))
+    failures.extend(_validate_release_tags(rulesets))
+    failures.extend(_validate_deployment_environment(environment, deployment_policies, repository_environments))
+    return failures
+
+
+def _validate_main(rulesets: list[dict[str, Any]]) -> list[str]:
+    failures: list[str] = []
     main_rules = _applicable_rules(
         rulesets,
         target="branch",
@@ -106,7 +114,11 @@ def validate_controls(
     }
     if "Native CI" not in status_contexts:
         failures.append("main does not require the stable 'Native CI' check")
+    return failures
 
+
+def _validate_release_tags(rulesets: list[dict[str, Any]]) -> list[str]:
+    failures: list[str] = []
     tag_rules = _applicable_rules(
         rulesets,
         target="tag",
@@ -126,7 +138,15 @@ def validate_controls(
     for required in {"deletion", "non_fast_forward"}:
         if required not in tag_types:
             failures.append(f"release tags are missing active {required!r} protection")
+    return failures
 
+
+def _validate_deployment_environment(
+    environment: dict[str, Any],
+    deployment_policies: dict[str, Any],
+    repository_environments: dict[str, Any],
+) -> list[str]:
+    failures: list[str] = []
     branch_policy = environment.get("deployment_branch_policy")
     protection_rules = environment.get("protection_rules")
     if (

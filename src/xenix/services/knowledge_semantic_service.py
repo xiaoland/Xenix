@@ -4,13 +4,14 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
 
 from ..exceptions import report_exception
 from .embedding_service import (
+    EmbeddingBatch,
     EmbeddingProfile,
     EmbeddingService,
     EmbeddingValidationError,
@@ -25,6 +26,7 @@ from .knowledge_storage_maintenance import (
     KnowledgeStorageMaintenance,
 )
 from .knowledge_vector_store import (
+    KnowledgeVectorGenerationState,
     KnowledgeVectorRecord,
     KnowledgeVectorStoreError,
     LanceKnowledgeVectorStore,
@@ -36,7 +38,7 @@ from .storage.knowledge_projection import (
 )
 from .storage.identity import reserve_ids
 from .storage.models import KnowledgeVectorGenerationRow
-from .storage.repositories.knowledge import KnowledgeRepository
+from .storage.repositories.knowledge_index import KnowledgeIndexRepository
 from .vector_runtime import VectorRuntimeUnavailable, ensure_vector_runtime
 
 LOGGER = logging.getLogger(__name__)
@@ -73,7 +75,7 @@ class KnowledgeSemanticService:
         self._session_factory = session_factory
         self._embedding_service = embedding_service
         self._vector_store = vector_store
-        self._repository = KnowledgeRepository()
+        self._repository = KnowledgeIndexRepository()
         self._storage_maintenance = KnowledgeStorageMaintenance(
             session_factory,
             vector_store=vector_store,
@@ -115,9 +117,7 @@ class KnowledgeSemanticService:
                 generation = self._usable_generation(
                     library_id=library_id,
                     profile_fingerprint=profile.profile_fingerprint,
-                    corpus_fingerprint=current_fingerprint,
-                    expected_unit_ids=identity.unit_ids,
-                    expected_unit_count=unit_count,
+                    identity=identity,
                 )
             except VectorRuntimeUnavailable:
                 runtime_unavailable = True
@@ -212,9 +212,7 @@ class KnowledgeSemanticService:
         generation = self._usable_generation(
             library_id=library_id,
             profile_fingerprint=operation.profile.profile_fingerprint,
-            corpus_fingerprint=identity.corpus_fingerprint,
-            expected_unit_ids=identity.unit_ids,
-            expected_unit_count=identity.unit_count,
+            identity=identity,
             for_search=True,
         )
         if generation is None:
@@ -299,7 +297,6 @@ class KnowledgeSemanticService:
             raise KnowledgeSemanticUnavailable()
         identity = snapshot.identity
         profile = operation.profile
-        current_fingerprint = identity.corpus_fingerprint
 
         def reusable_generation() -> KnowledgeVectorGenerationRow | None:
             if force:
@@ -307,9 +304,7 @@ class KnowledgeSemanticService:
             existing = self._usable_generation(
                 library_id=library_id,
                 profile_fingerprint=profile.profile_fingerprint,
-                corpus_fingerprint=current_fingerprint,
-                expected_unit_ids=identity.unit_ids,
-                expected_unit_count=identity.unit_count,
+                identity=identity,
             )
             if existing is not None:
                 with self._session_factory() as session:
@@ -324,57 +319,69 @@ class KnowledgeSemanticService:
         self._require_profile(document_batch.profile, profile)
         if len(document_batch.vectors) != identity.unit_count:
             raise KnowledgeSemanticIntegrityError()
-        dimensions = document_batch.dimensions
 
         with self._vector_store.lifecycle():
             # A concurrent rebuild may have completed during embedding.
             existing = reusable_generation()
             if existing is not None:
                 return existing
-            generation_id = reserve_ids(self._session_factory)[0]
-            relative_path = self._vector_store.write_generation(
-                generation_id=generation_id,
-                records=[
-                    KnowledgeVectorRecord(unit_id=unit.id, vector=vector)
-                    for unit, vector in zip(
-                        snapshot.units,
-                        document_batch.vectors,
-                        strict=True,
-                    )
-                ],
-                dimensions=dimensions,
+            return self._publish_generation(library_id, snapshot, profile, document_batch)
+
+    def _publish_generation(
+        self,
+        library_id: str,
+        snapshot: KnowledgeProjectionSnapshot,
+        profile: EmbeddingProfile,
+        document_batch: EmbeddingBatch,
+    ) -> KnowledgeVectorGenerationRow:
+        """在存储生命周期锁内写入并登记同一快照。仅在事务提交前失败时丢弃文件。"""
+        identity = snapshot.identity
+        current_fingerprint = identity.corpus_fingerprint
+        dimensions = document_batch.dimensions
+        generation_id = reserve_ids(self._session_factory)[0]
+        relative_path = self._vector_store.write_generation(
+            generation_id=generation_id,
+            records=[
+                KnowledgeVectorRecord(unit_id=unit.id, vector=vector)
+                for unit, vector in zip(
+                    snapshot.units,
+                    document_batch.vectors,
+                    strict=True,
+                )
+            ],
+            dimensions=dimensions,
+            corpus_fingerprint=current_fingerprint,
+            profile_fingerprint=profile.profile_fingerprint,
+        )
+
+        published = False
+        try:
+            row = KnowledgeVectorGenerationRow(
+                id=generation_id,
+                library_id=library_id,
                 corpus_fingerprint=current_fingerprint,
                 profile_fingerprint=profile.profile_fingerprint,
+                provider_key=profile.provider_key,
+                model=profile.model,
+                dimensions=dimensions,
+                distance_metric="cosine",
+                relative_path=relative_path,
+                unit_count=identity.unit_count,
+                corpus_fingerprint_schema=CORPUS_FINGERPRINT_SCHEMA,
             )
-
-            published = False
-            try:
-                row = KnowledgeVectorGenerationRow(
-                    id=generation_id,
-                    library_id=library_id,
-                    corpus_fingerprint=current_fingerprint,
-                    profile_fingerprint=profile.profile_fingerprint,
-                    provider_key=profile.provider_key,
-                    model=profile.model,
-                    dimensions=dimensions,
-                    distance_metric="cosine",
-                    relative_path=relative_path,
-                    unit_count=identity.unit_count,
-                    corpus_fingerprint_schema=CORPUS_FINGERPRINT_SCHEMA,
+            with self._session_factory() as session:
+                self._require_current_build(session, library_id, profile, identity)
+                self._repository.create_vector_generation(session, row)
+                session.commit()
+                published = True
+                session.refresh(row)
+                return row
+        finally:
+            if not published:
+                self._vector_store.discard_unpublished_generation(
+                    relative_path,
+                    expected_generation_id=generation_id,
                 )
-                with self._session_factory() as session:
-                    self._require_current_build(session, library_id, profile, identity)
-                    self._repository.create_vector_generation(session, row)
-                    session.commit()
-                    published = True
-                    session.refresh(row)
-                    return row
-            finally:
-                if not published:
-                    self._vector_store.discard_unpublished_generation(
-                        relative_path,
-                        expected_generation_id=generation_id,
-                    )
 
     def _require_current_build(
         self,
@@ -396,9 +403,7 @@ class KnowledgeSemanticService:
         *,
         library_id: str,
         profile_fingerprint: str,
-        corpus_fingerprint: str,
-        expected_unit_ids: Sequence[int],
-        expected_unit_count: int,
+        identity: KnowledgeProjectionIdentity,
         for_search: bool = False,
     ) -> KnowledgeVectorGenerationRow | None:
         with self._session_factory() as session:
@@ -406,13 +411,12 @@ class KnowledgeSemanticService:
                 session,
                 library_id=library_id,
                 profile_fingerprint=profile_fingerprint,
-                corpus_fingerprint=corpus_fingerprint,
+                corpus_fingerprint=identity.corpus_fingerprint,
             )
         for generation in generations:
             metadata_matches = (
-                generation.distance_metric == "cosine"
-                and generation.corpus_fingerprint_schema == CORPUS_FINGERPRINT_SCHEMA
-                and generation.unit_count == expected_unit_count
+                generation.corpus_fingerprint_schema == CORPUS_FINGERPRINT_SCHEMA
+                and generation.unit_count == identity.unit_count
             )
             if not metadata_matches:
                 continue
@@ -423,15 +427,8 @@ class KnowledgeSemanticService:
             )
             if for_search:
                 self._run_pending_maintenance()
-            if self._vector_store.generation_is_usable(
-                generation.relative_path,
-                expected_generation_id=generation.id,
-                expected_corpus_fingerprint=corpus_fingerprint,
-                expected_profile_fingerprint=profile_fingerprint,
-                expected_unit_ids=expected_unit_ids,
-                expected_count=expected_unit_count,
-                expected_dimensions=generation.dimensions,
-            ):
+            state = self._vector_store.inspect_generation(generation, expected_unit_ids=identity.unit_ids)
+            if state is KnowledgeVectorGenerationState.USABLE:
                 return generation
         return None
 

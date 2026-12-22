@@ -6,14 +6,13 @@ import sys
 from dataclasses import dataclass
 from typing import Literal
 
-from PySide6.QtCore import QEvent, QObject, QPropertyAnimation, QSize, Qt, QTimer
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QFrame,
-    QGraphicsOpacityEffect,
     QKeySequenceEdit,
     QLabel,
     QLineEdit,
@@ -21,7 +20,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QPushButton,
-    QScrollBar,
     QSpinBox,
     QStyledItemDelegate,
     QTableWidget,
@@ -30,67 +28,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from shiboken6 import isValid
 
 from ..resources import package_resource_path
-from .motion import ButtonFill, TabIndicator, duration, reveal, tween
+from .design_tokens import COLORS as COLORS
+from .design_tokens import GEOMETRY as GEOMETRY
+from .motion import ButtonFill, TabIndicator, reveal
+from .scrollbar_style import style_scrollbar as style_scrollbar
 
 
-@dataclass(frozen=True)
-class _Colors:
-    brand_orange: str = "#ED6609"
-    ink: str = "#262626"
-    muted: str = "#5F5F5F"
-    canvas: str = "#FAFAFA"
-    surface: str = "#FFFFFF"
-    chrome: str = "#EFEFEF"
-    sidebar: str = "#F2F2F2"
-    subtle: str = "#F4F4F4"
-    user_message: str = "#EFEFEF"
-    line: str = "#DFDFDF"
-    control_border: str = "#898989"
-    action: str = "#2C2C2C"
-    action_hover: str = "#434343"
-    action_pressed: str = "#1F1F1F"
-    on_action: str = "#FFFFFF"
-    selected: str = "#E3E3E3"
-    focus: str = "#696969"
-    link: str = "#454545"
-    button_neutral: str = "#EFEFEF"
-    button_neutral_hover: str = "#E7E7E7"
-    button_neutral_pressed: str = "#DFDFDF"
-    button_disabled_text: str = "#707070"
-    disabled: str = "#EEEEEE"
-    success: str = "#236045"
-    success_surface: str = "#E7F3EB"
-    info: str = "#34516F"
-    info_surface: str = "#E9F0F7"
-    warning: str = "#745314"
-    warning_surface: str = "#FBF2DB"
-    error: str = "#982F3B"
-    error_surface: str = "#FBECEF"
-
-
-@dataclass(frozen=True)
-class _Geometry:
-    micro_gap: int = 4
-    control_gap: int = 8
-    content_gap: int = 12
-    panel_padding: int = 16
-    window_padding: int = 24
-    control_radius: int = 6
-    panel_radius: int = 10
-    control_height: int = 34
-    icon_size: int = 16
-    sidebar_width: int = 232
-    sidebar_min_width: int = 216
-    sidebar_max_width: int = 440
-    conversation_width: int = 880
-    inspector_record_height: int = 54
-
-
-COLORS = _Colors()
-GEOMETRY = _Geometry()
 WINDOWS_UI_FAMILY = "Segoe UI"
 WINDOWS_CJK_FAMILY = "Microsoft YaHei UI"
 
@@ -314,111 +259,6 @@ def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
             background: {COLORS.selected};
             color: {COLORS.ink};
         }}
-    """)
-
-
-class _ScrollThumb(QObject):
-    def __init__(self, bar: QScrollBar) -> None:
-        super().__init__(bar)
-        self._bar = bar
-        self._effect = QGraphicsOpacityEffect(bar)
-        self._effect.setOpacity(0.0)
-        bar.setGraphicsEffect(self._effect)
-        self._fade = QPropertyAnimation(self._effect, b"opacity", self)
-        self._visible = False
-        self._hovering = False
-        self._timeout = QTimer(self)
-        self._timeout.setSingleShot(True)
-        self._timeout.setInterval(800)
-        self._timeout.timeout.connect(self._conceal_when_idle)
-        bar.valueChanged.connect(self._reveal)
-        bar.sliderReleased.connect(self._conceal_when_idle)
-        bar.installEventFilter(self)
-        bar.setStyleSheet(f"""
-            QScrollBar:vertical {{ background: transparent; width: 10px; border: 0; margin: 0; }}
-            QScrollBar:horizontal {{ background: transparent; height: 10px; border: 0; margin: 0; }}
-            QScrollBar::handle:vertical {{
-                background: {COLORS.control_border}; border: 2px solid transparent; border-radius: 5px; min-height: 24px;
-            }}
-            QScrollBar::handle:horizontal {{
-                background: {COLORS.control_border}; border: 2px solid transparent; border-radius: 5px; min-width: 24px;
-            }}
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
-        """)
-
-    def _set_visible(self, visible: bool) -> None:
-        if self._visible == visible:
-            return
-        self._visible = visible
-        target = float(visible)
-        ms = duration(self._bar, 80 if visible else 155)
-        if ms:
-            tween(self._fade, self._effect.opacity(), target, ms)
-        else:
-            self._fade.stop()
-            self._effect.setOpacity(target)
-
-    def _reveal(self, _value: int) -> None:
-        if self._bar.isVisible():
-            self._set_visible(True)
-            self._timeout.start()
-
-    def _conceal_when_idle(self) -> None:
-        if not self._hovering and not self._timeout.isActive() and not self._bar.isSliderDown():
-            self._set_visible(False)
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if isValid(self._bar) and isValid(self._timeout):
-            if event.type() == QEvent.Type.Enter:
-                self._hovering = True
-                self._set_visible(True)
-            elif event.type() == QEvent.Type.Leave:
-                self._hovering = False
-                self._conceal_when_idle()
-            elif event.type() == QEvent.Type.Hide:
-                self._hovering = False
-                self._timeout.stop()
-                self._fade.stop()
-                self._visible = False
-                self._effect.setOpacity(0.0)
-        return super().eventFilter(watched, event)
-
-
-def style_scrollbar(bar: QScrollBar, *, transient: bool = False) -> None:
-    if transient:
-        _ScrollThumb(bar)
-        return
-
-    up = package_resource_path("chevron-up.svg").as_posix()
-    down = package_resource_path("chevron-down.svg").as_posix()
-    bar.setStyleSheet(f"""
-        QScrollBar:vertical {{
-            background: transparent;
-            border: 0;
-            width: 14px;
-            margin: 14px 0;
-        }}
-        QScrollBar::handle:vertical {{
-            background: {COLORS.control_border};
-            border: 3px solid {COLORS.canvas};
-            border-radius: 6px;
-            min-height: 24px;
-        }}
-        QScrollBar::handle:vertical:hover {{ background: {COLORS.muted}; }}
-        QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {{
-            background: transparent;
-            height: 14px;
-            border: 0;
-            subcontrol-origin: margin;
-        }}
-        QScrollBar::sub-line:vertical {{ subcontrol-position: top; }}
-        QScrollBar::add-line:vertical {{ subcontrol-position: bottom; }}
-        QScrollBar::up-arrow:vertical {{ image: url("{up}"); }}
-        QScrollBar::down-arrow:vertical {{ image: url("{down}"); }}
-        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
     """)
 
 

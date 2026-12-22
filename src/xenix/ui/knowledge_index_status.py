@@ -6,9 +6,9 @@ from concurrent.futures import CancelledError, Future
 
 from PySide6.QtCore import QObject, Signal
 
-from ..services.knowledge_index_service import (
+from ..services.knowledge_indexes import (
     KnowledgeIndexOverview,
-    KnowledgeIndexService,
+    KnowledgeIndexRequests,
 )
 
 
@@ -27,7 +27,7 @@ class KnowledgeIndexStatusRequest(QObject):
         self._generation = generation
         self._future: Future[KnowledgeIndexOverview] | None = None
 
-    def start(self, service: KnowledgeIndexService) -> None:
+    def start(self, service: KnowledgeIndexRequests) -> None:
         if self._future is not None:
             raise RuntimeError("Knowledge index status request has already started.")
         future = service.request_status()

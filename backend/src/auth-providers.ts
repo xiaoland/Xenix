@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Config } from './config'
 import { loopback } from './config'
-import type { Clock } from './wallet'
+import type { Clock } from './clock'
 
 type Delivery = { subject: string; code: string; challengeId: string; expiresAt: Date }
 type DeliveryResult = 'accepted' | 'throttled' | 'unavailable' | 'rejected'

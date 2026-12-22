@@ -6,9 +6,9 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ...exceptions import report_exception
-from ...services.knowledge_index_service import (
+from ...services.knowledge_indexes import (
     KnowledgeIndexOverview,
-    KnowledgeIndexService,
+    KnowledgeIndexRequests,
 )
 from ..design import StatusTone, style_button, style_status, style_text
 from ..knowledge_index_status import KnowledgeIndexStatusRequest
@@ -21,7 +21,7 @@ class KnowledgeIndexStatus(QWidget):
 
     def __init__(
         self,
-        knowledge_index_service: KnowledgeIndexService | None,
+        knowledge_index_service: KnowledgeIndexRequests | None,
         parent: QWidget | None = None,
         *, managed_models: bool = False,
     ) -> None:

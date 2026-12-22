@@ -15,8 +15,7 @@ from sklearn.metrics import adjusted_rand_score, silhouette_score
 from xenix.services.ml.clustering_evidence import (
     ClusteringMetricUnavailableReason,
     ProfileValueSuppressionReason,
-    compute_null_baseline,
-    compute_quality,
+    PreparedClusterSpace,
 )
 from xenix.services.ml.models.clustering import (
     DBSCANClusteringService,
@@ -169,10 +168,11 @@ def test_quality_and_null_are_invariant_to_label_names() -> None:
         dtype=np.int64,
     )
 
-    original_quality = compute_quality(transformed, fitted.display_labels)
-    renamed_quality = compute_quality(transformed, renamed)
-    original_null = compute_null_baseline(transformed, fitted.display_labels, original_quality)
-    renamed_null = compute_null_baseline(transformed, renamed, renamed_quality)
+    space = PreparedClusterSpace(transformed)
+    original_quality = space.quality(fitted.display_labels)
+    renamed_quality = space.quality(renamed)
+    original_null = space.null_baseline(fitted.display_labels, original_quality)
+    renamed_null = space.null_baseline(renamed, renamed_quality)
 
     assert renamed_quality.silhouette == pytest.approx(original_quality.silhouette, abs=1e-12)
     assert renamed_quality.calinski_harabasz == pytest.approx(
@@ -252,9 +252,16 @@ def test_dbscan_reports_noise_and_rejects_apply_before_estimator_access() -> Non
 
 def test_typed_unavailable_reason_replaces_invalid_metric_values() -> None:
     matrix = np.asarray([[0.0], [1.0], [2.0]])
-    facts = compute_quality(matrix, np.asarray([1, 1, 1]))
+    facts = PreparedClusterSpace(matrix).quality(np.asarray([1, 1, 1]))
 
     assert facts.silhouette is None
     assert facts.calinski_harabasz is None
     assert facts.davies_bouldin is None
     assert facts.unavailable_reason is ClusteringMetricUnavailableReason.FEWER_THAN_TWO_CLUSTERS
+
+
+def test_cluster_space_rejects_invalid_matrices_before_any_refit() -> None:
+    with pytest.raises(ValueError, match="two-dimensional"):
+        PreparedClusterSpace(np.array([1, 2]))
+    with pytest.raises(ValueError, match="finite"):
+        PreparedClusterSpace(np.array([[1, np.nan]]))

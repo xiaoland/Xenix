@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Iterator
 from typing import Any
 
 import pandas as pd
@@ -33,21 +34,14 @@ _DEFAULT_WIDTH = 960
 _DEFAULT_HEIGHT = 540
 _MAX_RENDER_ROWS = 10_000
 _DATUM_FIELD_RE = re.compile(r"\bdatum(?:\[['\"]([^'\"]+)['\"]\]|\.([A-Za-z_][A-Za-z0-9_]*))")
+_COMPOSITIONS = ("layer", "hconcat", "vconcat", "concat")
 _STATIC_WARNING_KEYS = {"params"}
-
-
-def validate_spec_object(value: dict[str, Any] | None) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ValidationError("analysis.graph spec must be a Vega-Lite object.")
-    if not value:
-        raise ValidationError("analysis.graph spec cannot be empty.")
-    return value
 
 
 def graph_vegalite_dataset(
     paths: AppPaths,
     *,
-    user_spec: dict[str, Any],
+    user_spec: dict[str, object],
     frame: pd.DataFrame,
     dataset_name: str,
 ) -> GraphDatasetResult:
@@ -85,7 +79,7 @@ def graph_vegalite_dataset(
     )
 
 
-def _prepare_spec(user_spec: dict[str, Any], frame: pd.DataFrame, dataset_name: str) -> _PreparedSpec:
+def _prepare_spec(user_spec: dict[str, object], frame: pd.DataFrame, dataset_name: str) -> _PreparedSpec:
     _validate_visual_shape(user_spec)
     _validate_no_wordcloud_transform(user_spec)
     spec = copy.deepcopy(user_spec)
@@ -136,7 +130,7 @@ def _prepare_spec(user_spec: dict[str, Any], frame: pd.DataFrame, dataset_name: 
 def _validate_visual_shape(spec: dict[str, Any]) -> None:
     if "mark" in spec:
         return
-    for key in ("layer", "hconcat", "vconcat", "concat"):
+    for key in _COMPOSITIONS:
         value = spec.get(key)
         if isinstance(value, list) and value:
             return
@@ -146,28 +140,30 @@ def _validate_visual_shape(spec: dict[str, Any]) -> None:
     raise ValidationError("analysis.graph spec must include a Vega-Lite mark, layer, concat, facet, or repeat view.")
 
 
-def _validate_no_wordcloud_transform(spec: dict[str, Any]) -> None:
-    _validate_no_wordcloud_transform_value(spec)
+def _indexed_objects(value: object) -> Iterator[tuple[int, dict[str, object]]]:
+    """Keep original list positions in diagnostics for partially valid JSON."""
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            if isinstance(item, dict):
+                yield index, item
 
 
-def _validate_no_wordcloud_transform_value(value: Any) -> None:
+def _validate_no_wordcloud_transform(value: object) -> None:
     if isinstance(value, dict):
-        transforms = value.get("transform")
-        if isinstance(transforms, list):
-            for transform in transforms:
-                if isinstance(transform, dict) and transform.get("type") == "wordcloud":
-                    raise ValidationError(
-                        "analysis.graph Vega-Lite specs do not support wordcloud transforms. "
-                        "Use wordcloud_spec instead, and prepare the frequency table with data.query or data.transform first."
-                    )
+        for _, transform in _indexed_objects(value.get("transform")):
+            if transform.get("type") == "wordcloud":
+                raise ValidationError(
+                    "analysis.graph Vega-Lite specs do not support wordcloud transforms. "
+                    "Use wordcloud_spec instead, and prepare the frequency table with data.query or data.transform first."
+                )
         for child in value.values():
-            _validate_no_wordcloud_transform_value(child)
+            _validate_no_wordcloud_transform(child)
     elif isinstance(value, list):
         for child in value:
-            _validate_no_wordcloud_transform_value(child)
+            _validate_no_wordcloud_transform(child)
 
 
-def _validate_dataset_sources(spec: dict[str, Any], path: str = "spec") -> None:
+def _validate_dataset_sources(spec: dict[str, object], path: str = "spec") -> None:
     # Visit source-bearing Vega-Lite nodes, not arbitrary objects: a datum,
     # parameter or user metadata may legitimately contain a key named data.
     if "data" in spec and spec["data"] != {"name": "data"}:
@@ -181,27 +177,21 @@ def _validate_dataset_sources(spec: dict[str, Any], path: str = "spec") -> None:
             f"analysis.graph {path}.datasets conflicts with the selected Dataset. "
             'Xenix binds that Dataset as "data"; omit datasets.'
         )
-    for key in ("layer", "hconcat", "vconcat", "concat"):
-        children = spec.get(key)
-        if isinstance(children, list):
-            for index, child in enumerate(children):
-                if isinstance(child, dict):
-                    _validate_dataset_sources(child, f"{path}.{key}[{index}]")
+    for key in _COMPOSITIONS:
+        for index, child in _indexed_objects(spec.get(key)):
+            _validate_dataset_sources(child, f"{path}.{key}[{index}]")
     child_spec = spec.get("spec")
     if isinstance(child_spec, dict):
         _validate_dataset_sources(child_spec, f"{path}.spec")
-    transforms = spec.get("transform")
-    if isinstance(transforms, list):
-        for index, transform in enumerate(transforms):
-            if isinstance(transform, dict) and "lookup" in transform:
-                source = transform.get("from")
-                if isinstance(source, dict):
-                    _validate_dataset_sources(source, f"{path}.transform[{index}].from")
+    for index, transform in _indexed_objects(spec.get("transform")):
+        source = transform.get("from")
+        if "lookup" in transform and isinstance(source, dict):
+            _validate_dataset_sources(source, f"{path}.transform[{index}].from")
 
 
 # LLM-authored specs must stay local-only: reject every "url" key so rendering
 # cannot fetch remote data (SSRF / exfiltration via Vega-Lite url loading).
-def _validate_no_external_urls(value: Any, path: str = "spec") -> None:
+def _validate_no_external_urls(value: object, path: str = "spec") -> None:
     if isinstance(value, dict):
         for key, child in value.items():
             child_path = f"{path}.{key}"

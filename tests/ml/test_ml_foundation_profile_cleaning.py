@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import polars as pl
 
 from xenix.config import ensure_app_dirs, get_app_paths
-from xenix.services.agent.tools import build_agent_tools
+from xenix.services.agent.tools import ToolServices, build_agent_tools
 from xenix.services.llm.tool_registry import AgentToolRegistry
 from xenix.services.analysis_profile import AnalysisProfileService, ProfileDatasetInput
 from xenix.services.artifact_service import ArtifactService, build_artifact_uri
@@ -38,56 +38,17 @@ def _xtt_json_metadata(value: str, key: str):
     return json.loads(_xtt_metadata(value, key))
 
 
-def test_clean_room_profile_and_whole_dataset_cleaning_workflow(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    assert _sha256(FIXTURE_PATH) == FIXTURE_SHA256
-    source_bytes_hash = _sha256(FIXTURE_PATH)
-
-    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
-    paths = ensure_app_dirs(get_app_paths())
-    context = StorageBootstrapService().initialize(paths)
-    datasets = DatasetService(context.session_factory, paths)
-    artifacts = ArtifactService(context.session_factory)
-    source_dataset = datasets.register_dataset(
-        RegisterDatasetInput(
-            source_path=str(FIXTURE_PATH.resolve()),
-            name="Support quality clean-room",
-        )
-    )
-    materialized_source_hash = _sha256(Path(source_dataset.source_path))
-    profile_service = AnalysisProfileService(datasets)
-
-    source_profile = profile_service.profile_dataset(
-        ProfileDatasetInput(dataset_id=source_dataset.id)
-    )
-
-    assert source_profile.scope == "whole_dataset"
-    assert source_profile.basic.model_dump() == {
-        "row_count": 10,
-        "column_count": 7,
-        "exact_duplicate_row_count": 1,
-    }
-    source_fields = {field.name: field for field in source_profile.fields}
-    assert source_fields["ticket_id"].logical_type == "identifier"
-    assert source_fields["opened_on"].logical_type == "datetime"
-    assert source_fields["region"].logical_type == "categorical_text"
-    assert source_fields["revenue"].missing_count == 1
-    assert source_fields["region"].missing_count == 1
-    assert source_fields["converted"].logical_type == "binary"
-    assert next(
-        summary for summary in source_profile.numeric_summaries if summary.field_name == "revenue"
-    ).maximum == 5000
-
+def _invoke_whole_dataset_cleaning(artifacts, datasets, paths, source_dataset):
     inline_worker = InlinePreprocessingWorkerRunner()
     registrations = build_agent_tools(
-        paths=paths,
-        dataset_service=datasets,
-        data_cleaning_service=DataCleaningService(paths, worker_runner=inline_worker),
-        data_transform_service=Mock(),
-        ml_service=Mock(),
-        artifact_service=artifacts,
+        ToolServices(
+            paths=paths,
+            dataset_service=datasets,
+            data_cleaning_service=DataCleaningService(paths, worker_runner=inline_worker),
+            data_transform_service=Mock(),
+            ml_service=Mock(),
+            artifact_service=artifacts,
+        ),
         preprocessing_worker_runner=inline_worker,
     )
     tools = AgentToolRegistry(registrations)
@@ -127,7 +88,10 @@ def test_clean_room_profile_and_whole_dataset_cleaning_workflow(
             dataset_ids=(source_dataset.id,),
         ),
     )
+    return clean_outcome
 
+
+def _assert_cleaning_tool_receipt(clean_outcome, source_dataset):
     assert isinstance(clean_outcome.value, str)
     assert "Whole-Dataset cleaned result created" in clean_outcome.value
     assert "not holdout-safe learned model preparation" in clean_outcome.value
@@ -165,6 +129,9 @@ def test_clean_room_profile_and_whole_dataset_cleaning_workflow(
             "rows_removed": 1,
         }
     ]
+
+
+def _assert_published_cleaning_result(artifacts, clean_outcome, datasets, profile_service, source_dataset):
     derived_dataset_id = int(_xtt_metadata(clean_outcome.value, "dataset_id"))
     artifact_id = int(_xtt_metadata(clean_outcome.value, "artifact_id"))
     derived_dataset = datasets.get_dataset(derived_dataset_id)
@@ -217,6 +184,54 @@ def test_clean_room_profile_and_whole_dataset_cleaning_workflow(
     assert next(
         summary for summary in derived_profile.numeric_summaries if summary.field_name == "revenue"
     ).maximum == 5000
+
+
+def test_clean_room_profile_and_whole_dataset_cleaning_workflow(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    assert _sha256(FIXTURE_PATH) == FIXTURE_SHA256
+    source_bytes_hash = _sha256(FIXTURE_PATH)
+
+    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
+    paths = ensure_app_dirs(get_app_paths())
+    context = StorageBootstrapService().initialize(paths)
+    datasets = DatasetService(context.session_factory, paths)
+    artifacts = ArtifactService(context.session_factory)
+    source_dataset = datasets.register_dataset(
+        RegisterDatasetInput(
+            source_path=str(FIXTURE_PATH.resolve()),
+            name="Support quality clean-room",
+        )
+    )
+    materialized_source_hash = _sha256(Path(source_dataset.source_path))
+    profile_service = AnalysisProfileService(datasets)
+
+    source_profile = profile_service.profile_dataset(
+        ProfileDatasetInput(dataset_id=source_dataset.id)
+    )
+
+    assert source_profile.scope == "whole_dataset"
+    assert source_profile.basic.model_dump() == {
+        "row_count": 10,
+        "column_count": 7,
+        "exact_duplicate_row_count": 1,
+    }
+    source_fields = {field.name: field for field in source_profile.fields}
+    assert source_fields["ticket_id"].logical_type == "identifier"
+    assert source_fields["opened_on"].logical_type == "datetime"
+    assert source_fields["region"].logical_type == "categorical_text"
+    assert source_fields["revenue"].missing_count == 1
+    assert source_fields["region"].missing_count == 1
+    assert source_fields["converted"].logical_type == "binary"
+    assert next(
+        summary for summary in source_profile.numeric_summaries if summary.field_name == "revenue"
+    ).maximum == 5000
+
+    clean_outcome = _invoke_whole_dataset_cleaning(artifacts, datasets, paths, source_dataset)
+
+    _assert_cleaning_tool_receipt(clean_outcome, source_dataset)
+    _assert_published_cleaning_result(artifacts, clean_outcome, datasets, profile_service, source_dataset)
 
     assert _sha256(FIXTURE_PATH) == source_bytes_hash
     assert _sha256(Path(source_dataset.source_path)) == materialized_source_hash

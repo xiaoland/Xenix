@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-from ...services.agent.harness_service import MessageDraft
+from ...services.agent.contracts import MessageDraft
 from ..design import apply_theme, style_button, style_input, style_list
 from ..semantic_identity import identify
 

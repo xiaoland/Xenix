@@ -21,7 +21,7 @@ from xenix.services.artifact_service import ArtifactService
 from xenix.services.job_scheduler import JobScheduler
 from xenix.services.job_service import JobDomain, JobQueryService, JobStatus
 from xenix.services.knowledge_derivation_service import KnowledgeDerivationService
-from xenix.services.knowledge_import_service import KnowledgeImportService
+from xenix.services.knowledge_import_service import ImportExecution, KnowledgeImportService
 from xenix.services.knowledge_import_worker import (
     InlineKnowledgeImportWorkerRunner, LocalKnowledgeImportWorkerRunner, knowledge_import_worker_entry,
 )
@@ -120,11 +120,13 @@ def _runtime(paths, storage, *, spawned=False, automatic=True):
     derivation = KnowledgeDerivationService(paths=paths, session_factory=sessions, scheduler=scheduler)
     imports = KnowledgeImportService(
         paths=paths, session_factory=sessions, artifact_service=ArtifactService(sessions),
-        knowledge_repository=KnowledgeRepository(), scheduler=scheduler,
+        knowledge_repository=KnowledgeRepository(),
         canonical_ready_notifier=derivation.enqueue_generation,
-        worker_runner=(LocalKnowledgeImportWorkerRunner(entrypoint=_child_entry) if spawned else
-                       InlineKnowledgeImportWorkerRunner(paths, ocr_service=PaddleOcrService(deployment))),
-        automatic_ocr=deployment if automatic else None,
+        execution=ImportExecution(
+            scheduler=scheduler,
+            worker_runner=LocalKnowledgeImportWorkerRunner(entrypoint=_child_entry) if spawned else InlineKnowledgeImportWorkerRunner(paths, ocr_service=PaddleOcrService(deployment)),
+            automatic_ocr=deployment if automatic else None,
+        ),
     )
     scheduler.register_handler(KnowledgeImportHandler(imports))
     scheduler.register_handler(KnowledgeDerivationHandler(derivation))

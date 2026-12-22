@@ -13,21 +13,26 @@ from xenix.ui.job_center import JOB_PAGE_SIZE, JobCenterView
 
 
 class _FakeScheduler:
-    def __init__(self, *, can_cancel: bool = True) -> None:
+    def __init__(self, *, can_cancel: bool = True, can_retry: bool = False) -> None:
         self.can_cancel = can_cancel
-        self.cancelled: list[tuple[JobDomain, str]] = []
+        self.can_retry = can_retry
+        self.cancelled: list[tuple[JobDomain, int]] = []
 
-    def capabilities(self, domain: JobDomain, reference: str) -> JobCapabilities:
-        return JobCapabilities(can_cancel=self.can_cancel)
+    def capabilities(self, domain: JobDomain, reference: int) -> JobCapabilities:
+        return JobCapabilities(can_cancel=self.can_cancel, can_retry=self.can_retry)
 
-    def request_cancel(self, domain: JobDomain, reference: str) -> None:
+    def request_cancel(self, domain: JobDomain, reference: int) -> bool:
         self.cancelled.append((domain, reference))
+        return True
+
+    def request_retry(self, domain: JobDomain, reference: int) -> bool:
+        return self.can_retry
 
 
 def _job_item() -> JobItem:
     return JobItem(
-        reference="ml:ml-1",
-        raw_reference="ml-1",
+        reference="ml:1",
+        raw_reference=1,
         domain=JobDomain.ML,
         kind="fit",
         target="Quarterly sales",
@@ -77,12 +82,29 @@ def test_job_center_filters_status_domain_and_search_through_qt(qtbot, storage, 
         dialog._domain_filter.setCurrentIndex(0)
         qtbot.waitUntil(lambda: references() == {"ml:failed"})
         dialog.retranslate_ui()
-        qtbot.waitUntil(lambda: dialog._load is None)
+        qtbot.waitUntil(lambda: not dialog.loading)
         assert dialog._status_filter.currentData() == JobStatus.FAILED.value
         assert references() == {"ml:failed"}
         dialog._search.clear()
         dialog._status_filter.setCurrentIndex(0)
         qtbot.waitUntil(lambda: len(references()) == 6)
+    finally:
+        dialog.shutdown()
+
+
+def test_retry_waits_for_the_displayed_job_to_catch_up_with_the_scheduler(qtbot, storage):
+    scheduler = _FakeScheduler(can_cancel=False, can_retry=True)
+    dialog = JobCenterView(JobQueryService(storage.session_factory), scheduler=scheduler)
+    qtbot.addWidget(dialog)
+    try:
+        job = replace(_job_item(), status=JobStatus.RUNNING)
+        dialog._render_jobs([job])
+        dialog._open_details()
+        assert dialog._retry_button.isHidden()
+        assert dialog._cancel_button.isHidden()
+        dialog._render_jobs([replace(job, status=JobStatus.CANCELLED)])
+        assert not dialog._retry_button.isHidden()
+        assert dialog._retry_button.isEnabled()
     finally:
         dialog.shutdown()
 
@@ -98,7 +120,7 @@ def test_job_center_cancel_routes_to_scheduler(qtbot, storage) -> None:
 
         dialog._cancel_button.click()
 
-        assert scheduler.cancelled == [(JobDomain.ML, "ml-1")]
+        assert scheduler.cancelled == [(JobDomain.ML, 1)]
     finally:
         dialog.shutdown()
 
@@ -135,7 +157,7 @@ def test_task_without_output_has_no_output_action_after_refresh(qtbot, storage, 
         assert view._outputs_button.isHidden() and view._source.isHidden()
         view.refresh()
         assert view._outputs_button.isHidden()
-        qtbot.waitUntil(lambda: view._load is None and not view._details_read.busy and not view._outputs_read.busy)
+        qtbot.waitUntil(lambda: not view.loading)
         assert view._outputs_button.isHidden()
     finally:
         view.shutdown()

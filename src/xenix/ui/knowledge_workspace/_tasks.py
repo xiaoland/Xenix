@@ -13,59 +13,9 @@ if TYPE_CHECKING:
     from ...services.knowledge_document_lifecycle_service import (
         KnowledgeDocumentLifecycleService,
     )
-    from ...services.knowledge_task_query import KnowledgeTaskQueryService
-    from ...services.knowledge_workspace_service import KnowledgeWorkspaceService
 
 TASK_POLL_INTERVAL_MS = 500
 WORKSPACE_ACTIVE_POLL_INTERVAL_MS = 1_000
-
-
-class _WorkspaceLoadSignals(QObject):
-    finished = Signal(int, int, object)
-
-
-class _DocumentsLoadTask(QRunnable):
-    def __init__(
-        self,
-        service: KnowledgeWorkspaceService,
-        generation: int,
-        request_id: int,
-    ) -> None:
-        super().__init__()
-        self._service = service
-        self._generation = generation
-        self._request_id = request_id
-        self.signals = _WorkspaceLoadSignals()
-
-    def run(self) -> None:
-        try:
-            result: object = self._service.load_documents()
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Background read failed")
-            result = exc
-        self.signals.finished.emit(self._generation, self._request_id, result)
-
-
-class _StatusLoadTask(QRunnable):
-    def __init__(
-        self,
-        service: KnowledgeWorkspaceService,
-        generation: int,
-        request_id: int,
-    ) -> None:
-        super().__init__()
-        self._service = service
-        self._generation = generation
-        self._request_id = request_id
-        self.signals = _WorkspaceLoadSignals()
-
-    def run(self) -> None:
-        try:
-            result: object = self._service.load_status()
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Background read failed")
-            result = exc
-        self.signals.finished.emit(self._generation, self._request_id, result)
 
 
 class _DocumentRemovalSignals(QObject):
@@ -100,26 +50,6 @@ class _DocumentViewportState(StrEnum):
     READY = "ready"
     EMPTY = "empty"
     UNAVAILABLE = "unavailable"
-
-
-class _TaskListSignals(QObject):
-    finished = Signal(int, object)
-
-
-class _TaskListLoad(QRunnable):
-    def __init__(self, query: KnowledgeTaskQueryService, generation: int) -> None:
-        super().__init__()
-        self._query = query
-        self._generation = generation
-        self.signals = _TaskListSignals()
-
-    def run(self) -> None:
-        try:
-            tasks: object = self._query.list_tasks()
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Background read failed")
-            tasks = exc
-        self.signals.finished.emit(self._generation, tasks)
 
 
 class _KnowledgeFileDropAdapter(QObject):

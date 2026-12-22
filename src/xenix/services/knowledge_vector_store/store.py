@@ -5,6 +5,7 @@ import math
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from ...config import AppPaths
@@ -15,6 +16,7 @@ from ..storage.layout import (
     knowledge_staging_root,
 )
 from ..vector_runtime import VectorRuntimeUnavailable
+from . import lance_table
 from .contracts import (
     TABLE_NAME,
     TRASH_DIRECTORY_NAME,
@@ -35,15 +37,16 @@ from .filesystem import (
 from .manifest import (
     manifest_payload,
     read_manifest,
-    unit_ids_digest,
     validate_generation_id,
     validated_fingerprint,
     validated_positive_int,
     validated_records,
-    validated_unit_ids,
     validated_vector,
     write_manifest,
 )
+
+if TYPE_CHECKING:
+    from ..storage.models import KnowledgeVectorGenerationRow
 
 
 class LanceKnowledgeVectorStore:
@@ -103,19 +106,14 @@ class LanceKnowledgeVectorStore:
         try:
             assert_within(stage, self._staging_root)
             assert_within(final, self._indexes_root)
-            if (
-                stage.exists()
-                or is_link_like(stage)
-                or final.exists()
-                or is_link_like(final)
-            ):
+            if stage.exists() or is_link_like(stage) or final.exists() or is_link_like(final):
                 raise KnowledgeVectorStoreError()
             self._staging_root.mkdir(parents=True, exist_ok=True)
             self._indexes_root.mkdir(parents=True, exist_ok=True)
             self._validate_storage_topology()
             stage.mkdir(parents=False)
             stage_created = True
-            self._write_lance_table(stage, normalized, dimensions=dimensions)
+            lance_table.write_lance_table(stage, normalized, dimensions=dimensions)
             write_manifest(
                 stage,
                 generation_id=generation_id,
@@ -124,7 +122,7 @@ class LanceKnowledgeVectorStore:
                 dimensions=dimensions,
                 unit_ids=unit_ids,
             )
-            if not self._generation_matches(
+            if not lance_table.generation_matches(
                 stage,
                 expected_manifest=manifest_payload(
                     generation_id=generation_id,
@@ -149,69 +147,6 @@ class LanceKnowledgeVectorStore:
             raise KnowledgeVectorStoreError() from None
         return final.relative_to(self._knowledge_root).as_posix()
 
-    def generation_is_usable(
-        self,
-        relative_path: str,
-        *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_unit_ids: Sequence[int],
-        expected_count: int,
-        expected_dimensions: int,
-    ) -> bool:
-        with self.lifecycle():
-            return self._generation_is_usable(
-                relative_path,
-                expected_generation_id=expected_generation_id,
-                expected_corpus_fingerprint=expected_corpus_fingerprint,
-                expected_profile_fingerprint=expected_profile_fingerprint,
-                expected_unit_ids=expected_unit_ids,
-                expected_count=expected_count,
-                expected_dimensions=expected_dimensions,
-            )
-
-    def _generation_is_usable(
-        self,
-        relative_path: str,
-        *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_unit_ids: Sequence[int],
-        expected_count: int,
-        expected_dimensions: int,
-    ) -> bool:
-        try:
-            validate_generation_id(expected_generation_id)
-            expected_corpus_fingerprint = validated_fingerprint(expected_corpus_fingerprint)
-            expected_profile_fingerprint = validated_fingerprint(expected_profile_fingerprint)
-            expected_count = validated_positive_int(expected_count)
-            expected_dimensions = validated_positive_int(expected_dimensions)
-            unit_ids = validated_unit_ids(expected_unit_ids)
-            if len(unit_ids) != expected_count:
-                return False
-            expected_relative_path = f"indexes/{expected_generation_id}"
-            if relative_path != expected_relative_path:
-                return False
-            path = self._resolve_generation_path(relative_path)
-            return self._generation_matches(
-                path,
-                expected_manifest=manifest_payload(
-                    generation_id=expected_generation_id,
-                    corpus_fingerprint=expected_corpus_fingerprint,
-                    profile_fingerprint=expected_profile_fingerprint,
-                    dimensions=expected_dimensions,
-                    unit_ids=unit_ids,
-                ),
-                expected_unit_ids=unit_ids,
-            )
-        except VectorRuntimeUnavailable:
-            raise
-        except Exception as exc:
-            report_exception(exc)
-            return False
-
     def search(
         self,
         relative_path: str,
@@ -219,6 +154,7 @@ class LanceKnowledgeVectorStore:
         query_vector: Sequence[float],
         limit: int,
     ) -> list[int]:
+        """按余弦距离从一个完整代际取前 limit 个单元 ID。文档归属和融合由检索服务处理。"""
         with self.lifecycle():
             return self._search(
                 relative_path,
@@ -272,21 +208,21 @@ class LanceKnowledgeVectorStore:
 
     def inspect_generation(
         self,
-        relative_path: str,
+        generation: KnowledgeVectorGenerationRow,
         *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_count: int,
-        expected_dimensions: int,
+        expected_unit_ids: Sequence[int] | None = None,
     ) -> KnowledgeVectorGenerationState:
-        """Inspect one metadata-bound projection without trusting its stored path."""
+        """维护时核对发布记录、清单与表。用于检索时还必须匹配当前语料的完整有序单元 ID。
 
+        不信任记录中的路径。UNSAFE 表示无法确认归属，维护任务不得据此移除目录。
+        """
+        if generation.distance_metric != "cosine":
+            return KnowledgeVectorGenerationState.CORRUPT
         with self.lifecycle():
             try:
                 path = self._strict_generation_path(
-                    relative_path,
-                    expected_generation_id=expected_generation_id,
+                    generation.relative_path,
+                    expected_generation_id=generation.id,
                 )
             except KnowledgeVectorStoreError:
                 return KnowledgeVectorGenerationState.UNSAFE
@@ -297,24 +233,13 @@ class LanceKnowledgeVectorStore:
             if not path.is_dir():
                 return KnowledgeVectorGenerationState.CORRUPT
             try:
-                matches = self._generation_matches_metadata(
-                    path,
-                    expected_generation_id=expected_generation_id,
-                    expected_corpus_fingerprint=expected_corpus_fingerprint,
-                    expected_profile_fingerprint=expected_profile_fingerprint,
-                    expected_count=expected_count,
-                    expected_dimensions=expected_dimensions,
-                )
+                matches = lance_table.matches_publication(path, generation, expected_unit_ids)
             except VectorRuntimeUnavailable:
                 raise
             except Exception as exc:
                 report_exception(exc)
                 return KnowledgeVectorGenerationState.CORRUPT
-            return (
-                KnowledgeVectorGenerationState.USABLE
-                if matches
-                else KnowledgeVectorGenerationState.CORRUPT
-            )
+            return KnowledgeVectorGenerationState.USABLE if matches else KnowledgeVectorGenerationState.CORRUPT
 
     def list_definite_generation_paths(self) -> tuple[str, ...]:
         """List final directories whose bounded manifest proves vector provenance."""
@@ -338,7 +263,7 @@ class LanceKnowledgeVectorStore:
                     continue
                 try:
                     manifest = read_manifest(child)
-                except (KnowledgeVectorStoreError, OSError):
+                except KnowledgeVectorStoreError, OSError:
                     continue
                 if str(manifest["generation_id"]) == child.name:
                     entries.append(f"indexes/{child.name}")
@@ -404,10 +329,7 @@ class LanceKnowledgeVectorStore:
                 raise KnowledgeVectorStoreError() from exc
             tokens: list[str] = []
             for child in children:
-                if (
-                    not child.name.startswith(VECTOR_STAGE_PREFIX)
-                    or is_link_like(child)
-                ):
+                if not child.name.startswith(VECTOR_STAGE_PREFIX) or is_link_like(child):
                     continue
                 generation_id = child.name.removeprefix(VECTOR_STAGE_PREFIX)
                 try:
@@ -420,7 +342,7 @@ class LanceKnowledgeVectorStore:
                         kind="stage",
                         identity=generation_id,
                     )
-                except (KnowledgeVectorStoreError, OSError):
+                except KnowledgeVectorStoreError, OSError:
                     continue
                 tokens.append(token)
             return tuple(tokens)
@@ -432,14 +354,13 @@ class LanceKnowledgeVectorStore:
             try:
                 assert_within(self._trash_root, self._indexes_root)
                 children = tuple(self._trash_root.iterdir())
-            except (KnowledgeVectorStoreError, OSError):
+            except KnowledgeVectorStoreError, OSError:
                 return ()
             return tuple(
                 sorted(
                     child.name
                     for child in children
-                    if TRASH_TOKEN_PATTERN.fullmatch(child.name)
-                    and not is_link_like(child)
+                    if TRASH_TOKEN_PATTERN.fullmatch(child.name) and not is_link_like(child)
                 )
             )
 
@@ -458,161 +379,6 @@ class LanceKnowledgeVectorStore:
             except KnowledgeVectorStoreError:
                 return False
             return remove_path_with_retries(path, best_effort=True)
-
-    def _write_lance_table(
-        self,
-        path: Path,
-        records: Sequence[KnowledgeVectorRecord],
-        *,
-        dimensions: int,
-    ) -> None:
-        schema = None
-        payload = None
-        database = None
-        table = None
-        failed = False
-        try:
-            import lancedb
-            import pyarrow as pa
-
-            schema = pa.schema(
-                [
-                    pa.field("unit_id", pa.int64(), nullable=False),
-                    pa.field(
-                        "vector",
-                        pa.list_(pa.float32(), dimensions),
-                        nullable=False,
-                    ),
-                ]
-            )
-            payload = pa.Table.from_pylist(
-                [
-                    {"unit_id": record.unit_id, "vector": list(record.vector)}
-                    for record in records
-                ],
-                schema=schema,
-            )
-            database = lancedb.connect(str(path))
-            table = database.create_table(TABLE_NAME, data=payload, mode="create")
-            if table.count_rows() != len(records):
-                raise KnowledgeVectorStoreError()
-        except Exception as exc:
-            failed = True
-            discard_exception_traceback(exc)
-        finally:
-            table = None
-            database = None
-            payload = None
-            schema = None
-            gc.collect()
-        if failed:
-            raise KnowledgeVectorStoreError() from None
-
-    def _generation_matches(
-        self,
-        path: Path,
-        *,
-        expected_manifest: dict[str, object],
-        expected_unit_ids: Sequence[int],
-    ) -> bool:
-        if not path.is_dir():
-            return False
-        if read_manifest(path) != expected_manifest:
-            return False
-        return self._read_generation_unit_ids(
-            path,
-            expected_count=int(expected_manifest["unit_count"]),
-            expected_dimensions=int(expected_manifest["dimensions"]),
-        ) == list(expected_unit_ids)
-
-    def _generation_matches_metadata(
-        self,
-        path: Path,
-        *,
-        expected_generation_id: int,
-        expected_corpus_fingerprint: str,
-        expected_profile_fingerprint: str,
-        expected_count: int,
-        expected_dimensions: int,
-    ) -> bool:
-        validate_generation_id(expected_generation_id)
-        expected_corpus_fingerprint = validated_fingerprint(expected_corpus_fingerprint)
-        expected_profile_fingerprint = validated_fingerprint(expected_profile_fingerprint)
-        expected_count = validated_positive_int(expected_count)
-        expected_dimensions = validated_positive_int(expected_dimensions)
-        manifest = read_manifest(path)
-        if (
-            manifest["generation_id"] != expected_generation_id
-            or manifest["corpus_fingerprint"] != expected_corpus_fingerprint
-            or manifest["profile_fingerprint"] != expected_profile_fingerprint
-            or manifest["unit_count"] != expected_count
-            or manifest["dimensions"] != expected_dimensions
-        ):
-            return False
-        unit_ids = self._read_generation_unit_ids(
-            path,
-            expected_count=expected_count,
-            expected_dimensions=expected_dimensions,
-        )
-        return manifest["unit_ids_sha256"] == unit_ids_digest(unit_ids)
-
-    def _read_generation_unit_ids(
-        self,
-        path: Path,
-        *,
-        expected_count: int,
-        expected_dimensions: int,
-    ) -> list[int]:
-        database = None
-        table = None
-        schema = None
-        vector_type = None
-        query = None
-        payload = None
-        unit_id_column = None
-        failed = False
-        actual_unit_ids: list[int] = []
-        try:
-            import lancedb
-
-            database = lancedb.connect(str(path))
-            table = database.open_table(TABLE_NAME)
-            schema = table.schema
-            vector_type = schema.field("vector").type
-            if (
-                table.count_rows() != expected_count
-                or getattr(vector_type, "list_size", None) != expected_dimensions
-            ):
-                raise KnowledgeVectorStoreError()
-            else:
-                query = table.search()
-                query = query.select(["unit_id"])
-                query = query.limit(expected_count + 1)
-                payload = query.to_arrow()
-                unit_id_column = payload.column("unit_id")
-                actual_unit_ids = [int(value) for value in unit_id_column.to_pylist()]
-                if len(actual_unit_ids) != expected_count:
-                    raise KnowledgeVectorStoreError()
-                actual_unit_ids = validated_unit_ids(actual_unit_ids)
-        except ImportError as exc:
-            # LanceDB can lazily import an extension when opening the table.
-            # Its absence says nothing about the integrity of the stored bytes.
-            raise VectorRuntimeUnavailable() from exc
-        except Exception as exc:
-            failed = True
-            discard_exception_traceback(exc)
-        finally:
-            unit_id_column = None
-            payload = None
-            query = None
-            vector_type = None
-            schema = None
-            table = None
-            database = None
-            gc.collect()
-        if failed:
-            raise KnowledgeVectorStoreError() from None
-        return actual_unit_ids
 
     def _resolve_generation_path(self, value: str) -> Path:
         if type(value) is not str:
@@ -657,11 +423,7 @@ class LanceKnowledgeVectorStore:
                 ),
             )
             for path, expected in expected_roots:
-                if (
-                    is_link_like(path)
-                    or path.resolve() != expected
-                    or (path.exists() and not path.is_dir())
-                ):
+                if is_link_like(path) or path.resolve() != expected or (path.exists() and not path.is_dir()):
                     raise KnowledgeVectorStoreError()
         except KnowledgeVectorStoreError:
             raise

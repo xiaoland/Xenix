@@ -4,6 +4,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -20,6 +21,7 @@ from xenix.services.knowledge_service import (
     KnowledgeService,
 )
 from xenix.services.knowledge_task_query import KnowledgeTaskQueryService
+from xenix.services.knowledge_workspace_service import KnowledgeTaskActions
 from xenix.services.knowledge_vector_store import LanceKnowledgeVectorStore
 from xenix.services.storage.models import JobDomain
 from xenix.services.vector_runtime import VectorRuntimeUnavailable
@@ -155,7 +157,8 @@ def test_switching_accounts_during_download_never_bills_the_replacement_session(
         assert not backend.calls
 
 
-def test_download_progress_cancel_retry_and_reuse_after_activation(services, storage, monkeypatch):
+@pytest.mark.parametrize("cancel_via", ["scheduler", "workspace"])
+def test_download_progress_cancel_retry_and_reuse_after_activation(services, storage, monkeypatch, cancel_via):
     knowledge, semantic, embeddings = services
     seed_knowledge_text(knowledge, title="guide", text="umbrella restocking rule")
     generation = semantic.rebuild_generation()
@@ -202,7 +205,10 @@ def test_download_progress_cancel_retry_and_reuse_after_activation(services, sto
         (task,) = tasks.list_tasks()
         assert task.can_cancel and "50%" in task.target and "10.0 MB" in task.target
         assert scheduler.capabilities(JobDomain.KNOWLEDGE, task_id).can_cancel
-        scheduler.request_cancel(JobDomain.KNOWLEDGE, task_id)
+        if cancel_via == "workspace":
+            KnowledgeTaskActions(Mock(), Mock(), indexes).cancel(task)
+        else:
+            scheduler.request_cancel(JobDomain.KNOWLEDGE, task_id)
         release.set()
         assert scheduler.wait_idle(10)
         (task,) = tasks.list_tasks()

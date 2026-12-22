@@ -1,10 +1,18 @@
 from pathlib import Path
 
+import pytest
+
+from xenix.exceptions import ValidationError
 from xenix.services.analysis_graph import AnalysisGraphService, GraphDatasetInput
-from xenix.services.audit_contracts import AuditReference, AuditScope
+from xenix.services.audit_contracts import AuditReference, ThreadScope
 from xenix.services.audit_service import AuditQueryService
-from xenix.services.dataset_service import DatasetService, RegisterDatasetInput
-from xenix.services.preprocessing_worker import LocalPreprocessingWorkerRunner
+from xenix.services.dataset_contracts import (
+    DatasetDerivationInput, DatasetDerivationSourceInput, PublishDatasetInput, RegisterDatasetInput,
+)
+from xenix.services.dataset_export_service import DatasetExportService
+from xenix.services.dataset_publication import integrate_datasets
+from xenix.services.dataset_service import DatasetService
+from xenix.services.preprocessing_worker import InlinePreprocessingWorkerRunner, LocalPreprocessingWorkerRunner
 
 
 def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storage, app_paths, tmp_path):
@@ -12,9 +20,8 @@ def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storag
     source.write_text("region,sales\nnorth,12\nsouth,15\n")
     datasets = DatasetService(storage.session_factory, app_paths)
     imported = datasets.register_dataset(RegisterDatasetInput(source_path=str(source), name="Sales"))
-    result = LocalPreprocessingWorkerRunner().run(
-        "data.register_generated_dataset",
-        {
+    result = LocalPreprocessingWorkerRunner().publish(
+        PublishDatasetInput.model_validate({
             "output_path": str(source),
             "name": "Prepared sales",
             "summary": "Registered",
@@ -27,12 +34,12 @@ def test_spawned_dataset_registration_preserves_origin_inputs_and_effects(storag
                 "inputs": [{"dataset_id": imported.id, "alias": "sales"}],
             },
             "metadata_payload": {"cleaning_report": {"row_count_before": 2, "row_count_after": 2}},
-        },
+        }),
         paths=app_paths,
     )
     query = AuditQueryService(storage.session_factory)
-    ref = AuditReference(kind="dataset", id=result["dataset_id"])
-    assert [item.reference for item in query.list_outputs(AuditScope(thread_id=201))] == [ref]
+    ref = AuditReference(kind="dataset", id=result.dataset_id)
+    assert [item.reference for item in query.list_outputs(ThreadScope(201))] == [ref]
     detail = query.get_detail(ref)
     assert detail.inputs[0].reference.id == imported.id
     assert detail.inputs[0].role == "sales"
@@ -54,15 +61,38 @@ def test_rendered_chart_records_configuration_without_injected_rows(app_paths, t
                     "x": {"field": "region", "type": "nominal"},
                     "y": {"field": "sales", "type": "quantitative"},
                 },
-                "usermeta": {"note": "Keep this literal business label"},
+                "usermeta": {"data": "Keep this literal business label"},
             },
         )
     )
     assert Path(result.output_path).is_file()
     assert result.effective_parameters["mark"] == "bar"
-    assert result.effective_parameters["usermeta"]["note"] == "Keep this literal business label"
+    assert result.effective_parameters["usermeta"]["data"] == "Keep this literal business label"
     assert result.effective_parameters["data"] == {"name": "data"}
     assert "datasets" not in result.effective_parameters
+
+
+@pytest.mark.parametrize(
+    ("spec", "diagnostic"),
+    [
+        ({"layer": [{"mark": "bar"}, {"data": {"values": []}}]}, "spec.layer[1].data"),
+        ({"hconcat": [{"facet": "x", "spec": {"datasets": {"extra": []}}}]}, "spec.hconcat[0].spec.datasets"),
+        (
+            {"mark": "point", "transform": [{"filter": "true"}, {"lookup": "x", "from": {"data": {"name": "y"}}}]},
+            "spec.transform[1].from.data",
+        ),
+        ({"mark": "line", "usermeta": {"url": "https://example.com"}}, "spec.usermeta.url"),
+        ({"vconcat": [{"transform": [{"type": "wordcloud"}]}]}, "wordcloud_spec"),
+    ],
+)
+def test_chart_rejects_nested_sources_and_unsupported_transforms(app_paths, tmp_path, spec, diagnostic):
+    source = tmp_path / "data.csv"
+    source.write_text("x,y\n1,2\n")
+    with pytest.raises(ValidationError) as exc:
+        AnalysisGraphService(app_paths).graph_dataset(
+            GraphDatasetInput(source_path=str(source), dataset_name="Sales", spec=spec)
+        )
+    assert diagnostic in str(exc.value)
 
 
 def test_wordcloud_records_actual_options(app_paths, tmp_path):
@@ -84,7 +114,7 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
     from xenix.services.agent import AgentHarnessService, SubmitUserTurnInput
     from xenix.services.agent.audit_tools import register_audit_tools
     from xenix.services.agent.tool_catalog import AgentToolCatalog
-    from xenix.services.agent.tools import build_agent_tools
+    from xenix.services.agent.tools import ToolServices, build_agent_tools
     from xenix.services.artifact_service import ArtifactService
     from xenix.services.llm import AgentToolRegistry, LLMConversationService, ProviderResponse, ProviderToolCall
 
@@ -94,12 +124,14 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
     dataset = datasets.register_dataset(RegisterDatasetInput(source_path=str(source), name="Sales"))
     registry = AgentToolRegistry(paged_results_dir=tmp_path / "pages")
     for tool in build_agent_tools(
-        paths=app_paths,
-        dataset_service=datasets,
-        data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
-        data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
-        ml_service=SimpleNamespace(),  # type: ignore[arg-type]
-        artifact_service=ArtifactService(storage.session_factory),
+        ToolServices(
+            paths=app_paths,
+            dataset_service=datasets,
+            data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
+            ml_service=SimpleNamespace(),  # type: ignore[arg-type]
+            artifact_service=ArtifactService(storage.session_factory),
+        ),
         analysis_graph_service=AnalysisGraphService(app_paths),
     ):
         if tool.name == "analysis.graph":
@@ -145,3 +177,51 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
     assert detail.summary.rationale.startswith("Compare regional")
     assert detail.explanations[0].text.startswith("South has 15")
     assert detail.files[0].available
+
+
+def test_integrations_are_independent_and_failed_export_disposes_only_its_own_table(
+    storage, app_paths, tmp_path, monkeypatch,
+):
+    source = tmp_path / "regions.csv"
+    source.write_text("region,sales\nnorth,12\n")
+    datasets = DatasetService(storage.session_factory, app_paths)
+    original = datasets.register_dataset(RegisterDatasetInput(source_path=str(source), name="Sales"))
+    derivation = DatasetDerivationInput(
+        operation_name="data.integrate", inputs=[DatasetDerivationSourceInput(dataset_id=original.id)],
+    )
+    first = integrate_datasets(app_paths, datasets, derivation)
+    second = integrate_datasets(app_paths, datasets, derivation)
+    assert first != second and first.read_bytes() == second.read_bytes()
+    worker = InlinePreprocessingWorkerRunner()
+    request = PublishDatasetInput(output_path=first, name="Merged", summary="Integrated", derivation=derivation)
+    published = worker.publish(request, app_paths)
+    assert published.artifact_id and published.inspection["row_count"] == 1
+
+    def reject_export(*args, **kwargs):
+        raise OSError("export failed")
+
+    monkeypatch.setattr(DatasetExportService, "materialize_dataset_export_artifact", reject_export)
+    with pytest.raises(OSError, match="export failed"):
+        worker.publish(request.model_copy(update={"output_path": second}), app_paths)
+    assert {row.id for row in datasets.list_datasets()} == {original.id, published.dataset_id}
+
+
+def test_graph_and_tool_share_mode_and_wordcloud_validation() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from xenix.services.analysis_graph.contracts import GraphSpec
+
+    for invalid in (
+        {}, {"spec": {"mark": "line"}, "wordcloud_spec": {}},
+        {"wordcloud_spec": {"top_n": 81}}, {"wordcloud_spec": {"width": True}},
+        {"wordcloud_spec": {"word_field": "   "}}, {"wordcloud_spec": {"other": 1}},
+    ):
+        with pytest.raises(ValidationError):
+            GraphSpec.model_validate(invalid)
+        with pytest.raises(ValidationError):
+            GraphDatasetInput(source_path="terms.csv", dataset_name="terms", **invalid)
+    spec = GraphSpec.model_validate({"wordcloud_spec": {"word_field": " term "}})
+    bound = spec.for_dataset(source_path="terms.csv", dataset_name="terms")
+    assert bound.wordcloud_spec is spec.wordcloud_spec
+    assert bound.wordcloud_spec.word_field == "term"

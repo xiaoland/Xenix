@@ -6,11 +6,12 @@ from datetime import datetime
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, col, select
 
+from .audit_contracts import CatalogScope, JobScope, ThreadScope
+from .job_scheduler import JobActions, JobCapabilities
 from .job_status import knowledge_job_status, ml_job_status
 from .knowledge_ocr_preparation import OCR_ERRORS, KnowledgeOcrPreparation
 from .knowledge_task_query import KnowledgeTaskQueryService
 from .storage.models import ConversationThreadRow, DatasetRow, JobDomain, JobRow, JobStatus, MLTaskRow
-from .audit_contracts import AuditScope
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,10 @@ class JobItem:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     error_code: str | None = None
+
+    def available_actions(self, scheduler: JobActions) -> JobCapabilities:
+        """只展示调度器和当前列表快照均允许的操作，防止已更新的操作出现在旧详情上。"""
+        return scheduler.capabilities(self.domain, self.raw_reference).for_status(self.status)
 
     @property
     def active(self) -> bool:
@@ -59,12 +64,13 @@ class JobQueryService:
         status: JobStatus | str | None = None,
         search: str = "",
         limit: int = 200,
-        scope: AuditScope | None = None,
+        scope: JobScope = CatalogScope.ALL,
     ) -> list[JobItem]:
-        if scope is not None and not scope.all_threads and scope.thread_id is None:
+        """默认返回全局任务，含知识库和无来源记录。引用其他会话的成果不会转移发起任务。"""
+        if scope is CatalogScope.EMPTY:
             return []
         bounded_limit = max(1, int(limit))
-        thread_id = scope.thread_id if scope is not None and not scope.all_threads else None
+        thread_id = scope.thread_id if isinstance(scope, ThreadScope) else None
         jobs: list[JobItem] = []
         if thread_id is None and domain in {None, JobDomain.KNOWLEDGE}:
             jobs.extend(self._knowledge_jobs())
@@ -88,7 +94,7 @@ class JobQueryService:
         items = [
             JobItem(
                 reference=f"knowledge:{task.reference}",
-                raw_reference=(task.import_id if task.kind == "import" else task.owner_id),
+                raw_reference=task.job_reference,
                 domain=JobDomain.KNOWLEDGE,
                 kind=task.kind,
                 target=task.target,

@@ -47,9 +47,9 @@ def _runtime_artifact(directory: Path, catalog: dict, artifact_type: str) -> dic
     }
 
 
-def collect_artifacts(dist: Path) -> list[dict]:
-    artifacts = []
-    for path in sorted((dist / "velopack").glob("*")):
+def _desktop_artifacts(directory: Path) -> list[dict[str, object]]:
+    artifacts: list[dict[str, object]] = []
+    for path in sorted(directory.glob("*")):
         if path.is_file():
             artifact_type = "update_feed" if path.name in {
                 "assets.win-x64-stable.json",
@@ -65,6 +65,10 @@ def collect_artifacts(dist: Path) -> list[dict]:
                     "sha256": _sha256(path),
                 }
             )
+    return artifacts
+
+
+def _ocr_artifact(dist: Path) -> dict[str, object]:
     catalog_path = dist / "knowledge-ocr" / "runtime_catalog.json"
     if not catalog_path.is_file():
         raise RuntimeError("Knowledge OCR runtime catalog is missing from the release.")
@@ -79,8 +83,11 @@ def collect_artifacts(dist: Path) -> list[dict]:
         "model_pack_id",
     }:
         raise RuntimeError("Knowledge OCR runtime catalog shape is invalid.")
-    artifacts.append(_runtime_artifact(catalog_path.parent, catalog, "knowledge_ocr_runtime"))
+    return _runtime_artifact(catalog_path.parent, catalog, "knowledge_ocr_runtime")
 
+
+
+def _vector_artifact(dist: Path) -> dict[str, object]:
     vector_path = dist / "knowledge-vector" / "vector_catalog.json"
     embedded = dist / "xenix" / "_internal" / "xenix" / "resources" / vector_path.name
     if not vector_path.is_file() or not embedded.is_file():
@@ -98,8 +105,11 @@ def collect_artifacts(dist: Path) -> list[dict]:
         or vector["artifact_name"] != f"xenix-vector-{vector['artifact_sha256']}.zip"
     ):
         raise RuntimeError("Knowledge vector runtime catalog identity is invalid.")
-    artifacts.append(_runtime_artifact(vector_path.parent, vector, "knowledge_vector_runtime"))
-    return artifacts
+    return _runtime_artifact(vector_path.parent, vector, "knowledge_vector_runtime")
+
+
+def collect_artifacts(dist: Path) -> list[dict[str, object]]:
+    return [*_desktop_artifacts(dist / "velopack"), _ocr_artifact(dist), _vector_artifact(dist)]
 
 
 def write_manifest(root: Path, commit: str) -> Path:

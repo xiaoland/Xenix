@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from .ml.contracts import ForecastOptions
-from .ml.forecast_preparation import prepare_forecast_panel
+from .ml.forecast_preparation import ForecastColumns, prepare_forecast_panel
 from .ml.models.forecasting import (
     ForecastModelKey,
     apply_future_forecast,
@@ -40,9 +40,7 @@ def run_forecasting_packaged_smoke() -> None:
     )
     panel = prepare_forecast_panel(
         frame,
-        time_column="week",
-        target_column="orders",
-        group_column=None,
+        columns=ForecastColumns(time="week", target="orders", group=None),
         options=options,
         source_dataset_snapshot_digest="packaged-forecast-smoke",
     )

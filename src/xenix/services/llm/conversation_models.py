@@ -8,19 +8,22 @@ narrow canonical writer.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
-from ...exceptions import ValidationError
+from ...exceptions import NotFoundError, ValidationError
 from ...observability import LLMUsageAggregate
-from ..storage.models import ConversationMessageRow, ConversationThreadRow
+from ..storage.models import ConversationMessageKind, ConversationMessageRow, ConversationThreadRow, ConversationToolResultStatus
 from .messages import (
     CanonicalMessageBlock,
+    DatasetBlock,
     ProviderOutputItem,
+    blocks_from_payload,
     normalize_message_blocks,
 )
 from .providers import LLMRetryEvent
@@ -43,10 +46,48 @@ class CreateConversationThreadInput(SQLModel):
     selected_fq_model_key: str | None = None
 
 
+@dataclass(frozen=True)
+class ConfirmedEdit:
+    """仅在当前会话写事务内有效。删除目标及其后所有消息，在原位置插入一条新用户消息。"""
+
+    sequence_index: int
+    removed: list[ConversationMessageRow]
+    content_blocks: tuple[CanonicalMessageBlock, ...]
+
+
 class UserMessageReplacement(SQLModel):
+    """以新消息替换一条用户消息并截断其后的历史，数据集、成果和任务独立保留。
+
+    confirmed_following_ids 必须按顺序列出目标之后的所有已提交记录，包含工具调用和结果。
+    retained_dataset_ids 为 None 时保留全部原数据附件，空元组表示全部移除，指定编号按原顺序保留。
+    """
+
     message_id: int
     confirmed_following_ids: tuple[int, ...] = ()
     retained_dataset_ids: tuple[int, ...] | None = None
+
+    def prepare(
+        self, messages: list[ConversationMessageRow], new_blocks: tuple[CanonicalMessageBlock, ...],
+    ) -> ConfirmedEdit:
+        """写入前核对最新历史。目标消失时抛 NotFoundError，确认过期时以 conversation_edit_changed 拒绝。"""
+        for index, target in enumerate(messages):
+            if target.id == self.message_id and target.kind is ConversationMessageKind.USER:
+                removed = messages[index:]
+                break
+        else:
+            raise NotFoundError("The user message to edit was not found.")
+        if tuple(row.id for row in removed[1:]) != self.confirmed_following_ids:
+            raise ValidationError(
+                "The messages following this edit have changed.", error_code="conversation_edit_changed",
+            )
+        retained = tuple(
+            block for block in blocks_from_payload(target.content_payload)
+            if isinstance(block, DatasetBlock)
+            and (self.retained_dataset_ids is None or block.dataset_id in self.retained_dataset_ids)
+        )
+        if not new_blocks and not retained:
+            raise ValidationError("A conversation message needs text or at least one attachment.")
+        return ConfirmedEdit(index, removed, new_blocks + retained)
 
 
 class AppendUserMessageInput(SQLModel):
@@ -65,6 +106,16 @@ class ConversationSnapshot(SQLModel):
     thread: ConversationThreadRow
     messages: list[ConversationMessageRow] = Field(default_factory=list)
 
+    def successful_tool_arguments(self, tool_id: str) -> Iterator[dict[str, Any]]:
+        """按调用身份匹配成功结果。即使结果分页，原调用仍保留已通过校验的参数。"""
+        succeeded = {
+            row.tool_call_message_id for row in self.messages
+            if row.result_status is ConversationToolResultStatus.SUCCEEDED
+        }
+        for row in self.messages:
+            if row.tool_id == tool_id and row.id in succeeded and row.arguments_payload is not None:
+                yield row.arguments_payload
+
 
 @dataclass(frozen=True)
 class ConversationUsageOverview:
@@ -78,6 +129,8 @@ class ConversationUsageOverview:
 
 @dataclass(frozen=True)
 class SubmissionClaim:
+    """认领期间同一会话只接纳一次追加。existing_message_id 表示原提交已经落库。"""
+
     thread_id: int | None
     expected_frontier_id: int | None
     client_submission_id: str
@@ -87,15 +140,17 @@ class SubmissionClaim:
 
 @dataclass(frozen=True)
 class PendingSampling:
+    """只有同批工具结果齐备后才能提交快照。pending_message_id 在提交或取消后失效。"""
+
     pending_message_id: int
     thread_id: int
-    staged_calls: tuple[StagedToolCall, ...] = ()
+    tool_count: int = 0
     has_assistant_output: bool = False
 
 
 @dataclass(frozen=True)
 class ConversationLiveEvent:
-    kind: str
+    kind: Literal["sampling_started", "retry", "tool_progress"]
     pending_message_id: int
     retry: LLMRetryEvent | None = None
     staged_call_id: int | None = None
@@ -113,9 +168,10 @@ class ThreadPausedError(ValidationError):
 
 @dataclass
 class _ThreadControl:
-    """Process-local pause state; never persisted as Conversation state."""
+    """Pause and admission for one thread, protected by ConversationRuntime.pending_lock."""
 
     paused: bool = False
+    submission: SubmissionClaim | None = None
 
 
 @dataclass

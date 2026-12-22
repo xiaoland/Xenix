@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 
 @dataclass(frozen=True)
@@ -11,16 +10,6 @@ class ToolPresentation:
     success_summary: str
     failure_action: str
     cancellation_summary: str
-
-    def summary_for(self, status: Any) -> str:
-        status_value = getattr(status, "value", status)
-        if status_value == "failed":
-            return f"Failed to {self.failure_action}"
-        if status_value == "cancelled":
-            return self.cancellation_summary
-        if status_value in {"requested", "running"}:
-            return self.pending_summary
-        return self.success_summary
 
 
 DEFAULT_TOOL_PRESENTATION = ToolPresentation(

@@ -3,110 +3,32 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
 from functools import partial
-from io import BytesIO
 from uuid import uuid4
 
-import segno
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from ..consumer import AccountSession, ConsumerSession
 from ..consumer_api import models
 from ..consumer_api import operations as api
-from .consumer_auth import ConsumerAuth, ReauthScope, account_error, identity_icon, identity_label
-from .design import COLORS, ButtonRole, TextRole, apply_theme, style_button, style_scrollbar, style_text
+from .consumer_account_widgets import (
+    CENTER, DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET,
+    _button, _center, _details, _label, _price,
+)
+from .consumer_account_ledger import render_entries, render_usage, render_wallet
+from .consumer_account_security import render_devices, render_methods, render_security
+from .consumer_account_shop import order_status, quote_terms, render_orders, render_payment_code, render_store
+from .consumer_auth import ConsumerAuth, ReauthScope, account_error
+from .design import COLORS, apply_theme, style_scrollbar
 from .dialogs import confirm_action
 from .icons import icon, wechat_icon
 from .motion import reveal
-from .semantic_identity import identify, identify_repeated_item
-
-WALLET, STORE, ORDERS, USAGE, SECURITY, METHODS, DEVICES, ENTRIES = range(8)
-CENTER = Qt.AlignmentFlag.AlignHCenter
-
-
-def _time(value: str) -> str:
-    return datetime.fromisoformat(value).astimezone().strftime("%Y-%m-%d %H:%M")
-
-
-def _price(quote: models.QuoteResponse) -> str:
-    return f"¥{quote.amount // 100:,}.{quote.amount % 100:02d}"
-
-
-def _label(text: str, role: TextRole = "body") -> QLabel:
-    label = QLabel()
-    label.setTextFormat(Qt.TextFormat.PlainText)
-    label.setWordWrap(True)
-    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    style_text(label, role)
-    label.setText(text)
-    return label
-
-
-def _center(text: str, role: TextRole = "body") -> QLabel:
-    label = _label(text, role)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    return label
-
-
-def _button(text: str, action: Callable[[], None] | None, role: ButtonRole = "secondary") -> QPushButton:
-    button = QPushButton(text)
-    button.setAutoDefault(False)
-    style_button(button, role)
-    if action is not None:
-        button.clicked.connect(lambda: action())
-    return button
-
-
-def _row(title: str, value: str, action: Callable[[], None] | None, caption: str = "") -> QPushButton:
-    button = _button("", action, "quiet")
-    button.setAccessibleName(" · ".join(filter(None, (title, caption, value))))
-    button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    line = QHBoxLayout(button)
-    line.setContentsMargins(8, 9, 8, 9)
-    copy = QVBoxLayout()
-    copy.setSpacing(3)
-    copy.addWidget(_label(title))
-    if caption:
-        copy.addWidget(_label(caption, "caption"))
-    line.addLayout(copy, 1)
-    if value:
-        amount = _label(value, "heading")
-        amount.setWordWrap(False)
-        line.addWidget(amount)
-    arrow = QLabel()
-    arrow.setPixmap(icon("ph.caret-right").pixmap(14))
-    if action is None:
-        button.toggled.connect(lambda opened: arrow.setPixmap(icon("ph.caret-down" if opened else "ph.caret-right").pixmap(14)))
-    line.addWidget(arrow)
-    for label in button.findChildren(QLabel):
-        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-    button.setMinimumHeight(max(48, line.sizeHint().height()))
-    return button
-
-
-def _separator() -> QFrame:
-    line = QFrame()
-    line.setFixedHeight(1)
-    line.setStyleSheet(f"background: {COLORS.line}")
-    return line
-
-
-def _details(layout: QVBoxLayout, button: QPushButton, text: str) -> None:
-    detail = _label(text, "caption")
-    detail.hide()
-    button.setCheckable(True)
-    button.toggled.connect(detail.setVisible)
-    button.toggled.connect(lambda expanded: reveal(detail) if expanded else None)
-    layout.addWidget(button)
-    layout.addWidget(detail)
-
+from .semantic_identity import identify
 
 class ConsumerAccountButton(QPushButton):
     """Keep account identity out of the shared workbench title bar."""
@@ -419,18 +341,7 @@ class ConsumerAccountDialog(QDialog):
         if self.order:
             self._render_order(layout, self.order, purchase_complete)
         elif self.loaded == self.page:
-            if home and self.wallet:
-                self._render_wallet(layout, me, self.wallet)
-            elif self.page == STORE:
-                self._render_store(layout)
-            elif self.page == ORDERS:
-                self._render_orders(layout)
-            elif self.page == USAGE:
-                self._render_usage(layout)
-            elif self.page == ENTRIES:
-                self._render_entries(layout, me)
-            else:
-                self._render_security(layout)
+            self._render_loaded_page(layout, me)
             if self.next_cursor:
                 more = _button(self.tr("Load more"), partial(self._page, self.next_cursor), "quiet")
                 layout.addWidget(identify(more, "account.more"))
@@ -449,127 +360,23 @@ class ConsumerAccountDialog(QDialog):
                 self._displayed = displayed
                 reveal(self.view.viewport())
 
-    def _render_wallet(self, layout: QVBoxLayout, me: models.MeResponse, wallet: models.WalletResponse) -> None:
-        layout.addStretch()
-        layout.addWidget(_center(self.tr("Available credits"), "caption"))
-        amount = identify(_center(f"{wallet.available:,}", "title"), "account.balance")
-        font = amount.font()
-        font.setPointSizeF(27)
-        amount.setFont(font)
-        layout.addWidget(amount)
-        if wallet.nextExpiryAt:
-            expiry = self.tr("Next expiry {date}").format(date=_time(wallet.nextExpiryAt))
-            layout.addWidget(_center(expiry, "caption"))
-        if not me.chat:
-            layout.addWidget(_center(self.tr("Xenix AI is unavailable."), "caption"))
-        layout.addSpacing(10)
-        shop = _button(self.tr("Buy credits"), partial(self._open, STORE), "primary")
-        shop.setMinimumWidth(146)
-        layout.addWidget(identify(shop, "account.store"), 0, CENTER)
-        layout.addStretch()
-        layout.addWidget(_separator())
-        links = QHBoxLayout()
-        for page, label, glyph, role in (
-            (USAGE, self.tr("Usage"), "ph.chart-bar", "account.usage"),
-            (ORDERS, self.tr("Orders"), "ph.receipt", "account.orders"),
-        ):
-            link = _button(label, partial(self._open, page), "quiet")
-            link.setIcon(icon(glyph))
-            links.addWidget(identify(link, role), 1)
-        layout.addLayout(links)
-
-    def _render_entries(self, layout: QVBoxLayout, me: models.MeResponse) -> None:
-        if self.wallet:
-            buckets = self.wallet.buckets
-            breakdown = [
-                self.tr("Free {n}").format(n=f"{buckets.free:,}") if buckets.free else "",
-                self.tr("Purchased {n}").format(n=f"{buckets.purchase:,}") if buckets.purchase else "",
-                self.tr("Plan {n}").format(n=f"{buckets.subscription:,}") if buckets.subscription else "",
-                self.tr("Opening balance {n}").format(n=f"{buckets.opening:,}") if buckets.opening else "",
-            ]
-            if any(breakdown):
-                layout.addWidget(_label("   ·   ".join(filter(None, breakdown)), "caption"))
-        for period in me.planPeriods or []:
-            layout.addWidget(_label(f"{period.name}    {_time(period.startsAt)} – {_time(period.endsAt)}", "caption"))
-        actions = {
-            "grant": self.tr("Granted"), "reserve": self.tr("Reserved"), "settle": self.tr("Charged"),
-            "release": self.tr("Released"), "expire": self.tr("Expired"), "opening": self.tr("Opening balance"),
-            "legacy": self.tr("Previous record"), "refund_freeze": self.tr("Held for refund"),
-            "refund_release": self.tr("Refund hold released"), "refund_revoke": self.tr("Refunded"),
-            "merge_revoke": self.tr("Removed on merge"),
-        }
-        if not self.entries:
-            layout.addWidget(_label(self.tr("No credit history yet."), "caption"))
-            return
-        holds = []
-        for entry in self.entries:
-            order_id = entry.source.reference if entry.source and entry.source.type == "order" else None
-            reference = entry.requestId or order_id or entry.reference
-            if entry.action in {"reserve", "release", "refund_freeze", "refund_release"}:
-                holds.append(f"{_time(entry.createdAt)}    {actions[entry.action]}    {abs(entry.amount):,}\n{reference}")
-                continue
-            row = _row(actions[entry.action], f"{entry.amount:+,}", None, _time(entry.createdAt))
-            _details(layout, identify(row, "account.entry"), self.tr("Reference") + "  " + reference)
-        if holds:
-            button = identify(_button(self.tr("Temporary holds"), None, "quiet"), "account.holds")
-            explanation = self.tr("Holds and releases only affect available credits. See Usage for actual AI charges.")
-            _details(layout, button, explanation + "\n\n" + "\n\n".join(holds))
-
-    def _render_usage(self, layout: QVBoxLayout) -> None:
-        groups: dict[tuple[str, str], list[models.AiRequestResponse]] = {}
-        for usage in self.usage:
-            if usage.state == "settled" and usage.charged:
-                key = (_time(usage.acceptedAt)[:10], usage.operation)
-                groups.setdefault(key, []).append(usage)
-        if not groups:
-            layout.addWidget(_label(self.tr("No charges on this page."), "caption"))
-        day = ""
-        for (date, operation), items in groups.items():
-            if date != day:
-                day = date
-                partial_day = self.next_cursor and date == _time(self.usage[-1].acceptedAt)[:10]
-                layout.addWidget(_label(day + (" · " + self.tr("Partial day") if partial_day else ""), "caption"))
-            title = self.tr("Chat") if operation == "chat" else self.tr("Embedding")
-            charge = sum(item.charged for item in items)
-            row = _row(self.tr("{name} × {n}").format(name=title, n=len(items)), f"−{charge:,}", None)
-            rows = []
-            for item in items:
-                tokens = " / ".join(str(n) if n is not None else "–" for n in (item.inputTokens, item.outputTokens))
-                status = self.tr("Interrupted") + "    " if item.outcome == "interrupted" else ""
-                rows.append(
-                    f"{_time(item.acceptedAt)[11:]}    −{item.charged:,}    " + status + self.tr("Tokens in / out") + "  " + tokens
-                    + "\n" + self.tr("Request ID   {id}").format(id=item.requestId)
-                )
-            _details(layout, identify(row, "account.usage-group"), "\n\n".join(rows))
-
-    def _terms(self, quote: models.QuoteResponse) -> str:
-        if quote.kind == "plan":
-            return self.tr("{days}-day plan, renew manually").format(days=quote.validDays)
-        if quote.validDays:
-            return self.tr("Credit pack, valid for {days} days").format(days=quote.validDays)
-        return self.tr("Credit pack, no expiry")
-
-    def _render_store(self, layout: QVBoxLayout) -> None:
-        if not self.quotes:
-            layout.addWidget(_label(self.tr("No offers are available.")))
-            return
-        payment = QHBoxLayout()
-        mark = QLabel()
-        mark.setPixmap(self.payment_mark.pixmap())
-        payment.addWidget(mark)
-        payment.addWidget(_label(self.tr("Pay with WeChat"), "caption"), 1)
-        layout.addLayout(payment)
-        for quote in self.quotes:
-            quantity = self.tr("{credits} credits").format(credits=f"{quote.credits:,}")
-            title = f"{quote.name} · {quantity}"
-            if quote.quoteId in self.session.checkout_keys:
-                title = self.tr("Retry order") + " · " + title
-            buy = _row(title, _price(quote), partial(self._buy, quote), self._terms(quote))
-            layout.addWidget(identify_repeated_item(buy, role="account.buy", item_reference=quote.quoteId))
-        if self.session.active and self.session.active.account.planPeriods and any(q.kind == "plan" for q in self.quotes):
-            layout.addWidget(_label(self.tr(
-                "Renewals start after the current period. Credits become available when the new period starts."
-            ), "caption"))
+    def _render_loaded_page(self, layout: QVBoxLayout, me: models.MeResponse) -> None:
+        if self.page == WALLET and self.wallet:
+            render_wallet(layout, me, self.wallet, self._open)
+        elif self.page == STORE:
+            render_store(layout, self.quotes, self.session, self.payment_mark.pixmap(), self._buy)
+        elif self.page == ORDERS:
+            render_orders(layout, self.orders, self._open_order)
+        elif self.page == USAGE:
+            render_usage(layout, self.usage, self.next_cursor)
+        elif self.page == ENTRIES:
+            render_entries(layout, me, self.wallet, self.entries)
+        elif self.page == SECURITY:
+            render_security(layout, self._open, self._sign_out)
+        elif self.page == METHODS:
+            render_methods(layout, self.identities, me.id, self.devicePixelRatioF(), self._verify, self._bind)
+        elif self.page == DEVICES:
+            render_devices(layout, self.sessions, self._verify)
 
     def _buy(self, quote: models.QuoteResponse) -> None:
         key = self.session.checkout_keys.setdefault(quote.quoteId, str(uuid4()))
@@ -584,23 +391,8 @@ class ConsumerAccountDialog(QDialog):
             body={"quoteId": quote.quoteId, "channel": "wechat"}, idempotency_key=key,
         ), created)
 
-    def _status(self, order: models.OrderResponse) -> str:
-        return {
-            "pending_payment": self.tr("Awaiting payment"), "closing": self.tr("Closing"),
-            "closed": self.tr("Closed"), "paid": self.tr("Paid, applying credits"),
-            "fulfilled": self.tr("Credits added") if order.quote.kind == "pack" else self.tr("Plan purchased"), "refund_pending": self.tr("Refund in progress"),
-            "refunded": self.tr("Refunded"),
-        }[order.status]
-
-    def _render_orders(self, layout: QVBoxLayout) -> None:
-        if not self.orders:
-            layout.addWidget(_label(self.tr("No orders yet.")))
-            return
-        for order in self.orders:
-            summary = _time(order.createdAt) + " · " + self._status(order)
-            open_order = partial(self._request, api.get_order(id=order.id), self._order_received)
-            row = _row(order.quote.name, _price(order.quote), open_order, summary)
-            layout.addWidget(identify_repeated_item(row, role="account.view-order", item_reference=order.id))
+    def _open_order(self, order_id: str) -> None:
+        self._request(api.get_order(id=order_id), self._order_received)
 
     def _order_received(self, order: models.OrderResponse) -> None:
         previous = self.order
@@ -657,35 +449,13 @@ class ConsumerAccountDialog(QDialog):
         if not pending and self.page == STORE:
             summary += " · " + _price(quote)
         if pending and (self.page == ORDERS or quote.validDays):
-            summary += " · " + self._terms(quote)
+            summary += " · " + quote_terms(quote)
         layout.addWidget(_center(summary))
         if pending:
             layout.addWidget(_center(_price(quote), "title"))
-            remaining = (datetime.fromisoformat(order.expiresAt) - datetime.now(UTC)).total_seconds()
-            if remaining <= 0:
-                layout.addWidget(_label(self.tr("Payment code expired. Checking the order status…")))
-            elif order.payment is None:
-                layout.addWidget(_label(self.tr("Preparing payment code…")))
-            else:
-                try:
-                    qr = segno.make_qr(order.payment.codeUrl)
-                except segno.DataOverflowError:
-                    layout.addWidget(_label(account_error("invalid_response")))
-                else:
-                    image = BytesIO()
-                    qr.save(image, kind="png", scale=max(1, 166 // qr.symbol_size()[0]))
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(image.getvalue())
-                    code = identify(QLabel(), "account.payment-qr")
-                    code.setPixmap(pixmap)
-                    code.setAccessibleName(self.tr("WeChat payment code"))
-                    layout.addWidget(code, 0, Qt.AlignmentFlag.AlignHCenter)
-                    expires = datetime.fromisoformat(order.expiresAt).astimezone()
-                    deadline = expires.strftime("%H:%M" if expires.date() == datetime.now().date() else "%Y-%m-%d %H:%M")
-                    hint = _label(self.tr("Scan with WeChat before {time}").format(time=deadline), "caption")
-                    hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                    layout.addWidget(hint)
-                    self._expiry.start(min(2_147_483_647, int(remaining * 1000) + 1))
+            expiry_ms = render_payment_code(layout, order)
+            if expiry_ms is not None:
+                self._expiry.start(expiry_ms)
             layout.addStretch()
             actions = QHBoxLayout()
             cancel = _button(self.tr("Cancel order"), self._close_order, "destructive")
@@ -695,13 +465,13 @@ class ConsumerAccountDialog(QDialog):
             actions.addWidget(identify(later, "account.orders"))
             layout.addLayout(actions)
             return
-        status = identify(_center(self._status(order), "title"), "account.order-status")
+        status = identify(_center(order_status(order), "title"), "account.order-status")
         layout.addWidget(status)
         if self.wallet and order.status in ("fulfilled", "refunded", "refund_pending"):
             available = self.tr("{n} credits available").format(n=f"{self.wallet.available:,}")
             layout.addWidget(_center(available, "caption"))
         if self.page == ORDERS:
-            layout.addWidget(_center(_price(quote) + "  ·  " + self._terms(quote)))
+            layout.addWidget(_center(_price(quote) + "  ·  " + quote_terms(quote)))
             reference = _button(self.tr("Order ID"), None, "quiet")
             _details(layout, reference, order.id)
         if complete:
@@ -731,74 +501,3 @@ class ConsumerAccountDialog(QDialog):
             destructive=True, cancel_button=True,
         ):
             self.session.sign_out()
-
-    def _render_security(self, layout: QVBoxLayout) -> None:
-        if self.page == SECURITY:
-            methods = _row(self.tr("Sign-in methods"), "", partial(self._open, METHODS))
-            devices = _row(self.tr("Signed-in sessions"), "", partial(self._open, DEVICES))
-            layout.addWidget(identify(methods, "account.methods"))
-            layout.addWidget(identify(devices, "account.devices"))
-            layout.addStretch(2)
-            layout.addWidget(_separator())
-            signout = _button(self.tr("Sign out"), self._sign_out, "destructive")
-            layout.addWidget(identify(signout, "account.sign-out"))
-        elif self.page == METHODS:
-            self._render_methods(layout)
-        else:
-            self._render_devices(layout)
-
-    def _render_methods(self, layout: QVBoxLayout) -> None:
-        methods = QGridLayout()
-        methods.setColumnStretch(2, 1)
-        for row, identity in enumerate(self.identities):
-            mark = QLabel()
-            mark.setPixmap(identity_icon(identity.kind).pixmap(QSize(21, 21), self.devicePixelRatioF()))
-            methods.addWidget(mark, row, 0)
-            if identity.kind == "wechat":
-                methods.addWidget(_label(identity_label(identity)), row, 1, 1, 2)
-            else:
-                kind = self.tr("Email") if identity.kind == "email" else self.tr("Phone")
-                methods.addWidget(_label(kind), row, 1)
-                methods.addWidget(_label(identity.label), row, 2)
-
-            def describe_unlink(target: models.IdentityResponse = identity) -> str:
-                return self.tr("Verify to unlink {identity}.").format(identity=identity_label(target))
-
-            unlink = _button(self.tr("Unlink"), partial(self._verify,
-                {"action": "unlink_identity", "targetId": identity.id}, describe_unlink,
-            ), "destructive")
-            unlink.setEnabled(len(self.identities) > 1)
-            if not unlink.isEnabled():
-                unlink.setToolTip(account_error("last_identity"))
-            methods.addWidget(identify(unlink, "account.unlink"), row, 3)
-        layout.addLayout(methods)
-        layout.addWidget(identify(_button(self.tr("Link method"), self._bind), "account.bind"))
-        if self.session.active:
-            reference = _button(self.tr("Account ID"), None, "quiet")
-            _details(layout, reference, self.session.active.account.id)
-
-    def _render_devices(self, layout: QVBoxLayout) -> None:
-        for session in self.sessions:
-            row = QHBoxLayout()
-            if session.current:
-                row.addWidget(_label(self.tr("This computer")), 1)
-                expiry = _label(self.tr("Expires {time}").format(time=_time(session.expiresAt)), "caption")
-                expiry.setWordWrap(False)
-                row.addWidget(expiry)
-            else:
-                row.addWidget(_label(self.tr("Signed in {time}").format(time=_time(session.createdAt))), 1)
-
-                def describe_revoke(at: str = session.createdAt) -> str:
-                    return self.tr("Verify to revoke the session started {time}.").format(time=_time(at))
-
-                revoke = _button(self.tr("Revoke"), partial(self._verify,
-                    {"action": "revoke_session", "targetId": session.id}, describe_revoke,
-                ), "destructive")
-                row.addWidget(identify(revoke, "account.revoke"))
-            layout.addLayout(row)
-        if not any(not device.current for device in self.sessions):
-            return
-        all_sessions = _button(self.tr("Sign out everywhere"), lambda: self._verify(
-            {"action": "revoke_all_sessions"}, lambda: self.tr("Verify to end all sessions, including this one."),
-        ), "destructive")
-        layout.addWidget(identify(all_sessions, "account.revoke-all"), 0, Qt.AlignmentFlag.AlignRight)

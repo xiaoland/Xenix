@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tomllib
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -30,13 +31,20 @@ def archive(commit: str, destination: Path, paths: list[str] | None = None) -> N
     )
 
 
+@dataclass(frozen=True)
+class PythonArchives:
+    """Offline builds may only install locked archives already in this directory."""
+
+    directory: Path
+    offline: bool
+
+
 def install_windows_dependencies(
     *,
     stage: Path,
     run: Callable[..., None],
     groups: list[str],
-    packages: Path,
-    offline: bool,
+    archives: PythonArchives,
 ) -> str:
     """Install only the selected Git revision's hashed Windows dependencies."""
     pdm = shutil.which("pdm")
@@ -60,12 +68,13 @@ def install_windows_dependencies(
     backend.write_text(setuptools + "\n", encoding="utf-8")
 
     pip = [python, "-m", "pip", "--isolated", "--disable-pip-version-check", "--no-input"]
+    packages = archives.directory
     packages.mkdir(parents=True, exist_ok=True)
     warm = any(packages.iterdir())
     for manifest in (backend, requirements):
         locked = ["--require-hashes", "--no-deps", "--no-build-isolation", "-r", str(manifest)]
         install = [*pip, "install", "--no-cache-dir", "--no-compile", "--no-index", "--find-links", str(packages), *locked]
-        if offline:
+        if archives.offline:
             run(*install)
             continue
         if warm:
@@ -85,7 +94,7 @@ def install_windows_dependencies(
 
 def build_windows(
     *, edition: str, release: dict, commit: str, temporary: Path, output: Path, ocr: Path | None,
-    packages: Path, offline: bool,
+    archives: PythonArchives,
 ) -> None:
     if sys.platform != "win32":
         raise SystemExit("The desktop editions build on Windows.")
@@ -118,7 +127,7 @@ def build_windows(
         subprocess.run(command, cwd=stage, env=environment, check=True)
 
     python = install_windows_dependencies(
-        stage=stage, run=run, groups=target["dependency_groups"], packages=packages, offline=offline,
+        stage=stage, run=run, groups=target["dependency_groups"], archives=archives,
     )
     run("dotnet", "tool", "restore")
     bundle_root = stage / "dist" / "bundle"
@@ -203,8 +212,11 @@ def main() -> None:
             ocr = args.ocr_dir or (existing_ocr if existing_ocr.exists() else None)
             build_windows(
                 edition=args.edition, release=release, commit=commit, temporary=temporary,
-                output=artifacts, ocr=ocr, packages=(args.python_packages or ROOT / "build/edition-packages").resolve(),
-                offline=args.offline_python,
+                output=artifacts, ocr=ocr,
+                archives=PythonArchives(
+                    directory=(args.python_packages or ROOT / "build/edition-packages").resolve(),
+                    offline=args.offline_python,
+                ),
             )
         else:
             manifest["image"] = build_container(

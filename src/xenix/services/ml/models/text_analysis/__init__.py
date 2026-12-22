@@ -12,7 +12,6 @@ from .discovery import (
     MultilingualTextSimilarityService,
     MultilingualTextTopicModelingParams,
     MultilingualTextTopicModelingService,
-    _TextDiscoveryParams,
 )
 
 __all__ = [
@@ -25,5 +24,4 @@ __all__ = [
     "MultilingualTextSimilarityService",
     "MultilingualTextTopicModelingParams",
     "MultilingualTextTopicModelingService",
-    "_TextDiscoveryParams",
 ]

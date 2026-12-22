@@ -362,3 +362,53 @@ def test_operation_order_changes_the_imputation_authority_set(
     }
     assert result.report["validation_rules"][0]["violations"] == 2
     assert result.report["rows_removed"] == 3
+
+
+def test_all_advertised_cleaning_steps_execute_from_the_same_catalog(app_paths, tmp_path):
+    from xenix.services.cleaning.catalog import Columns
+    from xenix.services.data_cleaning import OPERATIONS, cleaning_operation_metadata
+
+    source = tmp_path / "numbers.csv"
+    source.write_text('values\n1\n1\n3\n""\n', encoding="utf-8")
+    options = {
+        "missing.fill_constant": {"value": 0},
+        "missing.drop_high_missing_columns": {"threshold": 0.5},
+        "type.convert": {"target_type": "text"},
+        "text.map_values": {"value_map": {"1": "one"}},
+        "validation.min": {"value": 2},
+        "validation.max": {"value": 4},
+        "validation.regex": {"value": "^[13]$"},
+        "validation.allowed_values": {"values": [1, 3]},
+    }
+    metadata = cleaning_operation_metadata()
+    advertised = {item["operation"] for group in metadata["groups"] for item in group["operations"]}
+    assert advertised == OPERATIONS.keys()
+    service = DataCleaningService(app_paths, worker_runner=InlinePreprocessingWorkerRunner())
+    for name, definition in OPERATIONS.items():
+        params = options.get(name, {}).copy()
+        if definition.columns is Columns.ONE:
+            params["column_index"] = 0
+        elif definition.columns is Columns.MANY:
+            params["column_names"] = ["values"]
+        result = service.clean_dataset(CleanDatasetInput(
+            source_path=str(source), name=name, operations=[CleanOperation(operation=name, params=params)],
+        ))
+        assert result.report["row_count_before"] == 4
+        assert not result.report["no_op"]
+        key = "validation_rules" if name.startswith("validation.") else "operations"
+        assert [step["operation"] for step in result.report[key]] == [name]
+        assert type(result).model_validate_json(result.model_dump_json()) == result
+        assert Path(result.output_path).is_file()
+
+
+@pytest.mark.parametrize(("operation", "params"), [
+    ("missing.fill_constant", {}),
+    ("missing.drop_high_missing_columns", {"threshold": 1.1}),
+    ("validation.min", {"value": "bad"}),
+    ("encoding.one_hot", {"max_categories": True}),
+    ("scaling.minmax", {"feature_range": [3, 2]}),
+])
+def test_cleaning_options_reject_missing_and_invalid_parameters(operation, params):
+    step = CleanOperation(operation=operation, params=params)
+    with pytest.raises(ValidationError, match=f"{operation}.params"):
+        step.definition().parse_options(step.params)

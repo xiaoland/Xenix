@@ -33,8 +33,7 @@ def windows_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             stage=stage,
             run=run,
             groups=["desktop", "desktop-build"],
-            packages=packages,
-            offline=offline,
+            archives=build_edition.PythonArchives(packages, offline=offline),
         )
 
     return install, commands, packages

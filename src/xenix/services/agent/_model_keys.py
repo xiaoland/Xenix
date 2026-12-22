@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Iterable
+from typing import Literal
 
 from ...exceptions import ValidationError
 from ..ml.registry import get_model_catalog_entry, list_model_catalog, list_model_keys
 from ..ml.types import EvaluationKind, ModelCatalogEntry, ModelTaskKind
 
+
+type _MappingField = Literal["params_by_model", "param_grids_by_model", "explanations_by_model"]
 
 _MODEL_ALIAS_SUFFIXES = {
     "classification",
@@ -24,102 +27,34 @@ _MODEL_KEY_ALIAS_OVERRIDES = {
 }
 
 
-def model_catalog_payload(
-    entry: ModelCatalogEntry,
-    *,
-    detail_query: bool,
-    include_param_schema: bool,
-    include_param_grid_schema: bool,
-) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "model_key": entry.model_key,
-        "display_name": entry.display_name,
-        "description": entry.guidance,
-        "problem_kind": entry.problem_kind.value if entry.problem_kind is not None else None,
-        "evaluation_kind": entry.evaluation_kind.value,
-        "model_family": entry.model_family.value,
-        "model_task_kind": entry.model_task_kind.value,
-        "family": entry.family,
-        "recommendation_tier": entry.recommendation_tier,
-        "supports_fit": entry.supports_fit,
-        "supports_evaluation": entry.supports_evaluation,
-        "supports_apply": entry.supports_apply,
-        "apply_mode": entry.apply_mode.value,
-        "supports_hyperparameter_tuning": entry.supports_hyperparameter_tuning,
-    }
-    if detail_query:
-        payload.update(
-            {
-                "summary_metric_name": entry.summary_metric_name,
-                "requires_target": entry.requires_target,
-                "train_role_schema": entry.train_role_schema.model_dump(mode="json"),
-                "apply_role_schema": entry.apply_role_schema.model_dump(mode="json"),
-                "result_contract": entry.result_contract.model_dump(mode="json"),
-            }
-        )
-    if include_param_schema:
-        payload["param_schema"] = entry.param_schema
-    if include_param_grid_schema:
-        payload["param_grid_schema"] = entry.param_grid_schema
-    return payload
-
-
-def normalize_model_mapping(
-    raw_mapping: Any,
-    aliases: dict[str, str],
-    *,
-    field_name: str,
-    require_hyperparameter_tuning: bool = False,
-) -> dict[str, Any]:
-    if raw_mapping is None:
-        return {}
-    if not isinstance(raw_mapping, dict):
-        raise ValidationError(f"{field_name} must be an object keyed by model key.")
-    normalized: dict[str, Any] = {}
-    failures: list[str] = []
-    for raw_key, value in raw_mapping.items():
-        model_key = canonical_model_key(str(raw_key), aliases)
-        if model_key is None:
-            failures.append(str(raw_key))
-            continue
-        if model_key in normalized:
-            raise ValidationError(f"{field_name} assigns multiple entries to {model_key}. Use one key per model.")
-        if value is None:
-            value = {}
-        if not isinstance(value, dict):
-            failures.append(f"{raw_key} must map to an object")
-            continue
-        if require_hyperparameter_tuning:
-            catalog = get_model_catalog_entry(model_key)
-            if not catalog.supports_hyperparameter_tuning:
-                failures.append(f"{raw_key} lacks hyperparameter_tuning support")
-                continue
-        normalized[model_key] = value
-    if failures:
-        raise ValidationError(model_key_error_message(field_name, failures))
+def normalize_model_mapping[Value](
+    values: dict[str, Value], aliases: dict[str, str], *, field_name: _MappingField,
+) -> dict[str, Value]:
+    """Reject two aliases assigning different settings or rationales to the same model."""
+    keys = normalize_model_keys(values, aliases, field_name=field_name)
+    normalized: dict[str, Value] = {}
+    for key, value in zip(keys, values.values(), strict=True):
+        if key in normalized:
+            if field_name == "explanations_by_model":
+                raise ValidationError("Explain each selected model once; aliases must not duplicate a model.")
+            raise ValidationError(f"{field_name} assigns multiple entries to {key}. Use one key per model.")
+        normalized[key] = value
     return normalized
 
 
 def normalize_model_keys(
-    raw_keys: list[str],
-    aliases: dict[str, str],
-    *,
-    field_name: str,
-    require_hyperparameter_tuning: bool = False,
+    raw_keys: Iterable[str], aliases: dict[str, str], *, field_name: _MappingField | Literal["models", "model_key"],
 ) -> list[str]:
+    """Preserve order and duplicates so callers can apply their own collision rules."""
     normalized: list[str] = []
     failures: list[str] = []
     for raw_key in raw_keys:
         model_key = canonical_model_key(raw_key, aliases)
         if model_key is None:
             failures.append(raw_key)
-            continue
-        if require_hyperparameter_tuning:
-            catalog = get_model_catalog_entry(model_key)
-            if not catalog.supports_hyperparameter_tuning:
-                failures.append(f"{raw_key} lacks hyperparameter_tuning support")
-                continue
-        if model_key not in normalized:
+        elif field_name == "param_grids_by_model" and not get_model_catalog_entry(model_key).supports_hyperparameter_tuning:
+            failures.append(f"{raw_key} lacks hyperparameter_tuning support")
+        else:
             normalized.append(model_key)
     if failures:
         raise ValidationError(model_key_error_message(field_name, failures))
@@ -218,21 +153,4 @@ def model_key_error_message(field_name: str, failures: list[str]) -> str:
     )
 
 
-def slug(value: str) -> str:
-    normalized = "".join(char.lower() if char.isalnum() else "-" for char in value).strip("-")
-    return normalized or "dataset"
-
-
-__all__ = [
-    "build_model_key_aliases",
-    "canonical_model_key",
-    "model_alias_priority",
-    "model_catalog_payload",
-    "model_entry_alias_tokens",
-    "model_key_alias_tokens",
-    "model_key_error_message",
-    "normalize_model_keys",
-    "normalize_model_mapping",
-    "slug",
-    "strip_model_alias_suffix",
-]
+__all__ = ["build_model_key_aliases", "normalize_model_keys", "normalize_model_mapping"]

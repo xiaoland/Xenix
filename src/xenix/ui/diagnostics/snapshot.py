@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import QObject, QRect, QSize
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QLayout, QLayoutItem, QWidget
 from shiboken6 import isValid
 
 from ..semantic_identity import item_reference
@@ -29,63 +29,111 @@ def capture_ui_snapshot(root: QObject) -> UiTreeArtifact:
     if not isValid(root):
         raise ValueError("Cannot capture a deleted Qt object")
 
-    references: dict[int, str] = {}
-    emitted = [0]
-    ownership = _capture_ownership(root, references, emitted, depth=0)
+    traversal = _SnapshotTraversal()
+    ownership = traversal.ownership(root, depth=0)
     root_layout = root if isinstance(root, QLayout) else root.layout() if isinstance(root, QWidget) else None
-    layout = (
-        _capture_layout(root_layout, references, set(), emitted, depth=0)
-        if root_layout is not None
-        else None
-    )
-    return {
-        "schema_version": UI_ARTIFACT_SCHEMA_VERSION,
-        "ownership": ownership,
-        "layout": layout,
-    }
+    layout = None
+    if root_layout is not None:
+        if traversal.full:
+            ownership["truncated"] = True
+        else:
+            layout = traversal.layout(root_layout, depth=0)
+    return {"schema_version": UI_ARTIFACT_SCHEMA_VERSION, "ownership": ownership, "layout": layout}
 
 
-def _capture_ownership(
-    obj: QObject,
-    references: dict[int, str],
-    emitted: list[int],
-    *,
-    depth: int,
-) -> OwnershipNode:
-    emitted[0] += 1
-    node_id = references.setdefault(id(obj), f"o{len(references)}")
-    node: OwnershipNode = {
-        "node_id": node_id,
-        "class_name": type(obj).__name__,
-        "object_name": _safe_identity(obj.objectName()),
-        "semantic_id": _safe_identity(obj.accessibleIdentifier()) if isinstance(obj, QWidget) else "",
-        "children": [],
-    }
-    if isinstance(obj, QWidget):
-        reference = item_reference(obj)
-        if reference is not None:
-            node["item_reference"] = reference
-        node["widget"] = _capture_widget(obj)
-    if isinstance(obj, QLayout):
-        node["layout"] = _capture_layout_properties(obj)
-    children = [
-        child
-        for child in obj.children()
-        if isinstance(child, (QWidget, QLayout)) and isValid(child)
-    ]
-    if depth >= MAX_UI_SNAPSHOT_DEPTH or emitted[0] >= MAX_UI_SNAPSHOT_NODES:
-        node["truncated"] = bool(children)
+class _SnapshotTraversal:
+    """One identity map and node budget for the ownership tree and the layout tree, including spacers."""
+
+    def __init__(self) -> None:
+        self._references: dict[int, str] = {}
+        self._visited_layouts: set[int] = set()
+        self._emitted = 0
+
+    @property
+    def full(self) -> bool:
+        return self._emitted >= MAX_UI_SNAPSHOT_NODES
+
+    def reference(self, obj: QObject) -> str:
+        return self._references.setdefault(id(obj), f"o{len(self._references)}")
+
+    def ownership(self, obj: QObject, *, depth: int) -> OwnershipNode:
+        self._emitted += 1
+        node: OwnershipNode = {
+            "node_id": self.reference(obj),
+            "class_name": type(obj).__name__,
+            "object_name": _safe_identity(obj.objectName()),
+            "semantic_id": _safe_identity(obj.accessibleIdentifier()) if isinstance(obj, QWidget) else "",
+            "children": [],
+        }
+        if isinstance(obj, QWidget):
+            reference = item_reference(obj)
+            if reference is not None:
+                node["item_reference"] = reference
+            node["widget"] = _capture_widget(obj)
+        if isinstance(obj, QLayout):
+            node["layout"] = _capture_layout_properties(obj)
+        children = [
+            child
+            for child in obj.children()
+            if isinstance(child, (QWidget, QLayout)) and isValid(child)
+        ]
+        if depth >= MAX_UI_SNAPSHOT_DEPTH or self.full:
+            node["truncated"] = bool(children)
+            return node
+        for child in children:
+            if self.full:
+                node["truncated"] = True
+                break
+            node["children"].append(self.ownership(child, depth=depth + 1))
         return node
-    captured_children: list[OwnershipNode] = []
-    for child in children:
-        if emitted[0] >= MAX_UI_SNAPSHOT_NODES:
-            node["truncated"] = True
-            break
-        captured_children.append(
-            _capture_ownership(child, references, emitted, depth=depth + 1)
-        )
-    node["children"] = captured_children
-    return node
+
+    def layout(self, layout: QLayout, *, depth: int) -> LayoutTreeNode:
+        self._emitted += 1
+        properties = _capture_layout_properties(layout)
+        node: LayoutTreeNode = {
+            "object_ref": self.reference(layout),
+            "class_name": type(layout).__name__,
+            "geometry": properties["geometry"],
+            "margins": properties["margins"],
+            "spacing": properties["spacing"],
+            "items": [],
+        }
+        if id(layout) in self._visited_layouts:
+            return node
+        self._visited_layouts.add(id(layout))
+        if depth >= MAX_UI_SNAPSHOT_DEPTH or self.full:
+            node["truncated"] = layout.count() > 0
+            return node
+        for index in range(layout.count()):
+            if self.full:
+                node["truncated"] = True
+                break
+            item = layout.itemAt(index)
+            if item is not None:
+                node["items"].append(self._item(item, node, depth=depth))
+        return node
+
+    def _item(self, item: QLayoutItem, parent: LayoutTreeNode, *, depth: int) -> LayoutItemNode:
+        self._emitted += 1
+        entry: LayoutItemNode = {"kind": "spacer", "alignment": int(item.alignment())}
+        child = item.layout()
+        if child is not None:
+            entry["kind"] = "layout"
+            entry["object_ref"] = self.reference(child)
+        elif (widget := item.widget()) is not None and isValid(widget):
+            entry["kind"] = "widget"
+            entry["object_ref"] = self.reference(widget)
+            child = widget.layout()
+        elif (spacer := item.spacerItem()) is not None:
+            entry["size_hint"] = _size(spacer.sizeHint())
+            entry["horizontal_size_policy"] = _enum_name(spacer.sizePolicy().horizontalPolicy())
+            entry["vertical_size_policy"] = _enum_name(spacer.sizePolicy().verticalPolicy())
+        if child is not None:
+            if self.full:
+                parent["truncated"] = True
+            else:
+                entry["child_layout"] = self.layout(child, depth=depth + 1)
+        return entry
 
 
 def _capture_widget(widget: QWidget) -> WidgetSnapshot:
@@ -123,97 +171,6 @@ def _capture_layout_properties(layout: QLayout) -> LayoutSnapshot:
         },
         "spacing": layout.spacing(),
     }
-
-
-def _capture_layout(
-    layout: QLayout,
-    references: dict[int, str],
-    visited: set[int],
-    emitted: list[int],
-    *,
-    depth: int,
-) -> LayoutTreeNode:
-    emitted[0] += 1
-    object_ref = references.setdefault(id(layout), f"o{len(references)}")
-    properties = _capture_layout_properties(layout)
-    if id(layout) in visited:
-        return {
-            "object_ref": object_ref,
-            "class_name": type(layout).__name__,
-            "geometry": properties["geometry"],
-            "margins": properties["margins"],
-            "spacing": properties["spacing"],
-            "items": [],
-        }
-    visited.add(id(layout))
-    items: list[LayoutItemNode] = []
-    truncated = depth >= MAX_UI_SNAPSHOT_DEPTH or emitted[0] >= MAX_UI_SNAPSHOT_NODES
-    if truncated:
-        return {
-            "object_ref": object_ref,
-            "class_name": type(layout).__name__,
-            "geometry": properties["geometry"],
-            "margins": properties["margins"],
-            "spacing": properties["spacing"],
-            "items": [],
-            "truncated": layout.count() > 0,
-        }
-    for index in range(layout.count()):
-        if emitted[0] >= MAX_UI_SNAPSHOT_NODES:
-            truncated = True
-            break
-        item = layout.itemAt(index)
-        if item is None:
-            continue
-        # Every layout item (including spacers) counts toward the node budget;
-        # without this a layout of thousands of spacers can exceed the declared
-        # bound while reporting no truncation.
-        emitted[0] += 1
-        entry: LayoutItemNode = {
-            "kind": "spacer",
-            "alignment": int(item.alignment()),
-        }
-        child_layout = item.layout()
-        widget = item.widget()
-        spacer = item.spacerItem()
-        if child_layout is not None:
-            entry["kind"] = "layout"
-            entry["object_ref"] = references.setdefault(id(child_layout), f"o{len(references)}")
-            entry["child_layout"] = _capture_layout(
-                child_layout,
-                references,
-                visited,
-                emitted,
-                depth=depth + 1,
-            )
-        elif widget is not None and isValid(widget):
-            entry["kind"] = "widget"
-            entry["object_ref"] = references.setdefault(id(widget), f"o{len(references)}")
-            widget_layout = widget.layout()
-            if widget_layout is not None:
-                entry["child_layout"] = _capture_layout(
-                    widget_layout,
-                    references,
-                    visited,
-                    emitted,
-                    depth=depth + 1,
-                )
-        elif spacer is not None:
-            entry["size_hint"] = _size(spacer.sizeHint())
-            entry["horizontal_size_policy"] = _enum_name(spacer.sizePolicy().horizontalPolicy())
-            entry["vertical_size_policy"] = _enum_name(spacer.sizePolicy().verticalPolicy())
-        items.append(entry)
-    result: LayoutTreeNode = {
-        "object_ref": object_ref,
-        "class_name": type(layout).__name__,
-        "geometry": properties["geometry"],
-        "margins": properties["margins"],
-        "spacing": properties["spacing"],
-        "items": items,
-    }
-    if truncated:
-        result["truncated"] = True
-    return result
 
 
 def _safe_identity(value: str) -> str:

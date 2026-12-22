@@ -7,7 +7,7 @@ import pytest
 
 from tests.support.consumer_http import CHAT, EMBED, loopback, sample
 from xenix.consumer import AccountSession, ConsumerSession
-from xenix.consumer_api import models
+from xenix.consumer_api import models, operations
 from xenix.consumer_gateway import ConsumerEmbeddingService, ConsumerEmbeddingSettings, ConsumerLLMService
 from xenix.exceptions import ValidationError
 from xenix.services.llm import ProviderMessage
@@ -32,6 +32,16 @@ def stream(events):
 
 def ask(service):
     return list(service.stream(messages=[ProviderMessage(role="user", content="private-text")], tools=[]))
+
+
+def test_chat_request_mode_must_match_its_response_reader():
+    body = {"model": "chat", "messages": [{"role": "user", "content": "hello"}]}
+    request_id = str(uuid4())
+    for payload in (body, {**body, "stream": False}):
+        with pytest.raises(ValueError, match="stream=True"):
+            operations.stream_chat_completions(x_request_id=request_id, body=payload)
+    with pytest.raises(ValueError, match="stream_chat_completions"):
+        operations.chat_completions(x_request_id=request_id, body={**body, "stream": True})
 
 
 def test_unexpected_chat_fields_are_rejected_before_sending(monkeypatch):
@@ -63,6 +73,8 @@ def test_consumer_adapters_send_only_gateway_fields_and_use_distinct_ids():
         frozen = embeddings.freeze()
         assert frozen.embed_texts([" test "]).vectors == ((0.1, 0.2),)
         assert backend.calls[-1].data == {"model": "embedding", "input": ["test"]}
+        assert backend.calls[0].headers["accept"] == "text/event-stream"
+        assert backend.calls[1].headers["accept"] == "application/json"
         assert backend.calls[0].data["model"] == "chat"
         assert backend.calls[0].data["stream_options"] == {"include_usage": True}
         assert "stream" not in backend.calls[1].data
@@ -76,6 +88,17 @@ def test_consumer_adapters_send_only_gateway_fields_and_use_distinct_ids():
             frozen.embed_texts(["more"])
         with pytest.raises(ValidationError, match="Account"):
             ask(chat)
+
+
+@pytest.mark.parametrize(("text", "expected"), [("", "Declined"), ("Summary", "Summary")])
+def test_consumer_chat_history_preserves_refusal_without_leaking_provider_fields(text, expected):
+    previous = ProviderMessage(role="assistant", content=text, provider_payload={"refusal": "Declined"})
+    with loopback() as backend:
+        backend.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        chat = ConsumerLLMService(logged_in(backend.url))
+        chat.complete(messages=[previous, ProviderMessage(role="user", content="Next")], tools=[])
+        assert backend.calls[0].data["messages"][0] == {"role": "assistant", "content": expected}
+        assert previous.provider_payload == {"refusal": "Declined"}
 
 
 @pytest.mark.parametrize("case", ["stream_error", "truncated", "no_usage", "no_finish", "duplicate"])

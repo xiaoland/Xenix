@@ -4,66 +4,71 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
 
 from ...exceptions import ValidationError
-from .contracts import CleanOperation
-from . import parameters
+from . import catalog, parameters
+from .reports import CleaningReport, GeneratedName, ValidationResult
 
 
 def apply_operation(
     frame: pd.DataFrame,
-    operation: CleanOperation,
-    report: dict[str, Any],
+    definition: catalog.Operation,
+    params: Mapping[str, object],
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    operation_name = str(operation.operation or "").strip()
-    params = dict(operation.params or {})
-    if not operation_name:
-        raise ValidationError("cleaning operation cannot be empty.")
-
-    if operation_name.startswith("schema."):
-        return _apply_schema_operation(frame, operation_name, params, report)
-    if operation_name == "duplicate.exact_rows":
-        return _apply_duplicate_exact_rows(frame, operation_name, params, report)
-    if operation_name == "duplicate.key_columns":
-        return _apply_duplicate_key_columns(frame, operation_name, params, report)
-    if operation_name.startswith("missing."):
-        return _apply_missing_operation(frame, operation_name, params, report)
-    if operation_name == "type.convert":
-        return _apply_type_convert(frame, operation_name, params, report)
-    if operation_name.startswith("text."):
-        return _apply_text_operation(frame, operation_name, params, report)
-    if operation_name.startswith("validation."):
-        return _apply_validation_operation(frame, operation_name, params, report)
-    if operation_name.startswith("outlier."):
-        return _apply_outlier_operation(frame, operation_name, params, report)
-    if operation_name.startswith("encoding."):
-        return _apply_encoding_operation(frame, operation_name, params, report)
-    if operation_name.startswith("scaling."):
-        return _apply_scaling_operation(frame, operation_name, params, report)
-    raise ValidationError(f"Unsupported cleaning operation '{operation_name}'.")
+    name = definition.name
+    columns = parameters.resolve_columns(frame, definition, params)
+    options = definition.parse_options(params)
+    match options:
+        case catalog.NormalizeNames():
+            return _apply_schema_operation(frame, name, options, report)
+        case catalog.DropDuplicates():
+            before = len(frame.index)
+            keep = False if options.keep == "false" else options.keep
+            cleaned = frame.drop_duplicates(subset=columns or None, keep=keep)
+            entry = {"operation": name, "rows_removed": before - len(cleaned.index)}
+            if columns:
+                entry["columns"] = columns
+            report["operations"].append(entry)
+            return cleaned
+        case catalog.DropSparse():
+            return _apply_drop_high_missing_columns(frame, name, columns, options.threshold, report)
+        case catalog.ConvertType():
+            return _apply_type_convert(frame, name, columns[0], options, report)
+        case catalog.ValidationRule():
+            return _apply_validation_operation(frame, name, columns[0], options, report)
+        case catalog.ClipIqr():
+            return _apply_outlier_operation(frame, name, columns, options.multiplier, report)
+        case catalog.OneHot():
+            return _apply_encoding_operation(frame, name, columns, options, report)
+    if name.startswith("missing."):
+        value = options.value if isinstance(options, catalog.FillConstant) else None
+        return _apply_missing_operation(frame, name, columns, value, report)
+    if name.startswith("text."):
+        mapping = options.value_map if isinstance(options, catalog.MapValues) else None
+        return _apply_text_operation(frame, name, columns, mapping, report)
+    if name.startswith("scaling."):
+        bounds = options.feature_range if isinstance(options, catalog.MinMax) else None
+        return _apply_scaling_operation(frame, name, columns, bounds, report)
+    raise ValidationError(f"Unsupported cleaning operation '{name}'.")
 
 
 def _apply_schema_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    options: catalog.NormalizeNames,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    if operation_name != "schema.normalize_column_names":
-        raise ValidationError(f"Unsupported cleaning operation '{operation_name}'.")
-    style = parameters.one_of(
-        str(params.get("style") or "snake_case"),
-        {"snake_case"},
-        f"{operation_name}.params.style",
-    )
-    ascii_lower = parameters.bool_param(params, "ascii_lower", default=True, operation_name=operation_name)
+    style = options.style
+    ascii_lower = options.ascii_lower
     original_columns = [str(column) for column in frame.columns]
     bases: list[str] = []
-    generated_empty: list[dict[str, Any]] = []
+    generated_empty: list[GeneratedName] = []
     for index, column in enumerate(original_columns):
         base, was_empty = parameters.normalize_column_name_base(column, index, ascii_lower=ascii_lower)
         bases.append(base)
@@ -87,66 +92,14 @@ def _apply_schema_operation(
     return cleaned
 
 
-def _apply_duplicate_exact_rows(
-    frame: pd.DataFrame,
-    operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
-) -> pd.DataFrame:
-    keep = parameters.keep_value(params, operation_name)
-    before = int(len(frame.index))
-    cleaned = frame.drop_duplicates(keep=keep)
-    report["operations"].append(
-        {
-            "operation": operation_name,
-            "rows_removed": before - int(len(cleaned.index)),
-        }
-    )
-    return cleaned
-
-
-def _apply_duplicate_key_columns(
-    frame: pd.DataFrame,
-    operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
-) -> pd.DataFrame:
-    columns = parameters.params_columns(frame, params, operation_name)
-    keep = parameters.keep_value(params, operation_name)
-    before = int(len(frame.index))
-    cleaned = frame.drop_duplicates(subset=columns, keep=keep)
-    report["operations"].append(
-        {
-            "operation": operation_name,
-            "columns": columns,
-            "rows_removed": before - int(len(cleaned.index)),
-        }
-    )
-    return cleaned
-
-
 def _apply_missing_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    columns: list[str],
+    value: Any,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    strategy_by_operation = {
-        "missing.fill_mean": "mean",
-        "missing.fill_median": "median",
-        "missing.fill_mode": "mode",
-        "missing.fill_constant": "constant",
-        "missing.forward_fill": "forward_fill",
-        "missing.drop_rows": "drop_rows",
-        "missing.drop_high_missing_columns": "drop_high_missing_columns",
-    }
-    strategy = strategy_by_operation.get(operation_name)
-    if strategy is None:
-        raise ValidationError(f"Unsupported cleaning operation '{operation_name}'.")
-    if strategy == "drop_high_missing_columns":
-        return _apply_drop_high_missing_columns(frame, operation_name, params, report)
-
-    columns = parameters.params_columns(frame, params, operation_name)
+    strategy = operation_name.removeprefix("missing.").removeprefix("fill_")
     if strategy == "drop_rows":
         before = int(len(frame.index))
         mask = frame[columns].isna().any(axis=1)
@@ -160,8 +113,6 @@ def _apply_missing_operation(
         )
         return cleaned
 
-    if strategy == "constant" and "value" not in params:
-        raise ValidationError(f"{operation_name}.params.value is required.")
     for column in columns:
         missing_before = int(frame[column].isna().sum())
         if missing_before == 0:
@@ -170,7 +121,7 @@ def _apply_missing_operation(
         if strategy == "forward_fill":
             frame[column] = frame[column].ffill()
         else:
-            fill_value = _resolve_fill_value(frame[column], strategy, column, params.get("value"), report)
+            fill_value = _resolve_fill_value(frame[column], strategy, column, value, report)
             frame[column] = frame[column].fillna(fill_value)
             resolved_fill_value = _report_scalar(fill_value)
         operation_report = {
@@ -187,11 +138,10 @@ def _apply_missing_operation(
 def _apply_drop_high_missing_columns(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    columns: list[str],
+    threshold: float,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    threshold = parameters.ratio_param(params, "threshold", operation_name)
-    columns = parameters.params_optional_columns(frame, params, operation_name)
     ratios = {column: float(frame[column].isna().mean()) for column in columns}
     dropped_columns = [column for column, ratio in ratios.items() if ratio > threshold]
     cleaned = frame.drop(columns=dropped_columns) if dropped_columns else frame
@@ -213,7 +163,7 @@ def _resolve_fill_value(
     strategy: str,
     column: str,
     value: Any,
-    report: dict[str, Any],
+    report: CleaningReport,
 ) -> Any:
     if strategy == "constant":
         return "" if value is None else value
@@ -262,22 +212,18 @@ def _report_scalar(value: Any) -> str | int | float | bool | None:
 def _apply_type_convert(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    column: str,
+    options: catalog.ConvertType,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    column = parameters.params_column(frame, params, operation_name)
-    target_type = parameters.one_of(
-        str(params.get("target_type") or ""),
-        {"numeric", "integer", "datetime", "text", "boolean"},
-        f"{operation_name}.params.target_type",
-    )
+    target_type = options.target_type
     before_notna = frame[column].notna()
     if target_type == "numeric":
         converted = pd.to_numeric(frame[column], errors="coerce")
     elif target_type == "integer":
         converted = pd.to_numeric(frame[column], errors="coerce").round().astype("Int64")
     elif target_type == "datetime":
-        date_format = str(params.get("date_format") or "").strip() or None
+        date_format = (options.date_format or "").strip() or None
         converted = pd.to_datetime(frame[column], errors="coerce", format=date_format)
     elif target_type == "text":
         converted = frame[column].astype("string")
@@ -299,14 +245,10 @@ def _apply_type_convert(
 def _apply_text_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    columns: list[str],
+    value_map: dict[str, Any] | None,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    columns = parameters.params_columns(frame, params, operation_name)
-    value_map = params.get("value_map")
-    if operation_name == "text.map_values" and not isinstance(value_map, dict):
-        raise ValidationError(f"{operation_name}.params.value_map must be an object.")
-
     for column in columns:
         original = frame[column].copy()
         values = frame[column].astype("string")
@@ -339,19 +281,15 @@ def _apply_text_operation(
 def _apply_validation_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    column: str,
+    rule: catalog.ValidationRule,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    column = parameters.params_column(frame, params, operation_name)
-    action = parameters.one_of(
-        str(params.get("action") or "report_only"),
-        {"report_only", "drop_rows"},
-        f"{operation_name}.params.action",
-    )
-    mask = _validation_mask(frame[column], operation_name, params).fillna(False).astype(bool)
+    action = rule.action
+    mask = _validation_mask(frame[column], operation_name, rule).fillna(False).astype(bool)
     violations = int(mask.sum())
-    entry = {
-        "name": str(params.get("name") or operation_name).strip() or operation_name,
+    entry: ValidationResult = {
+        "name": (rule.name or "").strip() or operation_name,
         "column": column,
         "operation": operation_name,
         "action": action,
@@ -365,41 +303,30 @@ def _apply_validation_operation(
     return frame
 
 
-def _validation_mask(series: pd.Series, operation_name: str, params: dict[str, Any]) -> pd.Series:
+def _validation_mask(series: pd.Series, operation_name: str, rule: catalog.ValidationRule) -> pd.Series:
     if operation_name == "validation.not_null":
         return series.isna()
     if operation_name == "validation.non_negative":
         return pd.to_numeric(series, errors="coerce") < 0
-    if operation_name == "validation.min":
-        return pd.to_numeric(series, errors="coerce") < parameters.float_param(params, operation_name)
-    if operation_name == "validation.max":
-        return pd.to_numeric(series, errors="coerce") > parameters.float_param(params, operation_name)
-    if operation_name == "validation.allowed_values":
-        values = params.get("values")
-        if not isinstance(values, list):
-            raise ValidationError(f"{operation_name}.params.values must be a list.")
-        return ~series.isin(values)
-    if operation_name == "validation.regex":
-        if "value" not in params:
-            raise ValidationError(f"{operation_name}.params.value is required.")
-        pattern = re.compile(str(params.get("value") or ""))
-        return ~series.astype("string").fillna("").str.match(pattern)
+    if isinstance(rule, catalog.NumericBound):
+        numeric = pd.to_numeric(series, errors="coerce")
+        return numeric < rule.value if operation_name == "validation.min" else numeric > rule.value
+    if isinstance(rule, catalog.AllowedValues):
+        return ~series.isin(rule.values)
+    if isinstance(rule, catalog.RegexRule):
+        return ~series.astype("string").fillna("").str.match(re.compile(rule.value))
     raise ValidationError(f"Unsupported cleaning operation '{operation_name}'.")
 
 
 def _apply_outlier_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    columns: list[str],
+    multiplier: float,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    if operation_name != "outlier.clip_iqr":
-        raise ValidationError(f"Unsupported cleaning operation '{operation_name}'.")
-    columns = parameters.params_columns(frame, params, operation_name)
-    multiplier = parameters.positive_float_param(params, "multiplier", operation_name, default=1.5)
     summaries: list[dict[str, Any]] = []
     for column in columns:
-        parameters.require_numeric_column(frame, column, operation_name)
         series = frame[column]
         q1 = series.quantile(0.25)
         q3 = series.quantile(0.75)
@@ -448,14 +375,12 @@ def _apply_outlier_operation(
 def _apply_encoding_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    columns: list[str],
+    options: catalog.OneHot,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    if operation_name != "encoding.one_hot":
-        raise ValidationError(f"Unsupported cleaning operation '{operation_name}'.")
-    columns = parameters.params_columns(frame, params, operation_name)
-    drop_first = parameters.bool_param(params, "drop_first", default=False, operation_name=operation_name)
-    max_categories = parameters.positive_int_param(params, "max_categories", operation_name, default=50)
+    drop_first = options.drop_first
+    max_categories = options.max_categories
     used_columns = {str(column) for column in frame.columns if str(column) not in columns}
     generated_frames: list[pd.DataFrame] = []
     encoded_columns: list[str] = []
@@ -523,15 +448,14 @@ def _apply_encoding_operation(
 def _apply_scaling_operation(
     frame: pd.DataFrame,
     operation_name: str,
-    params: dict[str, Any],
-    report: dict[str, Any],
+    columns: list[str],
+    bounds: tuple[float, float] | None,
+    report: CleaningReport,
 ) -> pd.DataFrame:
-    columns = parameters.params_columns(frame, params, operation_name)
-    if operation_name == "scaling.minmax":
-        feature_min, feature_max = parameters.feature_range_param(params, operation_name)
+    if bounds is not None:
+        feature_min, feature_max = bounds
         summaries = []
         for column in columns:
-            parameters.require_numeric_column(frame, column, operation_name)
             series = frame[column]
             original_min = series.min()
             original_max = series.max()
@@ -574,7 +498,6 @@ def _apply_scaling_operation(
     if operation_name == "scaling.standard":
         summaries = []
         for column in columns:
-            parameters.require_numeric_column(frame, column, operation_name)
             series = frame[column]
             mean = series.mean()
             std = series.std(ddof=0)

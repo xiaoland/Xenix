@@ -8,17 +8,20 @@ from pathlib import Path
 from ...observability import record_counter, record_histogram, start_span
 from .contracts import TaskLogEntry
 from .execution import LocalMLWorkerRunner, SshMLWorkerRunner
+from .operations import Operation
 from .worker_settings import (
     MLWorkerConfig,
     MLWorkerKind,
-    MLWorkerSettings,
     MLWorkerSettingsService,
-    MLWorkerSetupState,
-    MLWorkerValidationStatus,
 )
 
 
 class MLWorkerPool:
+    """从 MLWorkerSettings.eligible_workers 中只选一个节点。没有合格节点时报错，全部满载时等待。
+
+    先选占用率最低的节点，同负载时按权重、SSH 优先和节点编号排序。派发后失败由原任务报告，不换机重跑。
+    """
+
     max_dispatch_threads = 32
 
     def __init__(
@@ -35,18 +38,19 @@ class MLWorkerPool:
     @property
     def max_concurrent_tasks(self) -> int:
         settings = self._settings_service.load()
-        enabled_workers = self._enabled_workers(settings)
+        enabled_workers = settings.eligible_workers()
         if not enabled_workers:
             return 1
         return max(1, min(settings.pool.max_concurrent_tasks, sum(worker.max_concurrent_tasks for worker in enabled_workers)))
 
     def run(
         self,
-        entrypoint: Callable[[str], None],
+        operation: Operation,
         task_dir: Path,
         *,
         cancel_requested: Callable[[], bool] | None = None,
     ) -> int:
+        """返回进程退出码，0 表示可进入本地发布。执行器观察到取消时返回 -15，任务终态由 MLTaskService 裁定。"""
         dispatch_started_at = time.perf_counter()
         worker: MLWorkerConfig | None = None
         try:
@@ -55,9 +59,9 @@ class MLWorkerPool:
             attributes = {"ml.worker.kind": worker.kind.value}
             with start_span("ml.worker_dispatch", attributes):
                 if worker.kind is MLWorkerKind.LOCAL:
-                    return_code = self._local_runner.run(entrypoint, task_dir, cancel_requested=cancel_requested)
+                    return_code = self._local_runner.run(operation, task_dir, cancel_requested=cancel_requested)
                 elif worker.kind is MLWorkerKind.SSH:
-                    return_code = SshMLWorkerRunner(worker).run(entrypoint, task_dir, cancel_requested=cancel_requested)
+                    return_code = SshMLWorkerRunner(worker).run(operation, task_dir, cancel_requested=cancel_requested)
                 else:
                     self._append_log(task_dir, "ERROR", f"Unsupported ML worker kind '{worker.kind.value}'.")
                     return_code = 1
@@ -77,10 +81,11 @@ class MLWorkerPool:
     def _acquire_worker(self) -> MLWorkerConfig:
         while True:
             settings = self._settings_service.load()
+            eligible = settings.eligible_workers()
+            if not eligible:
+                raise RuntimeError("No ML workers are enabled and ready.")
             with self._lock:
-                if not self._enabled_workers(settings):
-                    raise RuntimeError("No ML workers are enabled and ready.")
-                worker = self._select_worker_locked(settings)
+                worker = self._select_worker_locked(eligible, settings.pool.max_concurrent_tasks)
                 if worker is not None:
                     self._active_counts[worker.id] = self._active_counts.get(worker.id, 0) + 1
                     return worker
@@ -94,47 +99,20 @@ class MLWorkerPool:
             else:
                 self._active_counts[worker_id] = count - 1
 
-    def _select_worker_locked(self, settings: MLWorkerSettings) -> MLWorkerConfig | None:
-        if sum(self._active_counts.values()) >= settings.pool.max_concurrent_tasks:
+    def _select_worker_locked(self, eligible: list[MLWorkerConfig], capacity: int) -> MLWorkerConfig | None:
+        if sum(self._active_counts.values()) >= capacity:
             return None
-        candidates = [
-            worker
-            for worker in self._enabled_workers(settings)
-            if self._active_counts.get(worker.id, 0) < worker.max_concurrent_tasks
-        ]
-        if not candidates:
-            return None
-        # Deterministic least-busy dispatch: lowest load ratio first, then higher
-        # weight (a preference, not capacity), then SSH before local so remote
-        # capacity absorbs work first, then stable id. The pool's selection_policy
-        # setting is not consulted here — this ordering is the only implemented policy.
-        return sorted(
-            candidates,
+        available = (worker for worker in eligible if self._active_counts.get(worker.id, 0) < worker.max_concurrent_tasks)
+        return min(
+            available,
+            default=None,
             key=lambda worker: (
                 self._active_counts.get(worker.id, 0) / worker.max_concurrent_tasks,
                 -worker.weight,
                 0 if worker.kind is MLWorkerKind.SSH else 1,
                 worker.id,
             ),
-        )[0]
-
-    def _enabled_workers(self, settings: MLWorkerSettings) -> list[MLWorkerConfig]:
-        # A disabled pool collapses to local-only execution, ignoring per-worker
-        # enabled flags, so Xenix always keeps a local execution fallback.
-        if not settings.pool.enabled:
-            return [worker for worker in settings.workers if worker.kind is MLWorkerKind.LOCAL]
-        workers: list[MLWorkerConfig] = []
-        for worker in settings.workers:
-            if not worker.enabled:
-                continue
-            if worker.kind is MLWorkerKind.LOCAL and not settings.pool.local_worker_enabled:
-                continue
-            if worker.kind is MLWorkerKind.SSH and not _ssh_worker_ready(worker):
-                continue
-            workers.append(worker)
-        if workers:
-            return workers
-        return []
+        )
 
     def _append_log(self, task_dir: Path, level: str, message: str) -> None:
         path = task_dir / "logs.jsonl"
@@ -142,10 +120,3 @@ class MLWorkerPool:
         with path.open("a", encoding="utf-8") as handle:
             handle.write(TaskLogEntry(level=level, message=message).model_dump_json())
             handle.write("\n")
-
-
-def _ssh_worker_ready(worker: MLWorkerConfig) -> bool:
-    return (
-        worker.setup_state is MLWorkerSetupState.READY
-        and worker.last_validation.status is MLWorkerValidationStatus.SUCCEEDED
-    )

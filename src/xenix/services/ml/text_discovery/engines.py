@@ -12,7 +12,7 @@ from sklearn.decomposition import LatentDirichletAllocation
 from sklearn.metrics.pairwise import cosine_similarity
 
 from ....exceptions import ValidationError
-from ..digests import prediction_digest
+from ..digests import prediction_digest, sha256_text
 from ..text_preparation import (
     TextPreparer,
     build_text_vectorization_facts,
@@ -28,7 +28,6 @@ from .facts import (
     TextClusteringApplyFacts,
     TextClusteringEvaluationFacts,
     TextClusteringQualityFacts,
-    TextDiscoveryIsolationFacts,
     TextRetrievalApplication,
     TextRetrievalApplyFacts,
     TextRetrievalEvaluation,
@@ -47,7 +46,6 @@ from .metrics import (
     _as_text_series,
     _cluster_stability,
     _component_profiles,
-    _connected_discovery_groups,
     _counts,
     _digest_values,
     _json_digest,
@@ -56,10 +54,8 @@ from .metrics import (
     _ranking_facts,
     _row_normalize,
     _safe_cosine_silhouette,
-    _sha256,
     _stable_component_labels,
     _stable_distribution_columns,
-    _subset_corpus,
     _term_diversity,
     _tfidf,
     _top_feature_indexes,
@@ -68,57 +64,7 @@ from .metrics import (
     _topic_stability,
     _validate_identity_series,
 )
-
-
-def prepare_discovery_corpus(
-    dataframe: pd.DataFrame,
-    *,
-    text_column: str,
-    business_group_column: str | None,
-    preparer: TextPreparer,
-    minimum_rows: int,
-) -> PreparedDiscoveryCorpus:
-    required = [text_column]
-    if business_group_column is not None:
-        required.append(business_group_column)
-    missing = [column for column in required if column not in dataframe.columns]
-    if missing:
-        raise ValidationError(f"Text discovery columns are missing: {', '.join(missing)}.")
-    if len(set(required)) != len(required):
-        raise ValidationError("Text and optional business group columns must be distinct.")
-    corpus = preparer.prepare_series(dataframe[text_column])
-    eligible_mask = corpus.prepared_texts.ne("")
-    source_positions = np.flatnonzero(eligible_mask.to_numpy(dtype=bool))
-    if len(source_positions) < minimum_rows:
-        raise ValidationError(f"Text discovery requires at least {minimum_rows} non-empty prepared rows.")
-    eligible_corpus = _subset_corpus(corpus, source_positions)
-    business_values = (
-        dataframe.loc[eligible_mask, business_group_column].reset_index(drop=True)
-        if business_group_column is not None
-        else pd.Series([None] * len(source_positions), dtype="object")
-    )
-    connected, template_count, near_edges, business_count = _connected_discovery_groups(
-        eligible_corpus,
-        business_values,
-    )
-    preparation = corpus.quality_facts.model_copy(update={"eligible_row_count": len(source_positions)})
-    isolation = TextDiscoveryIsolationFacts(
-        business_group_supplied=business_group_column is not None,
-        eligible_row_count=len(source_positions),
-        business_group_count=business_count,
-        template_group_count=template_count,
-        connected_group_count=int(connected.nunique(dropna=False)),
-        near_duplicate_edge_count=near_edges,
-        group_assignment_digest=_digest_values(connected.astype(str).tolist()),
-    )
-    return PreparedDiscoveryCorpus(
-        raw_texts=dataframe.loc[eligible_mask, text_column].astype("string").fillna("").reset_index(drop=True),
-        prepared_texts=corpus.prepared_texts.loc[eligible_mask].reset_index(drop=True),
-        source_positions=source_positions,
-        connected_groups=connected,
-        preparation=preparation,
-        isolation=isolation,
-    )
+from .preparation import prepare_discovery_corpus as prepare_discovery_corpus
 
 
 class MultilingualTextClusterer:
@@ -469,9 +415,9 @@ class MultilingualTextRetriever:
             raise ValidationError(f"Text retrieval could not fit a TF-IDF vocabulary: {exc}") from exc
         self.document_ids: tuple[str, ...] = tuple(str(value) for value in ids.tolist())
         self.document_texts: tuple[str, ...] = tuple(str(value) for value in prepared.raw_texts.tolist())
-        self.document_identity_hashes = tuple(_sha256(value) for value in self.document_ids)
+        self.document_identity_hashes = tuple(sha256_text(value) for value in self.document_ids)
         self.relevance_group_hashes = (
-            tuple(_sha256(value) for value in groups.astype(str).tolist()) if groups is not None else None
+            tuple(sha256_text(value) for value in groups.astype(str).tolist()) if groups is not None else None
         )
         self.fit_vectorization = build_text_vectorization_facts(
             self.vectorizer, prepared.prepared_texts, fit_row_count=count
@@ -525,7 +471,7 @@ class MultilingualTextRetriever:
         query_hashes: tuple[str, ...] | None = None
         if document_ids is not None:
             normalized = _validate_identity_series(document_ids, "document_id", len(corpus.prepared_texts.index))
-            query_hashes = tuple(_sha256(value) for value in normalized.tolist())
+            query_hashes = tuple(sha256_text(value) for value in normalized.tolist())
         matches: tuple[RetrievalMatch, ...] = ()
         if positions:
             matches = self._rank(

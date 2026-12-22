@@ -11,18 +11,13 @@ from xenix.ui.chatbot import AttachmentChip, ComposerAttachmentStatus, ThreadDet
 from xenix.ui.semantic_identity import item_reference
 
 
-@pytest.mark.parametrize("author", ["You", "Xenix"])
-@pytest.mark.parametrize("image_format", ["svg", "png"])
-def test_result_image_resizes_and_opens_its_registered_file(
-    author, image_format, qtbot: QtBot, storage, tmp_path, monkeypatch,
-) -> None:
+@pytest.fixture(params=["svg", "png"])
+def registered_chart(request, storage, tmp_path, monkeypatch):
     import vl_convert as vlc
 
     from xenix.services.artifact_service import ArtifactService, RegisterArtifactInput
-    from xenix.services.link_router import LinkRouter
-    from xenix.ui.conversation.presentation import ChatbotBlock
-    from xenix.ui.conversation.widgets import ChatMessageBubble
 
+    image_format = request.param
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600">'
         '<rect width="1200" height="600" fill="white"/>'
@@ -41,6 +36,16 @@ def test_result_image_resizes_and_opens_its_registered_file(
     ))
     opened = []
     monkeypatch.setattr("xenix.services.artifact_service._open_file_with_os", lambda target: opened.append(target) or True)
+    return artifacts, result, path, opened
+
+
+@pytest.mark.parametrize("author", ["You", "Xenix"])
+def test_result_image_resizes_and_opens_its_registered_file(author, qtbot: QtBot, registered_chart) -> None:
+    from xenix.services.link_router import LinkRouter
+    from xenix.ui.conversation.presentation import ChatbotBlock
+    from xenix.ui.conversation.widgets import ChatMessageBubble
+
+    artifacts, result, path, opened = registered_chart
     router = LinkRouter(artifact_service=artifacts)
     bubble = ChatMessageBubble(
         author=author,

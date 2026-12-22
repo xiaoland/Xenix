@@ -55,3 +55,21 @@ def test_ambiguous_ssh_config_preserves_original_and_backup(tmp_path: Path, mark
 
     assert path.read_bytes() == original
     assert backup.read_bytes() == b"previous good backup"
+
+
+def test_worker_enrollment_saves_only_successful_setup(monkeypatch, app_paths):
+    from unittest.mock import Mock
+
+    from xenix.services.ml.ssh_worker_setup import SshWorkerSetupResult
+    from xenix.services.ml.worker_settings import MLWorkerSettingsService
+
+    setup = SshWorkerSetupService()
+    settings = MLWorkerSettingsService(app_paths)
+    request = SshWorkerSetupInput("ML", "host", ssh_alias="remote")
+    result = SshWorkerSetupResult(setup.build_worker(request), ["ok"])
+    monkeypatch.setattr(setup, "setup", Mock(side_effect=[OSError("unavailable"), result]))
+    with pytest.raises(OSError):
+        setup.setup_and_save(request, settings=settings)
+    assert not settings.settings_path.exists()
+    assert setup.setup_and_save(request, settings=settings) == result
+    assert settings.load().workers[-1] == result.worker

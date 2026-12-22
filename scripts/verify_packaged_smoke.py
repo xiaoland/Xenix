@@ -150,6 +150,64 @@ def _run_frozen_checks(
         raise
 
 
+def _prepare_ocr_smoke_inputs(environment: dict[str, str]) -> bool:
+    project_root = Path(__file__).resolve().parents[1]
+    catalog_path = project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json"
+    if catalog_path.is_file():
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        artifact_name = str(catalog.get("artifact_name") or "")
+        candidate = catalog_path.parent / artifact_name
+        if candidate.is_file() and candidate.name == artifact_name:
+            environment["XENIX_KNOWLEDGE_OCR_SMOKE_ARCHIVE"] = str(candidate.resolve())
+            lock = load_lock()
+            golden_image = download_locked(
+                "golden_image",
+                lock.downloads["golden_image"],
+                project_root / "build" / "knowledge-ocr" / "downloads",
+            )
+            environment["XENIX_KNOWLEDGE_OCR_SMOKE_IMAGE"] = str(
+                golden_image.resolve()
+            )
+            return True
+    return False
+
+
+def _verify_runtime_evidence(runtime_root: Path, *, check_ocr: bool) -> None:
+    expected_paths = [
+        runtime_root / "config",
+        runtime_root / "logs",
+        runtime_root / "cache",
+        runtime_root / "state",
+        runtime_root / "temp",
+        runtime_root / "artifacts",
+        runtime_root / "state" / "xenix.db",
+        runtime_root / "state" / "knowledge-smoke.json",
+        runtime_root / "logs" / "xenix.log",
+    ]
+    missing = [path for path in expected_paths if not path.exists()]
+    if missing:
+        joined = ", ".join(str(path) for path in missing)
+        raise RuntimeError(f"Packaged smoke test did not create expected runtime artifacts: {joined}")
+    marker = json.loads((runtime_root / "state" / "knowledge-smoke.json").read_text())
+    required = {
+        "lancedb": "activate and query the on-demand vector runtime",
+        "anydoc_rust_parser": "execute the AnyDoc Rust parser",
+        "spawned_docx_import": "import DOCX through the spawned Knowledge worker",
+        "spawned_pdf_import": "import and index PDF through the Knowledge pipeline",
+        "spawned_pptx_import": "import PPTX through the spawned Knowledge worker",
+        "document_removal": "remove a Knowledge document through its lifecycle service",
+        "same_sha_reimport": "re-import removed Knowledge content as a fresh identity",
+    }
+    if check_ocr:
+        required.update({
+            "paddle_native_activation": "activate the native Knowledge OCR archive",
+            "paddle_native_retrieval": "retrieve text from the native OCR import",
+        })
+    for field, operation in required.items():
+        if marker.get(field) is not True:
+            raise RuntimeError(f"Packaged smoke did not {operation}.")
+
+
 def main() -> int:
     args = build_argument_parser().parse_args()
     executable = resolve_executable(args.executable)
@@ -166,80 +224,17 @@ def main() -> int:
         if not archive.is_file() or archive.parent != vector_dir:
             raise RuntimeError("The packaged vector component is missing.")
         environment["XENIX_VECTOR_SMOKE_ARCHIVE"] = str(archive.resolve())
-        project_root = Path(__file__).resolve().parents[1]
-        catalog_path = project_root / "dist" / "knowledge-ocr" / "runtime_catalog.json"
-        ocr_archive: Path | None = None
-        if catalog_path.is_file():
-            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-            artifact_name = str(catalog.get("artifact_name") or "")
-            candidate = catalog_path.parent / artifact_name
-            if candidate.is_file() and candidate.name == artifact_name:
-                ocr_archive = candidate.resolve()
-                environment["XENIX_KNOWLEDGE_OCR_SMOKE_ARCHIVE"] = str(ocr_archive)
-                lock = load_lock()
-                golden_image = download_locked(
-                    "golden_image",
-                    lock.downloads["golden_image"],
-                    project_root / "build" / "knowledge-ocr" / "downloads",
-                )
-                environment["XENIX_KNOWLEDGE_OCR_SMOKE_IMAGE"] = str(
-                    golden_image.resolve()
-                )
+        check_ocr = _prepare_ocr_smoke_inputs(environment)
 
         print("Packaged smoke: first launch and component activation", flush=True)
         _run_frozen_checks(executable, runtime_root, environment, timeout=args.timeout_seconds)
 
-        expected_paths = [
-            runtime_root / "config",
-            runtime_root / "logs",
-            runtime_root / "cache",
-            runtime_root / "state",
-            runtime_root / "temp",
-            runtime_root / "artifacts",
-            runtime_root / "state" / "xenix.db",
-            runtime_root / "state" / "knowledge-smoke.json",
-            runtime_root / "logs" / "xenix.log",
-        ]
-        missing = [path for path in expected_paths if not path.exists()]
-        if missing:
-            joined = ", ".join(str(path) for path in missing)
-            raise RuntimeError(f"Packaged smoke test did not create expected runtime artifacts: {joined}")
-        marker_path = runtime_root / "state" / "knowledge-smoke.json"
-        marker = json.loads(marker_path.read_text())
-        if marker.get("lancedb") is not True:
-            raise RuntimeError("Packaged smoke did not activate and query the on-demand vector runtime.")
-        if marker.get("anydoc_rust_parser") is not True:
-            raise RuntimeError("Packaged smoke did not execute the AnyDoc Rust parser.")
-        if marker.get("spawned_docx_import") is not True:
-            raise RuntimeError(
-                "Packaged smoke did not import DOCX through the spawned Knowledge worker."
-            )
-        if marker.get("spawned_pdf_import") is not True:
-            raise RuntimeError(
-                "Packaged smoke did not import and index PDF through the Knowledge pipeline."
-            )
-        if marker.get("spawned_pptx_import") is not True:
-            raise RuntimeError(
-                "Packaged smoke did not import PPTX through the spawned Knowledge worker."
-            )
-        if marker.get("document_removal") is not True:
-            raise RuntimeError(
-                "Packaged smoke did not remove a Knowledge document through its lifecycle service."
-            )
-        if marker.get("same_sha_reimport") is not True:
-            raise RuntimeError(
-                "Packaged smoke did not re-import removed Knowledge content as a fresh identity."
-            )
-        if ocr_archive is not None and marker.get("paddle_native_activation") is not True:
-            raise RuntimeError("Packaged smoke did not activate the native Knowledge OCR archive.")
-        if ocr_archive is not None and marker.get("paddle_native_retrieval") is not True:
-            raise RuntimeError(
-                "Packaged smoke did not retrieve text from the native OCR import."
-            )
+        _verify_runtime_evidence(runtime_root, check_ocr=check_ocr)
 
         if args.verify_offline_reuse:
             # A missing explicit source rules out both local reinstall and an
             # accidental download from the production feed on the second run.
+            marker_path = runtime_root / "state" / "knowledge-smoke.json"
             marker_path.unlink()
             environment["XENIX_VECTOR_SMOKE_ARCHIVE"] = str(runtime_root / "unavailable.zip")
             environment.pop("XENIX_KNOWLEDGE_OCR_SMOKE_ARCHIVE", None)

@@ -1,30 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm'
+import { lockAccount, lockActiveSession } from './accounts'
+import type { Clock } from './clock'
 import type { Database, Transaction } from './db'
 import {
-  accounts, aiRequests, aiReservationAllocations, creditGrantPolicies, creditLots, ledger,
-  modelRates, sessions, walletCommands, wallets,
+  aiRequests, aiReservationAllocations, creditGrantPolicies, creditLots, ledger,
+  modelRates, walletCommands, wallets,
 } from './schema'
 
 type Lot = typeof creditLots.$inferSelect
 export type AIRequest = typeof aiRequests.$inferSelect
 export type Operation = AIRequest['operation']
 export type Usage = { inputTokens: number; outputTokens: number }
-export type Clock = () => Date
 type WalletCommand = typeof walletCommands.$inferInsert
 const maxCredit = 2_147_483_647
-
-export async function lockAccount(tx: Transaction, accountId: string) {
-  const [account] = await tx.select().from(accounts).where(eq(accounts.id, accountId)).for('update')
-  return account
-}
-
-export async function sessionIsActive(tx: Transaction, accountId: string, sessionId: string, now: Date) {
-  const [session] = await tx.select({ id: sessions.id }).from(sessions)
-    .where(and(eq(sessions.id, sessionId), eq(sessions.accountId, accountId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
-  return Boolean(session)
-}
 
 export async function createWallet(tx: Transaction, accountId: string) {
   await tx.insert(wallets).values({ accountId })
@@ -151,11 +141,8 @@ type Reserve = {
 export async function reserve(db: Database, input: Reserve, clock: Clock) {
   return db.transaction(async (tx) => {
     const { accountId, sessionId, requestId, operation, inputLimit, outputLimit } = input
-    const account = await lockAccount(tx, accountId)
-    const now = clock()
-    if (account?.status !== 'active' || !await sessionIsActive(tx, accountId, sessionId, now)) {
-      return { error: 'session_invalid' } as const
-    }
+    const now = await lockActiveSession(tx, { id: accountId, sessionId }, clock)
+    if (!now) return { error: 'session_invalid' } as const
     const [existing] = await tx.select().from(aiRequests).where(and(
       eq(aiRequests.accountId, accountId), eq(aiRequests.requestId, requestId),
     ))

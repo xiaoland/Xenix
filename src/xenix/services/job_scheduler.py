@@ -23,9 +23,19 @@ class JobCapabilities:
     can_retry: bool = False
     can_view_log: bool = False
 
+    def for_status(self, status: JobStatus) -> JobCapabilities:
+        """处理器指定支持的操作，调度状态决定何时可执行。查看日志不受终态限制。"""
+        return JobCapabilities(
+            can_cancel=self.can_cancel and status in {JobStatus.QUEUED, JobStatus.RUNNING},
+            can_retry=self.can_retry and status in {JobStatus.FAILED, JobStatus.CANCELLED},
+            can_view_log=self.can_view_log,
+        )
+
 
 @dataclass(frozen=True)
 class JobOutcome:
+    """领域工作已结束。调度器写入终态后唤醒等待者，失败和取消同样会唤醒。"""
+
     status: JobStatus
     error_summary: str | None = None
 
@@ -36,7 +46,7 @@ class JobInterrupted(Exception):
 
 @dataclass(frozen=True)
 class JobDependency:
-    """Suspend this job until another job in its domain finishes."""
+    """释放执行名额，等同域的前置任务结束后再次调用 run。处理器自行读取其结果。"""
 
     reference: int
 
@@ -51,6 +61,14 @@ class JobDependency:
         return None
 
 
+class JobActions(Protocol):
+    """任务中心用领域和原始编号定位任务。接受取消请求后仍须从任务列表读取最终状态。"""
+
+    def capabilities(self, domain: JobDomain, reference: int) -> JobCapabilities: ...
+    def request_cancel(self, domain: JobDomain, reference: int) -> bool: ...
+    def request_retry(self, domain: JobDomain, reference: int) -> bool: ...
+
+
 @runtime_checkable
 class RetryHandler(Protocol):
     def retry(self, job: JobRow) -> None: ...
@@ -60,7 +78,9 @@ class JobHandler(Protocol):
     """Domain adapter executed by the JobScheduler.
 
     The scheduler owns queueing, dispatch, concurrency, and JobRow status. A
-    handler owns its domain row lifecycle and reports a terminal JobOutcome.
+    handler owns its domain row lifecycle. Return JobOutcome to finish,
+    JobDependency to suspend, or raise JobInterrupted during shutdown to
+    leave the decision to the domain's next recover call.
     """
 
     @property
@@ -202,15 +222,15 @@ class JobScheduler:
             if job is None:
                 return JobCapabilities()
             handler = self._handler_for(domain, job.kind)
-            return handler.capabilities(job) if handler is not None else JobCapabilities()
+            return handler.capabilities(job).for_status(job.status) if handler is not None else JobCapabilities()
 
     def request_retry(self, domain: JobDomain, reference: int) -> bool:
         with self._session_factory() as session:
             job = self._find(session, domain, reference)
-            if job is None or job.status not in {JobStatus.FAILED, JobStatus.CANCELLED}:
+            if job is None:
                 return False
             handler = self._handler_for(domain, job.kind)
-            if not isinstance(handler, RetryHandler) or not handler.capabilities(job).can_retry:
+            if not isinstance(handler, RetryHandler) or not handler.capabilities(job).for_status(job.status).can_retry:
                 return False
         handler.retry(job)
         return True
@@ -243,10 +263,10 @@ class JobScheduler:
         """Route a supported cancellation and leave other work runnable."""
         with self._lock, self._session_factory() as session:
             job = self._find(session, domain, reference)
-            if job is None or job.status in _TERMINAL_STATUSES:
+            if job is None:
                 return False
             handler = self._handler_for(domain, job.kind)
-            if handler is None or not handler.capabilities(job).can_cancel:
+            if handler is None or not handler.capabilities(job).for_status(job.status).can_cancel:
                 return False
             if job.status is JobStatus.QUEUED:
                 job.status = JobStatus.CANCELLED

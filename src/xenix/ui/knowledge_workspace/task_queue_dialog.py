@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -22,16 +22,15 @@ from PySide6.QtWidgets import (
 
 from ...exceptions import report_exception
 from ...services.knowledge_formats import knowledge_file_dialog_filter
+from ..async_read import AsyncRead
 from ..design import apply_theme, style_button, style_table, style_text
 from ..dialogs import prompt_text, show_message
 from ..ocr_deployment_tasks import ocr_error_text, ocr_phase_text
-from ._tasks import TASK_POLL_INTERVAL_MS, _TaskListLoad
+from ._tasks import TASK_POLL_INTERVAL_MS
 from .import_log_dialog import KnowledgeImportLogDialog
 
 if TYPE_CHECKING:
-    from ...services.knowledge_derivation_service import KnowledgeDerivationService
-    from ...services.knowledge_import_service import KnowledgeImportService
-    from ...services.knowledge_index_service import KnowledgeIndexService
+    from ...services.knowledge_workspace_service import KnowledgeTaskActions
     from ...services.knowledge_task_query import KnowledgeTaskItem, KnowledgeTaskQueryService
 
 
@@ -40,9 +39,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         self,
         *,
         task_query: KnowledgeTaskQueryService,
-        import_service: KnowledgeImportService,
-        derivation_service: KnowledgeDerivationService | None,
-        index_service: KnowledgeIndexService | None,
+        actions: KnowledgeTaskActions,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -50,15 +47,11 @@ class KnowledgeTaskQueueDialog(QDialog):
         self.setWindowModality(Qt.NonModal)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
         self._query = task_query
-        self._imports = import_service
-        self._derivation = derivation_service
-        self._indexes = index_service
+        self._actions = actions
         self._log_dialog: KnowledgeImportLogDialog | None = None
-        self._thread_pool = QThreadPool(self)
         self._shutdown = False
-        self._lifecycle_generation = 0
-        self._load_task: _TaskListLoad | None = None
-        self._load_pending = False
+        self._tasks_read = AsyncRead(self)
+        self._tasks_read.loaded.connect(self._on_tasks_loaded)
         self._active = False
         self._state: Literal["loading", "ready", "empty", "error"] = "loading"
         self._table = QTableWidget(0, 4, self)
@@ -116,35 +109,19 @@ class KnowledgeTaskQueueDialog(QDialog):
     def refresh(self) -> None:
         if self._shutdown or not self._active:
             return
-        if self._load_task is not None:
-            self._load_pending = True
-            return
         if self._state == "error":
             self._state = "loading"
             self._render_state()
-        task = _TaskListLoad(self._query, self._lifecycle_generation)
-        task.signals.finished.connect(self._on_tasks_loaded)
-        self._load_task = task
-        self._thread_pool.start(task)
+        self._tasks_read.refresh(self._query.list_tasks)
 
-    def _on_tasks_loaded(self, generation: int, tasks: object) -> None:
-        self._load_task = None
-        if generation != self._lifecycle_generation or not self._active:
-            if self._active:
-                self._load_pending = False
-                self.refresh()
-            return
+    def _on_tasks_loaded(self, tasks: list[KnowledgeTaskItem] | Exception) -> None:
         if isinstance(tasks, Exception):
-            self._load_pending = False
             self._refresh_timer.stop()
             self._state = "error"
             self._render_state()
             report_exception(tasks)
             return
-        self._render_tasks(tasks if isinstance(tasks, list) else [])
-        if self._load_pending:
-            self._load_pending = False
-            self.refresh()
+        self._render_tasks(tasks)
 
     def _render_tasks(self, tasks: list[KnowledgeTaskItem]) -> None:
         selected = self._selected_reference()
@@ -191,17 +168,12 @@ class KnowledgeTaskQueueDialog(QDialog):
         if task is None or not task.can_retry:
             return
         try:
-            if task.owner == "derivation" and self._derivation is not None and task.import_id:
-                self._derivation.retry_for_import(task.import_id)
-            elif task.owner == "index" and self._indexes is not None:
-                self._indexes.enqueue_rebuild(task.index_kinds, trigger="manual")
-            elif task.import_id:
-                self._retry_import(task)
+            self._retry_task(task)
         except Exception as exc:
             report_exception(exc)
         self.refresh()
 
-    def _retry_import(self, task: KnowledgeTaskItem) -> None:
+    def _retry_task(self, task: KnowledgeTaskItem) -> None:
         password: str | None = None
         source_path: Path | None = None
         if task.error_code in {"knowledge_password_required", "knowledge_password_invalid"}:
@@ -223,15 +195,12 @@ class KnowledgeTaskQueueDialog(QDialog):
             if not selected:
                 return
             source_path = Path(selected)
-        self._imports.retry_import(task.import_id, password=password, source_path=source_path)
+        self._actions.retry(task, password=password, source_path=source_path)
 
     def _cancel_selected(self) -> None:
         task = self._selected_task()
         if task is not None and task.can_cancel:
-            if task.owner == "index" and self._indexes is not None:
-                self._indexes.cancel_download(task.owner_id)
-            elif task.import_id:
-                self._imports.cancel_import(task.import_id)
+            self._actions.cancel(task)
         self.refresh()
 
     def _view_selected_log(self) -> None:
@@ -239,7 +208,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         if task is None or not task.can_view_log or not task.import_id:
             return
         if self._log_dialog is None:
-            self._log_dialog = KnowledgeImportLogDialog(self._imports, self)
+            self._log_dialog = KnowledgeImportLogDialog(self._actions.read_import_logs, self)
         self._log_dialog.show_import(task.import_id, task.target)
 
     def _view_selected_details(self) -> None:
@@ -316,7 +285,6 @@ class KnowledgeTaskQueueDialog(QDialog):
             self.hide()
             return
         self._active = True
-        self._lifecycle_generation += 1
         super().showEvent(event)
         QTimer.singleShot(0, self.refresh)
 
@@ -331,10 +299,8 @@ class KnowledgeTaskQueueDialog(QDialog):
         super().closeEvent(event)
 
     def _deactivate(self) -> None:
-        if self._active:
-            self._lifecycle_generation += 1
         self._active = False
-        self._load_pending = False
+        self._tasks_read.invalidate()
         self._refresh_timer.stop()
 
     def shutdown(self) -> None:
@@ -345,7 +311,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._deactivate()
         if self._log_dialog is not None:
             self._log_dialog.hide()
-        self._thread_pool.waitForDone()
+        self._tasks_read.shutdown()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.LanguageChange:

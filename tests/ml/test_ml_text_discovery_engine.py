@@ -196,18 +196,9 @@ def test_retrieval_fact_rejects_relevance_claim_without_ranking_truth() -> None:
         TextRetrievalEvaluationFacts.model_validate(payload)
 
 
-def test_active_service_adapters_fit_evaluate_apply_and_materialize_local_tables(tmp_path: Path) -> None:
-    snapshot = DatasetSnapshotFact(
-        dataset_id=101,
-        source_sha256=hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
-        source_byte_size=FIXTURE.stat().st_size,
-        schema_digest="8" * 64,
-    )
-    preparation = TextPreparationInput(
-        tokenizer_profile="multilingual_business_v1",
-        phrase_mode="unigram_bigram",
-    )
-    cases = [
+@pytest.mark.parametrize(
+    ("service", "evaluation_kind", "role_bindings", "params"),
+    [
         (
             MultilingualTextClusteringService,
             EvaluationKind.TEXT_CLUSTERING,
@@ -230,103 +221,115 @@ def test_active_service_adapters_fit_evaluate_apply_and_materialize_local_tables
             ],
             {"top_k": 3, "minimum_similarity": 0.01, "phrase_mode": "unigram_bigram"},
         ),
-    ]
+    ],
+    ids=["text-clustering", "topic-modeling", "retrieval"],
+)
+def test_active_service_adapters_fit_evaluate_apply_and_materialize_local_tables(
+    tmp_path: Path, service, evaluation_kind, role_bindings, params,
+) -> None:
+    snapshot = DatasetSnapshotFact(
+        dataset_id=101,
+        source_sha256=hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
+        source_byte_size=FIXTURE.stat().st_size,
+        schema_digest="8" * 64,
+    )
+    preparation = TextPreparationInput(
+        tokenizer_profile="multilingual_business_v1",
+        phrase_mode="unigram_bigram",
+    )
+    request = FitTaskRequest(
+        task_id=201,
+        project_id=102,
+        dataset_id=101,
+        dataset_source_path=str(FIXTURE.resolve()),
+        evaluation_kind=evaluation_kind,
+        train_role_bindings=role_bindings,
+        evaluation_policy=get_default_policy(evaluation_kind),
+        dataset_snapshot=snapshot,
+        text_preparation=preparation,
+        manual_training=ManualTrainingPayload(model_key=service.key, params=params),
+    )
+    fit = service.fit(request, tmp_path / service.key / "fit")
+    # Historical FIT diagnostics may gain fields between versions. EVALUATE
+    # must publish metrics recomputed from the retained analyzer and source.
+    evidence_path = Path(str(fit.holdout_artifact_path))
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    evidence["facts"]["historical_diagnostic"] = {"library_version": "previous"}
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+    evaluated = service.evaluate(
+        EvaluateTaskRequest.from_training(
+            task_id=202,
+            training=request.model_dump(mode="json"),
+            model=EvaluateModelPayload(
+                trained_model_id=204,
+                model_key=service.key,
+                trained_model_artifact_path=fit.model_artifact_path,
+                holdout_artifact_path=str(fit.holdout_artifact_path),
+            ),
+        ),
+        tmp_path / service.key / "evaluate",
+    )
+    applied = service.apply(
+        ApplyTaskRequest(
+            task_id=203,
+            project_id=102,
+            dataset_id=101,
+            dataset_source_path=str(FIXTURE.resolve()),
+            feature_columns=["text"],
+            apply_model=ApplyModelPayload(
+                trained_model_id=204,
+                model_key=service.key,
+                trained_model_artifact_path=str(fit.final_model_artifact_path),
+            ),
+            input_files=[
+                ApplyInputFile(
+                    absolute_path=str(FIXTURE.resolve()),
+                    file_name=FIXTURE.name,
+                    source_kind="dataset",
+                    dataset_id=101,
+                )
+            ],
+        ),
+        tmp_path / service.key / "apply",
+    )
 
-    for service, evaluation_kind, role_bindings, params in cases:
-        common = {
-            "project_id": 102,
-            "dataset_id": 101,
-            "dataset_source_path": str(FIXTURE.resolve()),
-            "evaluation_kind": evaluation_kind,
-            "train_role_bindings": role_bindings,
-            "evaluation_policy": get_default_policy(evaluation_kind),
-            "dataset_snapshot": snapshot,
-            "text_preparation": preparation,
-        }
-        fit = service.fit(
-            FitTaskRequest(
-                task_id=201,
-                **common,
-                manual_training=ManualTrainingPayload(model_key=service.key, params=params),
-            ),
-            tmp_path / service.key / "fit",
-        )
-        # Historical FIT diagnostics may gain fields between versions. EVALUATE
-        # must publish metrics recomputed from the retained analyzer and source.
-        evidence_path = Path(str(fit.holdout_artifact_path))
-        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-        evidence["facts"]["historical_diagnostic"] = {"library_version": "previous"}
-        evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
-        evaluated = service.evaluate(
-            EvaluateTaskRequest(
-                task_id=202,
-                **common,
-                evaluate_model=EvaluateModelPayload(
-                    trained_model_id=204,
-                    model_key=service.key,
-                    trained_model_artifact_path=fit.model_artifact_path,
-                    holdout_artifact_path=str(fit.holdout_artifact_path),
-                ),
-            ),
-            tmp_path / service.key / "evaluate",
-        )
-        applied = service.apply(
-            ApplyTaskRequest(
-                task_id=203,
-                project_id=102,
-                dataset_id=101,
-                dataset_source_path=str(FIXTURE.resolve()),
-                feature_columns=["text"],
-                apply_model=ApplyModelPayload(
-                    trained_model_id=204,
-                    model_key=service.key,
-                    trained_model_artifact_path=str(fit.final_model_artifact_path),
-                ),
-                input_files=[
-                    ApplyInputFile(
-                        absolute_path=str(FIXTURE.resolve()),
-                        file_name=FIXTURE.name,
-                        source_kind="dataset",
-                        dataset_id=101,
-                    )
-                ],
-            ),
-            tmp_path / service.key / "apply",
-        )
+    _assert_discovery_outputs(evaluation_kind, fit, evaluated, applied)
 
-        training_table = pd.read_csv(str(fit.export_artifact_path))
-        apply_table = pd.read_csv(applied.output_file_path)
-        assert fit.report_artifact_path is not None
-        assert evaluated.model_key == service.key
-        assert applied.source_dataset_ids == [101]
-        assert "text" in apply_table.columns
-        if evaluation_kind is EvaluationKind.TEXT_CLUSTERING:
-            assert "text" in training_table.columns
-            assert "cluster_label" in training_table.columns
-            assert "cluster_label" in apply_table.columns
-            assert evaluated.text_clustering_evaluation == fit.text_clustering_evaluation
-            assert applied.text_clustering_apply_facts is not None
-        elif evaluation_kind is EvaluationKind.TOPIC_MODELING:
-            assert "text" in training_table.columns
-            assert {"dominant_topic", "topic_score", "topic_1_share", "topic_2_share", "topic_3_share"} <= set(
-                training_table.columns
-            )
-            assert {"dominant_topic", "topic_score", "topic_1_share", "topic_2_share", "topic_3_share"} <= set(
-                apply_table.columns
-            )
-            assert evaluated.text_topic_evaluation == fit.text_topic_evaluation
-            assert applied.text_topic_apply_facts is not None
-            assert (
-                applied.text_topic_apply_facts.topic_label_identity_digest
-                == fit.text_topic_evaluation.topic_label_identity_digest
-            )
-        else:
-            assert {"query_document_id", "query_text", "matched_document_id", "matched_text", "rank", "similarity"} <= set(
-                training_table.columns
-            )
-            assert {"text", "matched_document_id", "matched_text", "rank", "similarity"} <= set(
-                apply_table.columns
-            )
-            assert evaluated.text_retrieval_evaluation == fit.text_retrieval_evaluation
-            assert applied.text_retrieval_apply_facts is not None
-            assert applied.text_retrieval_apply_facts.diagnostics.self_match_violation_count == 0
+
+def _assert_discovery_outputs(evaluation_kind, fit, evaluated, applied):
+    training_table = pd.read_csv(str(fit.export_artifact_path))
+    apply_table = pd.read_csv(applied.output_file_path)
+    assert fit.report_artifact_path is not None
+    assert evaluated.model_key == fit.model_key
+    assert applied.source_dataset_ids == [101]
+    assert "text" in apply_table.columns
+    if evaluation_kind is EvaluationKind.TEXT_CLUSTERING:
+        assert "text" in training_table.columns
+        assert "cluster_label" in training_table.columns
+        assert "cluster_label" in apply_table.columns
+        assert evaluated.text_clustering_evaluation == fit.text_clustering_evaluation
+        assert applied.text_clustering_apply_facts is not None
+    elif evaluation_kind is EvaluationKind.TOPIC_MODELING:
+        assert "text" in training_table.columns
+        assert {"dominant_topic", "topic_score", "topic_1_share", "topic_2_share", "topic_3_share"} <= set(
+            training_table.columns
+        )
+        assert {"dominant_topic", "topic_score", "topic_1_share", "topic_2_share", "topic_3_share"} <= set(
+            apply_table.columns
+        )
+        assert evaluated.text_topic_evaluation == fit.text_topic_evaluation
+        assert applied.text_topic_apply_facts is not None
+        assert (
+            applied.text_topic_apply_facts.topic_label_identity_digest
+            == fit.text_topic_evaluation.topic_label_identity_digest
+        )
+    else:
+        assert {"query_document_id", "query_text", "matched_document_id", "matched_text", "rank", "similarity"} <= set(
+            training_table.columns
+        )
+        assert {"text", "matched_document_id", "matched_text", "rank", "similarity"} <= set(
+            apply_table.columns
+        )
+        assert evaluated.text_retrieval_evaluation == fit.text_retrieval_evaluation
+        assert applied.text_retrieval_apply_facts is not None
+        assert applied.text_retrieval_apply_facts.diagnostics.self_match_violation_count == 0

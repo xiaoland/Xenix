@@ -2,31 +2,30 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
-
 
 from ...config import AppPaths
 from ..analysis_graph import AnalysisGraphService
 from ..analysis_profile import AnalysisProfileService
-from ..artifact_service import (
-    ArtifactService,
-)
+from ..artifact_service import ArtifactService
 from ..data_cleaning import (
     DataCleaningService,
     cleaning_operation_group_names,
 )
 from ..data_tokenization import DataTokenizationService
-from ..data_transform import (
-    DataQueryTransformService,
-)
-from ..dataset_service import (
-    DatasetService,
-)
-from ..ml_service import (
-    MLService,
-)
-from ..preprocessing_worker import LocalPreprocessingWorkerRunner, PreprocessingWorkerRunner
+from ..data_transform import DataQueryTransformService
+from ..dataset_service import DatasetService
 from ..llm.tool_protocol import AgentTool
+from ..ml_service import MLService
+from ..preprocessing_worker import (
+    LocalPreprocessingWorkerRunner,
+    PreprocessingWorkerRunner,
+)
+from ._analysis_tools import AnalysisTools
+from ._data_tools import DataTools
+from ._model_keys import build_model_key_aliases
+from ._model_tools import ModelTools
 from .tool_inputs import (
     AnalysisGraphInput,
     AnalysisProfileInput,
@@ -34,9 +33,7 @@ from .tool_inputs import (
     DataCleanMetadataInput,
     DataFeatureSelectInput,
     DataIntegrateInput,
-    DataQueryInput as DataQueryToolInput,
     DataTokenizeInput,
-    DataTransformInput as DataTransformToolInput,
     ModelApplyInput,
     ModelHyperTrainInput,
     ModelMetadataInput,
@@ -44,55 +41,61 @@ from .tool_inputs import (
     ModelTaskStopInput,
     ModelTrainInput,
 )
-from ._model_keys import (
-    build_model_key_aliases,
+from .tool_inputs import (
+    DataQueryInput as DataQueryToolInput,
+)
+from .tool_inputs import (
+    DataTransformInput as DataTransformToolInput,
 )
 
-from ._analysis_tools import AnalysisTools
-from ._data_tools import DataTools
-from ._model_tools import ModelTools
+
+@dataclass(frozen=True, kw_only=True)
+class ToolServices:
+    """Shared data, model and artifact services for an Agent workspace."""
+
+    paths: AppPaths
+    dataset_service: DatasetService
+    data_cleaning_service: DataCleaningService
+    data_transform_service: DataQueryTransformService
+    ml_service: MLService
+    artifact_service: ArtifactService
 
 
 def build_agent_tools(
+    services: ToolServices,
     *,
-    paths: AppPaths,
-    dataset_service: DatasetService,
-    data_cleaning_service: DataCleaningService,
-    data_transform_service: DataQueryTransformService,
-    ml_service: MLService,
-    artifact_service: ArtifactService,
     preprocessing_worker_runner: PreprocessingWorkerRunner | None = None,
     data_tokenization_service: DataTokenizationService | None = None,
     analysis_profile_service: AnalysisProfileService | None = None,
     analysis_graph_service: AnalysisGraphService | None = None,
 ) -> list[AgentTool[Any]]:
-    """Bind each Tool to its domain services without creating another dispatcher."""
-    data_tokenization_service = data_tokenization_service or DataTokenizationService(paths)
-    analysis_profile_service = analysis_profile_service or AnalysisProfileService(dataset_service)
-    analysis_graph_service = analysis_graph_service or AnalysisGraphService(paths)
+    """Bind tool_inputs to domain handlers. See tool_results for the values returned
+    before AgentToolRegistry.invoke applies its inline size limit and pagination.
+    """
+    data_tokenization_service = data_tokenization_service or DataTokenizationService(services.paths)
+    analysis_profile_service = analysis_profile_service or AnalysisProfileService(services.dataset_service)
+    analysis_graph_service = analysis_graph_service or AnalysisGraphService(services.paths)
     preprocessing_worker_runner = preprocessing_worker_runner or LocalPreprocessingWorkerRunner()
     model_key_aliases = build_model_key_aliases()
     data_tools = DataTools(
-        paths=paths,
-        dataset_service=dataset_service,
-        data_cleaning_service=data_cleaning_service,
+        paths=services.paths,
+        dataset_service=services.dataset_service,
+        data_cleaning_service=services.data_cleaning_service,
         data_tokenization_service=data_tokenization_service,
-        data_transform_service=data_transform_service,
-        ml_service=ml_service,
+        data_transform_service=services.data_transform_service,
+        ml_service=services.ml_service,
         preprocessing_worker_runner=preprocessing_worker_runner,
     )
     analysis_tools = AnalysisTools(
-        dataset_service=dataset_service,
-        artifact_service=artifact_service,
+        dataset_service=services.dataset_service,
+        artifact_service=services.artifact_service,
         analysis_profile_service=analysis_profile_service,
         analysis_graph_service=analysis_graph_service,
-        ml_service=ml_service,
     )
     model_tools = ModelTools(
-        paths=paths,
-        dataset_service=dataset_service,
-        artifact_service=artifact_service,
-        ml_service=ml_service,
+        dataset_service=services.dataset_service,
+        artifact_service=services.artifact_service,
+        ml_service=services.ml_service,
         model_key_aliases=model_key_aliases,
     )
     return [
@@ -101,8 +104,16 @@ def build_agent_tools(
             provider_name="data_integrate",
             description="Append rows from two or more Datasets into a derived Dataset.",
             input_model=DataIntegrateInput,
-            implementation=data_tools._data_integrate,
+            implementation=data_tools.integrate,
         ),
+        *_analysis_registrations(analysis_tools),
+        *_preparation_registrations(data_tools),
+        *_model_registrations(model_tools),
+    ]
+
+
+def _analysis_registrations(analysis_tools: AnalysisTools) -> list[AgentTool[Any]]:
+    return [
         AgentTool(
             name="analysis.profile",
             provider_name="analysis_profile",
@@ -110,7 +121,7 @@ def build_agent_tools(
                 "Summarize Dataset structure, missing values, duplicates, numeric distributions and correlations."
             ),
             input_model=AnalysisProfileInput,
-            implementation=analysis_tools._analysis_profile,
+            implementation=analysis_tools.profile,
         ),
         AgentTool(
             name="analysis.graph",
@@ -119,8 +130,13 @@ def build_agent_tools(
                 "Render a chart or word cloud from a Dataset and return its image Artifact. Uses Vega-Lite JSON or term-frequency wordcloud_spec."
             ),
             input_model=AnalysisGraphInput,
-            implementation=analysis_tools._analysis_graph,
+            implementation=analysis_tools.graph,
         ),
+    ]
+
+
+def _preparation_registrations(data_tools: DataTools) -> list[AgentTool[Any]]:
+    return [
         AgentTool(
             name="data.clean",
             provider_name="data_clean",
@@ -128,14 +144,14 @@ def build_agent_tools(
                 "Apply ordered cleaning operations to a new Dataset; returns its ID, public Artifact and change summary. Transforms the whole Dataset; learned model preprocessing belongs inside training."
             ),
             input_model=DataCleanInput,
-            implementation=data_tools._data_clean,
+            implementation=data_tools.clean,
         ),
         AgentTool(
             name="data.clean.metadata",
             provider_name="data_clean_metadata",
             description=("Describe data.clean operations and parameters, optionally filtered by group."),
             input_model=DataCleanMetadataInput,
-            implementation=data_tools._data_clean_metadata,
+            implementation=data_tools.clean_metadata,
             provider_field_enums=(("groups", cleaning_operation_group_names()),),
         ),
         AgentTool(
@@ -146,7 +162,7 @@ def build_agent_tools(
                 "Raw-text models handle their own preparation."
             ),
             input_model=DataTokenizeInput,
-            implementation=data_tools._data_tokenize,
+            implementation=data_tools.tokenize,
         ),
         AgentTool(
             name="data.query",
@@ -155,7 +171,7 @@ def build_agent_tools(
                 "Query Datasets with DuckDB SQL; returns a row-limited result without saving a Dataset. Cast string dates for date arithmetic."
             ),
             input_model=DataQueryToolInput,
-            implementation=data_tools._data_query,
+            implementation=data_tools.query,
         ),
         AgentTool(
             name="data.transform",
@@ -164,21 +180,26 @@ def build_agent_tools(
                 "Save DuckDB SQL results as a derived Dataset and user-openable Artifact. Supports filters, joins, calculations and aggregates."
             ),
             input_model=DataTransformToolInput,
-            implementation=data_tools._data_transform,
+            implementation=data_tools.transform,
         ),
         AgentTool(
             name="data.feature.select",
             provider_name="data_feature_select",
             description=("Save Dataset column roles for model training; returns a binding ID."),
             input_model=DataFeatureSelectInput,
-            implementation=data_tools._data_feature_select,
+            implementation=data_tools.feature_select,
         ),
+    ]
+
+
+def _model_registrations(model_tools: ModelTools) -> list[AgentTool[Any]]:
+    return [
         AgentTool(
             name="model.metadata",
             provider_name="model_metadata",
             description=("Describe models, accepted column roles and parameters. Choose a model_key or model_family."),
             input_model=ModelMetadataInput,
-            implementation=model_tools._model_metadata,
+            implementation=model_tools.metadata,
         ),
         AgentTool(
             name="model.train",
@@ -187,7 +208,7 @@ def build_agent_tools(
                 "Train selected models and return saved model IDs, evaluation evidence and public Artifacts. Unfinished work returns task IDs."
             ),
             input_model=ModelTrainInput,
-            implementation=model_tools._model_train,
+            implementation=model_tools.train,
         ),
         AgentTool(
             name="model.hyper_train",
@@ -196,7 +217,7 @@ def build_agent_tools(
                 "Tune models over parameter grids; returns retained models, evaluation evidence and Artifacts, or task IDs while pending."
             ),
             input_model=ModelHyperTrainInput,
-            implementation=model_tools._model_hyper_train,
+            implementation=model_tools.hyper_train,
         ),
         AgentTool(
             name="model.apply",
@@ -205,7 +226,7 @@ def build_agent_tools(
                 "Apply a saved model to Datasets, Artifacts or inline rows, or forecast a future horizon. Returns a result Dataset and Artifact, or pending task IDs."
             ),
             input_model=ModelApplyInput,
-            implementation=model_tools._model_apply,
+            implementation=model_tools.apply,
         ),
         AgentTool(
             name="model.task.query",
@@ -214,13 +235,13 @@ def build_agent_tools(
                 "Read task status, summaries, errors and Artifact links, including follow-up evaluations. Logs and full diagnostics are optional."
             ),
             input_model=ModelTaskQueryInput,
-            implementation=model_tools._model_task_query,
+            implementation=model_tools.task_query,
         ),
         AgentTool(
             name="model.task.stop",
             provider_name="model_task_stop",
             description=("Cancel the specified ML tasks."),
             input_model=ModelTaskStopInput,
-            implementation=model_tools._model_task_stop,
+            implementation=model_tools.task_stop,
         ),
     ]

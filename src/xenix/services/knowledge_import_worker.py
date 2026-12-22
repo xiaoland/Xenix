@@ -30,7 +30,15 @@ from ..config import AppPaths
 from ..exceptions import ValidationError
 from .knowledge_canonical import CanonicalIdentity, Canonicalizer
 from .knowledge_content_store import KnowledgeContentStore
-from .knowledge_pipeline import FileProbe, FormatNormalizer, ParseExecutor, ParserRouter
+from .knowledge_pipeline import (
+    FileProbe,
+    FileProbeResult,
+    FormatNormalizer,
+    NormalizedSource,
+    ParseExecutor,
+    ParsePlan,
+    ParserRouter,
+)
 from .paddle_ocr import PaddleOcrDeploymentService, PaddleOcrService
 from .storage.layout import knowledge_import_result_path, knowledge_import_task_root
 from .windows_process_tree import arm_current_process_tree
@@ -66,10 +74,7 @@ class KnowledgeImportWorkerRequest(_WorkerBoundaryModel):
 
     @model_validator(mode="after")
     def _identity_is_consistent(self) -> Self:
-        if (
-            self.identity.import_id != self.import_id
-            or self.identity.source_sha256 != self.expected_source_sha256
-        ):
+        if self.identity.import_id != self.import_id or self.identity.source_sha256 != self.expected_source_sha256:
             raise ValueError("Knowledge import worker identity is inconsistent.")
         return self
 
@@ -253,12 +258,12 @@ class InlineKnowledgeImportWorkerRunner:
         paths: AppPaths,
         *,
         normalizer: FormatNormalizer | None = None,
-        ocr_service: object | None = None,
+        ocr_service: PaddleOcrService | None = None,
         store: KnowledgeContentStore | None = None,
     ) -> None:
         self._paths = paths
         self._normalizer = normalizer or FormatNormalizer()
-        self._parser = ParseExecutor(ocr_service)  # type: ignore[arg-type]
+        self._parser = ParseExecutor(ocr_service)
         self._store = store or KnowledgeContentStore(paths)
 
     def run(
@@ -272,9 +277,7 @@ class InlineKnowledgeImportWorkerRunner:
         if request.paths != self._paths:
             raise ValueError("Inline Knowledge worker paths do not match the request.")
         result_path = knowledge_import_result_path(request.paths, request.import_id)
-        knowledge_import_task_root(request.paths, request.import_id).mkdir(
-            parents=True, exist_ok=True
-        )
+        knowledge_import_task_root(request.paths, request.import_id).mkdir(parents=True, exist_ok=True)
         result_path.unlink(missing_ok=True)
         shutil.rmtree(
             knowledge_import_task_root(request.paths, request.import_id) / "canonical",
@@ -336,6 +339,61 @@ def knowledge_import_worker_entry(
     _run_worker_operation(request, on_event=on_event)
 
 
+def _select_parser(
+    request: KnowledgeImportWorkerRequest, normalized: NormalizedSource, parser: ParseExecutor | None
+) -> tuple[ParseExecutor, ParsePlan] | None:
+    """Only OCR routes touch the automatic runtime. None suspends import for installation."""
+    router = ParserRouter()
+    if not request.automatic_ocr:
+        executor = parser or ParseExecutor(PaddleOcrService(PaddleOcrDeploymentService(request.paths)))
+        return executor, router.route(normalized, ocr_ready=executor.ocr_ready)
+    plan = router.route(normalized, ocr_ready=True)
+    if not plan.needs_ocr:
+        return parser or ParseExecutor(), replace(plan, ocr_ready=False)
+    executor = parser or ParseExecutor(PaddleOcrService(PaddleOcrDeploymentService(request.paths, automatic=True)))
+    return (executor, plan) if executor.ocr_ready else None
+
+
+def _verify_requested_source(
+    request: KnowledgeImportWorkerRequest, actual_store: KnowledgeContentStore
+) -> FileProbeResult:
+    source = actual_store.verify_source_snapshot(
+        Path(request.source_path),
+        expected_sha256=request.expected_source_sha256,
+    )
+    probe = FileProbe().probe(source.path)
+    if probe.source_format != request.expected_source_format or probe.media_type != request.expected_media_type:
+        raise ValidationError(
+            "Knowledge source identity changed before parsing.",
+            error_code="knowledge_source_integrity_failed",
+        )
+    return probe
+
+
+def _report_failure(
+    result_path: Path, failure_stage: str, exc: Exception, on_event: Callable[[KnowledgeImportWorkerEvent], None]
+) -> None:
+    logging.getLogger(__name__).exception("Operation failed: %s", exc)
+    error_code = getattr(exc, "error_code", None)
+    if not isinstance(error_code, str) or not error_code.startswith("knowledge_"):
+        error_code = "knowledge_import_failed"
+    retryable = bool(getattr(exc, "retryable", False))
+    diagnostic_code = _failure_diagnostic_code(exc)
+    write_worker_result(
+        result_path,
+        KnowledgeImportWorkerResult(
+            status="failed",
+            worker_pid=os.getpid(),
+            error_code=error_code,
+            failure_stage=failure_stage,
+            diagnostic_code=diagnostic_code,
+            retryable=retryable,
+        ),
+    )
+    _emit(on_event, "failed", f"{failure_stage}_failed", level="error")
+    _emit(on_event, "failed", diagnostic_code, level="error")
+
+
 def _run_worker_operation(
     request: KnowledgeImportWorkerRequest,
     *,
@@ -350,22 +408,9 @@ def _run_worker_operation(
         _validate_request(request)
         actual_store = store or KnowledgeContentStore(request.paths)
         actual_normalizer = normalizer or FormatNormalizer()
-        router = ParserRouter()
         canonicalizer = Canonicalizer()
         _emit(on_event, "probing", "worker_started")
-        source = actual_store.verify_source_snapshot(
-            Path(request.source_path),
-            expected_sha256=request.expected_source_sha256,
-        )
-        probe = FileProbe().probe(source.path)
-        if (
-            probe.source_format != request.expected_source_format
-            or probe.media_type != request.expected_media_type
-        ):
-            raise ValidationError(
-                "Knowledge source identity changed before parsing.",
-                error_code="knowledge_source_integrity_failed",
-            )
+        probe = _verify_requested_source(request, actual_store)
         with TemporaryDirectory(prefix="xenix-knowledge-import-") as temp:
             work_dir = Path(temp)
             failure_stage = "normalizing"
@@ -377,29 +422,15 @@ def _run_worker_operation(
             )
             failure_stage = "routing"
             _emit(on_event, "routing", "routing_started")
-            if request.automatic_ocr:
-                # Probe page evidence once. Only OCR routes should touch the
-                # component, and no incomplete generation may be published.
-                plan = router.route(normalized, ocr_ready=True)
-                if plan.needs_ocr:
-                    actual_parser = parser or ParseExecutor(
-                        PaddleOcrService(PaddleOcrDeploymentService(request.paths, automatic=True))
-                    )
-                    if not actual_parser.ocr_ready:
-                        write_worker_result(
-                            result_path,
-                            KnowledgeImportWorkerResult(status="ocr_required", worker_pid=os.getpid()),
-                        )
-                        _emit(on_event, "routing", "ocr_required")
-                        return
-                else:
-                    actual_parser = parser or ParseExecutor()
-                    plan = replace(plan, ocr_ready=False)
-            else:
-                actual_parser = parser or ParseExecutor(
-                    PaddleOcrService(PaddleOcrDeploymentService(request.paths))
+            route = _select_parser(request, normalized, parser)
+            if route is None:
+                write_worker_result(
+                    result_path,
+                    KnowledgeImportWorkerResult(status="ocr_required", worker_pid=os.getpid()),
                 )
-                plan = router.route(normalized, ocr_ready=actual_parser.ocr_ready)
+                _emit(on_event, "routing", "ocr_required")
+                return
+            actual_parser, plan = route
             failure_stage = "parsing"
             _emit(on_event, "parsing", "parsing_started")
             parsed = actual_parser.parse(
@@ -421,8 +452,7 @@ def _run_worker_operation(
             failure_stage = "staging_canonical"
             _emit(on_event, "staging_canonical", "canonical_stage_started")
             stored = actual_store.stage_canonical_bundle(
-                knowledge_import_task_root(request.paths, request.import_id)
-                / "canonical",
+                knowledge_import_task_root(request.paths, request.import_id) / "canonical",
                 envelope=material.envelope,
                 docling_document=material.docling_document,
                 assets=material.assets,
@@ -441,25 +471,7 @@ def _run_worker_operation(
         write_worker_result(result_path, result)
         _emit(on_event, "completed", "worker_succeeded")
     except Exception as exc:
-        logging.getLogger(__name__).exception("Operation failed: %s", exc)
-        error_code = getattr(exc, "error_code", None)
-        if not isinstance(error_code, str) or not error_code.startswith("knowledge_"):
-            error_code = "knowledge_import_failed"
-        retryable = bool(getattr(exc, "retryable", False))
-        diagnostic_code = _failure_diagnostic_code(exc)
-        write_worker_result(
-            result_path,
-            KnowledgeImportWorkerResult(
-                status="failed",
-                worker_pid=os.getpid(),
-                error_code=error_code,
-                failure_stage=failure_stage,
-                diagnostic_code=diagnostic_code,
-                retryable=retryable,
-            ),
-        )
-        _emit(on_event, "failed", f"{failure_stage}_failed", level="error")
-        _emit(on_event, "failed", diagnostic_code, level="error")
+        _report_failure(result_path, failure_stage, exc, on_event)
 
 
 def write_worker_result(path: Path, result: KnowledgeImportWorkerResult) -> None:

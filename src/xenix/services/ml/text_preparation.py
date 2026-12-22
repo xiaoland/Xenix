@@ -1,31 +1,36 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Sequence
+from typing import Any, Sequence
 
 import jieba
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
 
 from ...exceptions import ValidationError
 from ..data_tokenization_contracts import StagedTextResourceInput, TextPreparationInput, TextProcessingOptions
 from ..dataset_inspection import detect_source_format, load_dataframe
-
-_MULTILINGUAL_PROFILE: Literal["multilingual_business_v1"] = "multilingual_business_v1"
-_NORMALIZATION_POLICY: Literal["unicode_nfkc_casefold_mask_entities.v1"] = (
-    "unicode_nfkc_casefold_mask_entities.v1"
+from ._text_grouping import TEMPLATE_SIMILARITY_THRESHOLD, connect_business_and_template_groups, template_components
+from .digests import sha256_json, sha256_text as _digest
+from .text_contracts import (
+    TextClassificationApplyFacts as TextClassificationApplyFacts,
+    TextClassificationEvaluationFacts as TextClassificationEvaluationFacts,
+    TextLeakageFacts as TextLeakageFacts,
+    TextPreparationQualityFacts as TextPreparationQualityFacts,
+    TextPreparationSpecification as TextPreparationSpecification,
+    TextResourceReference as TextResourceReference,
+    TextVectorizationFacts as TextVectorizationFacts,
+    _MAX_RESOURCE_TERMS,
+    _MULTILINGUAL_PROFILE,
+    _NORMALIZATION_POLICY,
+    _TOKENIZER_POLICY,
 )
-_TOKENIZER_POLICY: Literal["jieba_multilingual_business.v1"] = "jieba_multilingual_business.v1"
-_GROUP_POLICY: Literal["business_template_connected_union.v1"] = "business_template_connected_union.v1"
-_TEMPLATE_POLICY: Literal["masked_token_jaccard.v1"] = "masked_token_jaccard.v1"
-_TEMPLATE_SIMILARITY_THRESHOLD = 0.8
-_MAX_RESOURCE_TERMS = 20_000
+
 _MAX_TERM_LENGTH = 64
 
 _URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
@@ -35,33 +40,36 @@ _TOKEN_RE = re.compile(r"<url>|<email>|<number>|[\u3400-\u9fff]+|[a-z]+(?:['-][a
 _TEMPLATE_TOKEN_RE = re.compile(r"<url>|<email>|<number>|[\u3400-\u9fff]+|[a-z]+")
 _SPACE_RE = re.compile(r"\s+")
 
-_MULTILINGUAL_BUSINESS_STOPWORDS = frozenset(
+ZH_BUSINESS_STOPWORDS = frozenset({
+    "的",
+    "了",
+    "是",
+    "也",
+    "很",
+    "比较",
+    "有点",
+    "没有",
+    "这家",
+    "这次",
+    "整体",
+    "感觉",
+    "一个",
+    "一下",
+    "还是",
+    "但是",
+    "不过",
+    "非常",
+    "不太",
+    "中规中矩",
+    "特别",
+    "正常",
+    "适合",
+    "明显",
+    "问题",
+})
+
+_MULTILINGUAL_BUSINESS_STOPWORDS = ZH_BUSINESS_STOPWORDS | frozenset(
     {
-        "的",
-        "了",
-        "是",
-        "也",
-        "很",
-        "比较",
-        "有点",
-        "没有",
-        "这家",
-        "这次",
-        "整体",
-        "感觉",
-        "一个",
-        "一下",
-        "还是",
-        "但是",
-        "不过",
-        "非常",
-        "不太",
-        "中规中矩",
-        "特别",
-        "正常",
-        "适合",
-        "明显",
-        "问题",
         "a",
         "an",
         "and",
@@ -88,88 +96,6 @@ _MULTILINGUAL_BUSINESS_STOPWORDS = frozenset(
         "with",
     }
 )
-
-
-class _StrictFact(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-
-class TextResourceReference(_StrictFact):
-    dataset_id: int = Field(ge=1)
-    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    term_count: int = Field(ge=0, le=_MAX_RESOURCE_TERMS)
-
-
-class TextPreparationSpecification(_StrictFact, TextProcessingOptions):
-    profile_key: Literal["multilingual_business_v1"] = _MULTILINGUAL_PROFILE
-    normalization_policy_key: Literal["unicode_nfkc_casefold_mask_entities.v1"] = _NORMALIZATION_POLICY
-    tokenizer_policy_key: Literal["jieba_multilingual_business.v1"] = _TOKENIZER_POLICY
-    phrase_mode: Literal["unigram", "unigram_bigram"]
-    ngram_max: int = Field(ge=1, le=2)
-    custom_dictionary_references: list[TextResourceReference] = Field(default_factory=list, max_length=4)
-    stopword_references: list[TextResourceReference] = Field(default_factory=list, max_length=4)
-    resource_identity_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    specification_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-class TextPreparationQualityFacts(_StrictFact):
-    specification_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    source_row_count: int = Field(ge=0)
-    eligible_row_count: int = Field(ge=0)
-    missing_text_row_count: int = Field(ge=0)
-    non_empty_text_row_count: int = Field(ge=0)
-    empty_after_preparation_row_count: int = Field(ge=0)
-    cjk_text_row_count: int = Field(ge=0)
-    latin_text_row_count: int = Field(ge=0)
-    mixed_script_text_row_count: int = Field(ge=0)
-    token_count: int = Field(ge=0)
-    custom_dictionary_term_count: int = Field(ge=0, le=_MAX_RESOURCE_TERMS)
-    stopword_term_count: int = Field(ge=0, le=_MAX_RESOURCE_TERMS)
-    custom_term_match_count: int = Field(ge=0)
-    collapsed_exact_duplicate_row_count: int = Field(ge=0)
-    collapsed_template_duplicate_row_count: int = Field(ge=0)
-    prepared_text_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-class TextLeakageFacts(_StrictFact):
-    group_policy_key: Literal["business_template_connected_union.v1"] = _GROUP_POLICY
-    template_policy_key: Literal["masked_token_jaccard.v1"] = _TEMPLATE_POLICY
-    template_similarity_threshold: float = Field(ge=0.0, le=1.0)
-    business_group_supplied: bool
-    eligible_row_count: int = Field(ge=0)
-    business_group_count: int = Field(ge=0)
-    template_group_count: int = Field(ge=0)
-    connected_group_count: int = Field(ge=0)
-    near_duplicate_edge_count: int = Field(ge=0)
-    train_business_group_overlap_count: int = Field(ge=0)
-    train_template_group_overlap_count: int = Field(ge=0)
-    train_connected_group_overlap_count: int = Field(ge=0)
-    group_assignment_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-class TextVectorizationFacts(_StrictFact):
-    fit_row_count: int = Field(ge=0)
-    transformed_feature_count: int = Field(ge=0)
-    vocabulary_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    inspected_row_count: int = Field(ge=0)
-    empty_after_preparation_row_count: int = Field(ge=0)
-    out_of_vocabulary_row_count: int = Field(ge=0)
-
-
-class TextClassificationEvaluationFacts(_StrictFact):
-    specification: TextPreparationSpecification
-    preparation: TextPreparationQualityFacts
-    leakage: TextLeakageFacts
-    vectorization: TextVectorizationFacts
-    prediction_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-class TextClassificationApplyFacts(_StrictFact):
-    feature_coverage: dict[str, Any] = Field(default_factory=dict)
-    specification: TextPreparationSpecification
-    preparation: TextPreparationQualityFacts
-    vectorization: TextVectorizationFacts
-    prediction_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True)
@@ -227,37 +153,18 @@ class TextPreparer:
         token_sets: list[frozenset[str]] = []
         missing_count = 0
         custom_match_count = 0
-        cjk_count = 0
-        latin_count = 0
-        mixed_count = 0
+        script_counts: Counter[tuple[bool, bool]] = Counter()
 
         for value in series.tolist():
-            if _is_missing(value):
-                missing_count += 1
-                raw_text = ""
-            else:
-                raw_text = str(value)
-            strategy = getattr(self.specification, "text_strategy", "words")
-            normalized = (
-                " ".join(raw_text.split()) if strategy == "pretokenized"
-                else normalize_multilingual_text(raw_text)
-            )
+            is_missing = _is_missing(value)
+            missing_count += int(is_missing)
+            raw_text = "" if is_missing else str(value)
+            normalized, tokens = self._prepare_row(raw_text, tokenizer)
             template = template_fingerprint(normalized)
-            minimum_length = getattr(self.specification, "minimum_token_length", 2)
-            if strategy == "pretokenized":
-                tokens = [word for word in normalized.split() if word not in self.stopwords and len(word) >= minimum_length]
-            elif strategy == "characters":
-                tokens = list(normalized)
-            else:
-                tokens = _tokenize_normalized(
-                    normalized, tokenizer=tokenizer, stopwords=self.stopwords, minimum_length=minimum_length,
-                )
             custom_match_count += sum(token in self.custom_terms for token in tokens)
             has_cjk = bool(re.search(r"[\u3400-\u9fff]", normalized))
             has_latin = bool(re.search(r"[a-z]", normalized))
-            cjk_count += int(has_cjk and not has_latin)
-            latin_count += int(has_latin and not has_cjk)
-            mixed_count += int(has_cjk and has_latin)
+            script_counts[has_cjk, has_latin] += 1
             token_rows.append(tokens)
             normalized_values.append(normalized)
             exact_fingerprints.append(_digest(normalized) if normalized else "")
@@ -275,9 +182,9 @@ class TextPreparer:
             missing_text_row_count=missing_count,
             non_empty_text_row_count=non_empty_count,
             empty_after_preparation_row_count=source_row_count - non_empty_count,
-            cjk_text_row_count=cjk_count,
-            latin_text_row_count=latin_count,
-            mixed_script_text_row_count=mixed_count,
+            cjk_text_row_count=script_counts[True, False],
+            latin_text_row_count=script_counts[False, True],
+            mixed_script_text_row_count=script_counts[True, True],
             token_count=sum(len(tokens) for tokens in token_rows),
             custom_dictionary_term_count=len(self.custom_terms),
             stopword_term_count=len(self.stopwords),
@@ -294,6 +201,20 @@ class TextPreparer:
             template_fingerprints=pd.Series(template_fingerprints, index=series.index, dtype="string"),
             token_sets=tuple(token_sets),
             quality_facts=quality,
+        )
+
+    def _prepare_row(self, raw_text: str, tokenizer: jieba.Tokenizer) -> tuple[str, list[str]]:
+        strategy = getattr(self.specification, "text_strategy", "words")
+        minimum_length = getattr(self.specification, "minimum_token_length", 2)
+        if strategy == "pretokenized":
+            words = raw_text.split()
+            normalized = " ".join(words)
+            return normalized, [word for word in words if word not in self.stopwords and len(word) >= minimum_length]
+        normalized = normalize_multilingual_text(raw_text)
+        if strategy == "characters":
+            return normalized, list(normalized)
+        return normalized, _tokenize_normalized(
+            normalized, tokenizer=tokenizer, stopwords=self.stopwords, minimum_length=minimum_length,
         )
 
 
@@ -369,14 +290,15 @@ def prepare_text_classification_data(
 
     eligible_templates = corpus.template_fingerprints.loc[eligible_mask].reset_index(drop=True)
     eligible_token_sets = tuple(corpus.token_sets[position] for position in source_positions.tolist())
-    template_groups, near_duplicate_edge_count = _template_groups(eligible_templates, eligible_token_sets)
+    components, near_duplicate_edge_count = template_components(eligible_templates, eligible_token_sets)
+    template_groups = components.fingerprint_keys("template")
     business_values = (
         dataframe.loc[eligible_mask, business_group_column].reset_index(drop=True)
         if business_group_column is not None
         else pd.Series([None] * len(source_positions), dtype="object")
     )
     business_keys = business_values.map(_business_group_key).astype("string")
-    connected_groups = _connected_union_groups(business_keys, template_groups)
+    connected_groups = connect_business_and_template_groups(business_keys, template_groups)
     eligible_prepared = corpus.prepared_texts.loc[eligible_mask].reset_index(drop=True)
     preparation_facts = corpus.quality_facts.model_copy(
         update={
@@ -409,7 +331,7 @@ def build_text_leakage_facts(
     holdout = np.asarray(holdout_positions, dtype=int)
     _validate_partition_positions(len(prepared.labels.index), train, holdout)
     return TextLeakageFacts(
-        template_similarity_threshold=_TEMPLATE_SIMILARITY_THRESHOLD,
+        template_similarity_threshold=TEMPLATE_SIMILARITY_THRESHOLD,
         business_group_supplied=bool(prepared.business_group_keys.ne("").any()),
         eligible_row_count=len(prepared.labels.index),
         business_group_count=int(prepared.business_group_keys.loc[prepared.business_group_keys.ne("")].nunique()),
@@ -534,74 +456,6 @@ def _normalize_term(value: Any) -> str:
     return term
 
 
-class _UnionFind:
-    def __init__(self, size: int) -> None:
-        self.parent = list(range(size))
-
-    def find(self, value: int) -> int:
-        while self.parent[value] != value:
-            self.parent[value] = self.parent[self.parent[value]]
-            value = self.parent[value]
-        return value
-
-    def union(self, left: int, right: int) -> bool:
-        left_root = self.find(left)
-        right_root = self.find(right)
-        if left_root == right_root:
-            return False
-        first, second = sorted((left_root, right_root))
-        self.parent[second] = first
-        return True
-
-    def keys(self, prefix: str) -> pd.Series:
-        members: dict[int, list[int]] = {}
-        for position in range(len(self.parent)):
-            members.setdefault(self.find(position), []).append(position)
-        keys = {
-            root: f"{prefix}-{_digest(','.join(str(position) for position in positions))[:24]}"
-            for root, positions in members.items()
-        }
-        return pd.Series([keys[self.find(position)] for position in range(len(self.parent))], dtype="string")
-
-
-def _template_groups(
-    fingerprints: pd.Series,
-    token_sets: tuple[frozenset[str], ...],
-) -> tuple[pd.Series, int]:
-    union = _UnionFind(len(fingerprints.index))
-    first_by_fingerprint: dict[str, int] = {}
-    for position, fingerprint in enumerate(fingerprints.astype(str).tolist()):
-        previous = first_by_fingerprint.setdefault(fingerprint, position)
-        union.union(previous, position)
-
-    inverted_index: dict[str, list[int]] = {}
-    near_duplicate_edges = 0
-    for position, tokens in enumerate(token_sets):
-        candidates: set[int] = set()
-        for token in tokens:
-            candidates.update(inverted_index.get(token, []))
-        for candidate in sorted(candidates):
-            if _jaccard(tokens, token_sets[candidate]) >= _TEMPLATE_SIMILARITY_THRESHOLD:
-                near_duplicate_edges += int(union.union(candidate, position))
-        for token in tokens:
-            inverted_index.setdefault(token, []).append(position)
-    return union.keys("template"), near_duplicate_edges
-
-
-def _connected_union_groups(business_keys: pd.Series, template_groups: pd.Series) -> pd.Series:
-    union = _UnionFind(len(template_groups.index))
-    first_by_key: dict[str, int] = {}
-    for position, template_key in enumerate(template_groups.astype(str).tolist()):
-        previous = first_by_key.setdefault(f"template:{template_key}", position)
-        union.union(previous, position)
-    for position, business_key in enumerate(business_keys.astype(str).tolist()):
-        if not business_key:
-            continue
-        previous = first_by_key.setdefault(f"business:{business_key}", position)
-        union.union(previous, position)
-    return union.keys("connected")
-
-
 def _business_group_key(value: Any) -> str:
     if _is_missing(value):
         return ""
@@ -628,13 +482,6 @@ def _collapsed_count(values: Sequence[str], *, ignore_empty: bool) -> int:
     return len(selected) - len(set(selected))
 
 
-def _jaccard(left: frozenset[str], right: frozenset[str]) -> float:
-    if not left and not right:
-        return 1.0
-    union = left | right
-    return len(left & right) / len(union) if union else 0.0
-
-
 def _is_missing(value: Any) -> bool:
     if value is None:
         return True
@@ -645,13 +492,8 @@ def _is_missing(value: Any) -> bool:
 
 
 def _json_digest(value: Any) -> str:
-    serialized = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return sha256_json(value, allow_nan=False)
 
 
 def _ordered_digest(values: Sequence[str]) -> str:
     return _json_digest(list(values))
-
-
-def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()

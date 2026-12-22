@@ -2,18 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import col, select
+from sqlmodel import Session
 
-from .storage.models import (
-    KnowledgeDerivationRow,
-    KnowledgeDocumentRow,
-    KnowledgeImportRow,
-    KnowledgeIndexTaskRow,
-)
-
-_ACTIVE_STATUSES = ("pending", "queued", "running")
+from .knowledge_import_contracts import ImportCompletion
+from .storage.models import KnowledgeDerivationRow, KnowledgeImportRow
+from .storage.repositories.knowledge_tasks import ACTIVE_STATUSES, KnowledgeTaskRepository
 
 
 @dataclass(frozen=True)
@@ -26,7 +22,7 @@ class KnowledgeTaskItem:
     trigger: str
     updated_at: datetime
     error_code: str | None
-    owner: str
+    owner: Literal["import", "derivation", "index"]
     owner_id: int
     import_id: int | None
     error_summary: str | None = None
@@ -35,6 +31,14 @@ class KnowledgeTaskItem:
     can_retry: bool = False
     can_view_log: bool = False
     can_view_details: bool = True
+
+    @property
+    def job_reference(self) -> int:
+        """合并展示的导入沿用导入任务身份，即使当前可重试的是后续内容准备。"""
+        if self.kind == "import":
+            assert self.import_id is not None
+            return self.import_id
+        return self.owner_id
 
 
 @dataclass(frozen=True)
@@ -48,8 +52,9 @@ class KnowledgeTaskSummary:
 class KnowledgeTaskQueryService:
     """Read-only presentation feed over existing Knowledge task authorities."""
 
-    def __init__(self, session_factory: sessionmaker) -> None:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
+        self._repository = KnowledgeTaskRepository()
 
     def list_tasks(
         self,
@@ -57,55 +62,14 @@ class KnowledgeTaskQueryService:
         library_id: str = "global",
         limit: int | None = 200,
     ) -> list[KnowledgeTaskItem]:
-        # Cross-domain filtering needs the complete projection, including folded
-        # derivation attempts, before applying its own result limit.
+        """先按导入和文档版本合并派生尝试，再按更新时间分页。limit=None 供全局任务筛选。"""
         bounded_limit = max(1, min(int(limit), 500)) if limit is not None else None
         with self._session_factory() as session:
-            imports = list(
-                session.exec(
-                    select(KnowledgeImportRow)
-                    .where(KnowledgeImportRow.library_id == library_id)
-                    .order_by(KnowledgeImportRow.updated_at.desc())
-                    .limit(bounded_limit)
-                )
-            )
-            derivations = list(
-                session.exec(
-                    select(KnowledgeDerivationRow)
-                    .join(
-                        KnowledgeDocumentRow,
-                        KnowledgeDocumentRow.id == KnowledgeDerivationRow.document_id,
-                    )
-                    .where(KnowledgeDocumentRow.library_id == library_id)
-                    .order_by(KnowledgeDerivationRow.updated_at.desc())
-                    .limit(bounded_limit)
-                )
-            )
-            document_ids = tuple({row.document_id for row in derivations})
-            documents = (
-                {
-                    row[0]: str(row[1])
-                    for row in session.exec(
-                        select(KnowledgeDocumentRow.id, KnowledgeDocumentRow.title).where(
-                            KnowledgeDocumentRow.id.in_(document_ids)
-                        )
-                    )
-                }
-                if document_ids
-                else {}
-            )
-            indexes = list(
-                session.exec(
-                    select(KnowledgeIndexTaskRow)
-                    .where(KnowledgeIndexTaskRow.library_id == library_id)
-                    .order_by(KnowledgeIndexTaskRow.updated_at.desc())
-                    .limit(bounded_limit)
-                )
-            )
+            history = self._repository.history(session, library_id)
 
-        derivations_by_import: dict[str, list[KnowledgeDerivationRow]] = {}
+        derivations_by_import: dict[int, list[KnowledgeDerivationRow]] = {}
         derivations_by_generation: dict[tuple[int, int], list[KnowledgeDerivationRow]] = {}
-        for row in derivations:
+        for row in history.derivations:
             if row.import_id:
                 derivations_by_import.setdefault(row.import_id, []).append(row)
             derivations_by_generation.setdefault(
@@ -114,57 +78,15 @@ class KnowledgeTaskQueryService:
 
         items: list[KnowledgeTaskItem] = []
         folded_derivation_ids: set[int] = set()
-        for row in imports:
+        for source in history.imports:
             attempts = sorted(
-                derivations_by_import.get(row.id, ()),
-                key=lambda item: (item.attempt_number, item.updated_at),
+                derivations_by_import.get(source.id, ()), key=lambda item: (item.attempt_number, item.updated_at),
             )
-            latest = attempts[-1] if attempts else None
-            # Fold derivation attempts into their import row only when the latest
-            # attempt failed and no earlier attempt succeeded; a prior success keeps
-            # attempts visible so a successful import is never re-attributed.
-            prior_success = any(item.status == "succeeded" for item in attempts[:-1])
-            if latest is not None and not prior_success:
+            # An earlier success must stay attributable to its original import.
+            folded = bool(attempts) and not any(item.status == "succeeded" for item in attempts[:-1])
+            if folded:
                 folded_derivation_ids.update(item.id for item in attempts)
-            status = row.status
-            phase = row.phase
-            error_code = row.error_code
-            derivation_retryable = False
-            if latest is not None and not prior_success and row.status in {
-                "canonical_ready",
-                "retrieval_ready",
-                "reused",
-            }:
-                status = latest.status
-                phase = latest.phase
-                error_code = latest.error_code
-                derivation_retryable = latest.retryable
-            items.append(
-                KnowledgeTaskItem(
-                    reference=f"import:{row.id}",
-                    kind="import",
-                    target=row.original_file_name,
-                    status=status,
-                    phase=phase,
-                    trigger="user",
-                    updated_at=max(
-                        row.updated_at,
-                        latest.updated_at if latest is not None and not prior_success else row.updated_at,
-                    ),
-                    error_code=error_code,
-                    owner="derivation" if derivation_retryable else "import",
-                    owner_id=latest.id if derivation_retryable and latest is not None else row.id,
-                    import_id=row.id,
-                    error_summary=(
-                        latest.error_summary
-                        if latest is not None and not prior_success
-                        else row.error_summary
-                    ),
-                    can_cancel=row.status in {"queued", "running"},
-                    can_retry=bool(row.retryable or derivation_retryable),
-                    can_view_log=True,
-                )
-            )
+            items.append(_import_item(source, attempts[-1] if folded else None))
 
         for attempts in derivations_by_generation.values():
             latest = max(attempts, key=lambda item: (item.attempt_number, item.updated_at))
@@ -174,7 +96,7 @@ class KnowledgeTaskQueryService:
                 KnowledgeTaskItem(
                     reference=f"derivation:{latest.id}",
                     kind="content_preparation",
-                    target=documents.get(latest.document_id, "Knowledge document"),
+                    target=history.titles[latest.document_id],
                     status=latest.status,
                     phase=latest.phase,
                     trigger="compatibility" if latest.attempt_number > 1 else "system",
@@ -189,28 +111,28 @@ class KnowledgeTaskQueryService:
                 )
             )
 
-        for row in indexes:
-            downloading = row.status == "running" and row.phase.startswith("downloading_semantic_search ")
-            target = _index_target(tuple(row.index_kinds_payload))
+        for index_task in history.indexes:
+            downloading = index_task.status == "running" and index_task.phase.startswith("downloading_semantic_search ")
+            target = _index_target(tuple(index_task.index_kinds_payload))
             if downloading:
-                target += f" · {row.phase.partition(' ')[2]}"
+                target += f" · {index_task.phase.partition(' ')[2]}"
             items.append(
                 KnowledgeTaskItem(
-                    reference=f"index:{row.id}",
+                    reference=f"index:{index_task.id}",
                     kind="index_build",
                     target=target,
-                    status=row.status,
-                    phase=row.phase,
-                    trigger=row.trigger,
-                    updated_at=row.updated_at,
-                    error_code=row.error_code,
+                    status=index_task.status,
+                    phase=index_task.phase,
+                    trigger=index_task.trigger,
+                    updated_at=index_task.updated_at,
+                    error_code=index_task.error_code,
                     owner="index",
-                    owner_id=row.id,
+                    owner_id=index_task.id,
                     import_id=None,
-                    error_summary=row.error_summary,
-                    index_kinds=tuple(row.index_kinds_payload),
+                    error_summary=index_task.error_summary,
+                    index_kinds=tuple(index_task.index_kinds_payload),
                     can_cancel=downloading,
-                    can_retry=row.status in {"failed", "cancelled"},
+                    can_retry=index_task.status in {"failed", "cancelled"},
                     can_view_log=False,
                 )
             )
@@ -220,31 +142,40 @@ class KnowledgeTaskQueryService:
     def summary(self, *, library_id: str = "global") -> KnowledgeTaskSummary:
         items = self.list_tasks(library_id=library_id, limit=200)
         return KnowledgeTaskSummary(
-            active_count=sum(item.status in _ACTIVE_STATUSES for item in items),
+            active_count=sum(item.status in ACTIVE_STATUSES for item in items),
             attention_count=sum(item.status in {"failed", "needs_attention"} for item in items),
             recent_count=len(items),
             has_active_work=self.has_active_work(library_id=library_id),
         )
 
     def has_active_work(self, *, library_id: str = "global") -> bool:
-        imports = select(KnowledgeImportRow.id).where(
-            KnowledgeImportRow.library_id == library_id,
-            col(KnowledgeImportRow.status).in_(_ACTIVE_STATUSES),
-        )
-        derivations = (
-            select(KnowledgeDerivationRow.id)
-            .join(KnowledgeDocumentRow, KnowledgeDocumentRow.id == KnowledgeDerivationRow.document_id)
-            .where(
-                KnowledgeDocumentRow.library_id == library_id,
-                col(KnowledgeDerivationRow.status).in_(_ACTIVE_STATUSES),
-            )
-        )
-        indexes = select(KnowledgeIndexTaskRow.id).where(
-            KnowledgeIndexTaskRow.library_id == library_id,
-            col(KnowledgeIndexTaskRow.status).in_(_ACTIVE_STATUSES),
-        )
+        """独立的活跃性查询，既不加载历史也不依赖当前页。"""
         with self._session_factory() as session:
-            return session.exec(select(imports.exists() | derivations.exists() | indexes.exists())).one()
+            return self._repository.has_active_work(session, library_id)
+
+
+def _import_item(source: KnowledgeImportRow, attempt: KnowledgeDerivationRow | None) -> KnowledgeTaskItem:
+    """展示成功导入的后续进度。只有可重试的派生失败才将重试指向内容准备。"""
+    prepared = attempt if source.status in ImportCompletion else None
+    current = prepared or source
+    retry = prepared if prepared and prepared.retryable else None
+    return KnowledgeTaskItem(
+        reference=f"import:{source.id}",
+        kind="import",
+        target=source.original_file_name,
+        status=current.status,
+        phase=current.phase,
+        trigger="user",
+        updated_at=max(source.updated_at, attempt.updated_at) if attempt else source.updated_at,
+        error_code=current.error_code,
+        owner="derivation" if retry else "import",
+        owner_id=retry.id if retry else source.id,
+        import_id=source.id,
+        error_summary=attempt.error_summary if attempt else source.error_summary,
+        can_cancel=source.status in {"queued", "running"},
+        can_retry=bool(source.retryable or retry),
+        can_view_log=True,
+    )
 
 
 def _index_target(kinds: tuple[str, ...]) -> str:

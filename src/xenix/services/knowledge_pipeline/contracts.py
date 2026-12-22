@@ -4,14 +4,18 @@ import hashlib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from enum import StrEnum
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict, TypeVar
 
 from ...exceptions import ValidationError
 from ..knowledge_formats import KnowledgeFormatCapability
 from ..paddle_ocr.contracts import MAX_PROTOCOL_MESSAGE_BYTES
+
+if TYPE_CHECKING:
+    from ..paddle_ocr import PaddleOcrSession
 
 MAX_OCR_RESULT_BYTES = MAX_PROTOCOL_MESSAGE_BYTES
 MAX_SOURCE_BYTES = 512 * 1024 * 1024
@@ -60,6 +64,16 @@ class NormalizedSource:
     descriptor: dict[str, Any]
 
 
+class TextProjection(StrEnum):
+    """写入导入证据的稳定路由。可疑文本保留原生页内容，并在 OCR 就绪时追加识别结果。"""
+
+    NATIVE = "pdfium-native-text"
+    PAGE = "paddleocr-page"
+    HYBRID = "paddleocr-hybrid-page"
+    IMAGE = "paddleocr-image"
+    UNAVAILABLE = "text-projection-unavailable"
+
+
 @dataclass(frozen=True)
 class ParsePlanUnit:
     scope: str
@@ -67,36 +81,102 @@ class ParsePlanUnit:
     reason: str
     page: int | None = None
     evidence: dict[str, object] = field(default_factory=dict)
+    include_native_text: bool = False
+
+    @property
+    def needs_ocr(self) -> bool:
+        return self.route_id in (TextProjection.PAGE, TextProjection.HYBRID, TextProjection.IMAGE)
+
+
+class MergeStrategy(StrEnum):
+    """PDF 先写入全部原生文本，再按页码追加 OCR 文本。混合页保留两份来源，不按文本去重。"""
+
+    DOCUMENT = "document"
+    APPEND_PDF_PAGES = "docling-document-plus-page-projections"
+    PRESERVE_IMAGE = "image-with-optional-text-projection"
 
 
 @dataclass(frozen=True)
 class ParsePlan:
+    """一次探测决定整份文件的执行范围。原生页码和报告从 1 开始，只有渲染索引从 0 开始。"""
+
     source_format: str
     parser_format: str
     units: tuple[ParsePlanUnit, ...]
-    merge_strategy: str
+    merge_strategy: MergeStrategy
     policy_version: int = 1
     ocr_ready: bool = False
 
     @property
     def needs_ocr(self) -> bool:
-        return any(unit.route_id.startswith("paddleocr-") for unit in self.units)
+        """需要启动文档级 OCR 会话。仅有原生文字的 PDF 不启动组件。"""
+        return any(unit.needs_ocr for unit in self.units)
+
+    @property
+    def native_text_pages(self) -> set[int]:
+        """包含可信和可疑文本的 PDF 页，OCR 不可用时仍保留。"""
+        return {unit.page for unit in self.units if unit.page is not None and unit.include_native_text}
+
+    @property
+    def ocr_page_indexes(self) -> list[int]:
+        """仅供 PDF 渲染的零基索引，包含纯扫描页和混合页。"""
+        return [unit.page - 1 for unit in self.units if unit.page is not None and unit.needs_ocr]
+
+    @property
+    def unavailable_pages(self) -> list[int]:
+        """路由时已知缺少 OCR 的 PDF 页码，不含识别过程中失败的页。"""
+        return [unit.page for unit in self.units if unit.page is not None and unit.route_id == TextProjection.UNAVAILABLE]
+
+
+class OcrProjection(TypedDict):
+    """PDF 按结果列出页码，单图省略页码。items 是成功追加的文字块总数。"""
+
+    kind: Literal["ocr_text"]
+    status: Literal["ready", "unavailable"]
+    pages: NotRequired[list[int]]
+    items: NotRequired[int]
 
 
 @dataclass(frozen=True)
 class ParseResult:
+    """可发布的文档和解析证据。即使所有页都未识别出可用投影，也可以保存没有可检索文字的原件。
+
+    单页识别不可用会记录警告。自动模式下组件缺失或会话无法启动会先请求准备，暂不发布。
+    """
+
     document: Any
     pipeline: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
-    projections: list[dict[str, Any]] = field(default_factory=list)
+    projections: list[OcrProjection] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class OcrBatchResult:
-    succeeded_pages: tuple[int, ...]
-    unavailable_pages: tuple[int, ...]
-    item_count: int
-    payload_hashes: tuple[tuple[int, str], ...]
+    """识别结果使用一基页码，单图记作第 1 页。不可用页包括缺少组件而未尝试的页。"""
+
+    succeeded_pages: tuple[int, ...] = ()
+    unavailable_pages: tuple[int, ...] = ()
+    attempted_count: int = 0
+    item_count: int = 0
+    payload_hashes: tuple[tuple[int, str], ...] = ()
+
+    @property
+    def status(self) -> Literal["not_requested", "partial", "unavailable", "succeeded"]:
+        if self.unavailable_pages:
+            return "partial" if self.succeeded_pages else "unavailable"
+        return "succeeded" if self.succeeded_pages else "not_requested"
+
+    def projections(self, *, page_scoped: bool) -> list[OcrProjection]:
+        results: list[OcrProjection] = []
+        if self.succeeded_pages:
+            results.append({"kind": "ocr_text", "status": "ready", "items": self.item_count})
+            if page_scoped:
+                results[-1]["pages"] = list(self.succeeded_pages)
+        if self.unavailable_pages:
+            results.append({"kind": "ocr_text", "status": "unavailable"})
+            if page_scoped:
+                results[-1]["pages"] = list(self.unavailable_pages)
+        return results
 
 
 @dataclass(frozen=True)
@@ -145,19 +225,14 @@ class ParserExecutionContext:
     normalized: NormalizedSource
     plan: ParsePlan
     work_dir: Path
-    ocr_executor: Any
+    ocr_executor: PaddleOcrSession | None
 
 
 @dataclass(frozen=True)
 class ParsedContent:
     document: Any
     warnings: tuple[str, ...] = ()
-    projections: tuple[dict[str, Any], ...] = ()
-    ocr_projection_count: int = 0
-    ocr_attempted_count: int = 0
-    ocr_succeeded_count: int = 0
-    ocr_unavailable_count: int = 0
-    ocr_payload_hashes: tuple[tuple[int, str], ...] = ()
+    ocr: OcrBatchResult = OcrBatchResult()
 
 
 class DocumentParserProvider(Protocol):

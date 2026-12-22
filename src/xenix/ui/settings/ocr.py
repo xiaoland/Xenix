@@ -6,10 +6,10 @@ from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ...services.paddle_ocr import PaddleOcrState, PaddleOcrStatus
+from ...services.paddle_ocr import PaddleOcrDeploymentPort, PaddleOcrState, PaddleOcrStatus
 from ..dialogs import show_message
 from ..design import style_button, style_text
-from ..ocr_deployment_tasks import OcrInstallTask, OcrStatusTask, PaddleOcrDeploymentPort
+from ..ocr_deployment_tasks import OcrInstallTask, OcrStatusTask
 from ..semantic_identity import identify
 
 

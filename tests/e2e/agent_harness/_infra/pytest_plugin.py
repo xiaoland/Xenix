@@ -16,10 +16,13 @@ import pytest
 
 from .contracts import BenchmarkCase, BenchmarkExecutionMode, BenchmarkRunStatus
 from .budgets import BenchmarkBudgetStatus
+from .benchmark_reporting import BenchmarkRun
 from .runner import (
     DEFAULT_BUDGET_POLICY,
     DEFAULT_OUTPUT_DIRECTORY,
-    BenchmarkRun,
+    BenchmarkInvocation,
+    BenchmarkOptions,
+    ModelSelection,
     run_benchmark,
 )
 
@@ -167,30 +170,29 @@ class AgentHarnessBenchmarkController:
             pytest.skip(f"Agent Harness invocation halted ({invocation.halted_reason})")
         try:
             run = run_benchmark(
-                settings_path=_path_option(self.config, "agent_harness_llm_settings"),
-                embedding_settings_path=_path_option(
-                    self.config,
-                    "agent_harness_embedding_settings",
+                case,
+                BenchmarkOptions(
+                    subject=ModelSelection(
+                        settings_path=_path_option(self.config, "agent_harness_llm_settings"),
+                        model_key=_single_model_option(self.config),
+                    ),
+                    embedding_settings_path=_path_option(self.config, "agent_harness_embedding_settings"),
+                    judge=ModelSelection(
+                        settings_path=_path_option(self.config, "agent_harness_judge_llm_settings"),
+                        model_key=self.config.getoption("agent_harness_judge_model"),
+                    ),
+                    execution_mode=(
+                        BenchmarkExecutionMode.HEADED
+                        if self.config.getoption("agent_harness_headed")
+                        else BenchmarkExecutionMode.HEADLESS
+                    ),
+                    output_directory=Path(self.config.getoption("agent_harness_output_directory")),
                 ),
-                case=case,
-                execution_mode=(
-                    BenchmarkExecutionMode.HEADED
-                    if self.config.getoption("agent_harness_headed")
-                    else BenchmarkExecutionMode.HEADLESS
+                BenchmarkInvocation(
+                    harness_variant=self.config.getoption("agent_harness_variant"),
+                    reported_subject_tokens=invocation.reported_subject_tokens,
+                    invocation_id=invocation.invocation_id,
                 ),
-                output_directory=Path(
-                    self.config.getoption("agent_harness_output_directory")
-                ),
-                requested_model=_single_model_option(self.config),
-                judge_settings_path=_path_option(
-                    self.config,
-                    "agent_harness_judge_llm_settings",
-                ),
-                judge_model_key=self.config.getoption("agent_harness_judge_model"),
-                budget_policy=DEFAULT_BUDGET_POLICY,
-                harness_variant=self.config.getoption("agent_harness_variant"),
-                invocation_reported_subject_tokens=invocation.reported_subject_tokens,
-                invocation_id=invocation.invocation_id,
             )
         except (KeyboardInterrupt, SystemExit):
             invocation.halted_reason = "benchmark_runner_exception"

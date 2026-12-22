@@ -88,11 +88,10 @@ def test_knowledge_window_dismissal_does_not_join_background_reads(qtbot, surfac
             load_status=load,
             load_documents=lambda: KnowledgeWorkspaceDocuments(KnowledgeWorkspaceDocumentsState.EMPTY, ()),
         )
-        dialog = KnowledgeWorkspaceDialog(import_service=None, workspace_service=service)
+        dialog = KnowledgeWorkspaceDialog(actions=None, workspace_service=service)
     else:
         dialog = KnowledgeTaskQueueDialog(
-            task_query=SimpleNamespace(list_tasks=load), import_service=None,
-            derivation_service=None, index_service=None,
+            task_query=SimpleNamespace(list_tasks=load), actions=None,
         )
     qtbot.addWidget(dialog)
     try:
@@ -131,7 +130,7 @@ def test_knowledge_queue_displays_failure_and_recovers_to_empty(qtbot, monkeypat
 
     monkeypatch.setattr(task_queue_dialog, "report_exception", lambda _error: None)
     dialog = KnowledgeTaskQueueDialog(
-        task_query=SimpleNamespace(list_tasks=load), import_service=None, derivation_service=None, index_service=None,
+        task_query=SimpleNamespace(list_tasks=load), actions=None,
     )
     qtbot.addWidget(dialog)
     try:

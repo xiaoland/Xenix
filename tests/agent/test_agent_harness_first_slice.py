@@ -21,6 +21,7 @@ from xenix.services.llm import (
     ProviderToolCall,
     ToolSuccess,
 )
+from xenix.services.llm.providers import ProviderStreamEvent
 from xenix.services.llm.tool_protocol import AgentTool
 from xenix.services.llm.conversation_models import UserMessageReplacement
 
@@ -433,6 +434,62 @@ def test_direct_xtt_tool_result_has_one_value_across_storage_provider_and_chatbo
     event = next(event for event in harness.project_chatbot_events(snapshot) if event.tool_name == "data.query")
     assert event.tool_result_value == canonical_xtt
     assert canonical_xtt in event.detail_blocks[0]["text"]
+
+
+@pytest.mark.parametrize("streaming", [True, False])
+def test_provider_handoff_owns_entire_tool_batch_even_when_paused(storage, streaming):
+    executed = []
+    registry = AgentToolRegistry()
+
+    def pause_in_tool(_input, context):
+        executed.append(context.tool_call_message_id)
+        if len(executed) == 1:
+            service.pause_thread(context.thread_id)
+        return ToolSuccess(value="done")
+
+    registry.register(AgentTool(
+        name="test.pause", provider_name="test_pause", description="Pause",
+        input_model=EmptyToolInput, implementation=pause_in_tool,
+    ))
+
+    class Provider:
+        def complete(self, messages, tools):
+            return ProviderResponse(tool_calls=[
+                ProviderToolCall(provider_call_id=str(i), tool_name="test.pause", provider_name="test_pause", arguments={})
+                for i in range(2)
+            ])
+
+        def stream(self, *, before_provider_request, messages, tools, **kwargs):
+            before_provider_request()
+            yield ProviderStreamEvent(tool_call_delta=True)
+            yield ProviderStreamEvent(response=self.complete(messages, tools))
+
+    provider = Provider()
+    service = LLMConversationService(
+        session_factory=storage.session_factory, tool_registry=registry, llm_service=provider if streaming else None,
+    )
+    thread = service.create_thread().thread
+    original = service.append_user_message(AppendUserMessageInput(
+        thread_id=thread.id, client_submission_id="first", content_blocks=[{"type": "text", "text": "Go"}],
+    ))
+
+    def sample():
+        return service.sample_existing_frontier_stream(
+            thread_id=thread.id, expected_frontier_id=original.messages[-1].id, provider=None if streaming else provider,
+        )
+
+    with closing(sample()) as abandoned:
+        assert next(abandoned).kind == "sampling_started"
+        if streaming:
+            assert next(abandoned).kind == "tool_progress"
+    assert service.get_thread_snapshot(thread.id).messages == original.messages
+    pending = list(sample())[-1]
+    assert pending.tool_count == 2 and not executed
+    result = service.settle_sampling(pending.pending_message_id)
+    assert service.is_thread_paused(thread.id)
+    assert len(executed) == 2
+    assert [row.tool_call_message_id for row in result.messages if row.kind.value == "tool_result"] == executed
+    assert service.settle_sampling(pending.pending_message_id) is None
 
 
 def test_paused_thread_admits_new_user_message_after_stop(storage) -> None:

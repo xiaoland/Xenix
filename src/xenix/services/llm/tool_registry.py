@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, TypedDict, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError as PydanticValidationError
 
@@ -30,6 +30,24 @@ from .tool_schema import project_tool_spec
 TOOL_RESULT_PAGE_SIZE_CHARS = 1024
 TOOL_RESULT_PAGE_LIMIT_CHARS = 4096
 ModelInputT = TypeVar("ModelInputT", bound=BaseModel)
+
+
+class ResultSlice(TypedDict):
+    """Offsets and lengths count characters in the original text or serialized JSON."""
+
+    result_id: int
+    offset: int
+    total_chars: int
+    text: str
+    has_more: bool
+
+
+class FirstResultPage(ResultSlice):
+    page_size: int
+
+
+class ResultPage(ResultSlice):
+    limit: int
 
 
 class ResultPageInput(BaseModel):
@@ -85,7 +103,7 @@ class AgentToolRegistry:
         self,
         input_data: ResultPageInput,
         _context: ToolExecutionContext,
-    ) -> ToolSuccess:
+    ) -> ToolSuccess[ResultPage]:
         if self._page_store is None:
             raise ValidationError("Paged results are unavailable.")
         page = self._page_store.read_page(
@@ -145,6 +163,12 @@ class AgentToolRegistry:
         arguments: dict[str, Any] | InvalidToolArguments,
         context: ToolExecutionContext,
     ) -> ToolInvocationOutcome:
+        """Return ToolFailure, an inline success, or FirstResultPage for oversized values.
+
+        While has_more, call result.page with the same result_id and offset + len(text).
+        Join the slices before consuming plain text (including XTT) or decoding JSON.
+        Deleting the thread or collecting expired results invalidates the cursor.
+        """
         if isinstance(arguments, InvalidToolArguments):
             return arguments.failure
         tool = self.get(tool_name)
@@ -192,17 +216,15 @@ class AgentToolRegistry:
             text=text,
         )
         total_chars = len(text)
-        has_more = total_chars > TOOL_RESULT_PAGE_SIZE_CHARS
-        return ToolSuccess(
-            value={
-                "result_id": result_id,
-                "total_chars": total_chars,
-                "page_size": TOOL_RESULT_PAGE_SIZE_CHARS,
-                "offset": 0,
-                "text": text[:TOOL_RESULT_PAGE_SIZE_CHARS],
-                "has_more": has_more,
-            }
-        )
+        first: FirstResultPage = {
+            "result_id": result_id,
+            "total_chars": total_chars,
+            "page_size": TOOL_RESULT_PAGE_SIZE_CHARS,
+            "offset": 0,
+            "text": text[:TOOL_RESULT_PAGE_SIZE_CHARS],
+            "has_more": total_chars > TOOL_RESULT_PAGE_SIZE_CHARS,
+        }
+        return ToolSuccess(value=first)
 
 
 def _pydantic_error_schema_keyword(exc: PydanticValidationError) -> str:

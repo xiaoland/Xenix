@@ -6,6 +6,7 @@ from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.services.knowledge_service import (
     KnowledgeRetrievalUnavailable,
     KnowledgeSemanticCandidates,
+    KnowledgeSemanticIntegrityError,
     KnowledgeSemanticUnavailable,
     KnowledgeService,
 )
@@ -15,7 +16,7 @@ from tests.support.knowledge_test_support import seed_knowledge_text
 
 class _SemanticSearch:
     def __init__(self) -> None:
-        self.unit_ids: list[str] = []
+        self.unit_ids: list[int] = []
         self.error: Exception | None = None
         self.calls: list[tuple[str, str, int]] = []
 
@@ -113,8 +114,47 @@ def test_auto_falls_back_honestly_but_explicit_semantic_does_not(
 
     automatic = service.retrieve("雨具补货", mode="auto")
 
+    assert automatic.requested_mode == "auto"
     assert automatic.mode == "keyword"
     assert len(automatic.matches) == 1
     with pytest.raises(KnowledgeRetrievalUnavailable) as error:
         service.retrieve("雨具补货", mode="semantic")
     assert error.value.available_modes == ["keyword"]
+
+    with pytest.raises(KnowledgeRetrievalUnavailable):
+        service.retrieve("雨具补货", mode="hybrid")
+    semantic.error = KnowledgeSemanticIntegrityError()
+    with pytest.raises(KnowledgeSemanticIntegrityError):
+        service.retrieve("雨具补货", mode="auto")
+
+
+def test_empty_semantic_matches_are_not_an_unavailable_index(storage) -> None:
+    semantic = _SemanticSearch()
+    service = KnowledgeService(storage.session_factory, semantic_search=semantic)
+    seed_knowledge_text(service, title="规则", text="雨具补货使用三周需求。")
+    assert service.lookup("雨具补货")
+    assert not semantic.calls
+    result = service.retrieve("雨具补货", mode="semantic")
+    assert result.requested_mode == result.mode == "semantic"
+    assert result.matches == []
+
+
+def test_document_scope_is_applied_after_the_global_vector_window(storage) -> None:
+    semantic = _SemanticSearch()
+    service = KnowledgeService(storage.session_factory, semantic_search=semantic)
+    wanted = seed_knowledge_text(service, title="included", text="summer inventory")
+    seed_knowledge_text(service, title="other", text="winter forecast")
+    first = service.lookup("winter")[0]
+    target = service.lookup("summer")[0]
+    semantic.unit_ids = [first.unit_id] * 20 + [target.unit_id]
+    result = service.retrieve("summer", mode="semantic", document_ids=[wanted.id], top_k=1)
+    assert result.matches == []
+    hybrid = service.retrieve("summer", mode="hybrid", document_ids=[wanted.id], top_k=1)
+    assert [item.unit_id for item in hybrid.matches] == [target.unit_id]
+    assert semantic.calls == [("summer", "global", 20)] * 2
+
+
+def test_hybrid_rank_uses_each_route_once_and_breaks_ties_by_id() -> None:
+    candidates = KnowledgeSemanticCandidates((4, 4, 9, 2), "corpus", "profile", 1)
+    assert candidates.rank(limit=2) == [4, 9]
+    assert candidates.rank(keyword_ids=[3, 9, 1], limit=3) == [9, 3, 4]

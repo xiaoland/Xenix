@@ -15,7 +15,11 @@ from xenix.services.audit_contracts import (
     AuditFile,
     AuditInput,
     AuditReference,
+    AuditScope,
     AuditSummary,
+    OutputFilter,
+    CatalogScope,
+    ThreadScope,
 )
 from xenix.services.job_service import JobDomain, JobItem, JobStatus
 from xenix.services.ml.contracts import TaskLogEntry
@@ -32,6 +36,27 @@ class SyntheticAudit:
     def __init__(self, variant="model-explained"):
         self.variant = variant
         self.fail = False
+        self.details = self._base_evidence()
+        if variant == "awaiting-interpretation":
+            self.details["model:105"].explanations = []
+        if variant == "history-incomplete":
+            detail = self.details["model:105"]
+            detail.summary.rationale = None
+            detail.summary.thread_available = False
+            detail.summary.thread_title = None
+            detail.explanations = []
+            detail.effective_parameters = None
+            detail.files[0].available = False
+        if variant == "wide-en":
+            detail = self.details["model:105"]
+            detail.summary.title = "Regional demand forecast"
+            detail.summary.rationale = "Start with an interpretable baseline and a fixed holdout for fair comparison."
+            detail.explanations[
+                0
+            ].text = "Average error on 20 held-out records is 12.4 units. Check high-error regions and recent promotions before using this forecast for purchasing. This does not establish future seasonal accuracy."
+
+    @staticmethod
+    def _base_evidence() -> dict[str, AuditDetail]:
         model = AuditSummary(
             reference=AuditReference(kind="model", id=105),
             title="区域需求预测（线性回归）",
@@ -63,7 +88,7 @@ class SyntheticAudit:
             thread_available=True,
             rationale="比较各区域销量趋势，帮助发现补货节奏的差异。",
         )
-        self.details = {
+        return {
             "model:105": AuditDetail(
                 summary=model,
                 submitted_parameters={"test_size": 0.2},
@@ -116,28 +141,13 @@ class SyntheticAudit:
                 files=[AuditFile(artifact_id=110, title="趋势图.svg", available=True)],
             ),
         }
-        if variant == "awaiting-interpretation":
-            self.details["model:105"].explanations = []
-        if variant == "history-incomplete":
-            detail = self.details["model:105"]
-            detail.summary.rationale = None
-            detail.summary.thread_available = False
-            detail.summary.thread_title = None
-            detail.explanations = []
-            detail.effective_parameters = None
-            detail.files[0].available = False
-        if variant == "wide-en":
-            detail = self.details["model:105"]
-            detail.summary.title = "Regional demand forecast"
-            detail.summary.rationale = "Start with an interpretable baseline and a fixed holdout for fair comparison."
-            detail.explanations[
-                0
-            ].text = "Average error on 20 held-out records is 12.4 units. Check high-error regions and recent promotions before using this forecast for purchasing. This does not establish future seasonal accuracy."
 
-    def list_outputs(self, scope, *, category="", search="", limit=50, task_id=None, membership=None):
+    def list_outputs(
+        self, scope: AuditScope, *, filters: OutputFilter | None = None, limit: int = 50, offset: int = 0,
+    ) -> list[AuditSummary]:
         if self.fail:
             raise RuntimeError("Synthetic evidence read failed")
-        if self.variant == "empty-and-error" or (not scope.all_threads and scope.thread_id is None):
+        if self.variant == "empty-and-error" or scope is CatalogScope.EMPTY:
             return []
         key = {"dataset-lineage": "dataset:102", "chart-limits": "artifact:110"}.get(self.variant, "model:105")
         items = [self.details[key].summary]
@@ -146,23 +156,18 @@ class SyntheticAudit:
             items += [self.details["dataset:102"].summary]
         if self.variant == "referenced-result":
             items += [self.details["dataset:101"].summary.model_copy(update={"thread_id": 202, "membership": "referenced"})]
-        elif scope.all_threads:
+        elif scope is CatalogScope.ALL:
             items += [self.details["dataset:101"].summary]
-        return [
-            item.model_copy(deep=True)
-            for item in items
-            if (not category or item.category == category)
-            and search.casefold() in item.title.casefold()
-            and (task_id is None or item.task_id == task_id)
-            and (membership is None or item.membership == membership)
-        ][:limit]
+        start = max(0, offset)
+        selected = [item for item in items if filters is None or filters.matches(item)]
+        return [item.model_copy(deep=True) for item in selected[start : start + max(1, limit)]]
 
     def get_detail(self, reference, *, thread_id=None):
         return self.details[reference.key].model_copy(deep=True)
 
 
 class SyntheticJobs:
-    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=None):
+    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=CatalogScope.ALL):
         base = JobItem(
             reference="ml:103",
             raw_reference=103,
@@ -210,9 +215,8 @@ class SyntheticJobs:
             item
             for item in items
             if (
-                scope is None
-                or scope.all_threads
-                or (scope.thread_id is not None and item.thread_id == scope.thread_id)
+                scope is CatalogScope.ALL
+                or (isinstance(scope, ThreadScope) and item.thread_id == scope.thread_id)
             )
             and (domain is None or item.domain == domain)
             and (status is None or item.status == status)
@@ -268,7 +272,7 @@ def build_jobs(_context, *, variant):
     )
     if variant == "running-and-failed":
         view.focus_task(106)
-    return ScenarioHandle(view, lambda: view._load is None and not view._details_read.busy, _translate(view))
+    return ScenarioHandle(view, lambda: not view.loading, _translate(view))
 
 
 AUDIT_SCENARIOS = tuple(
@@ -323,7 +327,7 @@ def build_navigation(_context):
     root.show_task(103)
     jobs = root._jobs_view
     return ScenarioHandle(
-        root, lambda: jobs._load is None and not jobs._details_read.busy and not jobs._outputs_read.busy, _translate(root),
+        root, lambda: not jobs.loading, _translate(root),
     )
 
 

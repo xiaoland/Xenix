@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Mapping
 from typing import Any
 
 
@@ -30,9 +31,12 @@ def render_xenix_table_tool_result(
     *,
     tool_name: str,
     status: str,
-    payload: dict[str, Any],
+    payload: Mapping[str, Any],
     error_summary: str | None = None,
 ) -> str | None:
+    """Return XTT or None to keep the original payload. For generated datasets the
+    first lines are tool, dataset_id and optional artifact_id as top-level key: value pairs.
+    """
     if status != "succeeded" or error_summary:
         return None
     if tool_name == "data.query":
@@ -42,7 +46,7 @@ def render_xenix_table_tool_result(
     return None
 
 
-def _render_data_query(payload: dict[str, Any]) -> str | None:
+def _render_data_query(payload: Mapping[str, Any]) -> str | None:
     columns = _query_columns(payload.get("columns"))
     if columns is None:
         return None
@@ -68,7 +72,7 @@ def _render_data_query(payload: dict[str, Any]) -> str | None:
     )
 
 
-def _render_generated_dataset_preview(tool_name: str, payload: dict[str, Any]) -> str | None:
+def _render_generated_dataset_preview(tool_name: str, payload: Mapping[str, Any]) -> str | None:
     if tool_name == "data.clean":
         return _render_cleaned_dataset_result(payload)
     inspection = payload.get("inspection")
@@ -124,7 +128,7 @@ def _render_generated_dataset_preview(tool_name: str, payload: dict[str, Any]) -
     return "\n".join(prefix) + "\n\n" + table_text
 
 
-def _render_cleaned_dataset_result(payload: dict[str, Any]) -> str:
+def _render_cleaned_dataset_result(payload: Mapping[str, Any]) -> str:
     lines: list[str] = []
     _append_metadata(lines, "tool", "data.clean")
     _append_metadata(lines, "dataset_id", payload.get("dataset_id"))
@@ -219,7 +223,7 @@ def _records_block(columns: list[dict[str, str]], rows: list[list[Any]]) -> list
     return lines
 
 
-def _append_generated_dataset_metadata(lines: list[str], tool_name: str, payload: dict[str, Any]) -> None:
+def _append_generated_dataset_metadata(lines: list[str], tool_name: str, payload: Mapping[str, Any]) -> None:
     _append_metadata(lines, "input_dataset_ids", payload.get("input_dataset_ids"))
     _append_metadata(lines, "source_dataset_id", payload.get("source_dataset_id"))
     _append_metadata(lines, "row_count", payload.get("row_count"))

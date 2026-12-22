@@ -16,7 +16,8 @@ from shiboken6 import isValid
 
 from .design import style_input, style_list, style_panel, style_text
 from .icons import icon
-from .motion import FilteredRows, duration, reveal
+from . import motion
+from .motion import FilteredRows, reveal
 from .semantic_identity import identify
 
 
@@ -222,7 +223,7 @@ class AnalysisSearch(QFrame):
             self.show()
         start = self.geometry()
         self._expand.stop()
-        ms = duration(self, limit) if start != target else 0
+        ms = motion.duration(self, limit) if start != target else 0
         if not ms:
             self.setGeometry(target)
             self._settle()

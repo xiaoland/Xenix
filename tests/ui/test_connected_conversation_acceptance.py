@@ -8,6 +8,8 @@ across restarts.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer, QUrl
@@ -29,7 +31,7 @@ from sqlmodel import select
 from tests.support.ui_queries import find_control
 from xenix.services.agent import AgentHarnessService
 from xenix.services.artifact_service import ArtifactService, RegisterArtifactInput, build_artifact_uri
-from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, ExecutionOrigin
+from xenix.services.audit_contracts import ArtifactDerivation, AuditReference, ExecutionOrigin, ProjectScope
 from xenix.services.audit_service import AuditQueryService
 from xenix.services.dataset_service import DatasetService
 from xenix.services.job_service import JobQueryService
@@ -51,7 +53,9 @@ from xenix.services.storage.models import (
 from xenix.ui.results_view import ResultsView
 from xenix.ui.job_center import JobCenterView
 from xenix.ui.history import HarnessHistoryAdapter
-from xenix.ui.main_window import MainWindow
+from xenix.ui.chat_workspace import ConversationServices
+from xenix.ui.main_window import MainWindow, WorkbenchWindows
+from xenix.ui.workbench_inspector import WorkbenchInspector
 from xenix.ui.windows.auxiliary import AuxiliaryWindowCoordinator
 
 
@@ -74,21 +78,30 @@ def _build_connected_window(
         dataset_service=datasets,
         llm_service=llm_service,
     )
+    artifacts = artifact_service
     window = MainWindow(
-        current_locale=lambda: "en_US",
-        agent_harness_service=harness,
-        llm_service=llm_service,
-        artifact_service=artifact_service,
-        link_router=LinkRouter(artifact_service=artifact_service),
+        conversation=ConversationServices(
+            session=harness,
+            models=llm_service,
+            artifacts=artifacts,
+            link_router=LinkRouter(artifact_service=artifact_service),
+            current_locale=lambda: "en_US",
+        ),
         history_port=HarnessHistoryAdapter(harness),
         project_workspace=ProjectWorkspaceService(storage.session_factory),
-        audit=AuditQueryService(storage.session_factory),
-        datasets=datasets,
-        jobs_factory=lambda owner: JobCenterView(JobQueryService(storage.session_factory), parent=owner),
-        auxiliary_factory=lambda owner: AuxiliaryWindowCoordinator(
+        windows=WorkbenchWindows(
+            inspector=lambda owner: WorkbenchInspector(
+                AuditQueryService(storage.session_factory),
+                artifacts,
+                datasets,
+                lambda owner: JobCenterView(JobQueryService(storage.session_factory), parent=owner),
+                owner,
+            ),
+            auxiliary=lambda owner: AuxiliaryWindowCoordinator(
             owner,
             settings_factory=lambda _parent: None,  # type: ignore[arg-type,return-value]
             knowledge_factory=None,
+        ),
         ),
     )
     qtbot.addWidget(window)
@@ -96,13 +109,8 @@ def _build_connected_window(
     return window
 
 
-def test_desktop_composer_model_switch_persists_and_survives_window_restart(
-    qtbot: QtBot,
-    storage,
-    tmp_path,
-    monkeypatch,
-) -> None:
-    settings = LLMSettings(
+def _model_switch_settings() -> LLMSettings:
+    return LLMSettings(
         providers=[
             LLMProviderConfig(
                 key="alpha",
@@ -123,6 +131,15 @@ def test_desktop_composer_model_switch_persists_and_survives_window_restart(
         ],
         default_fq_model_key="alpha/default-model",
     )
+
+
+def test_desktop_composer_model_switch_persists_and_survives_window_restart(
+    qtbot: QtBot,
+    storage,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    settings = _model_switch_settings()
     dispatched: list[dict[str, Any]] = []
 
     def fake_post_json(self: OpenAICompatibleChatProvider, payload: dict[str, Any]) -> dict[str, Any]:
@@ -290,6 +307,14 @@ def test_project_home_starts_and_resumes_an_analysis_with_scoped_data(
     assert reopened.conversation_thread_id == project_thread
     assert any("Analysis complete." in body.toPlainText() for body in reopened.findChildren(QTextBrowser))
 
+    reused_thread_id, dataset_id = _reuse_registered_dataset(qtbot, storage, reopened, project_id, project_thread)
+    result_id = _register_weekly_result(storage, tmp_path, reused_thread_id, dataset_id)
+    answer = f"[Open weekly total]({build_artifact_uri(result_id)})"
+    _follow_weekly_result(qtbot, reopened, result_id, reused_thread_id, dataset_id)
+    reopened.close()
+
+
+def _reuse_registered_dataset(qtbot, storage, reopened, project_id, project_thread) -> tuple[int, int]:
     # Build a new analysis in the same project from a registered input, without copying the file.
     find_control(reopened, "main.history.new-thread", QPushButton).click()
     draft_editor = reopened._thread_detail_view.composer.editor
@@ -338,7 +363,10 @@ def test_project_home_starts_and_resumes_an_analysis_with_scoped_data(
         )).one()
         assert any(block.get("dataset_id") == dataset_id for block in user_turn.content_payload["blocks"])
     assert not composer.attached_files
+    return reused_thread_id, dataset_id
 
+
+def _register_weekly_result(storage, tmp_path: Path, reused_thread_id: int, dataset_id: int) -> int:
     result_path = tmp_path / "weekly-total.csv"
     result_path.write_text("region,total\nEast,84\n", encoding="utf-8")
     result = ArtifactService(storage.session_factory).register_artifact(RegisterArtifactInput(
@@ -349,8 +377,11 @@ def test_project_home_starts_and_resumes_an_analysis_with_scoped_data(
             inputs=[AuditReference(kind="dataset", id=dataset_id)],
         ),
     ))
-    uri = build_artifact_uri(result.id)
-    answer = f"[Open weekly total]({uri})"
+    return result.id
+
+
+def _follow_weekly_result(qtbot, reopened, result_id: int, reused_thread_id: int, dataset_id: int) -> None:
+    composer = reopened._thread_detail_view.composer
     composer.editor.setPlainText("Show the result.")
     composer.send_button.click()
     qtbot.waitUntil(lambda: reopened.conversation_idle, timeout=10_000)
@@ -363,15 +394,15 @@ def test_project_home_starts_and_resumes_an_analysis_with_scoped_data(
     assert [preview.horizontalHeaderItem(i).text() for i in range(preview.columnCount())] == ["region", "total"]
     results = find_control(reopened, "workbench.results", ResultsView)
     assert results.isVisible() and results.window() is reopened
-    assert results._detail.summary.reference == AuditReference(kind="artifact", id=result.id)
-    assert "Add sales by region." in results._explanation.text()
-    assert not results._evidence.isVisible()
-    results._evidence_toggle.click()
-    assert results._evidence.isVisible() and f"audit:dataset:{dataset_id}" in results._evidence.text()
-    results._evidence.linkActivated.emit(f"audit:dataset:{dataset_id}")
-    qtbot.waitUntil(lambda: isinstance(results._preview, QTableWidget) and results._preview.isVisible())
-    assert results._preview.horizontalHeaderItem(1).text() == "sales"
-    results._data.click()
+    assert results._detail_page.detail.summary.reference == AuditReference(kind="artifact", id=result_id)
+    assert "Add sales by region." in results._detail_page._explanation.text()
+    assert not results._detail_page._evidence.isVisible()
+    results._detail_page._evidence_toggle.click()
+    assert results._detail_page._evidence.isVisible() and f"audit:dataset:{dataset_id}" in results._detail_page._evidence.text()
+    results._detail_page._evidence.linkActivated.emit(f"audit:dataset:{dataset_id}")
+    qtbot.waitUntil(lambda: isinstance(results._detail_page._preview, QTableWidget) and results._detail_page._preview.isVisible())
+    assert results._detail_page._preview.horizontalHeaderItem(1).text() == "sales"
+    results._detail_page._data.click()
     assert not results.isVisible()
     qtbot.waitUntil(lambda: any(
         table.isVisible() and table.columnCount() > 1 and table.horizontalHeaderItem(1).text() == "sales"
@@ -380,16 +411,52 @@ def test_project_home_starts_and_resumes_an_analysis_with_scoped_data(
     results_back = next(button for button in reopened.findChildren(QPushButton)
                         if button.isVisible() and button.text() == results.tr("Back to result"))
     results_back.click()
-    assert results.isVisible() and results._detail.summary.reference == AuditReference(kind="dataset", id=dataset_id)
+    assert results.isVisible() and results._detail_page.detail.summary.reference == AuditReference(kind="dataset", id=dataset_id)
     results._back.click()
-    qtbot.waitUntil(lambda: results._detail is not None and results._detail.summary.reference.id == result.id
-                    and results._detail.summary.reference.kind == "artifact")
-    assert results._evidence.isVisible()
+    qtbot.waitUntil(lambda: results._detail_page.detail is not None and results._detail_page.detail.summary.reference.id == result_id
+                    and results._detail_page.detail.summary.reference.kind == "artifact")
+    assert results._detail_page._evidence.isVisible()
     find_control(reopened, "workbench.inspector.close", QToolButton).click()
     assert reopened.conversation_thread_id == reused_thread_id
     assert composer.editor.isVisible()
-    reopened.close()
 
+
+def _move_from_sidebar(
+    qtbot: QtBot, owner: MainWindow, thread_id: int, destination: str | None, *, excluded: str | None = None,
+) -> None:
+    history = find_control(owner, "main.history.thread-list", QListWidget)
+    item = next(history.item(i) for i in range(history.count())
+                if history.item(i).data(Qt.ItemDataRole.UserRole) == thread_id)
+    position = history.visualItemRect(item).center()
+
+    def choose() -> None:
+        menu = QApplication.activePopupWidget()
+        assert isinstance(menu, QMenu)
+        try:
+            if destination is None:
+                action = next(action for action in menu.actions() if action.text() == "Remove from project")
+            else:
+                move = next(action for action in menu.actions() if action.text() == "Move to project")
+                menu.setActiveAction(move)
+                qtbot.keyClick(menu, Qt.Key.Key_Right)
+                submenu = move.menu()
+                assert submenu is not None and submenu.isVisible()
+                names = {action.text() for action in submenu.actions()}
+                assert destination in names and excluded not in names
+                menu = submenu
+                action = next(action for action in menu.actions() if action.text() == destination)
+            qtbot.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+        finally:
+            popup = QApplication.activePopupWidget()
+            while isinstance(popup, QMenu):
+                popup.close()
+                popup = QApplication.activePopupWidget()
+
+    QTimer.singleShot(0, choose)
+    event = QContextMenuEvent(
+        QContextMenuEvent.Reason.Mouse, position, history.viewport().mapToGlobal(position),
+    )
+    QApplication.sendEvent(history.viewport(), event)
 
 def test_moving_a_conversation_keeps_its_draft_and_prior_data(
     qtbot: QtBot, storage, tmp_path, monkeypatch,
@@ -435,48 +502,13 @@ def test_moving_a_conversation_keeps_its_draft_and_prior_data(
     audit = AuditQueryService(storage.session_factory)
     composer.editor.setPlainText("Continue from the prior data")
 
-    def move_from_sidebar(owner: MainWindow, destination: str | None, *, excluded: str | None = None) -> None:
-        history = find_control(owner, "main.history.thread-list", QListWidget)
-        item = next(history.item(i) for i in range(history.count())
-                    if history.item(i).data(Qt.ItemDataRole.UserRole) == thread_id)
-        position = history.visualItemRect(item).center()
-
-        def choose() -> None:
-            menu = QApplication.activePopupWidget()
-            assert isinstance(menu, QMenu)
-            try:
-                if destination is None:
-                    action = next(action for action in menu.actions() if action.text() == "Remove from project")
-                else:
-                    move = next(action for action in menu.actions() if action.text() == "Move to project")
-                    menu.setActiveAction(move)
-                    qtbot.keyClick(menu, Qt.Key.Key_Right)
-                    submenu = move.menu()
-                    assert submenu is not None and submenu.isVisible()
-                    names = {action.text() for action in submenu.actions()}
-                    assert destination in names and excluded not in names
-                    menu = submenu
-                    action = next(action for action in menu.actions() if action.text() == destination)
-                qtbot.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
-            finally:
-                popup = QApplication.activePopupWidget()
-                while isinstance(popup, QMenu):
-                    popup.close()
-                    popup = QApplication.activePopupWidget()
-
-        QTimer.singleShot(0, choose)
-        event = QContextMenuEvent(
-            QContextMenuEvent.Reason.Mouse, position, history.viewport().mapToGlobal(position),
-        )
-        QApplication.sendEvent(history.viewport(), event)
-
-    move_from_sidebar(window, "Weekly && sales")
+    _move_from_sidebar(qtbot, window, thread_id, "Weekly && sales")
     assert window.conversation_thread_id == thread_id
     assert composer.editor.toPlainText() == "Continue from the prior data"
     project_label = find_control(window, "workbench.conversation.project", QPushButton)
     assert project_label.isVisible() and project_label.text() == "Weekly && sales"
     assert [row.id for row in projects.overview(first.id).conversations] == [thread_id]
-    assert [item.reference.id for item in audit.list_project_outputs(first.id)] == [result.id]
+    assert [item.reference.id for item in audit.list_outputs(ProjectScope(first.id))] == [result.id]
 
     find_control(window, "workbench.inspect", QPushButton).click()
     window._inspector.show_data()
@@ -498,14 +530,14 @@ def test_moving_a_conversation_keeps_its_draft_and_prior_data(
     reopened._history_panel.open_thread(thread_id)
     project_label = find_control(reopened, "workbench.conversation.project", QPushButton)
     assert project_label.text() == "Weekly && sales"
-    move_from_sidebar(reopened, "Follow-up", excluded="Weekly && sales")
+    _move_from_sidebar(qtbot, reopened, thread_id, "Follow-up", excluded="Weekly && sales")
     assert project_label.text() == "Follow-up"
     assert not projects.overview(first.id).conversations
     assert [row.id for row in projects.overview(second.id).conversations] == [thread_id]
-    assert not audit.list_project_outputs(first.id)
-    assert [item.reference.id for item in audit.list_project_outputs(second.id)] == [result.id]
+    assert not audit.list_outputs(ProjectScope(first.id))
+    assert [item.reference.id for item in audit.list_outputs(ProjectScope(second.id))] == [result.id]
 
-    move_from_sidebar(reopened, None)
+    _move_from_sidebar(qtbot, reopened, thread_id, None)
     assert reopened.conversation_thread_id == thread_id and project_label.isHidden()
     assert not projects.overview(second.id).conversations
     with storage.session_factory() as session:

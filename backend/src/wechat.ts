@@ -11,7 +11,7 @@ import {
   type PaymentProvider, type RefundInput,
 } from './payments'
 import { doubleRefunds, doubleTrades } from './schema'
-import type { Clock } from './wallet'
+import type { Clock } from './clock'
 
 const appid = 'wx_xenix_double'
 const mchid = 'test-merchant'
@@ -52,16 +52,14 @@ function paymentFact(row: Trade): PaymentFact {
 
 // No merchant credentials or network. The double issues Native v3 envelopes with ephemeral platform keys.
 export function wechatDouble(db: Database, clock: Clock) {
+  const transport = notificationTransport(clock)
+  const faults = new Map<Fault['operation'], Fault['result']>()
+  return { provider: doubleProvider(db, clock, transport, faults), control: doubleControls(db, clock, transport, faults) }
+}
+
+function notificationTransport(clock: Clock) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const key = randomBytes(32)
-  const faults = new Map<Fault['operation'], Fault['result']>()
-  async function run<T>(operation: Fault['operation'], execute: () => Promise<T>) {
-    const fault = faults.get(operation)
-    if (fault === 'unknown') return 'unknown' as const
-    const result = await execute()
-    return fault === 'lost_response' ? 'unknown' as const : result
-  }
-
   function notification(fact: Exclude<Fact, { kind: 'external_refund' }>) {
     const common = { mchid, out_trade_no: compact(fact.orderId) }
     const original_type = fact.kind === 'payment' ? 'transaction' : 'refund'
@@ -108,21 +106,36 @@ export function wechatDouble(db: Database, clock: Clock) {
     decipher.setAAD(Buffer.from(resource.associated_data))
     decipher.setAuthTag(bytes.subarray(-16))
     const data = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(0, -16)), decipher.final()]).toString())
-    let fact: Fact
-    if (resource.original_type === 'transaction') {
-      const value = trade.parse(data)
-      if (event_type !== 'TRANSACTION.SUCCESS') throw new InvalidWebhook()
-      fact = { kind: 'payment', status: 'paid', orderId: value.out_trade_no, transactionId: value.transaction_id,
-        amount: value.amount.total, currency: value.amount.currency }
-    } else {
-      const value = refund.parse(data)
-      if (event_type !== 'REFUND.' + value.refund_status || value.amount.total !== value.amount.refund) throw new InvalidWebhook()
-      fact = { kind: 'refund', orderId: value.out_trade_no, transactionId: value.transaction_id,
-        refundId: value.out_refund_no, providerRefundId: value.refund_id, amount: value.amount.refund,
-        currency: value.amount.currency ?? 'CNY',
-        status: value.refund_status === 'SUCCESS' ? 'succeeded' : value.refund_status === 'CLOSED' ? 'failed' : 'abnormal' }
-    }
-    return { eventId, fact }
+    return { eventId, fact: notificationFact(resource.original_type, event_type, data) }
+  }
+
+  return { notification, decode }
+}
+
+function notificationFact(originalType: 'transaction' | 'refund', event_type: string, data: unknown): Fact {
+  if (originalType === 'transaction') {
+    const value = trade.parse(data)
+    if (event_type !== 'TRANSACTION.SUCCESS') throw new InvalidWebhook()
+    return { kind: 'payment', status: 'paid', orderId: value.out_trade_no, transactionId: value.transaction_id,
+      amount: value.amount.total, currency: value.amount.currency }
+  }
+  const value = refund.parse(data)
+  if (event_type !== 'REFUND.' + value.refund_status || value.amount.total !== value.amount.refund) throw new InvalidWebhook()
+  return { kind: 'refund', orderId: value.out_trade_no, transactionId: value.transaction_id,
+    refundId: value.out_refund_no, providerRefundId: value.refund_id, amount: value.amount.refund,
+    currency: value.amount.currency ?? 'CNY',
+    status: value.refund_status === 'SUCCESS' ? 'succeeded' : value.refund_status === 'CLOSED' ? 'failed' : 'abnormal' }
+}
+
+type DoubleTransport = ReturnType<typeof notificationTransport>
+type DoubleFaults = Map<Fault['operation'], Fault['result']>
+
+function doubleProvider(db: Database, clock: Clock, { decode }: DoubleTransport, faults: DoubleFaults): PaymentProvider {
+  async function run<T>(operation: Fault['operation'], execute: () => Promise<T>) {
+    const fault = faults.get(operation)
+    if (fault === 'unknown') return 'unknown' as const
+    const result = await execute()
+    return fault === 'lost_response' ? 'unknown' as const : result
   }
 
   async function lookup({ orderId }: PaymentLookup) {
@@ -135,7 +148,7 @@ export function wechatDouble(db: Database, clock: Clock) {
       codeUrl: 'weixin://wxpay/bizpayurl?pr=TEST' + compact(orderId), changedAt: clock() }
   }
 
-  const provider: PaymentProvider = {
+  return {
     channel: 'wechat', merchant: mchid,
     createPayment: (input) => run('createPayment', async () => {
       await db.insert(doubleTrades).values(newTrade(input, 'pending')).onConflictDoNothing()
@@ -156,6 +169,28 @@ export function wechatDouble(db: Database, clock: Clock) {
     async verifyNotification(payload, headers) {
       try { return decode(payload, headers) } catch { throw new InvalidWebhook() }
     },
+    ...doubleRefundsApi(db, clock, lookup, run),
+    readReconciliation: (date) => run('bill', async () => {
+      const start = new Date(date)
+      const end = new Date(start.getTime() + 86400_000)
+      const trades = await db.select().from(doubleTrades).where(and(
+        gte(doubleTrades.changedAt, start), lt(doubleTrades.changedAt, end), eq(doubleTrades.status, 'paid'),
+      ))
+      const refunds = await db.select().from(doubleRefunds).where(and(
+        gte(doubleRefunds.changedAt, start), lt(doubleRefunds.changedAt, end),
+      ))
+      return [...trades.map(paymentFact), ...refunds.map((r) => r.fact)]
+    }),
+  }
+
+}
+
+type RunDouble = <T>(operation: Fault['operation'], execute: () => Promise<T>) => Promise<T | 'unknown'>
+
+function doubleRefundsApi(db: Database, clock: Clock,
+  lookup: (input: PaymentLookup) => Promise<PaymentFact | 'missing'>, run: RunDouble,
+): Pick<PaymentProvider, 'createRefund' | 'queryRefund'> {
+  return {
     createRefund: (input: RefundInput) => run('createRefund', async () => {
       const paid = await lookup({ orderId: input.orderId, providerId: null })
       if (paid === 'missing' || paid.status !== 'paid' || paid.transactionId !== input.transactionId
@@ -171,20 +206,11 @@ export function wechatDouble(db: Database, clock: Clock) {
       const [row] = await db.select().from(doubleRefunds).where(eq(doubleRefunds.refundId, refundId))
       return row?.fact ?? 'missing' as const
     }),
-    readReconciliation: (date) => run('bill', async () => {
-      const start = new Date(date)
-      const end = new Date(start.getTime() + 86400_000)
-      const trades = await db.select().from(doubleTrades).where(and(
-        gte(doubleTrades.changedAt, start), lt(doubleTrades.changedAt, end), eq(doubleTrades.status, 'paid'),
-      ))
-      const refunds = await db.select().from(doubleRefunds).where(and(
-        gte(doubleRefunds.changedAt, start), lt(doubleRefunds.changedAt, end),
-      ))
-      return [...trades.map(paymentFact), ...refunds.map((r) => r.fact)]
-    }),
   }
+}
 
-  async function control(input: Control) {
+function doubleControls(db: Database, clock: Clock, { notification }: DoubleTransport, faults: DoubleFaults) {
+  return async function control(input: Control) {
     if (input.action === 'fault') {
       faults.set(input.operation, input.result)
       return
@@ -204,5 +230,4 @@ export function wechatDouble(db: Database, clock: Clock) {
     await db.update(doubleRefunds).set({ fact, changedAt: clock() }).where(match)
     return input.notify ? notification(fact) : undefined
   }
-  return { provider, control }
 }

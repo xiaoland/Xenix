@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+import joblib
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel
@@ -17,14 +19,12 @@ from ..contracts import (
     CandidateMetrics,
     EvaluateTaskRequest,
     FitTaskRequest,
+    MultilingualTextParams,
     HyperparameterTuningTaskRequest,
-    PreparationFacts,
-    SplitFacts,
 )
 from ..dataset_loader import load_dataset
 from ..preparation import (
     PreparedSupervisedSplit,
-    attach_evaluation_context,
     prepare_supervised_split,
 )
 from ..text_discovery import (
@@ -36,50 +36,21 @@ from ..text_discovery import (
 from ..text_preparation import (
     PreparedTextClassificationData,
     TextLeakageFacts,
-    TextPreparationQualityFacts,
     TextPreparer,
     TextVectorizationFacts,
     prepare_text_classification_data,
 )
 
-if TYPE_CHECKING:
-    from .text_analysis import MultilingualTextClassificationParams, _TextDiscoveryParams
-
-
-_TEXT_EVALUATION_CONTEXT_KEY = "xenix.text_classification_context.v1"
-
-
-def _single_role_column(role_bindings: list[dict[str, Any]], role: str) -> str:
-    for binding in role_bindings:
-        if binding.get("role") == role and isinstance(binding.get("columns"), list):
-            columns = [str(column) for column in binding["columns"]]
-            if len(columns) == 1:
-                return columns[0]
-    raise ValidationError(f"Text analysis model requires exactly one '{role}' column.")
-
-
-def _optional_role_column(role_bindings: list[dict[str, Any]], role: str) -> str | None:
-    for binding in role_bindings:
-        if binding.get("role") == role and isinstance(binding.get("columns"), list):
-            columns = [str(column) for column in binding["columns"]]
-            if len(columns) == 1:
-                return columns[0]
-    return None
-
 
 def _text_preparation_input(
     request: FitTaskRequest | HyperparameterTuningTaskRequest,
-    params: MultilingualTextClassificationParams | _TextDiscoveryParams,
+    params: MultilingualTextParams,
 ) -> TextPreparationInput:
-    value = getattr(request, "text_preparation", None)
-    if value is None:
+    prepared_input = request.text_preparation
+    if prepared_input is None:
         raise ValidationError(
             "Multilingual raw-text analysis requires worker-staged text_preparation, including explicit empty resources."
         )
-    elif isinstance(value, TextPreparationInput):
-        prepared_input = value
-    else:
-        prepared_input = TextPreparationInput.model_validate(value)
     staged_dictionary_ids = [resource.dataset_id for resource in prepared_input.custom_dictionary_resources]
     staged_stopword_ids = [resource.dataset_id for resource in prepared_input.stopword_resources]
     if prepared_input.tokenizer_profile != params.preparation_profile:
@@ -100,9 +71,9 @@ def _prepare_multilingual_request_data(
     dataframe = load_dataset(Path(request.dataset_source_path))
     return prepare_text_classification_data(
         dataframe,
-        text_column=_single_role_column(request.train_role_bindings, "text"),
-        target_column=_single_role_column(request.train_role_bindings, "target"),
-        business_group_column=_optional_role_column(request.train_role_bindings, "group"),
+        text_column=request.required_column("text"),
+        target_column=request.required_column("target"),
+        business_group_column=request.optional_column("group"),
         preparer=preparer,
     )
 
@@ -118,85 +89,6 @@ def _multilingual_artifact_paths(model_key: str, task_dir: Path) -> tuple[Path, 
         model_dir / f"{stem}-final.joblib",
         input_dir / "multilingual_text_holdout.pkl",
     )
-
-
-def _save_multilingual_holdout(
-    texts: pd.Series,
-    labels: pd.Series,
-    training_labels: pd.Series,
-    *,
-    text_column: str,
-    target_column: str,
-    split_facts: SplitFacts,
-    preparation_facts: PreparationFacts,
-    text_preparation_facts: TextPreparationQualityFacts,
-    text_leakage_facts: TextLeakageFacts,
-    text_vectorization_facts: TextVectorizationFacts,
-    path: Path,
-) -> None:
-    holdout = pd.DataFrame({text_column: texts.tolist(), target_column: labels.tolist()})
-    attach_evaluation_context(
-        holdout,
-        training_target=training_labels,
-        split_facts=split_facts,
-        preparation_facts=preparation_facts,
-    )
-    holdout.attrs[_TEXT_EVALUATION_CONTEXT_KEY] = {
-        "text_preparation_facts": text_preparation_facts.model_dump(mode="json"),
-        "text_leakage_facts": text_leakage_facts.model_dump(mode="json"),
-        "text_vectorization_facts": text_vectorization_facts.model_dump(mode="json"),
-    }
-    holdout.to_pickle(path)
-
-
-def _read_multilingual_holdout_context(
-    holdout: pd.DataFrame,
-) -> tuple[TextPreparationQualityFacts, TextLeakageFacts, TextVectorizationFacts]:
-    payload = holdout.attrs.get(_TEXT_EVALUATION_CONTEXT_KEY)
-    if not isinstance(payload, dict):
-        raise ValidationError(
-            "The holdout artifact predates retained multilingual text evidence; retrain before evaluation."
-        )
-    return (
-        TextPreparationQualityFacts.model_validate(payload.get("text_preparation_facts")),
-        TextLeakageFacts.model_validate(payload.get("text_leakage_facts")),
-        TextVectorizationFacts.model_validate(payload.get("text_vectorization_facts")),
-    )
-
-
-def _verify_recomputed_text_context(
-    holdout: pd.DataFrame,
-    recomputed_texts: pd.Series,
-    recomputed_labels: pd.Series,
-    *,
-    text_column: str,
-    target_column: str,
-    stored_split: SplitFacts,
-    recomputed_split: SplitFacts,
-    stored_text_facts: tuple[TextPreparationQualityFacts, TextLeakageFacts, TextVectorizationFacts],
-    recomputed_preparation: TextPreparationQualityFacts,
-    recomputed_leakage: TextLeakageFacts,
-    recomputed_fit_vectorization: TextVectorizationFacts,
-) -> None:
-    if stored_split.model_dump(mode="json") != recomputed_split.model_dump(mode="json"):
-        raise ValidationError("Recomputed text split facts do not match the private FIT evidence.")
-    stored_preparation, stored_leakage, stored_vectorization = stored_text_facts
-    if (
-        stored_preparation != recomputed_preparation
-        or stored_leakage != recomputed_leakage
-        or stored_vectorization != recomputed_fit_vectorization
-    ):
-        raise ValidationError(
-            "Recomputed text preparation, leakage, or train-only vocabulary facts do not match the private FIT evidence."
-        )
-    if text_column not in holdout.columns or target_column not in holdout.columns:
-        raise ValidationError("The private text holdout artifact is missing its raw text or target column.")
-    stored_texts = _as_text_series(holdout[text_column])
-    expected_texts = _as_text_series(recomputed_texts)
-    if stored_texts.tolist() != expected_texts.tolist():
-        raise ValidationError("Recomputed text holdout membership does not match the private FIT evidence.")
-    if holdout[target_column].tolist() != recomputed_labels.tolist():
-        raise ValidationError("Recomputed text holdout targets do not match the private FIT evidence.")
 
 
 def _require_zero_text_leakage(facts: TextLeakageFacts) -> None:
@@ -231,12 +123,7 @@ def _as_text_series(values: pd.Series) -> pd.Series:
 
 
 def _normalize_token_text_series(series: pd.Series) -> pd.Series:
-    return (
-        series.astype("string")
-        .fillna("")
-        .map(lambda value: " ".join(str(value).split()))
-        .astype("string")
-    )
+    return series.astype("string").fillna("").map(lambda value: " ".join(str(value).split())).astype("string")
 
 
 def _prepare_supervised_text(
@@ -275,27 +162,6 @@ def _text_train_test_split(
     groups: pd.Series | None = None,
 ) -> PreparedSupervisedSplit:
     return prepare_supervised_split(texts, labels, request, groups=groups)
-
-
-def _save_text_holdout(
-    texts: pd.Series,
-    labels: pd.Series,
-    training_labels: pd.Series,
-    *,
-    text_column: str,
-    target_column: str,
-    split_facts: SplitFacts,
-    preparation_facts: PreparationFacts,
-    path: Path,
-) -> None:
-    holdout = pd.DataFrame({text_column: texts.tolist(), target_column: labels.tolist()})
-    attach_evaluation_context(
-        holdout,
-        training_target=training_labels,
-        split_facts=split_facts,
-        preparation_facts=preparation_facts,
-    )
-    holdout.to_pickle(path)
 
 
 def _serialize_search_best_params(best_params: dict[str, Any]) -> dict[str, Any]:
@@ -357,41 +223,48 @@ def _top_terms_from_centers(
     return rows
 
 
-def _discovery_paths(model_key: str, task_dir: Path) -> tuple[Path, Path, Path, Path, Path]:
-    stem = model_key.replace(".", "_")
-    model_dir = task_dir / "models"
-    input_dir = task_dir / "input"
-    output_dir = task_dir / "output"
-    model_dir.mkdir(parents=True, exist_ok=True)
-    input_dir.mkdir(parents=True, exist_ok=True)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return (
-        model_dir / f"{stem}.joblib",
-        model_dir / f"{stem}-final.joblib",
-        input_dir / f"{stem}-evidence.json",
-        output_dir / f"{stem}-results.csv",
-        output_dir / f"{stem}-report.json",
-    )
+@dataclass(frozen=True)
+class DiscoveryArtifacts:
+    model: Path
+    final_model: Path
+    evidence: Path
+    export: Path
+    report: Path
 
+    @classmethod
+    def for_model(cls, model_key: str, task_dir: Path) -> DiscoveryArtifacts:
+        stem = model_key.replace(".", "_")
+        model_dir = task_dir / "models"
+        input_dir = task_dir / "input"
+        output_dir = task_dir / "output"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        input_dir.mkdir(parents=True, exist_ok=True)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        return cls(
+            model=model_dir / f"{stem}.joblib",
+            final_model=model_dir / f"{stem}-final.joblib",
+            evidence=input_dir / f"{stem}-evidence.json",
+            export=output_dir / f"{stem}-results.csv",
+            report=output_dir / f"{stem}-report.json",
+        )
 
-def _write_discovery_evidence(path: Path, facts: BaseModel, snapshot_digest: str) -> None:
-    path.write_text(
-        json.dumps(
-            {
-                "schema_key": facts.__class__.__name__,
-                "source_dataset_snapshot_digest": snapshot_digest,
-                "facts": facts.model_dump(mode="json"),
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        ),
-        encoding="utf-8",
-    )
-
-
-def _write_json_report(path: Path, facts: BaseModel) -> None:
-    path.write_text(facts.model_dump_json(indent=2), encoding="utf-8")
+    def write(self, *, model: object, final_model: object, facts: BaseModel, snapshot_digest: str) -> None:
+        joblib.dump(model, self.model)
+        joblib.dump(final_model, self.final_model)
+        self.evidence.write_text(
+            json.dumps(
+                {
+                    "schema_key": facts.__class__.__name__,
+                    "source_dataset_snapshot_digest": snapshot_digest,
+                    "facts": facts.model_dump(mode="json"),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            encoding="utf-8",
+        )
+        self.report.write_text(facts.model_dump_json(indent=2), encoding="utf-8")
 
 
 def _verify_discovery_evidence(path: Path, facts: BaseModel, snapshot_digest: str) -> None:
@@ -532,9 +405,7 @@ def _topic_export_frame(
                     "topic_score": float(max(distribution)),
                 }
             )
-            row.update(
-                {f"topic_{topic}_share": float(distribution[topic - 1]) for topic in range(1, topic_count + 1)}
-            )
+            row.update({f"topic_{topic}_share": float(distribution[topic - 1]) for topic in range(1, topic_count + 1)})
         rows.append(row)
     return pd.DataFrame(rows)
 

@@ -5,7 +5,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from pydantic import ConfigDict
@@ -49,6 +49,12 @@ class ResolvedArtifact(SQLModel):
     preview_payload: dict[str, Any] | None = None
     metadata_payload: dict[str, Any] = Field(default_factory=dict)
     view: str | None = None
+
+
+class ArtifactReader(Protocol):
+    """解析只返回文件状态和展示信息。打开文件由 LinkRouter 单独处理。"""
+
+    def resolve_uri(self, uri: str) -> ResolvedArtifact: ...
 
 
 class ActivatedArtifact(SQLModel):

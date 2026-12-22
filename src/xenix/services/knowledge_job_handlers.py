@@ -9,17 +9,18 @@ from .job_status import knowledge_job_status
 from .storage.models import JobDomain, JobRow, JobStatus, utc_now
 
 if TYPE_CHECKING:
-    from .knowledge_derivation_service import KnowledgeDerivationService
-    from .knowledge_import_service import KnowledgeImportService
     from .knowledge_index_service import KnowledgeIndexService
+    from .knowledge_import_service import KnowledgeImportService
 
 
 class KnowledgeJobService(Protocol):
+    """重启时由领域列出应重排的编号。run_unit 暂停时交回依赖，完成后才读取领域终态。"""
+
     def recover_pending(self) -> list[int]: ...
 
-    def run_unit(self, reference: int) -> JobDependency | None: ...
+    def run_unit(self, reference: int, /) -> JobDependency | None: ...
 
-    def job_outcome(self, reference: int) -> tuple[str, str | None]: ...
+    def job_outcome(self, reference: int, /) -> tuple[str, str | None]: ...
 
 
 def _reconcile(
@@ -153,9 +154,6 @@ class KnowledgeImportHandler(_KnowledgeHandler):
 
 class KnowledgeDerivationHandler(_KnowledgeHandler):
     kind = "content_preparation"
-
-    def __init__(self, service: "KnowledgeDerivationService") -> None:
-        super().__init__(service)
 
 
 class KnowledgeIndexHandler(_KnowledgeHandler):

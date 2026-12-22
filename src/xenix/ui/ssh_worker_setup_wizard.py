@@ -184,7 +184,7 @@ class SshWorkerSetupWizard(QWizard):
 
         def worker() -> None:
             try:
-                result = self._setup_service.setup(input_data)
+                result = self._setup_service.setup_and_save(input_data, settings=self._settings_service)
             except Exception as exc:
                 logging.getLogger(__name__).exception("UI operation failed: %s", exc)
                 self._setup_failed.emit(str(exc))
@@ -198,7 +198,6 @@ class SshWorkerSetupWizard(QWizard):
         if not isinstance(result, SshWorkerSetupResult):
             self._handle_setup_failed(self.tr("Setup returned an invalid result."))
             return
-        self._settings_service.add_or_update_worker(result.worker)
         self._completed = True
         self._running = False
         self._run_setup_button.setEnabled(True)

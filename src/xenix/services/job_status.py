@@ -1,5 +1,6 @@
 """Translate domain-owned progress into the shared Jobs vocabulary."""
 
+from .knowledge_import_contracts import ImportCompletion
 from .storage.models import JobStatus
 
 
@@ -12,7 +13,7 @@ def knowledge_job_status(status: str) -> JobStatus:
         return JobStatus.FAILED
     if status == "cancelled":
         return JobStatus.CANCELLED
-    if status in {"succeeded", "canonical_ready", "retrieval_ready", "reused"}:
+    if status == "succeeded" or status in ImportCompletion:
         return JobStatus.SUCCEEDED
     raise ValueError(f"Unrecognized Knowledge task status: {status!r}")
 

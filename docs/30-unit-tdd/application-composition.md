@@ -7,25 +7,50 @@ flowchart TD
     App[app.py: startup and recovery] --> Lifetime[ApplicationLifetime]
     App --> Composition[application_composition.py: desktop wiring]
     Composition --> Runtime[runtime_composition.py: shared services]
+    HTTP[headless.py: HTTP routes] --> Runtime
     Composition --> UI[MainWindow and feature factories]
+    Runtime --> Workspace[Workspace]
+    Workspace --> Ports[Feature-specific service ports]
+    HTTP --> Workspace
     Runtime --> Agent[build_headless_agent_services]
     Runtime --> Knowledge[Knowledge import / derivation / index]
     Agent --> Scheduler[JobScheduler]
     Knowledge --> Scheduler
-    UI --> Ports[Feature-specific service ports]
+    UI --> Ports
 ```
 
 `app.py` creates QApplication, translations, splash, logging/observability, and storage, then delegates service and window wiring. Heavy imports stay on the application thread, with progress/event processing between prewarm boundaries. Prewarming returns no dynamic service namespace; actual dependencies are ordinary imports in the composition root. The desktop rendering seams below explain the Qt Quick splash constraints.
 
-The headless Agent factory constructs the common graph. Its typed lazy factories delay domain implementations without string-based module/class lookup. A lazy service forwards ordinary method/property access and is unsuitable for Python special methods or `isinstance` checks. Register implementations in composition; do not add imports from a domain back into the application.
+[`build_headless_agent_services`](../../src/xenix/services/agent/composition.py) 创建工作区共用的领域服务、会话和调度器。[工具注册](../../src/xenix/services/agent/tools.py) 通过 `ToolServices` 取得同一组实例。领域服务由带类型的工厂延迟创建，代理仅转发普通方法和属性访问，不能依赖特殊方法或 `isinstance` 判断。具体实现由装配层绑定，领域模块无需导入应用入口。
 
-Desktop assembly shares one AI settings source across the provider editor, conversation, and Knowledge text vectors. The settings service resolves model choices against the provider registry and projects request settings to the chat and embedding adapters. Each adapter owns its wire protocol, and a Knowledge embedding session freezes the resolved connection and profile for the operation.
+## 从接口阅读工作台
 
-Shared runtime assembly registers the ML and Knowledge handlers against one stopped scheduler. The desktop starts recovery and dispatch after building the window. A caller of the shared runtime starts the scheduler after wiring its entry point. No handler may be replaced or added after start; this makes the full recovery graph and routing table stable for the process lifetime. See [Job Feed Contract](../20-prd-tdd/job-feed-contract.md) for kind routing and domain concurrency.
+从 [`Workspace`](../../src/xenix/application_services.py) 看一个项目内可执行的操作。桌面入口把每个窗口用到的接口交给它，无界面入口在应用生命周期内复用同一工作区。两条路径都通过 [`build_runtime_services`](../../src/xenix/runtime_composition.py) 装配。
+
+- [对话](../../src/xenix/services/agent/contracts.py) 的流式提交先报告附件准备进度，再用快照确认追加。停止后仍接收最终快照。标题更新可晚于提交结束，不能用来判断下一轮是否可提交。
+- [消息提交](../../src/xenix/services/llm/conversation.py) 在准备附件前用 `claim_user_submission` 认领会话。`append_user_message` 同时登记新消息和附件，重复提交只返回快照，重复释放认领也不会影响下一次提交。
+- [数据](../../src/xenix/services/dataset_contracts.py) 区分登记新文件和引用已有数据。桌面与 HTTP 都用 `dataset_attachment` 从托管副本取得附件信息，原文件可用性只影响打开来源。
+- [列选择](../../src/xenix/services/tabular_schema.py) 由 `TabularSchema.resolve_indexes` 按数据表头解析。训练任务创建时把选择固定为 [`ColumnRoleBinding`](../../src/xenix/services/ml/column_roles.py)，执行器和已发布模型按角色取列，列的物理顺序不代表业务含义。
+- [训练和评估](../../src/xenix/services/ml/contracts.py) 通过 `TrainingTaskRequest` 共享训练与调参的数据快照和后续计划。[MLService](../../src/xenix/services/ml_service/service.py) 在模型发布后衔接评估，`EvaluateTaskRequest.from_training` 沿用快照，文本处理读取已训练的模型资源，不再依赖临时词典。
+- [工具结果](../../src/xenix/services/agent/tool_results.py) 定义对话可见的数据回执、查询表、模型目录、训练结果和任务状态。工具调用方根据回执中的引用访问成果。
+- [成果查询](../../src/xenix/services/audit_contracts.py) 先确定范围，再用 `OutputFilter` 缩小结果。`ThreadScope` 包含本会话生成和明确引用的成果，`ProjectScope` 按生成会话当前所属项目归集。
+- [任务中心](../../src/xenix/services/job_scheduler.py) 通过 `JobActions` 发起操作，从 `JobQueryService` 读取状态。[知识库队列](../../src/xenix/services/knowledge_workspace_service.py) 通过 `KnowledgeTaskActions` 把重试送给实际失败的阶段，合并显示的导入记录仍使用原导入编号。
+
+自部署版从同一份 AI 设置解析对话和向量模型，向量会话在操作期间固定连接和模型配置。消费版通过 `ManagedRuntime` 一次提供账户模型、向量设置、本地计算和自动 OCR 服务。
+
+桌面创建窗口、HTTP 绑定工作区后，各自调用 `RuntimeServices.start()`。此时 ML 和知识库处理器均已注册，调度器才能恢复和分发任务。启动后禁止新增或替换处理器，路由和并发约束见[后台任务契约](../20-prd-tdd/job-feed-contract.md)。
+
+## 跨模块的提交顺序
+
+- [对话循环](../../src/xenix/services/agent/sampling_loop.py) 驱动采样并决定何时结算或撤销。[会话服务](../../src/xenix/services/llm/conversation.py) 把完整的待提交结果交给调用方，交付前关闭流会取消占位。[采样记录](../../src/xenix/services/llm/sampling_exchanges.py) 将整轮工具调用和结果一起写入历史。[界面事件投影](../../src/xenix/services/agent/chat_projection.py) 可展示尚未提交的进度，恢复时以已提交快照为准。
+- [数据集登记](../../src/xenix/services/dataset_registration.py) 在调用方的事务中写入表及其来源。新消息与附件登记一起提交，重复提交直接返回原快照。[模型任务提交](../../src/xenix/services/ml_service/submission.py) 先保存评估与已发布模型的关联，再允许调度器执行评估。
+- [知识导入](../../src/xenix/services/knowledge_import_service/pipeline.py) 校验工作进程的回执，提交完整的文档代际后才通知派生阶段。[知识包格式](../../src/xenix/services/knowledge_bundle_format.py) 统一校验清单和内容绑定。[存储清理](../../src/xenix/services/knowledge_import_storage_maintenance.py) 还须确认目录归属及引用关系，无法确认归属时保留文件。
+
+## 资源与宿主
 
 Register each acquired resource with `ApplicationLifetime` immediately. Release order is the window and its feature work, scheduler, Knowledge services, database engine, observability flush, then logging. Startup failure uses this same owner; repeated window/application close releases resources once, and a cleanup exception is logged without preventing later cleanup. Scheduler shutdown stops admission and has a bounded worker wait; a warning reports workers still running after that deadline, rather than claiming every domain has drained.
 
-`ApplicationServices` projects the Agent and Knowledge handles for host diagnostics and headed benchmarks. It is not a widget dependency bag. Window factories close over the exact service ports each feature needs; `MainWindow` continues to own shell navigation rather than feature-service construction.
+`ApplicationServices` 供宿主诊断和有界面基准测试观察当前实例。窗口的依赖由装配层和功能工厂提供。
 
 MainWindow owns navigation, grouped project history, and the scope of the in-window inspector. ChatWorkspace keeps unsent input with its conversation or its new-analysis project during a window session. It binds the draft to a durable conversation on first submission. Registered dataset selections enter the existing turn input as dataset IDs. A submitted input belongs to its original turn and can be recovered in that conversation's queue if preparation fails after the user leaves it.
 
@@ -58,5 +83,7 @@ Expected validation, cancellation, and unavailable optional resources retain the
 Existing verification includes `tests/ui/test_exception_dialog.py` and the background-loading routes in `tests/ui/test_knowledge_background_loading.py`; source owns exact signatures and callback mechanics.
 
 `tests/runtime/test_application_lifetime.py`, `tests/runtime/test_lazy_services.py`, and the scheduler/Knowledge integration routes in the Job contract verify the local invariants. [Desktop composition acceptance](../../tests/runtime/test_application_composition.py) starts the actual desktop graph in a separate Qt process. It follows a local text file through scheduled import, derivation, index building, and retrieval, then checks that the completed work appears in the inspector’s Background tasks tab. `pdm run smoke --isolated` exercises the broader desktop integration. After changing import paths, run the packaged gate to cover frozen discovery and worker imports.
+
+后台任务与知识库队列共用 [`AsyncRead`](../../src/xenix/ui/async_read.py)。切换查询用 `submit` 丢弃旧结果，轮询用 `refresh` 合并等待中的刷新并保留本次结果。隐藏时调用 `invalidate`，关闭底层服务前调用 `shutdown` 等待读取结束。
 
 成果目录和详情使用 AuditQueryService。后台任务页使用 JobQueryService 查询任务，并复用 AuditQueryService 判断任务成果是否可用，两页通过任务及来源会话标识相互定位。数据栏通过 DatasetService 读取已登记数据的有界预览。ChatWorkspace 发出会话变化，主窗口据此切换检查栏的项目与会话上下文。新建分析按需从附件菜单打开数据选择，侧栏提供应用级后台任务入口。

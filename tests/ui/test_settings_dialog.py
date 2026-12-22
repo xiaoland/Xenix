@@ -19,7 +19,7 @@ from xenix.services.knowledge_index_service import KnowledgeIndexOverview
 from xenix.services.ml.worker_settings import MLWorkerSettingsService
 from xenix.ui.about_dialog import AboutDialog
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
-from xenix.ui.settings import SettingsDialog, SettingsTab
+from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 
 
 def _overview(state: str, *, unit_count: int) -> KnowledgeIndexOverview:
@@ -45,13 +45,15 @@ def _build_dialog(
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
     paths = ensure_app_dirs(get_app_paths())
     dialog = SettingsDialog(
-        paths,
-        paths.logs / "xenix.log",
-        paths.state / "xenix.db",
-        TranslationManager(qapp, paths),
+        SettingsEnvironment(
+            paths,
+            paths.logs / "xenix.log",
+            paths.state / "xenix.db",
+            TranslationManager(qapp, paths),
+        ),
         AISettingsService(paths),
         MLWorkerSettingsService(paths),
-        knowledge_index_service=index_service,
+        SettingsCapabilities(knowledge_index=index_service),
     )
     return dialog
 
@@ -120,9 +122,15 @@ def test_shortcut_tab_records_and_persists_a_key_combination(
 
 def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, app_paths, qtbot):
     dialog = SettingsDialog(
-        app_paths, app_paths.logs / "xenix.log", app_paths.state / "xenix.db",
-        TranslationManager(qapp, app_paths), AISettingsService(app_paths),
-        MLWorkerSettingsService(app_paths), managed_models=True,
+        SettingsEnvironment(
+            app_paths,
+            app_paths.logs / "xenix.log",
+            app_paths.state / "xenix.db",
+            TranslationManager(qapp, app_paths),
+        ),
+        AISettingsService(app_paths),
+        MLWorkerSettingsService(app_paths),
+        SettingsCapabilities(managed_models=True),
     )
     qtbot.addWidget(dialog)
     dialog.show()
@@ -382,8 +390,15 @@ def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtb
 
     manager = TranslationManager(qapp, app_paths)
     dialog = SettingsDialog(
-        app_paths, app_paths.logs / "xenix.log", app_paths.state / "xenix.db",
-        manager, AISettingsService(app_paths), MLWorkerSettingsService(app_paths), managed_models=managed,
+        SettingsEnvironment(
+            app_paths,
+            app_paths.logs / "xenix.log",
+            app_paths.state / "xenix.db",
+            manager,
+        ),
+        AISettingsService(app_paths),
+        MLWorkerSettingsService(app_paths),
+        SettingsCapabilities(managed_models=managed),
     )
     qtbot.addWidget(dialog)
     dialog.show()

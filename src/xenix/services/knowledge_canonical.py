@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -68,7 +69,7 @@ class Canonicalizer:
         identity: CanonicalIdentity,
         pipeline: dict[str, Any],
         warnings: list[str],
-        projections: list[dict[str, Any]] | None = None,
+        projections: Sequence[Mapping[str, Any]] | None = None,
     ) -> CanonicalMaterial:
         try:
             exported = document.export_to_dict()
@@ -131,54 +132,17 @@ def _externalize_embedded_assets(value: Any) -> tuple[Any, tuple[CanonicalAsset,
         if isinstance(item, dict):
             copied = {str(key): visit(child) for key, child in item.items()}
             if {"mimetype", "dpi", "size", "uri"}.issubset(copied):
-                uri = copied.get("uri")
-                media_type = copied.get("mimetype")
-                if not isinstance(uri, str) or not isinstance(media_type, str):
-                    raise ValidationError(
-                        "Docling image reference is invalid.",
-                        error_code="knowledge_canonical_asset_invalid",
-                    )
-                if not uri.startswith("data:"):
-                    raise ValidationError(
-                        "Docling image bytes are unavailable for canonical storage.",
-                        error_code="knowledge_canonical_asset_unavailable",
-                    )
-                prefix = f"data:{media_type};base64,"
-                extension = _IMAGE_MEDIA_EXTENSIONS.get(media_type.casefold())
-                if extension is None or not uri.startswith(prefix):
-                    raise ValidationError(
-                        "Docling image encoding is not supported.",
-                        error_code="knowledge_canonical_asset_invalid",
-                    )
-                try:
-                    payload = base64.b64decode(uri[len(prefix) :], validate=True)
-                except (ValueError, binascii.Error) as exc:
-                    raise ValidationError(
-                        "Docling image encoding is invalid.",
-                        error_code="knowledge_canonical_asset_invalid",
-                    ) from exc
-                if not payload or len(payload) > MAX_CANONICAL_ASSET_BYTES:
-                    raise ValidationError(
-                        "Docling image exceeds the supported size.",
-                        error_code="knowledge_canonical_asset_too_large",
-                    )
-                digest = hashlib.sha256(payload).hexdigest()
-                key = (digest, media_type.casefold())
+                asset = _decode_image(copied)
+                key = (asset.sha256, asset.media_type)
                 if key not in assets:
-                    total_size += len(payload)
+                    total_size += asset.size
                     if total_size > MAX_CANONICAL_ASSETS_BYTES:
                         raise ValidationError(
                             "Docling images exceed the supported total size.",
                             error_code="knowledge_canonical_assets_too_large",
                         )
-                    assets[key] = CanonicalAsset(
-                        relative_path=f"assets/{digest}.{extension}",
-                        media_type=media_type.casefold(),
-                        sha256=digest,
-                        size=len(payload),
-                        payload=payload,
-                    )
-                copied["uri"] = assets[key].relative_path
+                    assets[key] = asset
+                copied["uri"] = asset.relative_path
             return copied
         if isinstance(item, list):
             return [visit(child) for child in item]
@@ -187,6 +151,48 @@ def _externalize_embedded_assets(value: Any) -> tuple[Any, tuple[CanonicalAsset,
     transformed = visit(value)
     ordered = tuple(sorted(assets.values(), key=lambda asset: asset.relative_path))
     return transformed, ordered
+
+
+def _decode_image(copied: dict[str, Any]) -> CanonicalAsset:
+    uri = copied.get("uri")
+    media_type = copied.get("mimetype")
+    if not isinstance(uri, str) or not isinstance(media_type, str):
+        raise ValidationError(
+            "Docling image reference is invalid.",
+            error_code="knowledge_canonical_asset_invalid",
+        )
+    if not uri.startswith("data:"):
+        raise ValidationError(
+            "Docling image bytes are unavailable for canonical storage.",
+            error_code="knowledge_canonical_asset_unavailable",
+        )
+    prefix = f"data:{media_type};base64,"
+    extension = _IMAGE_MEDIA_EXTENSIONS.get(media_type.casefold())
+    if extension is None or not uri.startswith(prefix):
+        raise ValidationError(
+            "Docling image encoding is not supported.",
+            error_code="knowledge_canonical_asset_invalid",
+        )
+    try:
+        payload = base64.b64decode(uri[len(prefix) :], validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise ValidationError(
+            "Docling image encoding is invalid.",
+            error_code="knowledge_canonical_asset_invalid",
+        ) from exc
+    if not payload or len(payload) > MAX_CANONICAL_ASSET_BYTES:
+        raise ValidationError(
+            "Docling image exceeds the supported size.",
+            error_code="knowledge_canonical_asset_too_large",
+        )
+    digest = hashlib.sha256(payload).hexdigest()
+    return CanonicalAsset(
+        relative_path=f"assets/{digest}.{extension}",
+        media_type=media_type.casefold(),
+        sha256=digest,
+        size=len(payload),
+        payload=payload,
+    )
 
 
 def _validate_docling_document(payload: dict[str, Any]) -> None:
@@ -247,9 +253,7 @@ def _sanitize_docling_payload(value: Any, *, key: str | None = None) -> Any:
 
 def _bounded_json_object(value: dict[str, Any], *, label: str) -> dict[str, Any]:
     try:
-        frozen = json.loads(
-            json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
-        )
+        frozen = json.loads(json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False))
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         raise ValidationError(f"{label} is invalid.") from exc
     if not isinstance(frozen, dict):

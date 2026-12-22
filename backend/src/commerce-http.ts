@@ -2,23 +2,17 @@ import { and, desc, eq } from 'drizzle-orm'
 import type { Hono } from 'hono'
 import { bind, pagePosition, pageResult } from './contract-routes'
 import { endpoints } from '../contract'
-import { sessionAccount } from './accounts'
 import { administration } from './operations'
 import { Commerce, orderView } from './commerce'
 import type { Config } from './config'
-import { fail, type Env } from './http'
+import { fail, requireAccount, type Env } from './http'
 import { orders } from './schema'
 import type { wechatDouble } from './wechat'
 
 export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config, wechat?: ReturnType<typeof wechatDouble>) {
   const { db, clock } = service
   bind(app, 'GET /v1/catalog', () => service.catalog())
-  app.use('/v1/orders/*', async (c, next) => {
-    const account = await sessionAccount(db, clock(), c.req.header('Authorization'))
-    if (!account) return fail(c, 'session_invalid')
-    c.set('account', account)
-    await next()
-  })
+  app.use('/v1/orders/*', requireAccount(db, clock))
   bind(app, 'POST /v1/orders', ({ body, headers }, c) =>
     service.create(c.get('account'), headers['idempotency-key'], body.quoteId, body.channel))
   bind(app, 'GET /v1/orders/{id}', ({ params }, c) => service.get(c.get('account').id, params.id))

@@ -4,33 +4,30 @@ from tests.support.paths import FIXTURES_ROOT
 import hashlib
 import json
 import math
-from collections import Counter, defaultdict
-from dataclasses import dataclass
+from collections import Counter
 from pathlib import Path
-from time import monotonic, sleep
 from typing import Any
 
 import pandas as pd
 import pytest
 
 
-from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.exceptions import ValidationError
-from xenix.services.artifact_service import ArtifactService, build_artifact_uri
-from xenix.services.dataset_service import DatasetService, RegisterDatasetInput
-from xenix.services.ml.contracts import EvaluateTaskResult, FitTaskResult
-from xenix.services.ml.types import ApplyMode
 from xenix.services.ml_service import (
-    ApplySourceInput,
-    ApplyWithFilesInput,
     CreateColumnBindingInput,
     FitWithEvaluateInput,
-    MLService,
 )
-from xenix.services.ml_task_service import MLTaskService
-from xenix.services.storage import StorageBootstrapService
-from xenix.services.storage.models import MLTaskArtifactKind, MLTaskStatus
-from xenix.services.ml.trained_model_metadata import parse_trained_model_metadata
+
+from .text_discovery_lifecycle import (
+    CompletedLifecycle,
+    DiscoveryCase,
+    open_discovery_runtime,
+    register_discovery_dataset,
+    run_discovery_lifecycle,
+    sha256_file,
+)
+from .text_retrieval_oracle import json_digest, retrieval_diagnostics_oracle, retrieval_ranking_oracle
+
 
 pytestmark = pytest.mark.slow
 
@@ -51,7 +48,7 @@ _COMMON_PARAMS = {
     "stopword_dataset_ids": [],
 }
 _MODEL_CASES = (
-    (
+    DiscoveryCase(
         _ACTIVE_CLUSTER_KEY,
         DISCOVERY_PATH,
         [
@@ -60,7 +57,7 @@ _MODEL_CASES = (
         ],
         {**_COMMON_PARAMS, "n_clusters": 3, "displayed_term_count": 6},
     ),
-    (
+    DiscoveryCase(
         _ACTIVE_TOPIC_KEY,
         DISCOVERY_PATH,
         [
@@ -69,7 +66,7 @@ _MODEL_CASES = (
         ],
         {**_COMMON_PARAMS, "topic_count": 3, "displayed_term_count": 6},
     ),
-    (
+    DiscoveryCase(
         _ACTIVE_RETRIEVAL_KEY,
         RETRIEVAL_PATH,
         [
@@ -82,134 +79,6 @@ _MODEL_CASES = (
 )
 
 
-class _InlineWorkerRunner:
-    max_dispatch_threads = 1
-
-    def run(
-        self,
-        entrypoint: Any,
-        task_dir: Path,
-        *,
-        cancel_requested: Any | None = None,
-    ) -> int:
-        if cancel_requested is not None and cancel_requested():
-            return -15
-        entrypoint(str(task_dir))
-        return 0
-
-
-@dataclass
-class _Runtime:
-    storage: Any
-    datasets: DatasetService
-    tasks: MLTaskService
-    ml: MLService
-    artifacts: ArtifactService
-
-
-@dataclass(frozen=True)
-class _CompletedLifecycle:
-    training_dataset: Any
-    apply_dataset: Any
-    fit_task: Any
-    fit_payload: dict[str, Any]
-    fit_result: FitTaskResult
-    fit_frame: pd.DataFrame
-    trained_model: Any
-    evaluation_task_id: str
-    evaluation: EvaluateTaskResult
-    apply_task: Any
-    apply_payload: dict[str, Any]
-    apply_frame: pd.DataFrame
-    registered_source_digests: dict[Path, str]
-
-
-def _runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Runtime:
-    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
-    paths = ensure_app_dirs(get_app_paths())
-    storage = StorageBootstrapService().initialize(paths)
-    datasets = DatasetService(storage.session_factory, paths)
-    tasks = MLTaskService(
-        storage.session_factory,
-        paths,
-        worker_runner=_InlineWorkerRunner(),
-    )
-    return _Runtime(
-        storage=storage,
-        datasets=datasets,
-        tasks=tasks,
-        ml=MLService(paths, storage.session_factory, datasets, tasks),
-        artifacts=ArtifactService(storage.session_factory),
-    )
-
-
-def _register(
-    datasets: DatasetService,
-    source: Path,
-    *,
-    project_id: str | None = None,
-) -> Any:
-    return datasets.register_dataset(
-        RegisterDatasetInput(
-            source_path=str(source.resolve()),
-            project_id=project_id,
-            name=source.stem,
-        )
-    )
-
-
-def _wait_for_terminal(
-    tasks: MLTaskService,
-    task_id: str,
-    *,
-    timeout: float = 60.0,
-) -> Any:
-    deadline = monotonic() + timeout
-    while monotonic() < deadline:
-        task = tasks.get_ml_task(task_id)
-        if task.status in {
-            MLTaskStatus.SUCCEEDED,
-            MLTaskStatus.FAILED,
-            MLTaskStatus.CANCELLED,
-        }:
-            return task
-        sleep(0.02)
-    raise AssertionError(f"ML task {task_id} did not finish within {timeout} seconds")
-
-
-def _wait_for_evaluation_id(
-    ml: MLService,
-    trained_model_id: str,
-    *,
-    timeout: float = 60.0,
-) -> str:
-    deadline = monotonic() + timeout
-    while monotonic() < deadline:
-        trained_model = ml.get_trained_model(trained_model_id)
-        metadata = parse_trained_model_metadata(
-            trained_model.metadata_payload if trained_model is not None else None
-        )
-        if metadata is not None and metadata.evaluation_ml_task_id:
-            return metadata.evaluation_ml_task_id
-        sleep(0.02)
-    raise AssertionError("Text discovery model did not receive an evaluation task reference")
-
-
-def _sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _json_digest(value: Any) -> str:
-    payload = json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
 def _canonical_prediction_digest(values: list[int | None]) -> str:
     canonical = [
         {"type": "null", "value": None}
@@ -219,134 +88,6 @@ def _canonical_prediction_digest(values: list[int | None]) -> str:
     ]
     payload = json.dumps(canonical, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _assert_public_artifact(
-    runtime: _Runtime,
-    task_id: str,
-    artifact_kind: MLTaskArtifactKind,
-) -> Any:
-    artifact = next(
-        item
-        for item in runtime.tasks.list_ml_task_artifacts(task_id)
-        if item.artifact_kind is artifact_kind
-    )
-    assert artifact.artifact_id
-    assert runtime.artifacts.resolve_uri(build_artifact_uri(artifact.artifact_id)).exists is True
-    return artifact
-
-
-def _run_lifecycle(
-    runtime: _Runtime,
-    *,
-    model_key: str,
-    training_fixture: Path,
-    apply_fixture: Path = APPLY_PATH,
-    role_bindings: list[dict[str, Any]],
-    params: dict[str, Any],
-) -> _CompletedLifecycle:
-    training_dataset = _register(runtime.datasets, training_fixture)
-    apply_dataset = _register(
-        runtime.datasets,
-        apply_fixture,
-        project_id=training_dataset.project_id,
-    )
-    registered_source_digests = {
-        Path(dataset.source_path): _sha256_file(Path(dataset.source_path))
-        for dataset in (training_dataset, apply_dataset)
-    }
-    binding = runtime.ml.create_column_binding(
-        CreateColumnBindingInput(
-            dataset_id=training_dataset.id,
-            model_key=model_key,
-            role_bindings=role_bindings,
-        )
-    )
-    fit_task = runtime.ml.fit_with_evaluate(
-        FitWithEvaluateInput(
-            binding_id=binding.id,
-            run_name=f"Independent RT-T2 acceptance: {model_key}",
-            model_key=model_key,
-            params=params,
-        )
-    )
-    completed_fit = _wait_for_terminal(runtime.tasks, fit_task.id)
-    assert completed_fit.status is MLTaskStatus.SUCCEEDED, completed_fit.error_summary
-    fit_payload = completed_fit.result_payload or {}
-    fit_result = FitTaskResult.model_validate(fit_payload)
-    fit_dataset = runtime.datasets.get_dataset(fit_payload["result_dataset_id"])
-    assert fit_dataset.derived_from_dataset_id == training_dataset.id
-    assert fit_dataset.ml_task_id == fit_task.id
-    fit_frame = pd.read_parquet(fit_dataset.source_path)
-
-    trained_model = runtime.ml.get_trained_model_by_ml_task(fit_task.id)
-    assert trained_model is not None
-    assert trained_model.dataset_id == training_dataset.id
-    evaluation_task_id = _wait_for_evaluation_id(runtime.ml, trained_model.id)
-    completed_evaluation = _wait_for_terminal(runtime.tasks, evaluation_task_id)
-    assert completed_evaluation.status is MLTaskStatus.SUCCEEDED, (
-        completed_evaluation.error_summary
-    )
-    evaluation = EvaluateTaskResult.model_validate(completed_evaluation.result_payload)
-
-    apply_task = runtime.ml.apply(
-        ApplyWithFilesInput(
-            trained_model_id=trained_model.id,
-            input_sources=[
-                ApplySourceInput(
-                    source_path=apply_dataset.source_path,
-                    dataset_id=apply_dataset.id,
-                )
-            ],
-        )
-    )
-    completed_apply = _wait_for_terminal(runtime.tasks, apply_task.id)
-    assert completed_apply.status is MLTaskStatus.SUCCEEDED, completed_apply.error_summary
-    apply_payload = completed_apply.result_payload or {}
-    apply_dataset_result = runtime.datasets.get_dataset(apply_payload["result_dataset_id"])
-    assert apply_dataset_result.derived_from_dataset_id == apply_dataset.id
-    assert apply_dataset_result.ml_task_id == apply_task.id
-    apply_frame = pd.read_parquet(apply_dataset_result.source_path)
-
-    _assert_public_artifact(runtime, fit_task.id, MLTaskArtifactKind.EXPORT_FILE)
-    _assert_public_artifact(runtime, fit_task.id, MLTaskArtifactKind.TRAINING_REPORT)
-    _assert_public_artifact(runtime, evaluation_task_id, MLTaskArtifactKind.EVALUATION_REPORT)
-    apply_artifact = _assert_public_artifact(
-        runtime,
-        apply_task.id,
-        MLTaskArtifactKind.APPLY_RESULT,
-    )
-    assert apply_artifact.ready_to_open is True
-    resolved_apply = runtime.artifacts.resolve_uri(build_artifact_uri(apply_artifact.artifact_id))
-    assert resolved_apply.metadata_payload["training_dataset_id"] == training_dataset.id
-    assert resolved_apply.metadata_payload["source_dataset_ids"] == [apply_dataset.id]
-    assert resolved_apply.metadata_payload["result_dataset_id"] == apply_dataset_result.id
-
-    metadata = parse_trained_model_metadata(trained_model.metadata_payload)
-    assert metadata is not None
-    assert metadata.training_params == params
-    assert metadata.supports_evaluation is True
-    assert metadata.supports_apply is True
-    assert metadata.apply_mode == ApplyMode.ROWS.value
-    assert all(
-        _sha256_file(path) == digest
-        for path, digest in registered_source_digests.items()
-    )
-    return _CompletedLifecycle(
-        training_dataset=training_dataset,
-        apply_dataset=apply_dataset,
-        fit_task=fit_task,
-        fit_payload=fit_payload,
-        fit_result=fit_result,
-        fit_frame=fit_frame,
-        trained_model=trained_model,
-        evaluation_task_id=evaluation_task_id,
-        evaluation=evaluation,
-        apply_task=apply_task,
-        apply_payload=apply_payload,
-        apply_frame=apply_frame,
-        registered_source_digests=registered_source_digests,
-    )
 
 
 def _assert_fact_privacy(*facts: Any) -> None:
@@ -376,164 +117,37 @@ def _assert_input_columns_preserved(output: pd.DataFrame, source: pd.DataFrame) 
         )
 
 
-def _retrieval_diagnostics_oracle(
-    result: pd.DataFrame,
-    source: pd.DataFrame,
-    *,
-    query_position_column: str,
-    apply_input_count: int | None = None,
-) -> dict[str, Any]:
-    eligible_source = source.loc[source["text"].fillna("").astype(str).str.strip().ne("")].reset_index(
-        drop=True
-    )
-    source_positions = {
-        str(document_id): position
-        for position, document_id in enumerate(eligible_source["document_id"].tolist())
-    }
-    safe_rows: list[list[int | float]] = []
-    grouped_ranks: dict[int, list[int]] = defaultdict(list)
-    grouped_matches: dict[int, list[str]] = defaultdict(list)
-    self_violations = 0
-    for row in result.to_dict(orient="records"):
-        if query_position_column == "query_document_id":
-            query_position = source_positions[str(row[query_position_column])]
-            query_id = str(row[query_position_column])
-        else:
-            query_position = int(row[query_position_column]) - 1
-            query_id = str(row["document_id"])
-        matched_id = str(row["matched_document_id"])
-        rank = int(row["rank"])
-        grouped_ranks[query_position].append(rank)
-        grouped_matches[query_position].append(matched_id)
-        self_violations += int(query_id == matched_id)
-        safe_rows.append(
-            [
-                query_position,
-                source_positions[matched_id],
-                rank,
-                round(float(row["similarity"]), 12),
-            ]
-        )
-    return {
-        "indexed_document_count": len(eligible_source.index),
-        "inspected_query_count": (
-            len(eligible_source.index)
-            if query_position_column == "query_document_id"
-            else apply_input_count
-        ),
-        "query_with_results_count": len(grouped_ranks),
-        "maximum_effective_top_k": max(map(len, grouped_ranks.values()), default=0),
-        "result_row_count": len(result.index),
-        "self_match_violation_count": self_violations,
-        "duplicate_match_violation_count": sum(
-            len(values) - len(set(values)) for values in grouped_matches.values()
-        ),
-        "rank_sequence_violation_count": sum(
-            ranks != list(range(1, len(ranks) + 1)) for ranks in grouped_ranks.values()
-        ),
-        "index_identity_digest": _json_digest(
-            [
-                hashlib.sha256(str(value).encode("utf-8")).hexdigest()
-                for value in eligible_source["document_id"].tolist()
-            ]
-        ),
-        "result_digest": _json_digest(safe_rows),
-    }
-
-
-def _retrieval_ranking_oracle(
-    result: pd.DataFrame,
-    source: pd.DataFrame,
-    *,
-    top_k: int,
-) -> dict[str, Any]:
-    eligible = source.loc[source["text"].fillna("").astype(str).str.strip().ne("")].reset_index(
-        drop=True
-    )
-    relevance_by_id = dict(
-        zip(eligible["document_id"], eligible["relevance_group"], strict=True)
-    )
-    by_query = {
-        str(query_id): frame.sort_values("rank", kind="stable")
-        for query_id, frame in result.groupby("query_document_id", sort=False)
-    }
-    recalls: list[float] = []
-    reciprocal_ranks: list[float] = []
-    ndcgs: list[float] = []
-    for query_id, query_group in relevance_by_id.items():
-        relevant = {
-            document_id
-            for document_id, relevance_group in relevance_by_id.items()
-            if document_id != query_id and relevance_group == query_group
-        }
-        if not relevant:
-            continue
-        ranked = by_query.get(query_id, pd.DataFrame())
-        hits = (
-            [int(str(value) in relevant) for value in ranked["matched_document_id"].tolist()[:top_k]]
-            if not ranked.empty
-            else []
-        )
-        recalls.append(sum(hits) / len(relevant))
-        reciprocal_ranks.append(
-            next((1.0 / rank for rank, hit in enumerate(hits, start=1) if hit), 0.0)
-        )
-        dcg = sum(hit / math.log2(rank + 1) for rank, hit in enumerate(hits, start=1))
-        ideal = sum(
-            1.0 / math.log2(rank + 1)
-            for rank in range(1, min(len(relevant), top_k) + 1)
-        )
-        ndcgs.append(dcg / ideal if ideal else 0.0)
-    return {
-        "evaluated_query_count": len(recalls),
-        "recall_at_k": sum(recalls) / len(recalls),
-        "mrr_at_k": sum(reciprocal_ranks) / len(reciprocal_ranks),
-        "ndcg_at_k": sum(ndcgs) / len(ndcgs),
-    }
-
-
 @pytest.mark.parametrize(
-    ("model_key", "training_fixture", "role_bindings", "params"),
+    "case",
     _MODEL_CASES,
     ids=("clustering", "topic", "retrieval-with-truth"),
 )
 def test_active_text_discovery_real_lifecycles_are_recomputable_and_public(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    model_key: str,
-    training_fixture: Path,
-    role_bindings: list[dict[str, Any]],
-    params: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: DiscoveryCase,
 ) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
+    runtime = open_discovery_runtime(monkeypatch, tmp_path)
     try:
-        completed = _run_lifecycle(
-            runtime,
-            model_key=model_key,
-            training_fixture=training_fixture,
-            role_bindings=role_bindings,
-            params=params,
-        )
-        assert completed.fit_result.model_key == model_key
-        assert completed.fit_result.params == params
-        assert completed.evaluation.model_key == model_key
+        completed = run_discovery_lifecycle(runtime, case, APPLY_PATH)
+        assert completed.fit_result.model_key == case.model_key
+        assert completed.fit_result.params == case.params
+        assert completed.evaluation.model_key == case.model_key
         assert completed.evaluation.baseline_evaluation is None
         assert completed.evaluation.comparison is None
 
-        if model_key == _ACTIVE_CLUSTER_KEY:
+        if case.model_key == _ACTIVE_CLUSTER_KEY:
             _assert_cluster_lifecycle(completed)
-        elif model_key == _ACTIVE_TOPIC_KEY:
+        elif case.model_key == _ACTIVE_TOPIC_KEY:
             _assert_topic_lifecycle(completed)
         else:
             _assert_retrieval_lifecycle(completed, relevance_truth=True)
 
         for path, digest in completed.registered_source_digests.items():
-            assert _sha256_file(path) == digest
+            assert sha256_file(path) == digest
     finally:
         runtime.storage.engine.dispose()
 
 
-def _assert_cluster_lifecycle(completed: _CompletedLifecycle) -> None:
+def _assert_cluster_lifecycle(completed: CompletedLifecycle) -> None:
     source = pd.read_parquet(completed.training_dataset.source_path)
     assert completed.fit_frame.columns.tolist() == [*source.columns, "cluster_label"]
     _assert_input_columns_preserved(completed.fit_frame, source)
@@ -603,7 +217,7 @@ def _assert_cluster_lifecycle(completed: _CompletedLifecycle) -> None:
 
 
 def _topic_profile_identity_digest(facts: Any) -> str:
-    return _json_digest(
+    return json_digest(
         [
             {
                 "topic_label": profile.topic_label,
@@ -638,7 +252,7 @@ def _assert_topic_output(
     assert output.loc[~eligible_mask, ["dominant_topic", "topic_score", *topic_columns]].isna().all().all()
 
 
-def _assert_topic_lifecycle(completed: _CompletedLifecycle) -> None:
+def _assert_topic_lifecycle(completed: CompletedLifecycle) -> None:
     facts = completed.fit_result.text_topic_evaluation
     evaluated = completed.evaluation.text_topic_evaluation
     assert facts is not None and evaluated is not None
@@ -689,7 +303,7 @@ def _assert_topic_lifecycle(completed: _CompletedLifecycle) -> None:
 
 
 def _assert_retrieval_lifecycle(
-    completed: _CompletedLifecycle,
+    completed: CompletedLifecycle,
     *,
     relevance_truth: bool,
 ) -> None:
@@ -707,7 +321,7 @@ def _assert_retrieval_lifecycle(
     assert facts is not None and evaluated is not None
     assert facts.model_dump(mode="json") == evaluated.model_dump(mode="json")
     training_source = pd.read_parquet(completed.training_dataset.source_path)
-    diagnostics = _retrieval_diagnostics_oracle(
+    diagnostics = retrieval_diagnostics_oracle(
         completed.fit_frame,
         training_source,
         query_position_column="query_document_id",
@@ -727,7 +341,7 @@ def _assert_retrieval_lifecycle(
     if relevance_truth:
         assert facts.mode == "relevance_evaluated"
         assert facts.ranking is not None
-        ranking = _retrieval_ranking_oracle(
+        ranking = retrieval_ranking_oracle(
             completed.fit_frame,
             training_source,
             top_k=5,
@@ -765,7 +379,7 @@ def _assert_retrieval_lifecycle(
         assert pd.notna(query["text"]) and str(query["text"]).strip()
         assert match.document_id == query["document_id"]
         assert match.document_id != match.matched_document_id
-    apply_diagnostics = _retrieval_diagnostics_oracle(
+    apply_diagnostics = retrieval_diagnostics_oracle(
         completed.apply_frame,
         training_source,
         query_position_column="input_row_number",
@@ -793,19 +407,18 @@ def test_retrieval_without_admitted_truth_publishes_only_index_diagnostics(
         "document_id": indexed["document_id"],
         "text": ["", indexed["text"].iloc[2], indexed["text"].iloc[1]],
     }).to_csv(queries, index=False)
-    runtime = _runtime(monkeypatch, tmp_path)
+    runtime = open_discovery_runtime(monkeypatch, tmp_path)
     try:
-        completed = _run_lifecycle(
-            runtime,
+        case = DiscoveryCase(
             model_key=_ACTIVE_RETRIEVAL_KEY,
             training_fixture=DISCOVERY_PATH,
-            apply_fixture=queries,
             role_bindings=[
                 {"role": "text", "columns": ["text"]},
                 {"role": "document_id", "columns": ["document_id"]},
             ],
             params={**_COMMON_PARAMS, "top_k": 5, "minimum_similarity": 0.0},
         )
+        completed = run_discovery_lifecycle(runtime, case, queries)
         _assert_retrieval_lifecycle(completed, relevance_truth=False)
         top_hits = completed.apply_frame.loc[completed.apply_frame["rank"] == 1]
         assert list(zip(top_hits["input_row_number"], top_hits["matched_document_id"], strict=True)) == [
@@ -829,9 +442,9 @@ def test_exact_retrieval_rejects_more_than_two_thousand_source_rows_before_dispa
         ),
         encoding="utf-8",
     )
-    runtime = _runtime(monkeypatch, tmp_path)
+    runtime = open_discovery_runtime(monkeypatch, tmp_path)
     try:
-        dataset = _register(runtime.datasets, oversized_source)
+        dataset = register_discovery_dataset(runtime.datasets, oversized_source)
         binding = runtime.ml.create_column_binding(
             CreateColumnBindingInput(
                 dataset_id=dataset.id,

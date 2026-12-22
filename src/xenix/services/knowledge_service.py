@@ -3,10 +3,11 @@ from __future__ import annotations
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Iterable, Protocol
+from typing import Any, Iterable, Literal, Protocol, cast, get_args
 
-import jieba
+import jieba  # type: ignore[import-untyped]
 from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session
 
 from ..exceptions import ValidationError
 from .storage.models import KnowledgeDocumentRow
@@ -17,7 +18,9 @@ MAX_KNOWLEDGE_TOP_K = 8
 MAX_KNOWLEDGE_QUOTE_CHARS = 1600
 MAX_KNOWLEDGE_UNIT_CHARS = 4_000
 KNOWLEDGE_UNIT_OVERLAP_CHARS = 400
-KNOWLEDGE_LOOKUP_MODES = ("auto", "keyword", "semantic", "hybrid")
+RetrievalMode = Literal["keyword", "semantic", "hybrid"]
+LookupMode = Literal["auto", RetrievalMode]
+KNOWLEDGE_LOOKUP_MODES = get_args(LookupMode)
 _HYBRID_RRF_K = 60
 _MAX_RETRIEVAL_CANDIDATES = 32
 
@@ -52,16 +55,35 @@ class KnowledgeMatch:
 
 @dataclass(frozen=True)
 class KnowledgeRetrievalResult:
-    mode: str
+    """mode 是实际用于查找的模式。匹配为空表示查询成功且没有命中。"""
+
+    requested_mode: LookupMode
+    mode: RetrievalMode
     matches: list[KnowledgeMatch]
 
 
 @dataclass(frozen=True)
 class KnowledgeSemanticCandidates:
+    """同一整库代际中按相似度截断的候选，保留代际信息供取回原文后复核。"""
+
     unit_ids: tuple[int, ...]
     corpus_fingerprint: str
     profile_fingerprint: str
     generation_id: int
+
+    def rank(
+        self,
+        *,
+        keyword_ids: list[int] | None = None,
+        limit: int,
+    ) -> list[int]:
+        """各路先按首次出现顺序去重，名次从 1 起。纯语义保序，混合检索累加各路 1 / (60 + 名次)。
+
+        按得分降序截断，同分时最佳名次靠前者优先，再按单元 ID 升序。
+        """
+        if keyword_ids is None:
+            return list(dict.fromkeys(self.unit_ids))[:limit]
+        return _reciprocal_rank_fusion(keyword_ids, list(self.unit_ids), limit=limit)
 
 
 class KnowledgeSemanticUnavailable(ValidationError):
@@ -83,6 +105,8 @@ class KnowledgeSemanticIntegrityError(ValidationError):
 
 
 class KnowledgeRetrievalUnavailable(ValidationError):
+    """显式语义或混合查询无法执行。available_modes 指明可由调用者重新选择的模式。"""
+
     def __init__(self, *, requested_mode: str, available_modes: list[str]) -> None:
         super().__init__(
             f"The requested '{requested_mode}' Knowledge retrieval mode is not available.",
@@ -99,6 +123,8 @@ class KnowledgeRetrievalUnavailable(ValidationError):
 
 
 class KnowledgeSemanticSearch(Protocol):
+    """只在一个库的当前代际中取前 limit 个单元，按相关度降序。不负责文档过滤或关键词融合。"""
+
     def is_configured(self) -> bool: ...
 
     def search(
@@ -117,12 +143,25 @@ class KnowledgeSemanticSearch(Protocol):
     ) -> bool: ...
 
 
+@dataclass(frozen=True)
+class _Lookup:
+    query: str
+    requested: LookupMode
+    library_id: str
+    document_ids: list[int]
+    top_k: int
+
+    @property
+    def candidate_limit(self) -> int:
+        return min(_MAX_RETRIEVAL_CANDIDATES, max(20, self.top_k * 4))
+
+
 class KnowledgeService:
     """Own the current searchable Knowledge Unit corpus and bounded lookup."""
 
     def __init__(
         self,
-        session_factory: sessionmaker,
+        session_factory: sessionmaker[Session],
         *,
         semantic_search: KnowledgeSemanticSearch | None = None,
     ) -> None:
@@ -173,173 +212,106 @@ class KnowledgeService:
         top_k: int = 5,
         library_id: str = "global",
     ) -> list[KnowledgeMatch]:
-        normalized_query, filters = _validated_lookup(
+        """固定使用本地关键词索引，不调用向量服务。"""
+        return self.retrieve(
             query,
+            mode="keyword",
             document_ids=document_ids,
             top_k=top_k,
-        )
-
-        with self._session_factory() as session:
-            unit_ids = self._repository.search_unit_ids(
-                session,
-                fts_query=_fts_query(normalized_query),
-                library_id=library_id,
-                document_ids=filters,
-                limit=top_k,
-            )
-            return self._matches_for_unit_ids(
-                session,
-                unit_ids,
-                library_id=library_id,
-                document_ids=filters,
-                limit=top_k,
-                excerpt_query=normalized_query,
-            )
+            library_id=library_id,
+        ).matches
 
     def retrieve(
         self,
         query: str,
         *,
-        mode: str = "auto",
+        mode: LookupMode = "auto",
         document_ids: list[int] | None = None,
         top_k: int = 5,
         library_id: str = "global",
     ) -> KnowledgeRetrievalResult:
-        normalized_query, filters = _validated_lookup(
-            query,
-            document_ids=document_ids,
-            top_k=top_k,
-        )
-        normalized_mode = str(mode).strip().lower()
-        if normalized_mode not in KNOWLEDGE_LOOKUP_MODES:
-            raise ValidationError(
-                "Knowledge retrieval mode must be auto, keyword, semantic, or hybrid."
-            )
-        def keyword_result() -> KnowledgeRetrievalResult:
-            return KnowledgeRetrievalResult(
-                mode="keyword",
-                matches=self.lookup(
-                    normalized_query,
-                    document_ids=filters,
-                    top_k=top_k,
-                    library_id=library_id,
-                ),
-            )
+        """auto 优先混合检索。语义服务未配置、暂不可用或索引过期时，仅 auto 回退到关键词。
 
-        def unavailable_result(
-            cause: BaseException | None = None,
-        ) -> KnowledgeRetrievalResult:
-            if normalized_mode == "auto":
-                return keyword_result()
-            failure = KnowledgeRetrievalUnavailable(
-                requested_mode=normalized_mode,
-                available_modes=["keyword"],
-            )
-            if cause is not None:
-                raise failure from cause
-            raise failure
-
-        if normalized_mode == "keyword":
-            return keyword_result()
+        关键词先按 document_ids 过滤，向量在整库召回。两路各取至多 min(32, max(20, 4 * top_k)) 条，
+        混合模式按 KnowledgeSemanticCandidates.rank 融合后再次截断到同一上限。
+        最终按文档和有效代际过滤后返回至多 top_k 条，不扩大候选范围补齐。空文档列表表示全库。
+        显式 semantic 或 hybrid 此时抛 KnowledgeRetrievalUnavailable。完整性错误直接上报，空结果不触发回退。
+        """
+        lookup = _validated_lookup(query, mode=mode, document_ids=document_ids, top_k=top_k, library_id=library_id)
+        if lookup.requested == "keyword":
+            return self._keyword_result(lookup)
 
         semantic = self._semantic_search
-        semantic_ready = semantic is not None and semantic.is_configured()
-        if not semantic_ready:
-            return unavailable_result()
+        if semantic is not None and semantic.is_configured():
+            try:
+                result = self._ranked_result(lookup, semantic)
+            except KnowledgeSemanticUnavailable as exc:
+                if lookup.requested != "auto":
+                    raise KnowledgeRetrievalUnavailable(
+                        requested_mode=lookup.requested,
+                        available_modes=["keyword"],
+                    ) from exc
+            else:
+                if result is not None:
+                    return result
 
-        candidate_k = min(
-            _MAX_RETRIEVAL_CANDIDATES,
-            max(20, top_k * 4),
-        )
-        try:
-            assert semantic is not None
-            semantic_candidates = semantic.search(
-                normalized_query,
-                library_id=library_id,
-                limit=candidate_k,
-            )
-        except KnowledgeSemanticUnavailable as exc:
-            return unavailable_result(exc)
+        if lookup.requested == "auto":
+            return self._keyword_result(lookup)
+        raise KnowledgeRetrievalUnavailable(requested_mode=lookup.requested, available_modes=["keyword"])
 
-        semantic_ids = list(semantic_candidates.unit_ids)
-
-        if normalized_mode == "semantic":
-            ranked_ids = list(dict.fromkeys(semantic_ids))
-            resolved_mode = "semantic"
-        else:
-            keyword_ids = self._keyword_unit_ids(
-                normalized_query,
-                library_id=library_id,
-                document_ids=filters,
-                limit=candidate_k,
-            )
-            ranked_ids = _reciprocal_rank_fusion(
-                keyword_ids,
-                semantic_ids,
-                limit=candidate_k,
-            )
-            resolved_mode = "hybrid"
-
+    def _keyword_result(self, lookup: _Lookup) -> KnowledgeRetrievalResult:
         with self._session_factory() as session:
-            matches = self._matches_for_unit_ids(
-                session,
-                ranked_ids,
-                library_id=library_id,
-                document_ids=filters,
-                limit=top_k,
-                excerpt_query=normalized_query,
-            )
-        try:
-            semantic_current = semantic.is_current(
-                semantic_candidates,
-                library_id=library_id,
-            )
-        except KnowledgeSemanticUnavailable as exc:
-            return unavailable_result(exc)
-        if not semantic_current:
-            return unavailable_result()
-        return KnowledgeRetrievalResult(mode=resolved_mode, matches=matches)
+            ids = self._keyword_unit_ids(session, lookup, lookup.top_k)
+            matches = self._matches_for_unit_ids(session, ids, lookup)
+        return KnowledgeRetrievalResult(lookup.requested, "keyword", matches)
 
-    def _keyword_unit_ids(
+    def _ranked_result(
         self,
-        query: str,
-        *,
-        library_id: str,
-        document_ids: list[int],
-        limit: int,
-    ) -> list[int]:
+        lookup: _Lookup,
+        semantic: KnowledgeSemanticSearch,
+    ) -> KnowledgeRetrievalResult | None:
+        """Discard the entire selection if its index changed while loading the cited units."""
+        candidates = semantic.search(lookup.query, library_id=lookup.library_id, limit=lookup.candidate_limit)
+        mode: RetrievalMode = "semantic" if lookup.requested == "semantic" else "hybrid"
+        keyword_ids = None
+        if mode == "hybrid":
+            with self._session_factory() as session:
+                keyword_ids = self._keyword_unit_ids(session, lookup, lookup.candidate_limit)
+        ranked_ids = candidates.rank(keyword_ids=keyword_ids, limit=lookup.candidate_limit)
         with self._session_factory() as session:
-            return self._repository.search_unit_ids(
-                session,
-                fts_query=_fts_query(query),
-                library_id=library_id,
-                document_ids=document_ids,
-                limit=limit,
-            )
+            matches = self._matches_for_unit_ids(session, ranked_ids, lookup)
+        if not semantic.is_current(candidates, library_id=lookup.library_id):
+            return None
+        return KnowledgeRetrievalResult(lookup.requested, mode, matches)
+
+    def _keyword_unit_ids(self, session: Session, lookup: _Lookup, limit: int) -> list[int]:
+        return self._repository.search_unit_ids(
+            session,
+            fts_query=_fts_query(lookup.query),
+            library_id=lookup.library_id,
+            document_ids=lookup.document_ids,
+            limit=limit,
+        )
 
     def _matches_for_unit_ids(
         self,
-        session,
+        session: Session,
         unit_ids: list[int],
-        *,
-        library_id: str,
-        document_ids: list[int],
-        limit: int,
-        excerpt_query: str,
+        lookup: _Lookup,
     ) -> list[KnowledgeMatch]:
         units = self._repository.get_units(session, unit_ids)
         documents = self._repository.get_documents(
             session,
             [unit.document_id for unit in units],
         )
-        allowed = set(document_ids)
+        allowed = set(lookup.document_ids)
         matches: list[KnowledgeMatch] = []
         for unit in units:
             document = documents.get(unit.document_id)
             if (
                 document is None
                 or not document.active
-                or document.library_id != library_id
+                or document.library_id != lookup.library_id
                 or document.retrieval_status != "ready"
                 or unit.canonical_generation_id != document.retrieval_generation_id
                 or (allowed and document.id not in allowed)
@@ -354,10 +326,10 @@ class KnowledgeService:
                     unit_id=unit.id,
                     title=document.title,
                     locator=dict(unit.locator_payload),
-                    quote=_knowledge_excerpt(unit.text, excerpt_query),
+                    quote=_knowledge_excerpt(unit.text, lookup.query),
                 )
             )
-            if len(matches) >= limit:
+            if len(matches) >= lookup.top_k:
                 break
         return matches
 
@@ -515,22 +487,25 @@ def _fts_query(value: str) -> str:
 def _validated_lookup(
     query: str,
     *,
+    mode: LookupMode,
+    library_id: str,
     document_ids: list[int] | None,
     top_k: int,
-) -> tuple[str, list[int]]:
+) -> _Lookup:
     normalized_query = query.strip()
     if not normalized_query:
         raise ValidationError("Knowledge query is required.")
     if len(normalized_query) > MAX_KNOWLEDGE_QUERY_CHARS:
-        raise ValidationError(
-            f"Knowledge query must not exceed {MAX_KNOWLEDGE_QUERY_CHARS} characters."
-        )
+        raise ValidationError(f"Knowledge query must not exceed {MAX_KNOWLEDGE_QUERY_CHARS} characters.")
     if not 1 <= top_k <= MAX_KNOWLEDGE_TOP_K:
         raise ValidationError(f"top_k must be between 1 and {MAX_KNOWLEDGE_TOP_K}.")
     filters = list(dict.fromkeys(document_ids or ()))
     if len(filters) > 16:
         raise ValidationError("document_ids must contain at most 16 ids.")
-    return normalized_query, filters
+    normalized_mode = str(mode).strip().lower()
+    if normalized_mode not in KNOWLEDGE_LOOKUP_MODES:
+        raise ValidationError("Knowledge retrieval mode must be auto, keyword, semantic, or hybrid.")
+    return _Lookup(normalized_query, cast(LookupMode, normalized_mode), library_id, filters, top_k)
 
 
 def _reciprocal_rank_fusion(

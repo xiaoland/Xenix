@@ -2,25 +2,24 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..data_tokenization_contracts import TextPreparationInput
-from .trained_model_metadata import TrainedModelContextPayload
-from .clustering_evidence import ClusteringEvaluationFacts
-from .recommendation_evidence import (
+from ...exceptions import ValidationError
+from ..data_tokenization_contracts import PhraseMode, TextPreparationInput, TextResourceSelection
+from ..storage.models import MLTaskType
+from .clustering_contracts import ClusteringEvaluationFacts
+from .column_roles import ColumnRoleBinding, columns_for
+from .evaluation_policy import (
+    EvaluationKind as EvaluationKind,
+    EvaluationPolicySnapshot as EvaluationPolicySnapshot,
+    MetricDirection as MetricDirection,
+)
+from .recommendation_contracts import (
     RecommendationEvaluationFacts,
     RecommendationPreparationFacts,
     RecommendationSplitFacts,
-)
-from .text_preparation import (
-    TextClassificationApplyFacts,
-    TextClassificationEvaluationFacts,
-    TextLeakageFacts,
-    TextPreparationQualityFacts,
-    TextPreparationSpecification,
-    TextVectorizationFacts,
 )
 from .text_discovery import (
     TextClusteringApplyFacts,
@@ -30,16 +29,19 @@ from .text_discovery import (
     TextTopicApplyFacts,
     TextTopicEvaluationFacts,
 )
-from .types import EvaluationKind
+from .text_contracts import (
+    TextClassificationApplyFacts,
+    TextClassificationEvaluationFacts,
+    TextLeakageFacts,
+    TextPreparationQualityFacts,
+    TextPreparationSpecification,
+    TextVectorizationFacts,
+)
+from .trained_model_metadata import TrainedModelContextPayload
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-class MetricDirection(StrEnum):
-    MAX = "max"
-    MIN = "min"
 
 
 class EvaluationVerdict(StrEnum):
@@ -67,25 +69,12 @@ class DatasetSnapshotFact(BaseModel):
     sampling_fingerprint: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
-def _role_columns(role_bindings: list[dict[str, Any]], role: str) -> list[str]:
-    for binding in role_bindings:
-        if binding.get("role") == role:
-            raw_columns = binding.get("columns")
-            if isinstance(raw_columns, list):
-                return [str(column) for column in raw_columns]
-    return []
+class MultilingualTextParams(TextResourceSelection):
+    """Models accepting these parameters require staged text preparation even with empty dictionaries."""
 
-
-class EvaluationPolicySnapshot(BaseModel):
-    policy_key: str
-    evaluation_kind: EvaluationKind
-    primary_metric_name: str
-    primary_metric_direction: MetricDirection
-    tie_breaker_metrics: list[str]
-    split_strategy: str
-    test_size: float
-    cv_folds: int | None = None
-    random_state: int
+    preparation_profile: Literal["multilingual_business_v1"] = "multilingual_business_v1"
+    phrase_mode: PhraseMode = "unigram"
+    max_features: int = Field(default=5000, ge=200, le=50000)
 
 
 class ForecastOptions(BaseModel):
@@ -106,26 +95,45 @@ class TaskRequestBase(BaseModel):
     dataset_id: int
     dataset_source_path: str
     evaluation_kind: EvaluationKind
-    train_role_bindings: list[dict[str, Any]]
+    train_role_bindings: list[ColumnRoleBinding]
     evaluation_policy: EvaluationPolicySnapshot
     dataset_snapshot: DatasetSnapshotFact
     forecast_options: ForecastOptions | None = None
     text_preparation: TextPreparationInput | None = None
 
+    def columns_for(self, role: str) -> list[str]:
+        """Read a multi-column role in binding order. Unassigned roles yield no columns."""
+        return columns_for(self.train_role_bindings, role)
+
+    def optional_column(self, role: str) -> str | None:
+        """An optional role can be absent. An ambiguous assignment cannot be ignored."""
+        for binding in self.train_role_bindings:
+            if binding.role == role:
+                if len(binding.columns) != 1:
+                    raise ValidationError(f"Column role '{role}' must bind exactly one column.")
+                return binding.columns[0]
+        return None
+
+    def required_column(self, role: str) -> str:
+        column = self.optional_column(role)
+        if column is None:
+            raise ValidationError(f"Missing required column role '{role}'.")
+        return column
+
     @property
     def column_selection(self) -> ColumnSelection:
         return ColumnSelection(
-            feature_columns=_role_columns(self.train_role_bindings, "feature"),
-            target_columns=_role_columns(self.train_role_bindings, "target"),
+            feature_columns=self.columns_for("feature"),
+            target_columns=self.columns_for("target"),
         )
 
     @property
     def group_columns(self) -> list[str]:
-        return _role_columns(self.train_role_bindings, "group")
+        return self.columns_for("group")
 
     @property
     def time_columns(self) -> list[str]:
-        return _role_columns(self.train_role_bindings, "time")
+        return self.columns_for("time")
 
 
 class ManualTrainingPayload(BaseModel):
@@ -145,20 +153,45 @@ class EvaluateModelPayload(BaseModel):
     holdout_artifact_path: str
 
 
-class FitTaskRequest(TaskRequestBase):
+class TrainingTaskRequest(TaskRequestBase):
+    """训练与调参共享数据快照和评估策略，后续评估在模型发布后才调度。"""
+
     continuation_plan: TaskContinuationPlan | None = None
+    trained_model_context: TrainedModelContextPayload | None = None
+
+
+class FitTaskRequest(TrainingTaskRequest):
+    task_type: ClassVar[MLTaskType] = MLTaskType.FIT
     manual_training: ManualTrainingPayload
-    trained_model_context: TrainedModelContextPayload | None = None
+
+    @property
+    def model_key(self) -> str:
+        return self.manual_training.model_key
 
 
-class HyperparameterTuningTaskRequest(TaskRequestBase):
-    continuation_plan: TaskContinuationPlan | None = None
+class HyperparameterTuningTaskRequest(TrainingTaskRequest):
+    task_type: ClassVar[MLTaskType] = MLTaskType.HYPERPARAMETER_TUNING
     hyperparameter_tuning: HyperparameterTuningPayload
-    trained_model_context: TrainedModelContextPayload | None = None
+
+    @property
+    def model_key(self) -> str:
+        return self.hyperparameter_tuning.model_key
 
 
 class EvaluateTaskRequest(TaskRequestBase):
+    task_type: ClassVar[MLTaskType] = MLTaskType.EVALUATE
     evaluate_model: EvaluateModelPayload
+
+    @classmethod
+    def from_training(
+        cls, *, task_id: int, training: dict[str, object], model: EvaluateModelPayload
+    ) -> EvaluateTaskRequest:
+        """Reuse the frozen dataset and policy. Evaluation reads the fitted artifacts, never staged dictionaries."""
+        return cls.model_validate({**training, "task_id": task_id, "evaluate_model": model, "text_preparation": None})
+
+    @property
+    def model_key(self) -> str:
+        return self.evaluate_model.model_key
 
 
 class ApplyInputFile(BaseModel):
@@ -183,6 +216,7 @@ class ApplyTaskRequest(BaseModel):
     and never neither; the validator raises ValueError otherwise.
     """
 
+    task_type: ClassVar[MLTaskType] = MLTaskType.APPLY
     task_id: int
     project_id: int
     dataset_id: int
@@ -191,6 +225,10 @@ class ApplyTaskRequest(BaseModel):
     apply_model: ApplyModelPayload
     input_files: list[ApplyInputFile] = Field(default_factory=list)
     forecast_horizon: int | None = Field(default=None, ge=1, le=365)
+
+    @property
+    def model_key(self) -> str:
+        return self.apply_model.model_key
 
     @model_validator(mode="after")
     def _has_exactly_one_apply_mode(self) -> "ApplyTaskRequest":
@@ -201,6 +239,9 @@ class ApplyTaskRequest(BaseModel):
                 "Apply requires exactly one input mode: input files or forecast_horizon."
             )
         return self
+
+
+type MLRequest = FitTaskRequest | HyperparameterTuningTaskRequest | EvaluateTaskRequest | ApplyTaskRequest
 
 
 class CandidateMetrics(BaseModel):
@@ -362,9 +403,10 @@ class TaskResultBase(BaseModel):
     error_summary: str | None = None
 
 
-class FitTaskResult(TaskResultBase):
+class TrainingTaskResult(TaskResultBase):
+    """评估读取分割训练的模型，应用优先使用在全部可用行上重新训练的模型。"""
+
     model_key: str
-    params: dict[str, Any]
     model_artifact_path: str
     final_model_artifact_path: str | None = None
     holdout_artifact_path: str | None = None
@@ -375,39 +417,24 @@ class FitTaskResult(TaskResultBase):
     training_scopes: TrainingScopeFacts | None = None
     forecast_split_facts: ForecastSplitFacts | None = None
     forecast_preparation_facts: ForecastPreparationFacts | None = None
+    text_preparation_facts: TextPreparationQualityFacts | None = None
+    text_preparation_specification: TextPreparationSpecification | None = None
+    text_leakage_facts: TextLeakageFacts | None = None
+    text_vectorization_facts: TextVectorizationFacts | None = None
+    text_clustering_evaluation: TextClusteringEvaluationFacts | None = None
+    text_topic_evaluation: TextTopicEvaluationFacts | None = None
+    text_retrieval_evaluation: TextRetrievalEvaluationFacts | None = None
+    result_summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class FitTaskResult(TrainingTaskResult):
+    params: dict[str, Any]
     recommendation_split_facts: RecommendationSplitFacts | None = None
     recommendation_preparation_facts: RecommendationPreparationFacts | None = None
-    text_preparation_facts: TextPreparationQualityFacts | None = None
-    text_preparation_specification: TextPreparationSpecification | None = None
-    text_leakage_facts: TextLeakageFacts | None = None
-    text_vectorization_facts: TextVectorizationFacts | None = None
-    text_clustering_evaluation: TextClusteringEvaluationFacts | None = None
-    text_topic_evaluation: TextTopicEvaluationFacts | None = None
-    text_retrieval_evaluation: TextRetrievalEvaluationFacts | None = None
-    result_summary: dict[str, Any] = Field(default_factory=dict)
 
 
-class HyperparameterTuningTaskResult(TaskResultBase):
-    model_key: str
+class HyperparameterTuningTaskResult(TrainingTaskResult):
     best_params: dict[str, Any]
-    model_artifact_path: str
-    final_model_artifact_path: str | None = None
-    holdout_artifact_path: str | None = None
-    export_artifact_path: str | None = None
-    report_artifact_path: str | None = None
-    split_facts: SplitFacts | None = None
-    preparation_facts: PreparationFacts | None = None
-    training_scopes: TrainingScopeFacts | None = None
-    forecast_split_facts: ForecastSplitFacts | None = None
-    forecast_preparation_facts: ForecastPreparationFacts | None = None
-    text_preparation_facts: TextPreparationQualityFacts | None = None
-    text_preparation_specification: TextPreparationSpecification | None = None
-    text_leakage_facts: TextLeakageFacts | None = None
-    text_vectorization_facts: TextVectorizationFacts | None = None
-    text_clustering_evaluation: TextClusteringEvaluationFacts | None = None
-    text_topic_evaluation: TextTopicEvaluationFacts | None = None
-    text_retrieval_evaluation: TextRetrievalEvaluationFacts | None = None
-    result_summary: dict[str, Any] = Field(default_factory=dict)
     tuning_summary: TuningSummary
 
 

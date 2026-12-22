@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from inspect import Parameter, Signature
+from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
@@ -19,280 +20,88 @@ from sklearn.svm import LinearSVC, SVC
 from sklearn.tree import DecisionTreeClassifier
 
 from ...storage.models import ProblemKind
-from .base import EncodedSemiSupervisedClassifier, NumericAndCategoricalModelService, SemiSupervisedClassificationModelService
-
-
-class LogisticRegressionParams(BaseModel):
-    c: float = Field(default=1.0, gt=0.0, alias="C", serialization_alias="C")
-    max_iter: int = Field(default=2000, ge=100, le=10000)
-
-
-class LogisticRegressionParamGrid(BaseModel):
-    c: list[float] = Field(
-        default=[0.01, 0.1, 1.0, 10.0, 100.0],
-        min_length=1,
-        alias="C",
-        serialization_alias="C",
-    )
-    max_iter: list[int] = Field(default=[2000, 5000, 8000], min_length=1)
-
-
-class NaiveBayesClassificationParams(BaseModel):
-    var_smoothing: float = Field(default=1e-9, gt=0.0)
-
-
-class NaiveBayesClassificationParamGrid(BaseModel):
-    var_smoothing: list[float] = Field(default=[1e-12, 1e-10, 1e-9, 1e-8, 1e-6], min_length=1)
-
-
-class KNeighborsClassificationParams(BaseModel):
-    n_neighbors: int = Field(default=5, ge=1, le=100)
-    weights: Literal["uniform", "distance"] = Field(default="uniform")
-    p: Literal[1, 2] = Field(default=2)
-
-
-class KNeighborsClassificationParamGrid(BaseModel):
-    n_neighbors: list[int] = Field(default=[3, 5, 7], min_length=1)
-    weights: list[Literal["uniform", "distance"]] = Field(default=["uniform", "distance"], min_length=1)
-    p: list[Literal[1, 2]] = Field(default=[1, 2], min_length=1)
-
-
-class RandomForestClassificationParams(BaseModel):
-    n_estimators: int = Field(default=200, ge=10, le=1000)
-    max_depth: int | None = Field(default=None, ge=1)
-    max_features: Literal["all", "sqrt", "log2"] = Field(default="sqrt")
-
-
-class RandomForestClassificationParamGrid(BaseModel):
-    n_estimators: list[int] = Field(default=[100, 200, 300], min_length=1)
-    max_depth: list[int] = Field(default=[0, 5, 10, 15], min_length=1)
-    max_features: list[Literal["all", "sqrt", "log2"]] = Field(
-        default=["all", "sqrt", "log2"],
-        min_length=1,
-    )
-
-
-class DecisionTreeClassificationParams(BaseModel):
-    max_depth: int | None = Field(default=None, ge=1)
-    min_samples_split: int = Field(default=2, ge=2, le=50)
-    min_samples_leaf: int = Field(default=1, ge=1, le=50)
-    max_features: Literal["all", "sqrt", "log2"] = Field(default="all")
-
-
-class DecisionTreeClassificationParamGrid(BaseModel):
-    max_depth: list[int] = Field(default=[0, 5, 10, 15], min_length=1)
-    min_samples_split: list[int] = Field(default=[2, 5, 10], min_length=1)
-    min_samples_leaf: list[int] = Field(default=[1, 2, 4], min_length=1)
-    max_features: list[Literal["all", "sqrt", "log2"]] = Field(
-        default=["all", "sqrt", "log2"],
-        min_length=1,
-    )
-
-
-class GradientBoostingClassificationParams(BaseModel):
-    n_estimators: int = Field(default=100, ge=10, le=1000)
-    learning_rate: float = Field(default=0.1, gt=0.0, le=1.0)
-    max_depth: int = Field(default=3, ge=1, le=20)
-    min_samples_split: int = Field(default=2, ge=2, le=50)
-    min_samples_leaf: int = Field(default=1, ge=1, le=50)
-    subsample: float = Field(default=1.0, gt=0.0, le=1.0)
-    max_features: Literal["all", "sqrt", "log2"] = Field(default="all")
-
-
-class GradientBoostingClassificationParamGrid(BaseModel):
-    n_estimators: list[int] = Field(default=[50, 100, 200], min_length=1)
-    learning_rate: list[float] = Field(default=[0.01, 0.05, 0.1, 0.2], min_length=1)
-    max_depth: list[int] = Field(default=[2, 3, 5], min_length=1)
-    min_samples_split: list[int] = Field(default=[2, 5, 10], min_length=1)
-    min_samples_leaf: list[int] = Field(default=[1, 2, 4], min_length=1)
-    subsample: list[float] = Field(default=[0.8, 1.0], min_length=1)
-    max_features: list[Literal["all", "sqrt", "log2"]] = Field(
-        default=["all", "sqrt", "log2"],
-        min_length=1,
-    )
-
-
-class AdaBoostClassificationParams(BaseModel):
-    n_estimators: int = Field(default=100, ge=10, le=1000)
-    learning_rate: float = Field(default=0.1, gt=0.0, le=2.0)
-    estimator_max_depth: int = Field(default=1, ge=1, le=20)
-
-
-class AdaBoostClassificationParamGrid(BaseModel):
-    n_estimators: list[int] = Field(default=[50, 100, 200], min_length=1)
-    learning_rate: list[float] = Field(default=[0.01, 0.1, 0.5, 1.0], min_length=1)
-    estimator_max_depth: list[int] = Field(default=[1, 2, 3], min_length=1)
-
-
-class XGBoostClassificationParams(BaseModel):
-    n_estimators: int = Field(default=200, ge=10, le=1000)
-    learning_rate: float = Field(default=0.1, gt=0.0, le=1.0)
-    max_depth: int = Field(default=3, ge=1, le=20)
-    min_child_weight: float = Field(default=1.0, ge=0.0)
-    subsample: float = Field(default=1.0, gt=0.0, le=1.0)
-    colsample_bytree: float = Field(default=1.0, gt=0.0, le=1.0)
-    reg_lambda: float = Field(default=1.0, ge=0.0)
-
-
-class XGBoostClassificationParamGrid(BaseModel):
-    n_estimators: list[int] = Field(default=[100, 200], min_length=1)
-    learning_rate: list[float] = Field(default=[0.05, 0.1], min_length=1)
-    max_depth: list[int] = Field(default=[3, 5], min_length=1)
-    min_child_weight: list[float] = Field(default=[1.0, 3.0], min_length=1)
-    subsample: list[float] = Field(default=[0.8, 1.0], min_length=1)
-    colsample_bytree: list[float] = Field(default=[0.8, 1.0], min_length=1)
-    reg_lambda: list[float] = Field(default=[1.0, 2.0], min_length=1)
-
-
-class LightGBMClassificationParams(BaseModel):
-    n_estimators: int = Field(default=200, ge=10, le=1000)
-    learning_rate: float = Field(default=0.1, gt=0.0, le=1.0)
-    max_depth: int = Field(default=-1, ge=-1, le=20)
-    num_leaves: int = Field(default=31, ge=2, le=255)
-    min_child_samples: int = Field(default=20, ge=1, le=200)
-    subsample: float = Field(default=1.0, gt=0.0, le=1.0)
-    colsample_bytree: float = Field(default=1.0, gt=0.0, le=1.0)
-
-
-class LightGBMClassificationParamGrid(BaseModel):
-    n_estimators: list[int] = Field(default=[100, 200], min_length=1)
-    max_depth: list[int] = Field(default=[-1, 5, 10], min_length=1)
-
-
-class ExtraTreesClassificationParams(BaseModel):
-    n_estimators: int = Field(default=200, ge=10, le=1000)
-    max_depth: int | None = Field(default=None, ge=1)
-    min_samples_split: int = Field(default=2, ge=2, le=50)
-    min_samples_leaf: int = Field(default=1, ge=1, le=50)
-    max_features: Literal["all", "sqrt", "log2"] = Field(default="sqrt")
-
-
-class ExtraTreesClassificationParamGrid(BaseModel):
-    n_estimators: list[int] = Field(default=[100, 200, 300], min_length=1)
-    max_depth: list[int] = Field(default=[0, 5, 10, 15], min_length=1)
-    min_samples_split: list[int] = Field(default=[2, 5, 10], min_length=1)
-    min_samples_leaf: list[int] = Field(default=[1, 2, 4], min_length=1)
-    max_features: list[Literal["all", "sqrt", "log2"]] = Field(default=["all", "sqrt", "log2"], min_length=1)
-
-
-class HistGradientBoostingClassificationParams(BaseModel):
-    max_iter: int = Field(default=100, ge=10, le=1000)
-    learning_rate: float = Field(default=0.1, gt=0.0, le=1.0)
-    max_leaf_nodes: int = Field(default=31, ge=2, le=255)
-    max_depth: int | None = Field(default=None, ge=1)
-    min_samples_leaf: int = Field(default=20, ge=1, le=200)
-    l2_regularization: float = Field(default=0.0, ge=0.0)
-
-
-class HistGradientBoostingClassificationParamGrid(BaseModel):
-    max_iter: list[int] = Field(default=[100, 200], min_length=1)
-    learning_rate: list[float] = Field(default=[0.05, 0.1], min_length=1)
-    max_leaf_nodes: list[int] = Field(default=[15, 31, 63], min_length=1)
-    max_depth: list[int] = Field(default=[0, 5, 10], min_length=1)
-    min_samples_leaf: list[int] = Field(default=[10, 20, 40], min_length=1)
-    l2_regularization: list[float] = Field(default=[0.0, 0.1], min_length=1)
-
-
-class SVCClassificationParams(BaseModel):
-    c: float = Field(default=1.0, gt=0.0, alias="C", serialization_alias="C")
-    kernel: Literal["rbf", "linear", "poly", "sigmoid"] = Field(default="rbf")
-    gamma: Literal["scale", "auto"] = Field(default="scale")
-    degree: int = Field(default=3, ge=2, le=5)
-    max_iter: int = Field(default=-1, ge=-1, le=100000)
-
-
-class SVCClassificationParamGrid(BaseModel):
-    c: list[float] = Field(default=[0.1, 1.0, 10.0], min_length=1, alias="C", serialization_alias="C")
-    kernel: list[Literal["rbf", "linear"]] = Field(default=["rbf", "linear"], min_length=1)
-    gamma: list[Literal["scale", "auto"]] = Field(default=["scale"], min_length=1)
-
-
-class CalibratedLinearSVCClassificationParams(BaseModel):
-    c: float = Field(default=1.0, gt=0.0, alias="C", serialization_alias="C")
-    max_iter: int = Field(default=5000, ge=100, le=100000)
-    cv: int = Field(default=2, ge=2, le=5)
-
-
-class CalibratedLinearSVCClassificationParamGrid(BaseModel):
-    c: list[float] = Field(default=[0.1, 1.0, 10.0], min_length=1, alias="C", serialization_alias="C")
-    max_iter: list[int] = Field(default=[3000, 5000], min_length=1)
-
-
-class MLPClassificationParams(BaseModel):
-    hidden_layer_size: int = Field(default=64, ge=4, le=512)
-    activation: Literal["relu", "tanh", "logistic"] = Field(default="relu")
-    alpha: float = Field(default=0.0001, ge=0.0)
-    learning_rate_init: float = Field(default=0.001, gt=0.0, le=1.0)
-    max_iter: int = Field(default=500, ge=100, le=5000)
-
-
-class MLPClassificationParamGrid(BaseModel):
-    hidden_layer_size: list[int] = Field(default=[32, 64, 128], min_length=1)
-    activation: list[Literal["relu", "tanh"]] = Field(default=["relu", "tanh"], min_length=1)
-    alpha: list[float] = Field(default=[0.0001, 0.001], min_length=1)
-    learning_rate_init: list[float] = Field(default=[0.001, 0.01], min_length=1)
-
-
-class MultinomialNBClassificationParams(BaseModel):
-    alpha: float = Field(default=1.0, ge=0.0)
-    fit_prior: bool = Field(default=True)
-
-
-class MultinomialNBClassificationParamGrid(BaseModel):
-    alpha: list[float] = Field(default=[0.1, 1.0, 10.0], min_length=1)
-    fit_prior: list[bool] = Field(default=[True, False], min_length=1)
-
-
-class LabelPropagationParams(BaseModel):
-    kernel: Literal["rbf", "knn"] = Field(default="rbf")
-    gamma: float = Field(default=20.0, gt=0.0)
-    n_neighbors: int = Field(default=7, ge=1, le=100)
-    max_iter: int = Field(default=1000, ge=10, le=10000)
-    tol: float = Field(default=0.001, gt=0.0)
-
-
-class LabelSpreadingParams(BaseModel):
-    kernel: Literal["rbf", "knn"] = Field(default="rbf")
-    gamma: float = Field(default=20.0, gt=0.0)
-    n_neighbors: int = Field(default=7, ge=1, le=100)
-    alpha: float = Field(default=0.2, gt=0.0, lt=1.0)
-    max_iter: int = Field(default=1000, ge=10, le=10000)
-    tol: float = Field(default=0.001, gt=0.0)
-
-
-class SelfTrainingClassificationParams(BaseModel):
-    threshold: float = Field(default=0.75, gt=0.0, lt=1.0)
-    criterion: Literal["threshold", "k_best"] = Field(default="threshold")
-    k_best: int = Field(default=10, ge=1, le=10000)
-    max_iter: int = Field(default=10, ge=1, le=1000)
-    c: float = Field(default=1.0, gt=0.0, alias="C", serialization_alias="C")
-    estimator_max_iter: int = Field(default=2000, ge=100, le=10000)
+from ._tree_parameters import adaboost_parameter_grid, tree_estimator_parameters
+from .base import NumericAndCategoricalModelService
+# Persisted analyzers and callers still resolve these names through this module.
+from .classification_semisupervised import (
+    LabelPropagationClassificationService as LabelPropagationClassificationService,
+    LabelPropagationClassifier as LabelPropagationClassifier,
+    LabelPropagationParams as LabelPropagationParams,
+    LabelSpreadingClassificationService as LabelSpreadingClassificationService,
+    LabelSpreadingClassifier as LabelSpreadingClassifier,
+    LabelSpreadingParams as LabelSpreadingParams,
+    SelfTrainingClassificationParams as SelfTrainingClassificationParams,
+    SelfTrainingClassificationService as SelfTrainingClassificationService,
+    SelfTrainingLogisticClassifier as SelfTrainingLogisticClassifier,
+)
+
+from .classification_params import (
+    AdaBoostClassificationParamGrid as AdaBoostClassificationParamGrid,
+    AdaBoostClassificationParams as AdaBoostClassificationParams,
+    CalibratedLinearSVCClassificationParamGrid as CalibratedLinearSVCClassificationParamGrid,
+    CalibratedLinearSVCClassificationParams as CalibratedLinearSVCClassificationParams,
+    DecisionTreeClassificationParamGrid as DecisionTreeClassificationParamGrid,
+    DecisionTreeClassificationParams as DecisionTreeClassificationParams,
+    ExtraTreesClassificationParamGrid as ExtraTreesClassificationParamGrid,
+    ExtraTreesClassificationParams as ExtraTreesClassificationParams,
+    GradientBoostingClassificationParamGrid as GradientBoostingClassificationParamGrid,
+    GradientBoostingClassificationParams as GradientBoostingClassificationParams,
+    HistGradientBoostingClassificationParamGrid as HistGradientBoostingClassificationParamGrid,
+    HistGradientBoostingClassificationParams as HistGradientBoostingClassificationParams,
+    KNeighborsClassificationParamGrid as KNeighborsClassificationParamGrid,
+    KNeighborsClassificationParams as KNeighborsClassificationParams,
+    LightGBMClassificationParamGrid as LightGBMClassificationParamGrid,
+    LightGBMClassificationParams as LightGBMClassificationParams,
+    LogisticRegressionParamGrid as LogisticRegressionParamGrid,
+    LogisticRegressionParams as LogisticRegressionParams,
+    MLPClassificationParamGrid as MLPClassificationParamGrid,
+    MLPClassificationParams as MLPClassificationParams,
+    MultinomialNBClassificationParamGrid as MultinomialNBClassificationParamGrid,
+    MultinomialNBClassificationParams as MultinomialNBClassificationParams,
+    NaiveBayesClassificationParamGrid as NaiveBayesClassificationParamGrid,
+    NaiveBayesClassificationParams as NaiveBayesClassificationParams,
+    RandomForestClassificationParamGrid as RandomForestClassificationParamGrid,
+    RandomForestClassificationParams as RandomForestClassificationParams,
+    SVCClassificationParamGrid as SVCClassificationParamGrid,
+    SVCClassificationParams as SVCClassificationParams,
+    XGBoostClassificationParamGrid as XGBoostClassificationParamGrid,
+    XGBoostClassificationParams as XGBoostClassificationParams,
+)
+
+_XGB_CLASSIFIER_DEFAULTS = dict(
+    n_estimators=200,
+    learning_rate=0.1,
+    max_depth=3,
+    min_child_weight=1.0,
+    subsample=1.0,
+    colsample_bytree=1.0,
+    reg_lambda=1.0,
+    eval_metric="logloss",
+    random_state=42,
+    n_jobs=1,
+)
+_XGB_CLASSIFIER_PARAMETERS = Signature(
+    Parameter(name, Parameter.POSITIONAL_OR_KEYWORD, default=default)
+    for name, default in _XGB_CLASSIFIER_DEFAULTS.items()
+)
 
 
 class LabelEncodedXGBClassifier(BaseEstimator, ClassifierMixin):
-    def __init__(
-        self,
-        n_estimators: int = 200,
-        learning_rate: float = 0.1,
-        max_depth: int = 3,
-        min_child_weight: float = 1.0,
-        subsample: float = 1.0,
-        colsample_bytree: float = 1.0,
-        reg_lambda: float = 1.0,
-        eval_metric: str = "logloss",
-        random_state: int = 42,
-        n_jobs: int = 1,
-    ) -> None:
-        self.n_estimators = n_estimators
-        self.learning_rate = learning_rate
-        self.max_depth = max_depth
-        self.min_child_weight = min_child_weight
-        self.subsample = subsample
-        self.colsample_bytree = colsample_bytree
-        self.reg_lambda = reg_lambda
-        self.eval_metric = eval_metric
-        self.random_state = random_state
-        self.n_jobs = n_jobs
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        # Retain the positional and keyword constructor contract and sklearn's flat parameter surface.
+        bound = _XGB_CLASSIFIER_PARAMETERS.bind(*args, **kwargs)
+        bound.apply_defaults()
+        for name, value in bound.arguments.items():
+            setattr(self, name, value)
+
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
+        params: dict[str, Any] = {}
+        for name in sorted(_XGB_CLASSIFIER_DEFAULTS):
+            value = getattr(self, name)
+            if deep and hasattr(value, "get_params") and not isinstance(value, type):
+                params.update((f"{name}__{key}", nested) for key, nested in value.get_params().items())
+            params[name] = value
+        return params
 
     def fit(self, X: Any, y: Any) -> "LabelEncodedXGBClassifier":
         from xgboost import XGBClassifier
@@ -300,18 +109,7 @@ class LabelEncodedXGBClassifier(BaseEstimator, ClassifierMixin):
         self.label_encoder_ = LabelEncoder()
         encoded_y = self.label_encoder_.fit_transform(y)
         self.classes_ = self.label_encoder_.classes_
-        self.estimator_ = XGBClassifier(
-            n_estimators=self.n_estimators,
-            learning_rate=self.learning_rate,
-            max_depth=self.max_depth,
-            min_child_weight=self.min_child_weight,
-            subsample=self.subsample,
-            colsample_bytree=self.colsample_bytree,
-            reg_lambda=self.reg_lambda,
-            eval_metric=self.eval_metric,
-            random_state=self.random_state,
-            n_jobs=self.n_jobs,
-        )
+        self.estimator_ = XGBClassifier(**self.get_params(deep=False))
         self.estimator_.fit(X, encoded_y)
         return self
 
@@ -325,104 +123,6 @@ class LabelEncodedXGBClassifier(BaseEstimator, ClassifierMixin):
     @property
     def feature_importances_(self) -> np.ndarray:
         return np.asarray(self.estimator_.feature_importances_, dtype=float)
-
-
-class LabelPropagationClassifier(EncodedSemiSupervisedClassifier):
-    def __init__(
-        self,
-        kernel: str = "rbf",
-        gamma: float = 20.0,
-        n_neighbors: int = 7,
-        max_iter: int = 1000,
-        tol: float = 0.001,
-        n_jobs: int | None = 1,
-    ) -> None:
-        self.kernel = kernel
-        self.gamma = gamma
-        self.n_neighbors = n_neighbors
-        self.max_iter = max_iter
-        self.tol = tol
-        self.n_jobs = n_jobs
-
-    def _build_semisupervised_estimator(self) -> Any:
-        from sklearn.semi_supervised import LabelPropagation
-
-        return LabelPropagation(
-            kernel=self.kernel,
-            gamma=self.gamma,
-            n_neighbors=self.n_neighbors,
-            max_iter=self.max_iter,
-            tol=self.tol,
-            n_jobs=self.n_jobs,
-        )
-
-
-class LabelSpreadingClassifier(EncodedSemiSupervisedClassifier):
-    def __init__(
-        self,
-        kernel: str = "rbf",
-        gamma: float = 20.0,
-        n_neighbors: int = 7,
-        alpha: float = 0.2,
-        max_iter: int = 1000,
-        tol: float = 0.001,
-        n_jobs: int | None = 1,
-    ) -> None:
-        self.kernel = kernel
-        self.gamma = gamma
-        self.n_neighbors = n_neighbors
-        self.alpha = alpha
-        self.max_iter = max_iter
-        self.tol = tol
-        self.n_jobs = n_jobs
-
-    def _build_semisupervised_estimator(self) -> Any:
-        from sklearn.semi_supervised import LabelSpreading
-
-        return LabelSpreading(
-            kernel=self.kernel,
-            gamma=self.gamma,
-            n_neighbors=self.n_neighbors,
-            alpha=self.alpha,
-            max_iter=self.max_iter,
-            tol=self.tol,
-            n_jobs=self.n_jobs,
-        )
-
-
-class SelfTrainingLogisticClassifier(EncodedSemiSupervisedClassifier):
-    def __init__(
-        self,
-        threshold: float = 0.75,
-        criterion: str = "threshold",
-        k_best: int = 10,
-        max_iter: int = 10,
-        C: float = 1.0,
-        estimator_max_iter: int = 2000,
-    ) -> None:
-        self.threshold = threshold
-        self.criterion = criterion
-        self.k_best = k_best
-        self.max_iter = max_iter
-        self.C = C
-        self.estimator_max_iter = estimator_max_iter
-
-    def _build_semisupervised_estimator(self) -> Any:
-        from sklearn.semi_supervised import SelfTrainingClassifier
-
-        estimator = LogisticRegression(
-            C=self.C,
-            max_iter=self.estimator_max_iter,
-            random_state=42,
-            solver="lbfgs",
-        )
-        return SelfTrainingClassifier(
-            estimator=estimator,
-            threshold=self.threshold,
-            criterion=self.criterion,
-            k_best=self.k_best,
-            max_iter=self.max_iter,
-        )
 
 
 class LogisticRegressionService(NumericAndCategoricalModelService):
@@ -473,12 +173,7 @@ class RandomForestClassificationService(NumericAndCategoricalModelService):
 
     @classmethod
     def _build_estimator(cls, **estimator_kwargs: object) -> RandomForestClassifier:
-        kwargs = dict(estimator_kwargs)
-        if kwargs.get("max_depth") == 0:
-            kwargs["max_depth"] = None
-        if kwargs.get("max_features") == "all":
-            kwargs["max_features"] = 1.0
-        kwargs.setdefault("random_state", 42)
+        kwargs = tree_estimator_parameters(estimator_kwargs, unlimited_depth=True)
         kwargs.setdefault("n_jobs", 1)
         return RandomForestClassifier(**kwargs)
 
@@ -511,12 +206,7 @@ class DecisionTreeClassificationService(NumericAndCategoricalModelService):
 
     @classmethod
     def _build_estimator(cls, **estimator_kwargs: object) -> DecisionTreeClassifier:
-        kwargs = dict(estimator_kwargs)
-        if kwargs.get("max_depth") == 0:
-            kwargs["max_depth"] = None
-        if kwargs.get("max_features") == "all":
-            kwargs["max_features"] = 1.0
-        kwargs.setdefault("random_state", 42)
+        kwargs = tree_estimator_parameters(estimator_kwargs, unlimited_depth=True)
         return DecisionTreeClassifier(**kwargs)
 
 
@@ -532,10 +222,7 @@ class GradientBoostingClassificationService(NumericAndCategoricalModelService):
 
     @classmethod
     def _build_estimator(cls, **estimator_kwargs: object) -> GradientBoostingClassifier:
-        kwargs = dict(estimator_kwargs)
-        if kwargs.get("max_features") == "all":
-            kwargs["max_features"] = 1.0
-        kwargs.setdefault("random_state", 42)
+        kwargs = tree_estimator_parameters(estimator_kwargs)
         return GradientBoostingClassifier(**kwargs)
 
 
@@ -562,14 +249,7 @@ class AdaBoostClassificationService(NumericAndCategoricalModelService):
 
     @classmethod
     def _build_param_grid(cls, param_grid_model: BaseModel) -> dict[str, list[Any]]:
-        payload = param_grid_model.model_dump(mode="json", by_alias=True)
-        grid: dict[str, list[Any]] = {}
-        for key, values in payload.items():
-            if key == "estimator_max_depth":
-                grid["model__estimator__max_depth"] = list(values)
-            else:
-                grid[f"model__{key}"] = list(values)
-        return grid
+        return adaboost_parameter_grid(param_grid_model)
 
 
 class XGBoostClassificationService(NumericAndCategoricalModelService):
@@ -625,12 +305,7 @@ class ExtraTreesClassificationService(NumericAndCategoricalModelService):
 
     @classmethod
     def _build_estimator(cls, **estimator_kwargs: object) -> ExtraTreesClassifier:
-        kwargs = dict(estimator_kwargs)
-        if kwargs.get("max_depth") == 0:
-            kwargs["max_depth"] = None
-        if kwargs.get("max_features") == "all":
-            kwargs["max_features"] = 1.0
-        kwargs.setdefault("random_state", 42)
+        kwargs = tree_estimator_parameters(estimator_kwargs, unlimited_depth=True)
         kwargs.setdefault("n_jobs", 1)
         return ExtraTreesClassifier(**kwargs)
 
@@ -762,49 +437,3 @@ class MultinomialNBClassificationService(NumericAndCategoricalModelService):
                 ("categorical", categorical_transformer, cls._categorical_selector),
             ],
         )
-
-
-class LabelPropagationClassificationService(SemiSupervisedClassificationModelService):
-    key = "classification.label_propagation"
-    display_name = "Label Propagation Classifier"
-    problem_kind = ProblemKind.CLASSIFICATION
-    guidance = "Uses unlabeled rows to propagate labels across similar examples; useful when only part of the table is labeled."
-    recommendation_tier = 85
-    params_model = LabelPropagationParams
-    param_grid_model = None
-
-    @classmethod
-    def _build_estimator(cls, **estimator_kwargs: object) -> LabelPropagationClassifier:
-        kwargs = dict(estimator_kwargs)
-        kwargs.setdefault("n_jobs", 1)
-        return LabelPropagationClassifier(**kwargs)
-
-
-class LabelSpreadingClassificationService(SemiSupervisedClassificationModelService):
-    key = "classification.label_spreading"
-    display_name = "Label Spreading Classifier"
-    problem_kind = ProblemKind.CLASSIFICATION
-    guidance = "Smooths labels across similar rows while using unlabeled examples as supporting evidence."
-    recommendation_tier = 86
-    params_model = LabelSpreadingParams
-    param_grid_model = None
-
-    @classmethod
-    def _build_estimator(cls, **estimator_kwargs: object) -> LabelSpreadingClassifier:
-        kwargs = dict(estimator_kwargs)
-        kwargs.setdefault("n_jobs", 1)
-        return LabelSpreadingClassifier(**kwargs)
-
-
-class SelfTrainingClassificationService(SemiSupervisedClassificationModelService):
-    key = "classification.self_training"
-    display_name = "Self-Training Classifier"
-    problem_kind = ProblemKind.CLASSIFICATION
-    guidance = "Starts from labeled rows, then cautiously adds high-confidence unlabeled rows to improve coverage."
-    recommendation_tier = 87
-    params_model = SelfTrainingClassificationParams
-    param_grid_model = None
-
-    @classmethod
-    def _build_estimator(cls, **estimator_kwargs: object) -> SelfTrainingLogisticClassifier:
-        return SelfTrainingLogisticClassifier(**estimator_kwargs)

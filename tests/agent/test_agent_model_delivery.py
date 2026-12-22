@@ -6,30 +6,62 @@ from types import SimpleNamespace
 import pytest
 
 from xenix.exceptions import ValidationError
-from xenix.services.agent.tools import build_agent_tools
+from xenix.services.agent.tools import ToolServices, build_agent_tools
 from xenix.services.llm import AgentToolRegistry
 from xenix.services.llm.tool_protocol import ToolExecutionContext, ToolSuccess
+from xenix.services.ml_service import MLTaskGroup
 from xenix.services.storage.models import MLTaskArtifactKind
 
 
 def _model_registry(app_paths, tmp_path: Path, ml_service) -> AgentToolRegistry:
     registry = AgentToolRegistry(paged_results_dir=tmp_path / "pages")
     for tool in build_agent_tools(
-        paths=app_paths,
-        dataset_service=SimpleNamespace(),  # type: ignore[arg-type]
-        data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
-        data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
-        ml_service=ml_service,
-        artifact_service=SimpleNamespace(),  # type: ignore[arg-type]
+        ToolServices(
+            paths=app_paths,
+            dataset_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
+            ml_service=ml_service,
+            artifact_service=SimpleNamespace(),  # type: ignore[arg-type]
+        ),
     ):
         if tool.name.startswith("model."):
             registry.register(tool)
     return registry
 
 
+def test_entire_tuning_grid_is_checked_before_scheduling(app_paths, tmp_path) -> None:
+    registry = _model_registry(app_paths, tmp_path, SimpleNamespace())
+    with pytest.raises(ValidationError) as caught:
+        registry.invoke(
+            tool_name="model.hyper_train",
+            arguments={
+                "binding_id": 110,
+                "param_grids_by_model": {"ridge": {"alpha": [1.0]}, "lasso": {"alpha": 0.1}},
+                "explanations_by_model": {"ridge": "First reason.", "lasso": "Second reason."},
+            },
+            context=ToolExecutionContext(thread_id=107, tool_call_message_id=108),
+        )
+    assert caught.value.error_code == "llm_tool_arguments_invalid"
+    assert caught.value.error_details["validation_errors"][0]["field"] == "param_grids_by_model.lasso.alpha"
+
+
 @pytest.mark.parametrize(
     ("tool_name", "arguments", "error"),
     [
+        (
+            "model.train",
+            {"models": ["ridge", "lasso"]},
+            "must explain every selected model exactly once",
+        ),
+        (
+            "model.hyper_train",
+            {
+                "param_grids_by_model": {"ridge": {"alpha": [1.0]}},
+                "explanations_by_model": {"ridge": "First reason.", "regression.ridge": "Second reason."},
+            },
+            "aliases must not duplicate a model",
+        ),
         (
             "model.train",
             {"models": ["ridge"], "params_by_model": {"ridge": {}, "regression.ridge": {}}},
@@ -71,18 +103,11 @@ def test_completed_training_exposes_evaluation_report_without_an_extra_query(
         get_column_binding=lambda _id: SimpleNamespace(dataset_id=111),
         fit_with_evaluate=lambda _input: fit,
         tune_with_evaluate=lambda _input: fit,
-        wait_for_training_models=lambda *_args, **_kwargs: (
-            [fit, evaluation],
-            [
-                SimpleNamespace(
-                    id=102,
-                    ml_task_id=104,
-                    model_key="regression.ridge",
-                    metadata_payload={"evaluation_ml_task_id": 105},
-                )
-            ],
+        wait_for_training_models=lambda *_args, **_kwargs: MLTaskGroup(
+            [fit], [evaluation],
+            {104: SimpleNamespace(id=102, ml_task_id=104, model_key="regression.ridge", evaluation_task_id=105)},
         ),
-        get_task_details=lambda task_id: SimpleNamespace(artifacts=[report] if task_id == 105 else []),
+        task_artifacts=lambda task_id: [report] if task_id == 105 else [],
     )
     registry = _model_registry(app_paths, tmp_path, ml)
     context = ToolExecutionContext(thread_id=107, tool_call_message_id=108)
@@ -138,7 +163,7 @@ def test_apply_delivers_finalized_dataset_and_facts_without_task_query(
     ml = SimpleNamespace(
         apply=lambda _input: task,
         wait_for_task=lambda *_args, **_kwargs: task,
-        get_task_details=lambda _id: SimpleNamespace(task=task, artifacts=[artifact]),
+        task_artifacts=lambda _id: [artifact],
     )
     registry = _model_registry(app_paths, tmp_path, ml)
     outcome = registry.invoke(

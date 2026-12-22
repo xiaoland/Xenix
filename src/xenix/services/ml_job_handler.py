@@ -35,13 +35,12 @@ class MLJobHandler:
         return []
 
     def run(self, job: JobRow) -> JobOutcome:
+        """从领域任务返回行投影状态，执行异常按失败报告。"""
         try:
             finished = self._ml_task_service.run_task(job.reference)
         except Exception as exc:
             logging.getLogger(__name__).exception("Operation failed: %s", exc)
             return JobOutcome(JobStatus.FAILED, str(exc))
-        if finished is None:
-            return JobOutcome(JobStatus.SUCCEEDED)
         return JobOutcome(
             ml_job_status(finished.status.value),
             finished.error_summary,

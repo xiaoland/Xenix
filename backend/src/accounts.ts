@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { bearerHeader } from '../contract'
+import type { Clock } from './clock'
 import type { Database, Transaction } from './db'
 import { accounts, identities, sessions } from './schema'
 
@@ -37,6 +38,26 @@ export async function sessionAccount(db: Database, now: Date, authorization?: st
 }
 
 export type Account = NonNullable<Awaited<ReturnType<typeof sessionAccount>>>
+
+export async function lockAccount(tx: Transaction, accountId: string) {
+  const [account] = await tx.select().from(accounts).where(eq(accounts.id, accountId)).for('update')
+  return account
+}
+
+export async function sessionIsActive(tx: Transaction, accountId: string, sessionId: string, now: Date) {
+  const [session] = await tx.select({ id: sessions.id }).from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.accountId, accountId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
+  return Boolean(session)
+}
+
+/** Recheck the request identity after acquiring the account row lock. The returned
+ * time is safe to use for a reservation even if the lock had to wait. */
+export async function lockActiveSession(tx: Transaction, account: Account, clock: Clock): Promise<Date | undefined> {
+  const owner = await lockAccount(tx, account.id)
+  const now = clock()
+  if (owner?.status === 'active' && await sessionIsActive(tx, account.id, account.sessionId, now)) return now
+}
+
 export const activeIdentities = (accountId: string) => and(eq(identities.accountId, accountId), isNull(identities.removedAt))
 
 export function identitySummary(identity: typeof identities.$inferSelect) {

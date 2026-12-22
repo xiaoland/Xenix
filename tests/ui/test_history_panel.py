@@ -127,7 +127,7 @@ def test_late_title_completion_after_shutdown_has_no_service_effect(qtbot: QtBot
     panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=executor)
     qtbot.addWidget(panel)
     panel.refresh()
-    panel._start_title(102)
+    panel._title_generation.start(102)
     panel.shutdown()
     callbacks["succeeded"]("Late")
     qtbot.wait(10)
@@ -145,7 +145,7 @@ def test_delete_invalidates_late_title_completion(qtbot: QtBot, monkeypatch) -> 
     panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=executor)
     qtbot.addWidget(panel)
     panel.refresh()
-    panel._start_title(102)
+    panel._title_generation.start(102)
     monkeypatch.setattr(history_panel, "confirm_action", lambda *_args, **_kwargs: True)
     panel._delete(102)
     callbacks["succeeded"]("Late")
@@ -154,7 +154,7 @@ def test_delete_invalidates_late_title_completion(qtbot: QtBot, monkeypatch) -> 
     assert port.renamed == []
 
 
-def test_true_cpp_deletion_ignores_late_title_callback(qtbot: QtBot) -> None:
+def test_true_cpp_deletion_ignores_late_title_callback(qapp) -> None:
     callbacks: dict[str, Callable] = {}
 
     def executor(_id, succeeded, failed):
@@ -162,9 +162,8 @@ def test_true_cpp_deletion_ignores_late_title_callback(qtbot: QtBot) -> None:
         callbacks["failed"] = failed
 
     panel = HistoryPanel(_Port(), is_thread_running=lambda _id: False, title_executor=executor)
-    qtbot.addWidget(panel)
     panel.refresh()
-    panel._start_title(102)
+    panel._title_generation.start(102)
     panel.deleteLater()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert not isValid(panel)

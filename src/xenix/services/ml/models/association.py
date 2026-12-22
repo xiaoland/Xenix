@@ -71,7 +71,7 @@ class AssociationRulesModelService(ModelServiceBase):
     @classmethod
     def fit(cls, request: FitTaskRequest, task_dir: Path) -> FitTaskResult:
         dataframe = load_dataset(Path(request.dataset_source_path))
-        item_columns = _role_columns(request.train_role_bindings, "item")
+        item_columns = request.columns_for("item")
         transactions = [basket for _, basket in _numbered_transactions(dataframe, item_columns)]
         params = cls.validate_params(request.manual_training.params)
         rules = cls._mine_rules(transactions, params)
@@ -271,13 +271,6 @@ class MlxtendAssociationRulesService(AssociationRulesModelService):
             for row in mined_rules.itertuples(index=False)
         ]
         return _rules_frame(rows)
-
-
-def _role_columns(role_bindings: list[dict[str, Any]], role: str) -> list[str]:
-    for binding in role_bindings:
-        if binding.get("role") == role and isinstance(binding.get("columns"), list):
-            return [str(column) for column in binding["columns"]]
-    return []
 
 
 def _numbered_transactions(dataframe: pd.DataFrame, item_columns: list[str]) -> list[tuple[int, list[str]]]:

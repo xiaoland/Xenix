@@ -87,6 +87,178 @@ def _capture(widget, name):
         assert widget.grab().save(str(Path(directory) / f"live-{name}.png"))
 
 
+def _interact_with_account(app, trigger, action, errors):
+    def interact():
+        dialog = app.activeModalWidget()
+        try:
+            assert isinstance(dialog, ConsumerAccountDialog)
+            action(dialog)
+        except BaseException as error:
+            errors.append(error)
+        finally:
+            if dialog:
+                dialog.close()
+
+    QTimer.singleShot(0, interact)
+    trigger()
+    if errors:
+        raise errors[0]
+
+def _checkout_with_email(dialog, qtbot, port):
+    auth = dialog.auth
+    _capture(dialog, "login")
+    auth.address.setText("desktop@example.com")
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    delivered = control(port, "auth/outbox/" + auth.challenge.challengeId)
+    auth.code.setText(delivered["code"])
+    auth.submit.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    before = dialog.wallet.available
+    _capture(dialog, "wallet")
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    _capture(dialog, "catalog")
+    index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "pack")
+    quote = dialog.quotes[index]
+    find_controls(dialog, "account.buy", QPushButton)[index].click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert dialog.order.status == "pending_payment"
+    assert not find_control(dialog, "account.payment-qr", QLabel).pixmap().isNull()
+    _capture(dialog, "qr")
+    order_id = dialog.order.id
+    control(port, "payments/wechat", {"action": "payment", "result": "paid", "orderId": order_id})
+    qtbot.waitUntil(lambda: dialog.wallet is not None and dialog.wallet.available == before + quote.credits, timeout=30000)
+    assert dialog.order.status == "fulfilled"
+    _capture(dialog, "paid")
+    find_control(dialog, "account.done", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    find_control(dialog, "account.orders", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
+    assert dialog.orders[0].id == order_id and dialog.orders[0].status == "fulfilled"
+    _capture(dialog, "orders")
+    dialog.back.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    print(f"订单履约已核对，余额 {before} → {dialog.wallet.available}")
+
+
+def _link_and_unlink_phone(dialog, qtbot, port):
+    auth = dialog.auth
+    find_control(dialog, "account.security", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == SECURITY)
+    _capture(dialog, "security-home")
+    find_control(dialog, "account.methods", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == METHODS)
+    find_control(dialog, "account.bind", QPushButton).click()
+    auth.address.setText("13800000000")
+    auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    auth.code.setText(control(port, "auth/outbox/" + auth.challenge.challengeId)["code"])
+    auth.submit.click()
+    qtbot.waitUntil(lambda: len(dialog.identities) == 2 and dialog.refresh.isEnabled())
+    _capture(dialog, "security")
+    index = next(i for i, method in enumerate(dialog.identities) if method.kind == "sms")
+    find_controls(dialog, "account.unlink", QPushButton)[index].click()
+    auth.method.setCurrentIndex(auth.method.findData("email"))
+    auth.send.click()
+    qtbot.waitUntil(lambda: auth._reply is None)
+    if auth._retry_at:
+        _capture(dialog, "cooldown")
+        qtbot.waitUntil(auth.send.isEnabled, timeout=35000)
+        auth.send.click()
+    qtbot.waitUntil(auth.code.isVisible)
+    auth.code.setText(control(port, "auth/outbox/" + auth.challenge.challengeId)["code"])
+    auth.submit.click()
+    qtbot.waitUntil(lambda: len(dialog.identities) == 1 and dialog.refresh.isEnabled())
+    assert dialog.identities[0].kind == "email"
+    print("短信绑定、邮箱复验与解绑通过")
+
+def _check_usage_and_buy_plan(dialog, qtbot, port, session, monkeypatch):
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    find_control(dialog, "account.usage", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == USAGE)
+    item = dialog.usage[0]
+    assert item.operation == "chat" and item.outcome == "completed" and item.state == "settled"
+    print(f"对话已结算，扣费 {item.charged}，余额 {dialog.wallet.available}")
+    _capture(dialog, "usage")
+    dialog.back.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "plan")
+    find_controls(dialog, "account.buy", QPushButton)[index].click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    control(port, "payments/wechat", {"action": "payment", "result": "pay_on_close", "orderId": dialog.order.id})
+    monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
+    find_control(dialog, "account.cancel-order", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.order.status == "fulfilled" and dialog.refresh.isEnabled(), timeout=30000)
+    assert session.active.account.planPeriods
+    _capture(dialog, "plan-order")
+    find_control(dialog, "account.done", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    _capture(dialog, "plan-wallet")
+    print(f"支付与取消竞态已核对，套餐周期已生效，余额 {dialog.wallet.available}")
+    first_id = session.active.account.id
+    dialog.profile.click()
+    find_control(dialog, "account.sign-out", QPushButton).click()
+    assert session.active is None
+    qtbot.waitUntil(lambda: not session._pending)
+    assert session.notice == ""
+    return first_id
+
+
+def _sign_in_with_wechat(dialog, qtbot, origin, port, first_id, monkeypatch):
+    session = dialog.session
+    # Stand in for the external browser and the local identity provider.
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    auth = dialog.auth
+    auth.wechat.click()
+    qtbot.waitUntil(lambda: bool(opened))
+    assert opened[0].startswith(origin + "/")
+    state, = parse_qs(urlsplit(opened[0]).query)["state"]
+    auth.submit.click()
+    qtbot.waitUntil(auth.submit.isEnabled)
+    assert session.active is None
+    authorization = control(port, "auth/wechat/authorize", {
+        "state": state, "result": "approved", "subject": "desktop-second-account",
+    })
+    callback = authorization["callbackUrl"]
+    assert callback.startswith(origin + "/v1/auth/wechat/callback?")
+    browser = HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        browser.request("GET", callback.removeprefix(origin))
+        with browser.getresponse() as response:
+            assert response.status == 200
+    finally:
+        browser.close()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    assert session.active.account.id != first_id
+    assert not session.active.account.planPeriods and not dialog.orders and not dialog.usage
+    assert dialog.wallet.available == 10
+    _capture(dialog, "second-account")
+    print("微信授权轮询、换号投影隔离通过")
+
+
+def _check_embedding_usage(dialog, qtbot, embeddings):
+    session = dialog.session
+    before = dialog.wallet.available
+    assert embeddings.embed_texts(["样例 A", "样例 B"]).vectors == ((0.1, 0.2), (0.1, 0.2))
+    find_control(dialog, "account.usage", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == USAGE)
+    vector_use, = dialog.usage
+    assert vector_use.operation == "embedding" and vector_use.state == "settled"
+    assert vector_use.outcome == "completed"
+    _capture(dialog, "embedding-usage")
+    find_control(dialog, "account.back", QPushButton).click()
+    qtbot.waitUntil(dialog.refresh.isEnabled)
+    assert before - dialog.wallet.available == vector_use.charged == 1
+    print("嵌入请求、用量和余额核对通过")
+    dialog.profile.click()
+    find_control(dialog, "account.sign-out", QPushButton).click()
+    qtbot.waitUntil(lambda: not session._pending)
+    assert session.active is None and not session.notice
+
 def test_isolated_consumer_desktop(qapp, qtbot, app_paths, monkeypatch):
     assert QApplication.platformName() == "offscreen"
     if sys.platform == "win32":
@@ -101,174 +273,21 @@ def test_isolated_consumer_desktop(qapp, qtbot, app_paths, monkeypatch):
         errors = []
         window._chat_workspace.harness_failed.connect(errors.append)
 
-        def account(trigger, action):
-            def interact():
-                dialog = app.activeModalWidget()
-                try:
-                    assert isinstance(dialog, ConsumerAccountDialog)
-                    action(dialog)
-                except BaseException as error:
-                    errors.append(error)
-                finally:
-                    if dialog:
-                        dialog.close()
-
-            QTimer.singleShot(0, interact)
-            trigger()
-            if errors:
-                raise errors[0]
-
         def checkout(dialog):
-            auth = dialog.auth
-            _capture(dialog, "login")
-            auth.address.setText("desktop@example.com")
-            auth.send.click()
-            qtbot.waitUntil(auth.code.isVisible)
-            delivered = control(port, "auth/outbox/" + auth.challenge.challengeId)
-            auth.code.setText(delivered["code"])
-            auth.submit.click()
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            before = dialog.wallet.available
-            _capture(dialog, "wallet")
-            find_control(dialog, "account.store", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == STORE)
-            _capture(dialog, "catalog")
-            index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "pack")
-            quote = dialog.quotes[index]
-            find_controls(dialog, "account.buy", QPushButton)[index].click()
-            qtbot.waitUntil(lambda: dialog.order is not None)
-            assert dialog.order.status == "pending_payment"
-            assert not find_control(dialog, "account.payment-qr", QLabel).pixmap().isNull()
-            _capture(dialog, "qr")
-            order_id = dialog.order.id
-            control(port, "payments/wechat", {"action": "payment", "result": "paid", "orderId": order_id})
-            qtbot.waitUntil(lambda: dialog.wallet is not None and dialog.wallet.available == before + quote.credits, timeout=30000)
-            assert dialog.order.status == "fulfilled"
-            _capture(dialog, "paid")
-            find_control(dialog, "account.done", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            find_control(dialog, "account.orders", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
-            assert dialog.orders[0].id == order_id and dialog.orders[0].status == "fulfilled"
-            _capture(dialog, "orders")
-            dialog.back.click()
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            print(f"订单履约已核对，余额 {before} → {dialog.wallet.available}")
-            find_control(dialog, "account.security", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == SECURITY)
-            _capture(dialog, "security-home")
-            find_control(dialog, "account.methods", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == METHODS)
-            find_control(dialog, "account.bind", QPushButton).click()
-            auth.address.setText("13800000000")
-            auth.send.click()
-            qtbot.waitUntil(auth.code.isVisible)
-            auth.code.setText(control(port, "auth/outbox/" + auth.challenge.challengeId)["code"])
-            auth.submit.click()
-            qtbot.waitUntil(lambda: len(dialog.identities) == 2 and dialog.refresh.isEnabled())
-            _capture(dialog, "security")
-            index = next(i for i, method in enumerate(dialog.identities) if method.kind == "sms")
-            find_controls(dialog, "account.unlink", QPushButton)[index].click()
-            auth.method.setCurrentIndex(auth.method.findData("email"))
-            auth.send.click()
-            qtbot.waitUntil(lambda: auth._reply is None)
-            if auth._retry_at:
-                _capture(dialog, "cooldown")
-                qtbot.waitUntil(auth.send.isEnabled, timeout=35000)
-                auth.send.click()
-            qtbot.waitUntil(auth.code.isVisible)
-            auth.code.setText(control(port, "auth/outbox/" + auth.challenge.challengeId)["code"])
-            auth.submit.click()
-            qtbot.waitUntil(lambda: len(dialog.identities) == 1 and dialog.refresh.isEnabled())
-            assert dialog.identities[0].kind == "email"
-            print("短信绑定、邮箱复验与解绑通过")
+            _checkout_with_email(dialog, qtbot, port)
+            _link_and_unlink_phone(dialog, qtbot, port)
 
         def usage(dialog):
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            find_control(dialog, "account.usage", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == USAGE)
-            item = dialog.usage[0]
-            assert item.operation == "chat" and item.outcome == "completed" and item.state == "settled"
-            print(f"对话已结算，扣费 {item.charged}，余额 {dialog.wallet.available}")
-            _capture(dialog, "usage")
-            dialog.back.click()
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            find_control(dialog, "account.store", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == STORE)
-            index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "plan")
-            find_controls(dialog, "account.buy", QPushButton)[index].click()
-            qtbot.waitUntil(lambda: dialog.order is not None)
-            control(port, "payments/wechat", {"action": "payment", "result": "pay_on_close", "orderId": dialog.order.id})
-            monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
-            find_control(dialog, "account.cancel-order", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.order.status == "fulfilled" and dialog.refresh.isEnabled(), timeout=30000)
-            assert session.active.account.planPeriods
-            _capture(dialog, "plan-order")
-            find_control(dialog, "account.done", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            _capture(dialog, "plan-wallet")
-            print(f"支付与取消竞态已核对，套餐周期已生效，余额 {dialog.wallet.available}")
-            first_id = session.active.account.id
-            dialog.profile.click()
-            find_control(dialog, "account.sign-out", QPushButton).click()
-            assert session.active is None
-            qtbot.waitUntil(lambda: not session._pending)
-            assert session.notice == ""
-
-            # Stand in for the external browser and the local identity provider.
-            opened = []
-            monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
-            auth = dialog.auth
-            auth.wechat.click()
-            qtbot.waitUntil(lambda: bool(opened))
-            assert opened[0].startswith(origin + "/")
-            state, = parse_qs(urlsplit(opened[0]).query)["state"]
-            auth.submit.click()
-            qtbot.waitUntil(auth.submit.isEnabled)
-            assert session.active is None
-            authorization = control(port, "auth/wechat/authorize", {
-                "state": state, "result": "approved", "subject": "desktop-second-account",
-            })
-            callback = authorization["callbackUrl"]
-            assert callback.startswith(origin + "/v1/auth/wechat/callback?")
-            browser = HTTPConnection("127.0.0.1", port, timeout=5)
-            try:
-                browser.request("GET", callback.removeprefix(origin))
-                with browser.getresponse() as response:
-                    assert response.status == 200
-            finally:
-                browser.close()
-            qtbot.waitUntil(lambda: dialog.loaded == WALLET)
-            assert session.active.account.id != first_id
-            assert not session.active.account.planPeriods and not dialog.orders and not dialog.usage
-            assert dialog.wallet.available == 10
-            _capture(dialog, "second-account")
-            print("微信授权轮询、换号投影隔离通过")
-
-            before = dialog.wallet.available
-            embeddings = handles[0].agent.embedding
-            assert embeddings.embed_texts(["样例 A", "样例 B"]).vectors == ((0.1, 0.2), (0.1, 0.2))
-            find_control(dialog, "account.usage", QPushButton).click()
-            qtbot.waitUntil(lambda: dialog.loaded == USAGE)
-            vector_use, = dialog.usage
-            assert vector_use.operation == "embedding" and vector_use.state == "settled"
-            assert vector_use.outcome == "completed"
-            _capture(dialog, "embedding-usage")
-            find_control(dialog, "account.back", QPushButton).click()
-            qtbot.waitUntil(dialog.refresh.isEnabled)
-            assert before - dialog.wallet.available == vector_use.charged == 1
-            print("嵌入请求、用量和余额核对通过")
-            dialog.profile.click()
-            find_control(dialog, "account.sign-out", QPushButton).click()
-            qtbot.waitUntil(lambda: not session._pending)
-            assert session.active is None and not session.notice
+            first_id = _check_usage_and_buy_plan(dialog, qtbot, port, session, monkeypatch)
+            _sign_in_with_wechat(dialog, qtbot, origin, port, first_id, monkeypatch)
+            _check_embedding_usage(dialog, qtbot, handles[0].agent.embedding)
 
         try:
             assert isinstance(composer.model_picker, QLabel) and composer.model_picker.text() == "Xenix AI"
             assert session.credentials is None
             draft = "请简短回复以验证本地联调。"
             composer.editor.setPlainText(draft)
-            account(composer.send_button.click, checkout)
+            _interact_with_account(app, composer.send_button.click, checkout, errors)
             assert composer.editor.toPlainText() == draft and window.conversation_thread_id is None
             composer.send_button.click()
             qtbot.waitUntil(lambda: window.conversation_idle, timeout=30000)
@@ -276,7 +295,7 @@ def test_isolated_consumer_desktop(qapp, qtbot, app_paths, monkeypatch):
             snapshot = handles[0].agent.harness.get_thread_snapshot(window.conversation_thread_id)
             assert snapshot.messages[-1].text == "本地联调回复"
             _capture(window, "chat")
-            account(find_control(window, "workbench.account", QPushButton).click, usage)
+            _interact_with_account(app, find_control(window, "workbench.account", QPushButton).click, usage, errors)
             assert handles[0].agent.harness.get_thread_snapshot(window.conversation_thread_id).messages
         finally:
             window.close()

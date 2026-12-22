@@ -211,10 +211,7 @@ def test_provider_retranslation_refreshes_model_labels_without_losing_draft(
 
 def test_ocr_card_ignores_status_completion_after_deactivate(qapp: QApplication, qtbot: QtBot) -> None:
     class Deployment:
-        def status_snapshot(self) -> PaddleOcrStatus:
-            return PaddleOcrStatus(PaddleOcrState.READY)
-
-        def verify_active(self) -> PaddleOcrStatus:
+        def workspace_status(self) -> PaddleOcrStatus:
             return PaddleOcrStatus(PaddleOcrState.READY)
 
         def install(self, progress=None) -> PaddleOcrStatus:

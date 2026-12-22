@@ -88,6 +88,22 @@ class ProjectWorkspacePage(QWidget):
         for label in (self._conversations_title, self._datasets_title):
             style_text(label, "heading")
 
+        self._build_project_index()
+        self._build_project_detail()
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._pages)
+        identify(self._create, "workbench.project.create")
+        identify(self._project_list, "workbench.project.list")
+        identify(self._start, "workbench.project.new-analysis")
+        identify(self._continue, "workbench.project.continue")
+        identify(self._inspect, "workbench.project.inspect")
+        identify(self._conversation_list, "workbench.project.conversations")
+        identify(self._dataset_list, "workbench.project.datasets")
+        self.retranslate_ui()
+
+    def _build_project_index(self) -> None:
         index = self._layout(self._index)
         actions = QHBoxLayout()
         actions.addWidget(self._index_title, 1)
@@ -97,6 +113,7 @@ class ProjectWorkspacePage(QWidget):
         index.addWidget(self._project_list, 1)
         index.addStretch(0)
 
+    def _build_project_detail(self) -> None:
         detail = self._layout(self._detail)
         detail.addWidget(self._back, alignment=Qt.AlignmentFlag.AlignLeft)
         detail.addWidget(self._project_title)
@@ -120,18 +137,6 @@ class ProjectWorkspacePage(QWidget):
             section.addStretch(0)
             sections.addLayout(section, 1)
         detail.addLayout(sections, 1)
-
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(self._pages)
-        identify(self._create, "workbench.project.create")
-        identify(self._project_list, "workbench.project.list")
-        identify(self._start, "workbench.project.new-analysis")
-        identify(self._continue, "workbench.project.continue")
-        identify(self._inspect, "workbench.project.inspect")
-        identify(self._conversation_list, "workbench.project.conversations")
-        identify(self._dataset_list, "workbench.project.datasets")
-        self.retranslate_ui()
 
     @staticmethod
     def _layout(parent: QWidget) -> QVBoxLayout:

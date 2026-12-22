@@ -15,11 +15,10 @@ from PySide6.QtWidgets import (
 )
 
 from ..exceptions import XenixError, report_exception
-from ..services.agent.source_attachments import DatasetAttachmentInput
-from ..services.artifact_service import ArtifactService, ResolvedArtifact, build_artifact_uri
-from ..services.audit_contracts import AuditReference, AuditScope, AuditSummary
+from ..services.artifact_service import ArtifactReader, ResolvedArtifact, build_artifact_uri
+from ..services.audit_contracts import AuditReference, CatalogScope, ProjectScope, ThreadScope
 from ..services.audit_service import AuditQueryService
-from ..services.dataset_service import DatasetService, RegisteredDatasetSummary
+from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
 from .motion import PageStack, TabIndicator
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_scrollbar, style_table, style_text
@@ -69,12 +68,11 @@ class WorkbenchInspector(QWidget):
     thread_requested = Signal(int)
 
     def __init__(
-        self, audit: AuditQueryService, artifacts: ArtifactService, datasets: DatasetService,
+        self, audit: AuditQueryService, artifacts: ArtifactReader, datasets: DatasetBrowser,
         jobs_factory: Callable[[QWidget], JobCenterView],
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._audit = audit
         self._artifacts = artifacts
         self._datasets = datasets
         self._thread_id: int | None = None
@@ -187,7 +185,12 @@ class WorkbenchInspector(QWidget):
             return
         self.mode = mode
         self._thread_id = thread_id
-        self._results_view.set_scope(thread_id, project_id)
+        if thread_id is not None:
+            self._results_view.set_scope(ThreadScope(thread_id))
+        elif project_id is not None:
+            self._results_view.set_scope(ProjectScope(project_id))
+        else:
+            self._results_view.set_scope(CatalogScope.EMPTY)
         self._jobs_view.set_thread_id(thread_id)
         self._project_id = project_id
         self._source_id = None
@@ -228,11 +231,7 @@ class WorkbenchInspector(QWidget):
         self.refresh(force=True)
 
     def has_attachable_data(self, *, thread_id: int | None, project_id: int | None) -> bool:
-        if project_id is not None and self._datasets.list_workspace_datasets(project_id):
-            return True
-        return thread_id is not None and any(
-            item.reference.kind == "dataset" for item in self._audit.list_outputs(AuditScope(thread_id=thread_id))
-        )
+        return bool(self._datasets.list_workspace_datasets(project_id, thread_id=thread_id))
 
     def show_task_results(self, task_id: int) -> None:
         self._set_tab(RESULTS_TAB)
@@ -320,9 +319,6 @@ class WorkbenchInspector(QWidget):
         self._body.insertWidget(self._body.count() - 1, button)
         return button
 
-    def _thread_outputs(self) -> list[AuditSummary]:
-        return self._audit.list_outputs(AuditScope(thread_id=self._thread_id))
-
     def _result_preview(self, reference: AuditReference, file_id: int | None, width: int) -> QWidget | None:
         if file_id is not None:
             uri = build_artifact_uri(file_id)
@@ -355,13 +351,8 @@ class WorkbenchInspector(QWidget):
         return None
 
     def _refresh_data(self) -> None:
-        datasets = self._datasets.list_workspace_datasets(self._project_id) if self._project_id is not None else []
+        datasets = self._datasets.list_workspace_datasets(self._project_id, thread_id=self._thread_id)
         self._data = {dataset.id: dataset for dataset in datasets}
-        if self._thread_id is not None:
-            for result in self._thread_outputs():
-                dataset_id = result.reference.id
-                if result.reference.kind == "dataset" and dataset_id not in self._data:
-                    self._data[dataset_id] = self._datasets.registered_dataset_summary(dataset_id)
 
     def _data_list(self) -> None:
         if not self._data:
@@ -432,15 +423,13 @@ class WorkbenchInspector(QWidget):
 
     def _use_dataset(self, dataset: RegisteredDatasetSummary) -> None:
         try:
-            rows, columns = self._datasets.registered_dataset_shape(dataset.id)
+            attachment = self._datasets.dataset_attachment(dataset.id)
         except (OSError, XenixError, pl.exceptions.PolarsError) as exc:
             if not isinstance(exc, XenixError):
                 report_exception(exc)
             self.refresh(force=True)
             return
-        self.dataset_selected.emit(DatasetAttachmentInput(
-            dataset_id=dataset.id, name=dataset.name, row_count=rows, column_count=columns,
-        ))
+        self.dataset_selected.emit(attachment)
 
     @staticmethod
     def _preview_table(frame: pl.DataFrame, available_width: int) -> QTableWidget:

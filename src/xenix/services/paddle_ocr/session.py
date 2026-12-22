@@ -9,8 +9,10 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from io import FileIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from types import TracebackType
+from typing import IO, Literal, Protocol
 from uuid import uuid4
 
 from ...exceptions import ValidationError, report_exception
@@ -22,11 +24,17 @@ from .contracts import (
     PaddleOcrRuntime,
     PaddleOcrRuntimeDescriptor,
     PaddleOcrState,
+    PaddleOcrStatus,
     bounded_json_object,
 )
 
-if TYPE_CHECKING:
-    from .deployment import PaddleOcrDeploymentService
+
+class OcrRuntimeSource(Protocol):
+    """A session can inspect readiness and pin an installed runtime, but cannot deploy it."""
+
+    def status_snapshot(self) -> PaddleOcrStatus: ...
+
+    def open_runtime(self) -> PaddleOcrRuntime: ...
 
 
 class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
@@ -45,7 +53,7 @@ class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
         self._allowed_root = allowed_root.resolve()
         self._log_path = log_path
         self._process: subprocess.Popen[bytes] | None = None
-        self._stderr = None
+        self._stderr: FileIO | None = None
         self._request_lock = threading.Lock()
 
     @property
@@ -97,7 +105,9 @@ class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
             self.close()
             raise
 
-    def __exit__(self, exc_type, exc, traceback) -> bool:
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
+    ) -> Literal[False]:
         if exc_type is None and self._process is not None and self._process.poll() is None:
             try:
                 self.request("shutdown", {}, timeout=5)
@@ -202,7 +212,9 @@ class PaddleOcrSession(AbstractContextManager["PaddleOcrSession"]):
 
 
 class PaddleOcrService:
-    def __init__(self, deployment: PaddleOcrDeploymentService) -> None:
+    """识别端只读取已验证版本。单图调用 recognize，批量页面在同一 open_session 内复用一个本机进程。"""
+
+    def __init__(self, deployment: OcrRuntimeSource) -> None:
         self._deployment = deployment
 
     def is_ready(self) -> bool:
@@ -217,6 +229,7 @@ class PaddleOcrService:
         allowed_root: Path,
         log_path: Path,
     ) -> PaddleOcrSession:
+        """绑定当前版本与允许读写的根目录。进入上下文启动进程，退出时释放。"""
         return PaddleOcrSession(
             self._deployment.open_runtime(),
             allowed_root=allowed_root,
@@ -293,7 +306,7 @@ def _normalized_ocr_result(value: object) -> dict[str, object]:
     return {"protocol": NATIVE_OCR_PROTOCOL_VERSION, "pages": [{"regions": normalized}]}
 
 
-def _write_frame(stream, payload: dict[str, object]) -> None:
+def _write_frame(stream: IO[bytes], payload: dict[str, object]) -> None:
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if not data or len(data) > MAX_PROTOCOL_MESSAGE_BYTES:
         raise ValidationError(
@@ -311,12 +324,13 @@ def _read_frame_with_poll(
     timeout: int,
     checkpoint: Callable[[], None] | None = None,
 ) -> object:
-    assert process.stdout is not None
+    stdout = process.stdout
+    assert stdout is not None
     result_queue: queue.Queue[tuple[object | None, BaseException | None]] = queue.Queue(maxsize=1)
 
     def read() -> None:
         try:
-            result_queue.put((_read_frame(process.stdout), None))
+            result_queue.put((_read_frame(stdout), None))
         except BaseException as exc:
             result_queue.put((None, exc))
 
@@ -350,7 +364,7 @@ def _read_frame_with_poll(
         return value
 
 
-def _read_frame(stream) -> object:
+def _read_frame(stream: IO[bytes]) -> object:
     header = _read_exact(stream, 4)
     length = struct.unpack(">I", header)[0]
     if length < 2 or length > MAX_PROTOCOL_MESSAGE_BYTES:
@@ -358,7 +372,7 @@ def _read_frame(stream) -> object:
     return bounded_json_object(_read_exact(stream, length).decode("utf-8"), max_bytes=length)
 
 
-def _read_exact(stream, size: int) -> bytes:
+def _read_exact(stream: IO[bytes], size: int) -> bytes:
     chunks: list[bytes] = []
     remaining = size
     while remaining:
@@ -383,7 +397,7 @@ def _stop_worker_process(process: subprocess.Popen[bytes]) -> None:
             pass
     try:
         process.wait(timeout=PROCESS_TERMINATE_GRACE_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         if process.poll() is None:
             try:
                 process.kill()
@@ -391,7 +405,7 @@ def _stop_worker_process(process: subprocess.Popen[bytes]) -> None:
                 pass
         try:
             process.wait(timeout=PROCESS_TERMINATE_GRACE_SECONDS)
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError, subprocess.TimeoutExpired:
             pass
     for stream in (process.stdin, process.stdout):
         if stream is not None:

@@ -114,55 +114,8 @@ def _project_provider_schema_node(
     if not isinstance(raw_node, dict):
         return copy.deepcopy(raw_node)
 
-    node = copy.deepcopy(raw_node)
-    reference = node.pop("$ref", None)
-    if reference is not None:
-        if not isinstance(reference, str) or not reference.startswith("#/$defs/"):
-            raise ValidationError(
-                "Tool parameter schema contains an unsupported reference.",
-                error_code="llm_tool_schema_invalid",
-            )
-        definition_name = reference.removeprefix("#/$defs/")
-        if definition_name in resolving or definition_name not in definitions:
-            raise ValidationError(
-                "Tool parameter schema contains an invalid reference.",
-                error_code="llm_tool_schema_invalid",
-            )
-        target = _project_provider_schema_node(
-            definitions[definition_name],
-            definitions=definitions,
-            resolving=(*resolving, definition_name),
-        )
-        if not isinstance(target, dict):
-            raise ValidationError(
-                "Tool parameter schema contains an invalid reference.",
-                error_code="llm_tool_schema_invalid",
-            )
-        target.update(node)
-        node = target
-
-    for combinator in ("anyOf", "oneOf", "allOf"):
-        if combinator not in node:
-            continue
-        raw_variants = node.pop(combinator)
-        if not isinstance(raw_variants, list) or not raw_variants:
-            raise ValidationError(
-                "Tool parameter schema contains an unsupported combinator.",
-                error_code="llm_tool_schema_invalid",
-            )
-        variants = [
-            _project_provider_schema_node(
-                variant,
-                definitions=definitions,
-                resolving=resolving,
-            )
-            for variant in raw_variants
-        ]
-        collapsed = _collapse_provider_schema_union(variants, combinator=combinator)
-        collapsed.update(node)
-        if collapsed.get("default") is None:
-            collapsed.pop("default", None)
-        node = collapsed
+    node = _resolve_reference(raw_node, definitions, resolving)
+    node = _collapse_combinators(node, definitions, resolving)
 
     projected: dict[str, Any] = {}
     for key, value in node.items():
@@ -194,6 +147,66 @@ def _project_provider_schema_node(
             resolving=resolving,
         )
     return projected
+
+
+def _resolve_reference(
+    raw_node: dict[str, Any], definitions: dict[str, Any], resolving: tuple[str, ...]
+) -> dict[str, Any]:
+    node = copy.deepcopy(raw_node)
+    reference = node.pop("$ref", None)
+    if reference is not None:
+        if not isinstance(reference, str) or not reference.startswith("#/$defs/"):
+            raise ValidationError(
+                "Tool parameter schema contains an unsupported reference.",
+                error_code="llm_tool_schema_invalid",
+            )
+        definition_name = reference.removeprefix("#/$defs/")
+        if definition_name in resolving or definition_name not in definitions:
+            raise ValidationError(
+                "Tool parameter schema contains an invalid reference.",
+                error_code="llm_tool_schema_invalid",
+            )
+        target = _project_provider_schema_node(
+            definitions[definition_name],
+            definitions=definitions,
+            resolving=(*resolving, definition_name),
+        )
+        if not isinstance(target, dict):
+            raise ValidationError(
+                "Tool parameter schema contains an invalid reference.",
+                error_code="llm_tool_schema_invalid",
+            )
+        target.update(node)
+        node = target
+    return node
+
+
+def _collapse_combinators(
+    node: dict[str, Any], definitions: dict[str, Any], resolving: tuple[str, ...]
+) -> dict[str, Any]:
+    for combinator in ("anyOf", "oneOf", "allOf"):
+        if combinator not in node:
+            continue
+        raw_variants = node.pop(combinator)
+        if not isinstance(raw_variants, list) or not raw_variants:
+            raise ValidationError(
+                "Tool parameter schema contains an unsupported combinator.",
+                error_code="llm_tool_schema_invalid",
+            )
+        variants = [
+            _project_provider_schema_node(
+                variant,
+                definitions=definitions,
+                resolving=resolving,
+            )
+            for variant in raw_variants
+        ]
+        collapsed = _collapse_provider_schema_union(variants, combinator=combinator)
+        collapsed.update(node)
+        if collapsed.get("default") is None:
+            collapsed.pop("default", None)
+        node = collapsed
+    return node
 
 
 def _collapse_provider_schema_union(
