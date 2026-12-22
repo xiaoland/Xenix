@@ -172,8 +172,8 @@ class KnowledgeIndexRebuildDialog(QDialog):
     def hideEvent(self, event) -> None:
         self._active = False
         self._generation += 1
-        if self._status_request is not None:
-            self._status_request.cancel()
+        if self._status_request is not None and self._status_request.cancel():
+            self._status_request = None
         super().hideEvent(event)
 
     def changeEvent(self, event: QEvent) -> None:

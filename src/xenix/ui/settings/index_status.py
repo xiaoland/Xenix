@@ -80,13 +80,13 @@ class KnowledgeIndexStatus(QWidget):
         self.refresh()
 
     def deactivate(self) -> None:
-        if self._active:
-            self._lifecycle_generation += 1
+        if not self._active:
+            return
+        self._lifecycle_generation += 1
         self._active = False
         self._refresh_pending = False
         self._refresh_timer.stop()
-        if self._status_request is not None:
-            self._status_request.cancel()
+        if self._status_request is not None and self._status_request.cancel():
             self._status_request = None
         if self._index_dialog is not None:
             self._index_dialog.hide()
