@@ -6,8 +6,8 @@ from PySide6.QtGui import QColor, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollBar, QTabWidget, QToolButton, QVBoxLayout, QWidget
 
 from xenix.ui import motion
-from xenix.ui.conversation import timeline as timeline_module
 from xenix.ui.conversation.composer import ChatComposer
+from xenix.ui.conversation.timeline import ChatTimeline
 from xenix.ui.design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs
 
 
@@ -99,8 +99,8 @@ def test_disabled_motion_and_editor_focus_outline_follow_the_surface(qtbot):
 
 
 def test_back_to_latest_yields_to_reader_and_does_not_sweep_long_history(qtbot, monkeypatch):
-    monkeypatch.setattr(timeline_module, "duration", lambda _widget, limit: limit)
-    timeline = timeline_module.ChatTimeline()
+    monkeypatch.setattr(motion, "duration", lambda _widget, limit: limit)
+    timeline = ChatTimeline()
     qtbot.addWidget(timeline)
     timeline.resize(560, 280)
     timeline._message_column.setMinimumHeight(2400)
