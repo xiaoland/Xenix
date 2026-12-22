@@ -139,6 +139,24 @@ def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, st
         assert len(backend.calls) == 1
 
 
+def test_stop_leaves_the_socket_for_the_posix_reader_to_close():
+    import socket
+    import sys
+
+    from xenix.consumer_gateway import ConsumerTurn
+
+    if sys.platform == "win32":
+        pytest.skip("Windows cancellation must close the handle to wake select")
+    turn = ConsumerTurn(21)
+    reader, peer = socket.socketpair()
+    with reader, peer:
+        turn.connection = reader
+        reader.settimeout(2)
+        turn.stop()
+        assert reader.recv(1) == b""
+        assert reader.fileno() >= 0
+
+
 def test_stop_interrupts_only_this_chat_and_looks_up_the_same_request(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
