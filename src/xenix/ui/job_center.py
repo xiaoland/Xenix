@@ -38,7 +38,7 @@ from .icons import icon
 from .semantic_identity import identify
 from .job_catalog_read import JobCatalogRequest
 from .job_catalog_table import JobCatalogTable
-from .job_presentation import job_description, job_status
+from .job_presentation import job_description_html, job_status
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobActions
 from ..services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
@@ -103,7 +103,7 @@ class JobCenterView(QWidget):
         self._default_detail_height = self._detail.maximumHeight()
         style_panel(self._detail)
         style_scrollbar(self._detail.verticalScrollBar(), transient=True)
-        self._detail.setMaximumHeight(175)
+        self._detail.setMaximumHeight(240)
         self._logs = TaskLogView(self, transient_scrollbar=True)
         self._source = QLabel(self)
         self._source.setTextFormat(Qt.TextFormat.RichText)
@@ -115,9 +115,10 @@ class JobCenterView(QWidget):
         self._outputs_button.clicked.connect(self._open_outputs)
         style_button(self._cancel_button, "destructive")
         style_button(self._retry_button, "primary")
-        style_button(self._outputs_button, "primary")
+        style_button(self._outputs_button, "secondary")
         for button in (self._load_more_button, self._refresh_button, self._back):
             style_button(button, "quiet")
+        style_button(self._back, "quiet", compact=True)
 
         self._catalog = QWidget(self)
         catalog = inspector_page_layout(self._catalog)
@@ -136,8 +137,12 @@ class JobCenterView(QWidget):
         detail.addWidget(self._source)
         detail.addWidget(self._detail, 1)
         detail.addWidget(self._logs, 2)
-        for button in (self._outputs_button, self._cancel_button, self._retry_button):
-            detail.addWidget(button)
+        actions = QHBoxLayout()
+        actions.setSpacing(GEOMETRY.control_gap)
+        actions.addStretch(1)
+        for button in (self._cancel_button, self._retry_button, self._outputs_button):
+            actions.addWidget(button)
+        detail.addLayout(actions)
         self._view = PageStack(self)
         self._view.addWidget(self._catalog)
         self._view.addWidget(self._detail_page)
@@ -368,8 +373,8 @@ class JobCenterView(QWidget):
             job.error_code and job.error_code.startswith("knowledge_ocr_")
         )
         self._logs.setVisible(not ocr)
-        self._detail.setMaximumHeight(self._default_detail_height if ocr else 175)
-        self._detail.setPlainText(job_description(job))
+        self._detail.setMaximumHeight(self._default_detail_height if ocr else 240)
+        self._detail.setHtml(job_description_html(job, label_color=COLORS.muted))
         self._details_read.invalidate()
         ml = self._ml_service
         if job.domain is JobDomain.ML and ml is not None:

@@ -115,6 +115,12 @@ class AgentHarnessService:
     def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
         self._conversation_service.move_thread_to_project(thread_id, project_id)
 
+    def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
+        self._conversation_service.set_thread_pinned(thread_id, pinned)
+
+    def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
+        self._conversation_service.reorder_thread(thread_id, above_id=above_id, below_id=below_id)
+
     def delete_thread(self, thread_id: int) -> None:
         self._conversation_service.delete_thread(thread_id)
 

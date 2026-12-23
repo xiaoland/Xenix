@@ -17,10 +17,10 @@ def result_explanation(detail: AuditDetail) -> str:
     if detail.explanations:
         interpretation = detail.explanations[0]
         label = QCoreApplication.translate("ResultsView", "Agent interpretation")
-        body += _section(QCoreApplication.translate("ResultsView", "What the result means"), f"<p>{_text(interpretation.text)}</p>")
-        body += f"<p><small>{label}&emsp;{interpretation.created_at.astimezone():%Y-%m-%d %H:%M}</small></p>"
+        body += _section(QCoreApplication.translate("ResultsView", "What the result means"), _paragraph(interpretation.text))
+        body += f"<p style='margin:0; color:{COLORS.muted}'><small>{label}&emsp;{interpretation.created_at.astimezone():%Y-%m-%d %H:%M}</small></p>"
     if summary.rationale:
-        body += _section(QCoreApplication.translate("ResultsView", "Why this approach"), f"<p>{_text(summary.rationale)}</p>")
+        body += _section(QCoreApplication.translate("ResultsView", "Why this approach"), _paragraph(summary.rationale))
     evidence = detail.evidence
     graph = evidence.get("analysis_graph", {})
     if graph.get("truncated") or graph.get("warnings"):
@@ -53,9 +53,9 @@ def result_evidence(detail: AuditDetail) -> str:
     }
     for item in detail.inputs:
         role = _text(roles.get(item.role, item.role)) + "&emsp;" if item.role else ""
-        inputs += f"<p>{role}{_evidence_link(item.reference, item.title)}</p>"
+        inputs += f"{_P}{role}{_evidence_link(item.reference, item.title)}</p>"
     if not detail.inputs:
-        inputs += "<p>" + QCoreApplication.translate("ResultsView", "No upstream inputs recorded.") + "</p>"
+        inputs += _P + QCoreApplication.translate("ResultsView", "No upstream inputs recorded.") + "</p>"
     source = {key: value for key, value in evidence.items() if key in {"source_file", "sheet", "operation"}}
     if source:
         inputs += _record_fields(source)
@@ -66,7 +66,7 @@ def result_evidence(detail: AuditDetail) -> str:
         if citations:
             inputs += _section(
                 QCoreApplication.translate("ResultsView", "Evidence cited in the interpretation"),
-                "".join(f"<p>{_evidence_link(ref, ref.key)}</p>" for ref in citations),
+                "".join(f"{_P}{_evidence_link(ref, ref.key)}</p>" for ref in citations),
             )
     if facts:
         inputs += _section(QCoreApplication.translate("ResultsView", "Recorded evidence"), _record_fields(facts))
@@ -77,7 +77,7 @@ def result_evidence(detail: AuditDetail) -> str:
     ):
         if values is not None:
             inputs += _section(
-                title, _record_fields(values) if values else "<p>" + QCoreApplication.translate("ResultsView", "None") + "</p>",
+                title, _record_fields(values) if values else _P + QCoreApplication.translate("ResultsView", "None") + "</p>",
             )
     return inputs
 
@@ -87,7 +87,7 @@ def result_record(detail: AuditDetail) -> str:
     if len(detail.explanations) > 1:
         history = ""
         for old in detail.explanations[1:]:
-            history += f"<p>{old.created_at.astimezone():%Y-%m-%d %H:%M}&emsp;{old.thread_id}<br>{_text(old.text)}</p>"
+            history += f"{_P}{old.created_at.astimezone():%Y-%m-%d %H:%M}&emsp;{old.thread_id}<br>{_text(old.text)}</p>"
         body += _section(QCoreApplication.translate("ResultsView", "Earlier and other-conversation interpretations"), history)
     if detail.evidence:
         payload = _text(json.dumps(detail.evidence, ensure_ascii=False, indent=2, default=str))
@@ -118,7 +118,7 @@ def _record_fields(values: dict[str, object], *, indent: int = 0) -> str:
     margin = min(indent, 3) * GEOMETRY.control_gap
     for key, value in values.items():
         label = _text(names.get(key, key.replace('_', ' ')))
-        heading = f"<b>{label}</b>"
+        heading = f"<span style='color:{COLORS.muted}'>{label}</span>"
         if isinstance(value, dict):
             rows.append(f"<p style='margin-left:{margin}px; margin-bottom:3px'>{heading}</p>")
             rows.append(_record_fields(value, indent=indent + 1))
@@ -139,5 +139,16 @@ def _record_fields(values: dict[str, object], *, indent: int = 0) -> str:
 def _evidence_link(reference: AuditReference, title: str) -> str:
     return f"<a style='color:{COLORS.link}' href='audit:{reference.kind}:{reference.id}'>{_text(title)}</a>"
 
+_P = "<p style='margin-top:0; margin-bottom:6px'>"
+
+
+def _paragraph(value: object) -> str:
+    return f"{_P}{_text(value)}</p>"
+
+
 def _section(title: str, content: str) -> str:
-    return f"<h3 style='font-size:11pt; margin-top:8px; margin-bottom:4px'>{title}</h3>{content}"
+    # Section labels sit below the page title in size, weight and color so the result keeps the lead.
+    return (
+        f"<p style='margin-top:12px; margin-bottom:4px; font-size:12px; font-weight:600; color:{COLORS.muted}'>"
+        f"{title}</p>{content}"
+    )

@@ -34,7 +34,8 @@ def test_press_is_immediate_and_release_can_be_interrupted(qtbot, monkeypatch, b
     fill = button.findChild(motion.ButtonFill)
     fill.setCurrentTime(fill.duration() // 4)
     midway = _pixel(button, 12, 12)
-    assert QColor(COLORS.action_pressed).red() < midway.red() < QColor(COLORS.action_hover).red()
+    # Release eases back toward the resting or hover fill; both sit between pressed and resting on the accent's blue channel.
+    assert QColor(COLORS.action_pressed).blue() < midway.blue() < QColor(COLORS.action).blue()
     qtbot.keyPress(button, Qt.Key.Key_Space)
     assert _pixel(button, 12, 12) == QColor(COLORS.action_pressed)
     qtbot.keyRelease(button, Qt.Key.Key_Space)
@@ -88,7 +89,8 @@ def test_disabled_motion_and_editor_focus_outline_follow_the_surface(qtbot):
     host.resize(630, 250)
     frame = composer._composer
     qtbot.waitUntil(lambda: composer.editor.height() > 45)
-    assert _pixel(frame, 35, frame.height() - 1) == QColor(COLORS.focus)
+    # The composer's focus edge is the neutral field baseline; the blue ring is reserved for keyboard focus.
+    assert _pixel(frame, 35, frame.height() - 1) == QColor(COLORS.control_border)
     assert composer.editor.hasFocus()
     bar.setValue(12)
     assert bar.graphicsEffect().opacity() == 1.0

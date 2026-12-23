@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QEvent, QTimer, Qt, Signal
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from .conversation.composer import ChatComposer
+from .conversation.draft_welcome import DraftStarters, DraftWelcome
 from .conversation.presentation import ComposerAttachmentState, ComposerAttachmentStatus
 from .conversation.queue_panel import MessageQueuePanel
 from .conversation.timeline import ChatTimeline
@@ -124,6 +126,11 @@ class ThreadDetailView(QWidget):
         self.composer = ChatComposer(self, fixed_model=fixed_model)
         self.message_queue = MessageQueuePanel(self)
         self.notification_bar = _OperationNotificationBar(self)
+        self.welcome = DraftWelcome(self)
+        self.starters = DraftStarters(self)
+        self.welcome.hide()
+        self.starters.hide()
+        self.starters.prompt_chosen.connect(self._use_starter)
 
         self.composer.message_submitted.connect(self.message_submitted.emit)
         self.composer.steering_submitted.connect(self.steering_submitted.emit)
@@ -144,14 +151,18 @@ class ThreadDetailView(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
         root.addStretch(0)
+        root.addWidget(self.welcome, 0)
         root.addWidget(self.timeline, 1)
         root.addWidget(self.notification_bar, 0)
         root.addWidget(self.message_queue, 0)
         root.addWidget(self.composer, 0)
+        root.addWidget(self.starters, 0)
         root.addStretch(0)
         self._root_layout = root
 
     def retranslate_ui(self) -> None:
+        self.welcome.retranslate_ui()
+        self.starters.retranslate_ui()
         self.timeline.retranslate_ui()
         self.notification_bar.retranslate_ui()
         self.message_queue.retranslate_ui()
@@ -179,8 +190,17 @@ class ThreadDetailView(QWidget):
     def clear_messages(self) -> None:
         self.timeline.clear_messages()
 
+    def _use_starter(self, text: str) -> None:
+        editor = self.composer.editor
+        if editor.isEnabled() and not editor.isReadOnly():
+            editor.setPlainText(text)
+            editor.moveCursor(QTextCursor.MoveOperation.End)
+            editor.setFocus()
+
     def set_draft_view(self, draft: bool) -> None:
         self.timeline.setVisible(not draft)
+        self.welcome.setVisible(draft)
+        self.starters.setVisible(draft)
         self._root_layout.setStretch(0, int(draft))
         self._root_layout.setStretch(self._root_layout.count() - 1, int(draft))
 

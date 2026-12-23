@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import html
+import math
 from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt, QUrl, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtGui import QResizeEvent, QTextDocument
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -26,10 +27,13 @@ from ..services.audit_contracts import (
 from .picker import Picker
 from .design import (
     COLORS,
+    GEOMETRY,
+    StatusTone,
     apply_theme,
     inspector_page_layout,
     style_button,
     style_scrollbar,
+    style_status,
     style_text,
 )
 from .icons import chevron_icon, icon
@@ -48,7 +52,16 @@ class _ResultText(QLabel):
             self._fit_height()
 
     def _fit_height(self) -> None:
-        self.setMinimumHeight(max(0, self.heightForWidth(self.width())) if self.text() else 0)
+        # QLabel's rich-text height-for-width over-reserves block margins; lay the text out once instead.
+        if not self.text():
+            self.setFixedHeight(0)
+            return
+        document = QTextDocument()
+        document.setDocumentMargin(0)
+        document.setDefaultFont(self.font())
+        document.setHtml(self.text())
+        document.setTextWidth(max(1, self.contentsRect().width()))
+        self.setFixedHeight(math.ceil(document.size().height()) + 2)
 
 
 class ResultDetailPage(QScrollArea):
@@ -72,6 +85,10 @@ class ResultDetailPage(QScrollArea):
         self._title.setTextFormat(Qt.TextFormat.PlainText)
         self._title.setWordWrap(True)
         style_text(self._title, "heading")
+        self._status = QLabel(self)
+        self._status.setTextFormat(Qt.TextFormat.PlainText)
+        self._status.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        style_text(self._status, "caption")
         self._context = QLabel(self)
         self._context.setTextFormat(Qt.TextFormat.RichText)
         self._context.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -81,6 +98,7 @@ class ResultDetailPage(QScrollArea):
         self._state = QLabel(self)
         self._state.setWordWrap(True)
         style_text(self._state, "caption")
+        style_status(self._state, "neutral")
         self._explanation = identify(self._detail_text(), "results.explanation")
         self._evidence_toggle = identify(QPushButton(self), "results.evidence.toggle")
         self._evidence_toggle.setCheckable(True)
@@ -90,7 +108,7 @@ class ResultDetailPage(QScrollArea):
         self._record.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._files = Picker(self)
         self._open = identify(QPushButton(self), "workbench.inspector.open-original")
-        self._open.setIcon(icon("ph.arrow-square-out", color=COLORS.on_action))
+        self._open.setIcon(icon("ph.arrow-square-out"))
         self._open.clicked.connect(self._open_file)
         self._files.currentIndexChanged.connect(self._file_changed)
         self._job = QPushButton(self)
@@ -103,9 +121,11 @@ class ResultDetailPage(QScrollArea):
         for combo in (self._files,):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        style_button(self._open, "primary")
+        # Opening the file is one route among several, not the page's commit action.
+        style_button(self._open, "secondary")
         for button in (self._evidence_toggle, self._raw, self._job, self._data):
-            style_button(button, "quiet", align_left=True)
+            style_button(button, "quiet", compact=True, align_left=True)
+            button.setMinimumHeight(GEOMETRY.control_height - 4)
         self._job.setIcon(icon("ph.list-bullets"))
         self._data.setIcon(icon("ph.table"))
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -116,24 +136,37 @@ class ResultDetailPage(QScrollArea):
         apply_theme(detail_body, background=COLORS.subtle)
         detail = inspector_page_layout(detail_body)
         self.setWidget(detail_body)
-        detail.addWidget(self._title)
-        detail.addWidget(self._context)
-        detail.addWidget(self._state)
-        files = QHBoxLayout()
-        files.addWidget(self._files, 1)
-        files.addWidget(self._open, 0, Qt.AlignmentFlag.AlignLeft)
-        detail.addLayout(files)
+        heading = QVBoxLayout()
+        heading.setSpacing(GEOMETRY.micro_gap)
+        heading.addWidget(self._title)
+        meta = QHBoxLayout()
+        meta.setSpacing(GEOMETRY.control_gap)
+        meta.addWidget(self._status)
+        meta.addWidget(self._context)
+        meta.addStretch(1)
+        heading.addLayout(meta)
+        detail.addLayout(heading)
         self._preview_layout = QVBoxLayout()
         self._preview: QWidget | None = None
         self._preview_key: tuple[AuditReference, int | None] | None = None
         detail.addLayout(self._preview_layout)
+        files = QHBoxLayout()
+        files.addWidget(self._files, 1)
+        files.addWidget(self._open, 0, Qt.AlignmentFlag.AlignLeft)
+        files.addStretch()
+        detail.addLayout(files)
+        detail.addWidget(self._state)
         detail.addWidget(self._explanation)
-        detail.addWidget(self._evidence_toggle)
-        detail.addWidget(self._evidence)
-        detail.addWidget(self._raw)
-        detail.addWidget(self._record)
-        detail.addWidget(self._data)
-        detail.addWidget(self._job)
+        self._divider = QFrame(self)
+        self._divider.setFixedHeight(1)
+        self._divider.setStyleSheet(f"background: {COLORS.line}; border: 0;")
+        detail.addSpacing(GEOMETRY.micro_gap)
+        detail.addWidget(self._divider)
+        links = QVBoxLayout()
+        links.setSpacing(0)
+        for widget in (self._evidence_toggle, self._evidence, self._raw, self._record, self._data, self._job):
+            links.addWidget(widget)
+        detail.addLayout(links)
         detail.addStretch()
     def show_state(self, text: str) -> None:
         self._state.setText(text)
@@ -174,6 +207,8 @@ class ResultDetailPage(QScrollArea):
     def clear(self) -> None:
         self.detail = None
         self._title.clear()
+        self._status.clear()
+        self._status.hide()
         self._state.clear()
         self._state.hide()
         self._explanation.setText("")
@@ -217,9 +252,14 @@ class ResultDetailPage(QScrollArea):
             "failed": QCoreApplication.translate("ResultsView", "Failed"),
             "cancelled": QCoreApplication.translate("ResultsView", "Cancelled"),
         }
-        status = QCoreApplication.translate("ResultsView", "Task: {status}").format(status=statuses.get(summary.status, summary.status)) if summary.status else ""
-        self._state.setText("  ".join(filter(None, (status, state))))
-        self._state.setVisible(bool(self._state.text()))
+        tones: dict[str, StatusTone] = {
+            "pending": "neutral", "running": "info", "succeeded": "success", "failed": "error", "cancelled": "neutral",
+        }
+        self._status.setText(statuses.get(summary.status, summary.status) if summary.status else "")
+        style_status(self._status, tones.get(summary.status or "", "neutral"))
+        self._status.setVisible(bool(self._status.text()))
+        self._state.setText(state)
+        self._state.setVisible(bool(state))
 
     def _render_detail(self) -> None:
         detail = self.detail
@@ -299,6 +339,7 @@ class ResultDetailPage(QScrollArea):
         self._job.setVisible(bool(detail and detail.summary.task_id and detail.summary.thread_available))
         self._data.setVisible(detail is not None and detail.summary.reference.kind == "dataset")
         self._evidence_toggle.setVisible(detail is not None)
+        self._divider.setVisible(detail is not None)
         summary = detail.summary if detail is not None else None
         source = ""
         if summary is not None and summary.thread_id is not None and summary.thread_id != self.thread_id:

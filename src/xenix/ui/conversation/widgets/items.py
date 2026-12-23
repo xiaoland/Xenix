@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from ....services.agent import ChatbotEvent
-from ...design import COLORS, style_button, style_text
+from ...design import COLORS, rich_text_style_sheet, style_button, style_text
 from ...icons import chevron_icon, tool_icon
 from ...markdown_renderer import render_chat_markdown
 from ... import motion
@@ -127,6 +127,7 @@ class ToolCallItem(QFrame):
         layout.addWidget(header)
 
         self._detail_browser = AutoHeightTextBrowser(artifact_resolver=artifact_resolver)
+        self._detail_browser.document().setDefaultStyleSheet(rich_text_style_sheet())
         self._detail_browser.setObjectName("chatToolCallDetail")
         self._detail_browser.setOpenLinks(False)
         self._detail_browser.setOpenExternalLinks(False)
@@ -231,6 +232,7 @@ class ConnectionRetryItem(QFrame):
         layout.addWidget(header)
 
         self._detail_browser = AutoHeightTextBrowser()
+        self._detail_browser.document().setDefaultStyleSheet(rich_text_style_sheet())
         self._detail_browser.setObjectName("chatConnectionRetryDetail")
         self._detail_browser.setFrameShape(QFrame.NoFrame)
         layout.addWidget(self._detail_browser)
@@ -343,6 +345,13 @@ class UsageOverviewItem(QFrame):
 
         layout.addWidget(label, 1)
         self.set_event(event)
+
+    def set_inline(self) -> None:
+        """One line beside the answer's copy action instead of a row of its own."""
+        self.setContentsMargins(6, 0, 0, 0)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self._label.setWordWrap(False)
+        self._label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
     def set_event(self, event: ChatbotEvent) -> None:
         self._event = event

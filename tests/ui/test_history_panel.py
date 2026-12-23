@@ -20,6 +20,7 @@ class _Port:
         self.threads = [HistoryThreadSummary(102, "Alpha"), HistoryThreadSummary(101, None)]
         self.deleted: list[str] = []
         self.renamed: list[tuple[str, str | None]] = []
+        self.reordered: list[tuple[int, int | None, int | None]] = []
 
     def list_threads(self) -> Sequence[HistoryThreadSummary]: return tuple(self.threads)
     def rename_thread(self, thread_id: str, title: str | None) -> HistoryThreadSummary:
@@ -31,6 +32,18 @@ class _Port:
         self.threads = [
             replace(thread, project_id=project_id) if thread.id == thread_id else thread for thread in self.threads
         ]
+    def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
+        self.threads = [replace(thread, pinned=pinned) if thread.id == thread_id else thread for thread in self.threads]
+        # Like the service: pinned conversations lead the list.
+        self.threads.sort(key=lambda thread: not thread.pinned)
+    def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
+        self.reordered.append((thread_id, above_id, below_id))
+        moved = next(thread for thread in self.threads if thread.id == thread_id)
+        rest = [thread for thread in self.threads if thread.id != thread_id]
+        index = next((i + 1 for i, thread in enumerate(rest) if thread.id == above_id), None)
+        if index is None:
+            index = next((i for i, thread in enumerate(rest) if thread.id == below_id), len(rest))
+        self.threads = [*rest[:index], moved, *rest[index:]]
     def delete_thread(self, thread_id: str) -> None:
         self.deleted.append(thread_id)
         self.threads = [thread for thread in self.threads if thread.id != thread_id]
@@ -45,7 +58,8 @@ def test_rows_expose_static_and_repeated_semantic_identity(qtbot: QtBot) -> None
     assert panel.first_thread_id == 102
     assert panel._list.objectName() == "historyList"
     assert panel._list.accessibleIdentifier() == "main.history.thread-list"
-    rows = panel._list.findChildren(type(panel._list.itemWidget(panel._list.item(0))))
+    assert _row_ids(panel) == ["Projects", "Conversations", 102, 101]
+    rows = panel._list.findChildren(type(panel._list.itemWidget(panel._list.item(2))))
     assert {item_reference(row) for row in rows} == {"102", "101"}
     assert all(row.accessibleIdentifier() == "main.history.thread-item" for row in rows)
 
@@ -69,7 +83,7 @@ def test_row_overlay_keeps_list_clickable(qtbot: QtBot) -> None:
     qtbot.addWidget(panel)
     panel.refresh()
     panel.show()
-    item = panel._list.item(1)
+    item = panel._list.item(3)
     with qtbot.waitSignal(panel.thread_open_requested) as signal:
         qtbot.mouseClick(panel._list.viewport(), Qt.MouseButton.LeftButton, pos=panel._list.visualItemRect(item).center())
     assert signal.args == [101]
@@ -86,13 +100,15 @@ def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> No
     panel.activateWindow()
     qtbot.waitUntil(panel.isActiveWindow)
 
-    assert panel._list.item(1).data(Qt.ItemDataRole.UserRole) == 102
-    heading = panel._list.itemWidget(panel._list.item(2))
+    assert _row_ids(panel) == ["Projects", "Retail", 102, "No project", 101]
+    heading = panel._list.itemWidget(panel._list.item(3))
     assert isinstance(heading, QLabel) and heading.text() == "No project"
-    assert heading.font() == panel._projects_button.font()
+    # "Projects" is the first list heading: same type as "No project", and no navigation icon.
+    assert heading.font().pointSizeF() == panel._projects_button.font().pointSizeF()
+    assert panel._projects_button.icon().isNull()
 
     create_project = find_control(panel, "workbench.navigation.create-project", QPushButton)
-    project_row = panel._list.itemWidget(panel._list.item(0))
+    project_row = panel._list.itemWidget(panel._list.item(1))
     assert project_row is not None
     start_analysis = find_control(project_row, "main.history.project-new-analysis", QPushButton)
     for action, signal in (
@@ -115,7 +131,7 @@ def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> No
         assert action.icon().isNull()
 
     panel.set_projects_active(True, project_id=10)
-    assert panel._list.selectedItems() == [panel._list.item(0)]
+    assert panel._list.selectedItems() == [panel._list.item(1)]
 
 
 def test_late_title_completion_after_shutdown_has_no_service_effect(qtbot: QtBot) -> None:
@@ -230,3 +246,78 @@ def test_rename_port_exception_shows_warning(qtbot: QtBot, monkeypatch) -> None:
 
     assert warnings == ["warned"]
     assert port.renamed == []
+
+
+def _row_ids(panel: HistoryPanel) -> list[object]:
+    rows: list[object] = []
+    for index in range(panel._list.count()):
+        item = panel._list.item(index)
+        rows.append(item.data(Qt.ItemDataRole.UserRole) or item.data(Qt.ItemDataRole.AccessibleTextRole))
+    return rows
+
+
+def test_pinned_conversations_lead_under_their_own_heading(qtbot: QtBot) -> None:
+    port = _Port()
+    port.threads.append(HistoryThreadSummary(100, "Gamma"))
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.refresh()
+    assert _row_ids(panel) == ["Projects", "Conversations", 102, 101, 100]
+
+    panel._set_pinned(100, True)
+
+    # Pins lead the whole list, above the projects.
+    assert _row_ids(panel) == ["Pinned", 100, "Projects", "Conversations", 102, 101]
+
+
+def test_dropping_a_conversation_reorders_and_pins_by_section(qtbot: QtBot) -> None:
+    port = _Port()
+    port.threads.append(HistoryThreadSummary(100, "Gamma"))
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.refresh()
+
+    # Drop Gamma at the top of the conversations, under their heading.
+    panel._drop_thread(100, 2)
+    assert port.reordered[-1] == (100, None, 102)
+    assert _row_ids(panel) == ["Projects", "Conversations", 100, 102, 101]
+
+    panel._set_pinned(102, True)
+    assert _row_ids(panel) == ["Pinned", 102, "Projects", "Conversations", 100, 101]
+    # Dropping just under the pinned row pins the dragged conversation after it.
+    panel._drop_thread(101, 2)
+    assert [thread.id for thread in port.threads if thread.pinned] == [102, 101]
+    assert port.reordered[-1] == (101, 102, None)
+
+
+def test_dropping_into_a_project_moves_the_conversation(qtbot: QtBot) -> None:
+    port = _Port()
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.set_projects({10: "Retail"})
+    panel.refresh()
+    moved: list[tuple[object, object]] = []
+    panel.thread_project_changed.connect(lambda thread_id, project_id: moved.append((thread_id, project_id)))
+
+    assert _row_ids(panel) == ["Projects", "Retail", "No project", 102, 101]
+    panel._drop_thread(101, 2)
+
+    assert moved == [(101, 10)]
+    assert next(thread for thread in port.threads if thread.id == 101).project_id == 10
+
+
+def test_move_to_project_is_offered_without_projects_and_can_create_one(qtbot: QtBot) -> None:
+    panel = HistoryPanel(_Port(), is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.refresh()
+
+    menu, handlers = panel._thread_menu(102)
+
+    assert [action.text() for action in menu.actions() if action.text()][:2] == ["Pin", "Rename"]
+    move = next(action for action in menu.actions() if action.text() == "Move to project")
+    submenu = move.menu()
+    assert submenu is not None and [action.text() for action in submenu.actions()] == ["Create project..."]
+    with qtbot.waitSignal(panel.create_project_for_thread_requested) as signal:
+        handlers[submenu.actions()[0]]()
+    assert signal.args == [102]
+    menu.deleteLater()

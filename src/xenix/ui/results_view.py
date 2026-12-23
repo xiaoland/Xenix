@@ -81,6 +81,7 @@ class ResultsView(QWidget):
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         for button in (self._refresh, self._more, self._back, self._clear_task):
             style_button(button, "quiet")
+        style_button(self._back, "quiet", compact=True)
         self._detail_page = ResultDetailPage(preview, thread_id=thread_id, parent=self)
         self._detail_page.task_requested.connect(self.task_requested)
         self._detail_page.thread_requested.connect(self.thread_requested)

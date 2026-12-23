@@ -15,6 +15,8 @@ from .icons import icon
 from .semantic_identity import identify
 
 from .consumer_account_widgets import (
+    detailed,
+    listing,
     CENTER, ORDERS, STORE, USAGE, _button, _center, _details, _label, _row, _separator, _time,
 )
 
@@ -63,7 +65,7 @@ def render_entries(
             QCoreApplication.translate("ConsumerAccountDialog", "Opening balance {n}").format(n=f"{buckets.opening:,}") if buckets.opening else "",
         ]
         if any(breakdown):
-            layout.addWidget(_label("   ·   ".join(filter(None, breakdown)), "caption"))
+            layout.addWidget(_label(listing(*breakdown), "caption"))
     for period in me.planPeriods or []:
         layout.addWidget(_label(f"{period.name}    {_time(period.startsAt)} – {_time(period.endsAt)}", "caption"))
     actions = {
@@ -103,7 +105,7 @@ def render_usage(layout: QVBoxLayout, usages: list[models.AiRequestResponse], ne
         if date != day:
             day = date
             partial_day = next_cursor and date == _time(usages[-1].acceptedAt)[:10]
-            layout.addWidget(_label(day + (" · " + QCoreApplication.translate("ConsumerAccountDialog", "Partial day") if partial_day else ""), "caption"))
+            layout.addWidget(_label(detailed(day, QCoreApplication.translate("ConsumerAccountDialog", "Partial day")) if partial_day else day, "caption"))
         title = QCoreApplication.translate("ConsumerAccountDialog", "Chat") if operation == "chat" else QCoreApplication.translate("ConsumerAccountDialog", "Embedding")
         charge = sum(item.charged for item in items)
         row = _row(QCoreApplication.translate("ConsumerAccountDialog", "{name} × {n}").format(name=title, n=len(items)), f"−{charge:,}", None)

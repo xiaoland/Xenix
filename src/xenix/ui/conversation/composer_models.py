@@ -17,7 +17,7 @@ class ComposerModels(QObject):
         self.widget: Picker | QLabel
         if fixed_model:
             self.widget = QLabel(fixed_model)
-            style_text(self.widget, "heading")
+            style_text(self.widget, "caption")
         else:
             self.widget = Picker(compact=True)
             self.widget.setObjectName("modelPicker")

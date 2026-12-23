@@ -261,7 +261,7 @@ def test_failed_partial_output_and_read_retry_remain_distinct(qtbot, monkeypatch
         dialog.show()
         dialog.focus_reference(AuditReference(kind="model", id=105))
         qtbot.waitUntil(lambda: dialog._detail_page.detail is not None)
-        assert dialog.tr("Failed") in dialog._detail_page._state.text()
+        assert dialog.tr("Failed") == dialog._detail_page._status.text()
         assert dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._detail_page._state.text()
         assert dialog._detail_page._open.isEnabled()
         service.fail = True

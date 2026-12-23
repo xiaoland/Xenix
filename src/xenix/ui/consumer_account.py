@@ -17,6 +17,8 @@ from ..consumer import AccountSession, ConsumerSession
 from ..consumer_api import models
 from ..consumer_api import operations as api
 from .consumer_account_widgets import (
+    detailed,
+    listing,
     CENTER, DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET,
     _button, _center, _details, _label, _price,
 )
@@ -325,9 +327,9 @@ class ConsumerAccountDialog(QDialog):
         self.back.setVisible(not home and not purchase_complete)
         self.heading.setVisible(not home and not purchase_complete)
         self.payment_mark.setVisible(self.order is not None and self.order.status == "pending_payment")
-        name = me.email or self.tr("Xenix account") + " · " + me.id[:8]
+        name = me.email or detailed(self.tr("Xenix account"), me.id[:8])
         self.profile.setText(self.profile.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, 280) + "  ›")
-        self.profile.setToolTip(name + " · " + self.tr("Account and security"))
+        self.profile.setToolTip(listing(name, self.tr("Account and security")))
         titles = {
             WALLET: "", STORE: self.tr("Buy credits"), ORDERS: self.tr("Orders"), USAGE: self.tr("Usage"),
             SECURITY: self.tr("Account and security"), METHODS: self.tr("Sign-in methods"),
@@ -445,11 +447,11 @@ class ConsumerAccountDialog(QDialog):
             check = QLabel()
             check.setPixmap(icon("ph.check-circle-fill", color=COLORS.success).pixmap(QSize(36, 36), self.devicePixelRatioF()))
             layout.addWidget(check, 0, CENTER)
-        summary = f"{quote.name} · {quantity}"
+        summary = detailed(quote.name, quantity)
         if not pending and self.page == STORE:
-            summary += " · " + _price(quote)
+            summary = listing(summary, _price(quote))
         if pending and (self.page == ORDERS or quote.validDays):
-            summary += " · " + quote_terms(quote)
+            summary = listing(summary, quote_terms(quote))
         layout.addWidget(_center(summary))
         if pending:
             layout.addWidget(_center(_price(quote), "title"))
@@ -471,7 +473,7 @@ class ConsumerAccountDialog(QDialog):
             available = self.tr("{n} credits available").format(n=f"{self.wallet.available:,}")
             layout.addWidget(_center(available, "caption"))
         if self.page == ORDERS:
-            layout.addWidget(_center(_price(quote) + "  ·  " + quote_terms(quote)))
+            layout.addWidget(_center(listing(_price(quote), quote_terms(quote))))
             reference = _button(self.tr("Order ID"), None, "quiet")
             _details(layout, reference, order.id)
         if complete:

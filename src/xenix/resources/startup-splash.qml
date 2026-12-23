@@ -1,146 +1,116 @@
 import QtQuick
 
+// Bootstrap splash. Continuous motion must stay in Animator types so the
+// scene-graph render thread keeps presenting frames while the GUI thread is busy.
 Rectangle {
     id: splash
 
-    width: 680
-    height: 400
-    color: "#f1f3ee"
+    width: 640
+    height: 380
+    color: "#16171a"
+
     property string stageText: ""
+    property string productName: "Xenix"
+    property string latinName: ""
+    property string tagline: ""
+    property string versionText: ""
+    property string displayFamily: Qt.application.font.family
+    property string textFamily: Qt.application.font.family
 
-    gradient: Gradient {
-        GradientStop { position: 0.0; color: "#fbfbf8" }
-        GradientStop { position: 0.58; color: "#f1f3ee" }
-        GradientStop { position: 1.0; color: "#dfe5dd" }
-    }
+    readonly property int inset: 40
 
-    Rectangle {
+    Image {
         anchors.fill: parent
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#20ed6609" }
-            GradientStop { position: 0.42; color: "transparent" }
-        }
-    }
-
-    Repeater {
-        model: 6
-        Rectangle {
-            required property int index
-            x: 210
-            y: 42 + index * 37
-            width: 428
-            height: 1
-            color: "#1a242429"
-        }
-    }
-
-    Rectangle {
-        x: 504
-        y: 99
-        width: 87
-        height: 1
-        rotation: 37
-        transformOrigin: Item.Left
-        color: "#30242429"
-    }
-    Rectangle {
-        x: 566
-        y: 119
-        width: 92
-        height: 1
-        rotation: -28
-        transformOrigin: Item.Left
-        color: "#30242429"
-    }
-    Rectangle {
-        x: 628
-        y: 126
-        width: 108
-        height: 1
-        rotation: 107
-        transformOrigin: Item.Left
-        color: "#30242429"
-    }
-
-    Repeater {
-        model: [
-            { "x": 446, "y": 74, "color": "#7a242429" },
-            { "x": 514, "y": 126, "color": "#7aed6609" },
-            { "x": 590, "y": 88, "color": "#7a242429" },
-            { "x": 558, "y": 190, "color": "#7a1f7a68" }
-        ]
-        Rectangle {
-            required property var modelData
-            x: modelData.x - 4.5
-            y: modelData.y - 4.5
-            width: 9
-            height: 9
-            radius: 4.5
-            color: modelData.color
-        }
-    }
-
-    Rectangle {
-        x: 504
-        y: 42
-        width: 116
-        height: 12
-        radius: 6
-        color: "#12ed6609"
-    }
-    Rectangle {
-        x: 544
-        y: 214
-        width: 78
-        height: 12
-        radius: 6
-        color: "#12ed6609"
+        source: "startup-splash-art.svg"
+        sourceSize.width: width
+        sourceSize.height: height
+        fillMode: Image.Stretch
+        asynchronous: false
+        smooth: true
     }
 
     Image {
-        x: 48
-        y: 56
-        width: 138
-        height: 138
-        source: "app-icon.svg"
+        id: mark
+        x: splash.inset
+        y: 52
+        width: 40
+        height: 40
+        source: "app-icon-on-dark.svg"
+        sourceSize.width: 80
+        sourceSize.height: 80
         fillMode: Image.PreserveAspectFit
         asynchronous: false
+        smooth: true
+    }
+
+    Row {
+        id: nameRow
+        x: splash.inset
+        y: mark.y + mark.height + 22
+        spacing: 12
+
+        Text {
+            id: nameText
+            text: splash.productName
+            color: "#f4f4f5"
+            font.family: splash.displayFamily
+            font.pixelSize: 38
+            font.weight: Font.DemiBold
+            renderType: Text.QtRendering
+        }
+
+        Text {
+            visible: splash.latinName.length > 0
+            anchors.baseline: nameText.baseline
+            text: splash.latinName
+            color: "#8d9096"
+            font.family: splash.textFamily
+            font.pixelSize: 20
+            font.weight: Font.Normal
+            font.letterSpacing: 0.6
+            renderType: Text.QtRendering
+        }
     }
 
     Text {
-        x: 208
-        y: 62
-        width: 300
-        height: 94
-        text: "Xenix"
-        color: "#242429"
-        verticalAlignment: Text.AlignVCenter
-        font.family: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
-        font.pointSize: Qt.platform.os === "osx" ? 72 : 54
-        font.bold: true
+        id: taglineText
+        x: splash.inset
+        y: nameRow.y + nameRow.height + 6
+        text: splash.tagline
+        color: "#a9acb2"
+        font.family: splash.textFamily
+        font.pixelSize: 14
+        renderType: Text.QtRendering
     }
 
     Text {
-        x: 42
-        y: 338
-        width: 596
-        height: 22
+        x: splash.inset
+        y: taglineText.y + taglineText.height + 4
+        text: splash.versionText
+        color: "#6f7278"
+        font.family: splash.textFamily
+        font.pixelSize: 12
+        renderType: Text.QtRendering
+    }
+
+    Text {
+        x: splash.inset
+        y: splash.height - 46
+        width: splash.width - splash.inset * 2
         text: splash.stageText
-        color: "#242429"
-        verticalAlignment: Text.AlignVCenter
-        font.family: Qt.platform.os === "osx" ? Qt.application.font.family : "Segoe UI"
-        font.pointSize: Qt.platform.os === "osx" ? 13 : 10
-        font.bold: true
+        color: "#a9acb2"
+        elide: Text.ElideRight
+        font.family: splash.textFamily
+        font.pixelSize: 12
+        renderType: Text.QtRendering
     }
 
     Rectangle {
-        x: 42
-        y: 370
-        width: 596
-        height: 8
-        radius: 4
-        color: "#d9ded6"
+        x: 0
+        y: splash.height - 2
+        width: splash.width
+        height: 2
+        color: "#25272c"
 
         Item {
             anchors.fill: parent
@@ -148,23 +118,22 @@ Rectangle {
 
             Rectangle {
                 id: pulse
-                x: -143
-                width: 143
-                height: 8
-                radius: 4
+                x: -160
+                width: 160
+                height: 2
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "#58ed6609" }
+                    GradientStop { position: 0.0; color: "#00ed6609" }
                     GradientStop { position: 0.5; color: "#ed6609" }
-                    GradientStop { position: 1.0; color: "#58ed6609" }
+                    GradientStop { position: 1.0; color: "#00ed6609" }
                 }
             }
 
             XAnimator {
                 target: pulse
-                from: -143
-                to: 596
-                duration: 1056
+                from: -160
+                to: splash.width
+                duration: 1400
                 loops: Animation.Infinite
                 running: true
             }
@@ -175,6 +144,6 @@ Rectangle {
         anchors.fill: parent
         color: "transparent"
         border.width: 1
-        border.color: "#36242429"
+        border.color: "#2c2e33"
     }
 }

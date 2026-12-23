@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from ... import motion
-from ...design import COLORS, GEOMETRY, style_button, style_panel, style_text
-from ...icons import EDIT_OUTLINE_ICON, icon
+from ...design import COLORS, GEOMETRY, rich_text_style_sheet, style_button, style_panel, style_text
+from ...icons import EDIT_MESSAGE_ICON, icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify
 from ..presentation import ArtifactResolver, ChatbotBlock, render_content_blocks
@@ -32,9 +32,7 @@ USER_MESSAGE_DOCUMENT_STYLE_SHEET = f"""
 body, p, li, pre, code, table, thead, tbody, tr, td, th {{
     color: {COLORS.ink};
 }}
-a {{
-    color: {COLORS.link};
-}}
+{rich_text_style_sheet()}
 """.strip()
 
 
@@ -168,6 +166,8 @@ class ChatMessageBubble(QFrame):
         self._source_attachment_targets: dict[str, str] = {}
         self._edit_button: QToolButton | None = None
         self._copy_button: QToolButton | None = None
+        self._footer: QHBoxLayout | None = None
+        self._footer_note: QWidget | None = None
         self._copied: QTimer | None = None
         self.setObjectName("chatMessageRow")
 
@@ -211,7 +211,7 @@ class ChatMessageBubble(QFrame):
             browser.setOpenLinks(False)
             browser.setOpenExternalLinks(False)
             browser.setFrameShape(QFrame.NoFrame)
-            browser.document().setDefaultStyleSheet(f"a {{ color: {COLORS.link}; }}")
+            browser.document().setDefaultStyleSheet(rich_text_style_sheet())
             browser.anchorClicked.connect(self._handle_link_activated)
             browser.setHtml(self._render_blocks(blocks))
             card_layout.addWidget(browser)
@@ -231,14 +231,20 @@ class ChatMessageBubble(QFrame):
         if actions:
             footer = QHBoxLayout()
             footer.setSpacing(2)
-            footer.addStretch(1)
+            # User actions sit under the right-aligned bubble; answer actions
+            # start where the answer text starts.
             if author == "You":
-                self._edit_button = self._action_button("chat.message.edit", EDIT_OUTLINE_ICON)
+                footer.addStretch(1)
+                # A plain pencil: the boxed pencil reads as "new", not "edit".
+                self._edit_button = self._action_button("chat.message.edit", EDIT_MESSAGE_ICON)
                 self._edit_button.clicked.connect(self.edit_requested.emit)
                 footer.addWidget(self._edit_button)
             self._copy_button = self._action_button("chat.message.copy", "ph.copy")
             self._copy_button.clicked.connect(self.copy_requested.emit)
             footer.addWidget(self._copy_button)
+            if author != "You":
+                footer.addStretch(1)
+            self._footer = footer
             column.addLayout(footer)
             self._translate_actions()
 
@@ -253,6 +259,19 @@ class ChatMessageBubble(QFrame):
         style_button(button, "quiet", compact=True)
         identify(button, identifier)
         return button
+
+    def attach_footer_note(self, note: QWidget) -> bool:
+        """Show a turn note, such as token usage, on the answer's action row beside copy."""
+        if self._footer is None or self._author == "You" or self._footer_note is not None:
+            return False
+        note.setParent(self)
+        self._footer.insertWidget(self._footer.count() - 1, note, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._footer_note = note
+        note.destroyed.connect(self._forget_footer_note)
+        return True
+
+    def _forget_footer_note(self) -> None:
+        self._footer_note = None
 
     @property
     def is_user_message(self) -> bool:

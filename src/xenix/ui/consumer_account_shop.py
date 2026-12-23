@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
 from ..consumer import ConsumerSession
 from ..consumer_api import models
 from .consumer_account_widgets import (
+    detailed,
+    listing,
     _label, _price, _row, _time,
 )
 from .consumer_auth import account_error
@@ -45,9 +47,9 @@ def render_store(
     layout.addLayout(payment)
     for quote in quotes:
         quantity = QCoreApplication.translate("ConsumerAccountDialog", "{credits} credits").format(credits=f"{quote.credits:,}")
-        title = f"{quote.name} · {quantity}"
+        title = detailed(quote.name, quantity)
         if quote.quoteId in session.checkout_keys:
-            title = QCoreApplication.translate("ConsumerAccountDialog", "Retry order") + " · " + title
+            title = listing(QCoreApplication.translate("ConsumerAccountDialog", "Retry order"), title)
         buy = _row(title, _price(quote), partial(buy_quote, quote), quote_terms(quote))
         layout.addWidget(identify_repeated_item(buy, role="account.buy", item_reference=quote.quoteId))
     if session.active and session.active.account.planPeriods and any(q.kind == "plan" for q in quotes):
@@ -70,7 +72,7 @@ def render_orders(
         layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "No orders yet.")))
         return
     for order in orders:
-        summary = _time(order.createdAt) + " · " + order_status(order)
+        summary = listing(_time(order.createdAt), order_status(order))
         row = _row(order.quote.name, _price(order.quote), partial(open_order, order.id), summary)
         layout.addWidget(identify_repeated_item(row, role="account.view-order", item_reference=order.id))
 

@@ -57,6 +57,7 @@ from .tool_protocol import (
 from .tool_registry import (
     AgentToolRegistry,
 )
+from .thread_order import arrange, is_pinned, order_key, rank_between, spaced_ranks
 from .user_submissions import PreparedAttachments, UserSubmissions
 
 LOGGER = logging.getLogger(__name__)
@@ -190,6 +191,59 @@ class LLMConversationService:
             if project_id is not None:
                 self._require_workspace(session, project_id)
             thread.project_id = project_id
+            session.commit()
+
+    def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
+        """置顶只影响侧栏排列。新置顶的会话排在置顶区最上方，取消置顶后回到按最近活动排列。"""
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            repository = self._runtime.repository
+            thread = repository.get_thread(session, thread_id)
+            if thread is None:
+                raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+            if is_pinned(thread) == pinned:
+                return
+            if pinned:
+                ranks = [order_key(row) for row in repository.list_threads(session) if is_pinned(row)]
+                thread.pinned_at = _utc_now()
+                thread.display_rank = max(ranks) + 1.0 if ranks else None
+            else:
+                thread.pinned_at = None
+                thread.display_rank = None
+            session.commit()
+
+    def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
+        """把会话放到侧栏同一段里两个相邻会话之间；只改排列，不改归属或置顶状态。"""
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            repository = self._runtime.repository
+            thread = repository.get_thread(session, thread_id)
+            if thread is None:
+                raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+            if above_id is None and below_id is None:
+                return
+            neighbours = {key: repository.get_thread(session, key) for key in (above_id, below_id) if key is not None}
+            if any(row is None for row in neighbours.values()):
+                raise NotFoundError("A neighbouring conversation was not found.")
+
+            def bounds() -> tuple[float | None, float | None]:
+                above = order_key(neighbours[above_id]) if above_id is not None else None
+                below = order_key(neighbours[below_id]) if below_id is not None else None
+                return above, below
+
+            rank = rank_between(*bounds())
+            if rank is None:
+                # Repeated drags into one gap exhaust float precision; respace the section and retry.
+                section = [
+                    row for row in arrange(repository.list_threads(session))
+                    if row.id != thread_id and is_pinned(row) == is_pinned(thread)
+                    and (is_pinned(row) or row.project_id == thread.project_id)
+                ]
+                if section:
+                    for row, value in zip(section, spaced_ranks(section, order_key(section[0])), strict=True):
+                        row.display_rank = value
+                    session.flush()
+                rank = rank_between(*bounds())
+            if rank is not None:
+                thread.display_rank = rank
             session.commit()
 
     def set_thread_model(self, thread_id: int, fq_model_key: str) -> ConversationSnapshot:

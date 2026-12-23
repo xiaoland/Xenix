@@ -155,6 +155,67 @@ def test_copy_message_to_other_composer_keeps_original_attachment_paths(qtbot, u
     assert view.composer.attachment_states[str(missing)].status is ComposerAttachmentStatus.FAILED
 
 
+def test_answer_actions_start_at_the_answer_edge_and_user_actions_end_at_the_bubble(
+    qtbot, ui_artifacts, tmp_path,
+) -> None:
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    window._history_panel.open_thread(102)
+    view.timeline.add_message("You", [], message_id=42, actions=True)
+    view.timeline.add_message("Assistant", [], message_id=43, actions=True)
+    for message_id, leading in ((42, False), (43, True)):
+        bubble = view.timeline.message_bubbles_by_id[message_id]
+        copy = next(button for button in bubble.findChildren(QToolButton)
+                    if button.accessibleIdentifier() == "chat.message.copy")
+        qtbot.waitUntil(lambda bubble=bubble: bubble.width() > 200)
+        x = copy.mapTo(bubble, copy.rect().topLeft()).x()
+        assert (x < bubble.width() // 2) is leading
+
+
+def test_turn_usage_sits_beside_the_answer_copy_action(qtbot, ui_artifacts, tmp_path) -> None:
+    from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
+    from xenix.ui.conversation.widgets import UsageOverviewItem
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    window._history_panel.open_thread(102)
+    view.timeline.add_message("Assistant", [], message_id=43, actions=True)
+    usage = view.timeline.add_event(ChatbotEvent(
+        id="usage-43", kind=ChatbotEventKind.USAGE, author=ChatbotEventAuthor.ASSISTANT,
+        usage_payload={"input_tokens": 1200, "output_tokens": 80, "total_tokens": 1280},
+    ))
+    bubble = view.timeline.message_bubbles_by_id[43]
+    copy = next(button for button in bubble.findChildren(QToolButton)
+                if button.accessibleIdentifier() == "chat.message.copy")
+    assert isinstance(usage, UsageOverviewItem) and bubble.isAncestorOf(usage)
+    qtbot.waitUntil(lambda: usage.isVisible() and usage.height() > 0)
+    copy_mid = copy.mapTo(bubble, copy.rect().center()).y()
+    usage_mid = usage.mapTo(bubble, usage.rect().center()).y()
+    assert abs(copy_mid - usage_mid) <= 4
+    assert usage.mapTo(bubble, usage.rect().topLeft()).x() > copy.mapTo(bubble, copy.rect().topRight()).x()
+
+
+def test_long_conversation_leaves_no_blank_space_under_the_last_message(qtbot, ui_artifacts, tmp_path) -> None:
+    from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    window._history_panel.open_thread(102)
+    timeline = view.timeline
+    # Each one-line tool summary wraps to two lines at its minimum width; that minimum
+    # must not add up to blank space at the end of the column.
+    for index in range(12):
+        timeline.add_event(ChatbotEvent(
+            id=f"tool-{index}", kind=ChatbotEventKind.TOOL, author=ChatbotEventAuthor.TOOL,
+            summary="Read the uploaded customer table and profile every column",
+        ))
+    timeline.add_message("Assistant", [], message_id=43, actions=True)
+    container = timeline._message_container
+    qtbot.waitUntil(lambda: container.height() > timeline._scroll.viewport().height())
+    QApplication.processEvents()
+    assert container.height() == container.heightForWidth(container.width())
+
+
 @pytest.mark.parametrize("following", [(), (43, 44)])
 def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_path, monkeypatch, following) -> None:
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)

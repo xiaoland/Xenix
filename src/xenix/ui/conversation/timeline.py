@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QSize, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QHideEvent, QPalette
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
+    QLayout,
     QScrollArea,
     QToolButton,
     QVBoxLayout,
@@ -42,6 +43,23 @@ from .widgets import ChatMessageBubble, ConnectionRetryItem, ToolCallItem, Usage
 _SCROLL_FOLLOW_THRESHOLD = 24
 
 
+class _MessageContainer(QWidget):
+    """The scrolled message column, sized by height-for-width alone.
+
+    Wrapping labels report a two-line minimum measured at a narrow width; summed over a
+    long conversation that overstates the column and leaves blank space under the last
+    message. The scroll area already sizes the column by its height for the viewport width.
+    """
+
+    def minimumSizeHint(self) -> QSize:
+        # Keep minimums set on purpose; drop only the ones summed from wrapped labels.
+        explicit = max(
+            (child.minimumHeight() for child in self.findChildren(
+                QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)),
+            default=0,
+        )
+        return QSize(super().minimumSizeHint().width(), explicit)
+
 class ChatTimeline(QWidget):
     draft_requested = Signal(str)
     service_link_activated = Signal(str)
@@ -60,12 +78,13 @@ class ChatTimeline(QWidget):
         self._scroll_to_latest_token = 0
         self._scrollbar_adjusting = False
 
-        self._message_container = QWidget()
+        self._message_container = _MessageContainer()
         self._message_container.setObjectName("chatMessageContainer")
         apply_theme(self._message_container)
         self._message_outer_layout = QHBoxLayout(self._message_container)
         self._message_outer_layout.setObjectName("chatMessageOuterLayout")
         self._message_outer_layout.setContentsMargins(0, 0, 0, 0)
+        self._message_outer_layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self._message_outer_layout.setSpacing(0)
 
         self._message_column = QWidget()
@@ -248,9 +267,18 @@ class ChatTimeline(QWidget):
             tool.link_activated.connect(self.service_link_activated.emit)
             self._insert_item(tool, event.id, auto_scroll)
             return tool
-        if event.kind in {ChatbotEventKind.CONNECTION, ChatbotEventKind.USAGE}:
-            item = (ConnectionRetryItem(event, parent=self) if event.kind is ChatbotEventKind.CONNECTION
-                    else UsageOverviewItem(event, parent=self))
+        if event.kind is ChatbotEventKind.USAGE:
+            usage = UsageOverviewItem(event, parent=self)
+            if self._attach_to_answer(usage):
+                if event.id is not None:
+                    self._event_widgets_by_id[event.id] = usage
+                if auto_scroll:
+                    self._scroll_to_latest()
+                return usage
+            self._insert_item(usage, event.id, auto_scroll)
+            return usage
+        if event.kind is ChatbotEventKind.CONNECTION:
+            item = ConnectionRetryItem(event, parent=self)
             self._insert_item(item, event.id, auto_scroll)
             return item
         blocks = event_display_blocks(event)
@@ -384,7 +412,7 @@ class ChatTimeline(QWidget):
         if widget is None:
             return
         for mapped_id, mapped_widget in list(self._event_widgets_by_id.items()):
-            if mapped_widget is widget:
+            if mapped_widget is widget or widget.isAncestorOf(mapped_widget):
                 self._event_widgets_by_id.pop(mapped_id, None)
         for mapped_id, mapped_widget in list(self._message_bubbles_by_id.items()):
             if mapped_widget is widget:
@@ -404,6 +432,15 @@ class ChatTimeline(QWidget):
                 self._event_widgets_by_id.pop(event_id, None)
         self._message_layout.removeWidget(bubble)
         bubble.deleteLater()
+
+    def _attach_to_answer(self, usage: UsageOverviewItem) -> bool:
+        """Put a turn's usage on the row of the answer it follows, beside the copy action."""
+        item = self._message_layout.itemAt(self._message_insert_index() - 1)
+        answer = item.widget() if item is not None else None
+        if not isinstance(answer, ChatMessageBubble) or answer.is_user_message:
+            return False
+        usage.set_inline()
+        return answer.attach_footer_note(usage)
 
     def _message_insert_index(self) -> int:
         if self._thinking_bubble is None:

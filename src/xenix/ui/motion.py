@@ -43,6 +43,38 @@ def tween(animation: QVariantAnimation, start: object, end: object, ms: int) -> 
     animation.start()
 
 
+_KEYBOARD_FOCUS_REASONS = (
+    Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason,
+)
+
+
+class KeyboardFocusProperty(QObject):
+    """Expose keyboard-only focus as a dynamic property so style sheets can draw a focus-visible frame."""
+
+    def __init__(self, widget: QWidget) -> None:
+        super().__init__(widget)
+        self._widget = widget
+        widget.setProperty("keyboardFocus", False)
+        widget.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        kind = event.type()
+        if kind == QEvent.Type.FocusIn and isinstance(event, QFocusEvent):
+            self._set(event.reason() in _KEYBOARD_FOCUS_REASONS)
+        elif kind == QEvent.Type.KeyPress:
+            self._set(True)
+        elif kind in (QEvent.Type.FocusOut, QEvent.Type.MouseButtonPress):
+            self._set(False)
+        return False
+
+    def _set(self, visible: bool) -> None:
+        if self._widget.property("keyboardFocus") != visible:
+            self._widget.setProperty("keyboardFocus", visible)
+            self._widget.style().unpolish(self._widget)
+            self._widget.style().polish(self._widget)
+            self._widget.update()
+
+
 class ButtonFill(QVariantAnimation):
     """Paint behind the native label, icon, menu arrow and focus border."""
 
@@ -51,7 +83,7 @@ class ButtonFill(QVariantAnimation):
         self._button = button
         self._fill = QColor()
         self._target = QColor()
-        self._keyboard_focus = True
+        self._keyboard_focus = False
         self.valueChanged.connect(self._set_fill)
         button.installEventFilter(self)
         button.setAttribute(Qt.WidgetAttribute.WA_Hover)
@@ -83,7 +115,8 @@ class ButtonFill(QVariantAnimation):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         kind = event.type()
         if kind == QEvent.Type.FocusIn and isinstance(event, QFocusEvent):
-            self._keyboard_focus = event.reason() != Qt.FocusReason.MouseFocusReason
+            # Show the ring for keyboard navigation only; programmatic and window activation focus stay quiet.
+            self._keyboard_focus = event.reason() in _KEYBOARD_FOCUS_REASONS
         elif kind == QEvent.Type.KeyPress:
             self._keyboard_focus = True
         elif kind == QEvent.Type.MouseButtonPress:
@@ -352,8 +385,8 @@ class FocusOutline(_SurfaceLayer):
     def paintEvent(self, event: QPaintEvent) -> None:
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(QPen(self._ink, 1.5))
-            painter.drawRoundedRect(QRectF(self.rect()).adjusted(.75, .75, -.75, -.75), self._radius, self._radius)
+            painter.setPen(QPen(self._ink, 1))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), self._radius, self._radius)
 
 
 class PopIn(QPropertyAnimation):

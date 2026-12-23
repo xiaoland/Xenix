@@ -341,6 +341,10 @@ class ConversationThreadRow(SQLModel, table=True):
     selected_fq_model_key: str | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+    # Sidebar arrangement only: pinned conversations lead the list, and a
+    # dragged conversation keeps display_rank instead of following updated_at.
+    pinned_at: datetime | None = Field(default=None)
+    display_rank: float | None = Field(default=None)
 
 
 class ConversationMessageRow(SQLModel, table=True):

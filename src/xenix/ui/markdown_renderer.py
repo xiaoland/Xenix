@@ -192,7 +192,7 @@ class _SafeGFMRendererMixin(GFMRendererMixin):
 
     def render_table_cell(self, element) -> str:  # type: ignore[override]
         tag = "th" if element.header else "td"
-        declarations = [f"border: 1px solid {COLORS.line}", "padding: 4px 6px"]
+        declarations = [f"border: 1px solid {COLORS.line}", "padding: 4px 8px"]
         if element.header:
             declarations.append("font-weight: bold")
         if element.align:
