@@ -194,6 +194,8 @@ class MainWindow(QMainWindow):
         # The shortcut reads as a quiet trailing hint, not part of the label.
         self._find_hint = QLabel(self._find_button)
         style_text(self._find_hint, "caption")
+        # The button's style sheet takes over child palettes, so the muted color must be a style rule too.
+        self._find_hint.setStyleSheet(f"color: {COLORS.muted}; background: transparent;")
         self._find_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         hint_layout = QHBoxLayout(self._find_button)
         hint_layout.setContentsMargins(0, 0, GEOMETRY.control_gap, 0)
