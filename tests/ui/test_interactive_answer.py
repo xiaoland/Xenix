@@ -233,7 +233,7 @@ function Answer() {
 
     reopened = _build_connected_window(qtbot, storage=storage, tmp_path=tmp_path, llm_service=llm)
     recent = find_control(reopened, "main.history.thread-list", QListWidget)
-    qtbot.mouseClick(recent.viewport(), Qt.MouseButton.LeftButton, pos=recent.visualItemRect(recent.item(0)).center())
+    qtbot.mouseClick(recent.viewport(), Qt.MouseButton.LeftButton, pos=recent.visualItemRect(next(recent.item(row) for row in range(recent.count()) if isinstance(recent.item(row).data(Qt.ItemDataRole.UserRole), int))).center())
     old = reopened.findChild(AnswerPanel)
     assert old.status == "idle" and old.worker is None
     prose = " ".join(w.toPlainText() for w in reopened.findChildren(QTextBrowser))

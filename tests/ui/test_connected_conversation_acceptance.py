@@ -209,7 +209,7 @@ def test_desktop_composer_model_switch_persists_and_survives_window_restart(
         llm_service=llm_service,
     )
     recent = find_control(reopened_window, "main.history.thread-list", QListWidget)
-    qtbot.mouseClick(recent.viewport(), Qt.MouseButton.LeftButton, pos=recent.visualItemRect(recent.item(0)).center())
+    qtbot.mouseClick(recent.viewport(), Qt.MouseButton.LeftButton, pos=recent.visualItemRect(next(recent.item(row) for row in range(recent.count()) if isinstance(recent.item(row).data(Qt.ItemDataRole.UserRole), int))).center())
     reopened_picker = find_control(reopened_window, "chat.composer.model-picker", QComboBox)
     assert reopened_picker.currentData() == "beta/analyst-model"
     assert any(

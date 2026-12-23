@@ -260,20 +260,11 @@ class HistoryPanel(QFrame):
         style_button(self._new_button, "primary")
         self._new_button.setFixedHeight(GEOMETRY.control_height)
         self._new_button.clicked.connect(self._request_new_thread)
-        project_header = QWidget(self)
-        self._project_header = project_header
-        self._projects_button = QPushButton(project_header)
-        self._projects_button.setCheckable(True)
-        self._style_projects_heading()
-        self._projects_button.clicked.connect(self.projects_requested)
-        self._add_project = _ProjectHoverAction(plus_icon(), project_header)
-        self._add_project.clicked.connect(self.create_project_requested)
-        identify(self._add_project, "workbench.navigation.create-project")
-        self._list_heading = QLabel(self)
-        style_text(self._list_heading, "caption")
-        self._list_heading.setStyleSheet(f"color: {COLORS.muted};")
-        self._list_heading.setContentsMargins(_ROW_INSET + 5, 8, 0, 2)
-        self._list_heading.hide()
+        # The conversation list owns everything below the destinations, "Projects" heading included;
+        # each render rebuilds the heading row with the list.
+        self._projects_button: QPushButton | None = None
+        self._add_project: QPushButton | None = None
+        self._projects_row: QWidget | None = None
         self._list = _HistoryList(self)
         self._list.setObjectName("historyList")
         self._list.thread_dropped.connect(self._drop_thread)
@@ -284,7 +275,6 @@ class HistoryPanel(QFrame):
         self._list.customContextMenuRequested.connect(self._open_context_menu)
         identify(self, "main.history.panel")
         identify(self._new_button, "main.history.new-thread")
-        identify(self._projects_button, "main.navigation.projects")
         identify(self._list, "main.history.thread-list")
 
         layout = QVBoxLayout(self)
@@ -298,25 +288,42 @@ class HistoryPanel(QFrame):
         layout.addSpacing(GEOMETRY.control_gap)
         self._navigation_end = layout.count()
         layout.addSpacing(GEOMETRY.control_gap)
-        project_controls = QHBoxLayout(project_header)
-        project_controls.setContentsMargins(0, 0, 0, 0)
-        project_controls.setSpacing(0)
-        project_controls.addWidget(self._projects_button, 1)
-        project_controls.addWidget(self._add_project)
-        # Projects head the conversation list: their groups are the first rows beneath it.
-        layout.addWidget(project_header)
-        layout.addSpacing(2)
-        layout.addWidget(self._list_heading)
         layout.addWidget(self._list, 1)
         self.setMinimumWidth(GEOMETRY.sidebar_min_width)
         self.setMaximumWidth(GEOMETRY.sidebar_max_width)
         self.retranslate_ui()
 
 
-    def _style_projects_heading(self) -> None:
-        # "Projects" reads as the first list heading, level with "Pinned" and "No project";
-        # it still opens the overview, and hovering it reveals the new-project action.
-        button = self._projects_button
+    def _add_projects_heading(self) -> None:
+        """"Projects" is a list heading like "Pinned" and "No project" that also opens the overview."""
+        title = QCoreApplication.translate("MainWindow", "Projects")
+        heading = QListWidgetItem()
+        heading.setFlags(Qt.ItemFlag.NoItemFlags)
+        heading.setData(Qt.ItemDataRole.AccessibleTextRole, title)
+        heading.setSizeHint(QSize(0, 34))
+        row = QWidget(self._list)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setSpacing(0)
+        button = QPushButton(title, row)
+        button.setCheckable(True)
+        button.setChecked(self._projects_active and self._active_project is None)
+        button.clicked.connect(self.projects_requested)
+        identify(button, "main.navigation.projects")
+        self._style_projects_heading(button)
+        add = _ProjectHoverAction(plus_icon(), row)
+        add.setAccessibleName(QCoreApplication.translate("ProjectWorkspacePage", "New project"))
+        add.setToolTip(add.accessibleName())
+        add.clicked.connect(self.create_project_requested)
+        identify(add, "workbench.navigation.create-project")
+        layout.addWidget(button, 1)
+        layout.addWidget(add)
+        self._projects_button, self._add_project, self._projects_row = button, add, row
+        self._list.addItem(heading)
+        self._list.setItemWidget(heading, row)
+
+    @staticmethod
+    def _style_projects_heading(button: QPushButton) -> None:
         style_button(button, "row", align_left=True, interaction_fill=False)
         style_text(button, "caption")
         button.setMinimumHeight(0)
@@ -327,7 +334,7 @@ class HistoryPanel(QFrame):
                 color: {COLORS.muted};
                 border: 1px solid transparent;
                 border-radius: {GEOMETRY.control_radius}px;
-                padding: 6px 4px 0 {_ROW_INSET + 4}px;
+                padding: 2px 4px 0 {_ROW_INSET - 1}px;
                 text-align: left;
             }}
             QPushButton:hover, QPushButton:checked {{ color: {COLORS.ink}; }}
@@ -365,7 +372,8 @@ class HistoryPanel(QFrame):
 
     def set_projects_active(self, active: bool, *, project_id: int | None = None) -> None:
         self._projects_active = active
-        self._projects_button.setChecked(active and project_id is None)
+        if self._projects_button is not None:
+            self._projects_button.setChecked(active and project_id is None)
         if self._active_project != project_id:
             self._active_project = project_id
             self._render_threads()
@@ -397,6 +405,10 @@ class HistoryPanel(QFrame):
     def _render_threads(self) -> None:
         scrollbar = self._list.verticalScrollBar()
         scroll_position = scrollbar.value()
+        if self._projects_row is not None:
+            # Detach now so the rebuilt heading is the only one carrying its identity.
+            self._projects_row.setParent(None)
+            self._projects_row.deleteLater()
         self._list.clear()
         by_project: dict[int, list[HistoryThreadSummary]] = {project_id: [] for project_id in self._projects}
         pinned: list[HistoryThreadSummary] = []
@@ -408,6 +420,11 @@ class HistoryPanel(QFrame):
                 by_project[thread.project_id].append(thread)
             else:
                 independent.append(thread)
+        if pinned:
+            self._add_heading(self.tr("Pinned"), "pinned")
+            for thread in pinned:
+                self._add_thread(thread, "pinned")
+        self._add_projects_heading()
         for project_id, title in self._projects.items():
             item = QListWidgetItem()
             item.setData(_PROJECT_ROLE, project_id)
@@ -438,14 +455,7 @@ class HistoryPanel(QFrame):
                 self._list.setCurrentItem(item)
             for thread in by_project[project_id]:
                 self._add_thread(thread, f"project:{project_id}", nested=True)
-        # Without projects or pins the list is plain history; name it above the list so it does not read as projects.
-        sectioned = bool(self._projects) or bool(pinned)
-        self._list_heading.setVisible(bool(independent) and not sectioned)
-        if pinned:
-            self._add_heading(self.tr("Pinned"), "pinned")
-            for thread in pinned:
-                self._add_thread(thread, "pinned")
-        if independent and sectioned:
+        if independent:
             group = self.tr("No project") if self._projects else self.tr("Conversations")
             self._add_heading(group, "independent")
         for thread in independent:
@@ -556,13 +566,9 @@ class HistoryPanel(QFrame):
         super().closeEvent(event)
 
     def retranslate_ui(self) -> None:
-        self._projects_button.setText(QCoreApplication.translate("MainWindow", "Projects"))
-        self._list_heading.setText(self.tr("Conversations"))
         new_conversation = QCoreApplication.translate("ProjectWorkspacePage", "New analysis")
         self._new_button.setText(new_conversation)
         self._new_button.setAccessibleName(new_conversation)
-        self._add_project.setAccessibleName(QCoreApplication.translate("ProjectWorkspacePage", "New project"))
-        self._add_project.setToolTip(self._add_project.accessibleName())
         self._render_threads()
 
     def _on_item_clicked(self, item: QListWidgetItem) -> None:

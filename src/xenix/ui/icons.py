@@ -9,6 +9,7 @@ from .design import COLORS
 DEFAULT_ICON_COLOR = COLORS.muted
 DEFAULT_CHEVRON_COLOR = COLORS.muted
 EDIT_OUTLINE_ICON = "mdi6.square-edit-outline"
+EDIT_MESSAGE_ICON = "ph.pencil-simple"
 
 _TOOL_ICON_NAMES: dict[str, str] = {
     "table": "ph.table",

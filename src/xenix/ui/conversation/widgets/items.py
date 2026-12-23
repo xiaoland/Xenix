@@ -346,6 +346,13 @@ class UsageOverviewItem(QFrame):
         layout.addWidget(label, 1)
         self.set_event(event)
 
+    def set_inline(self) -> None:
+        """One line beside the answer's copy action instead of a row of its own."""
+        self.setContentsMargins(6, 0, 0, 0)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self._label.setWordWrap(False)
+        self._label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+
     def set_event(self, event: ChatbotEvent) -> None:
         self._event = event
         payload = UsagePayload.model_validate(event.usage_payload) if event.usage_payload else None
