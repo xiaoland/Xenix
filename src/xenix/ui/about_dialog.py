@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSize, Qt, QUrl, Signal
@@ -22,7 +23,7 @@ from .. import __version__
 from ..build_info import BUILD_COMMIT, BUILD_COMMIT_DISPLAY
 from ..config import AppPaths
 from ..resources import package_resource_path
-from .design import apply_theme, style_button, style_panel, style_text
+from .design import COLORS, apply_theme, style_button, style_panel, style_text
 from .icons import icon
 from .motion import reveal
 
@@ -58,9 +59,10 @@ class AboutDialog(QDialog):
         header.addWidget(brand)
         product = QVBoxLayout()
         product.setSpacing(2)
-        name = QLabel("Xenix")
-        style_text(name, "title")
-        product.addWidget(name)
+        self._name = QLabel()
+        style_text(self._name, "title")
+        self._name.setTextFormat(Qt.TextFormat.RichText)
+        product.addWidget(self._name)
         self._version = QLabel()
         style_text(self._version, "caption")
         self._version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -126,6 +128,12 @@ class AboutDialog(QDialog):
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("About"))
+        product = self.tr("Xenix")
+        # A localized product name keeps the original Xenix name beside it.
+        self._name.setText(
+            html.escape(product) if product == "Xenix"
+            else f'{html.escape(product)}&nbsp;&nbsp;<span style="color:{COLORS.muted}; font-weight:400;">Xenix</span>'
+        )
         self._app_home_label.setText(self.tr("App home"))
         self._state_label.setText(self.tr("State"))
         self._artifacts_label.setText(self.tr("Artifacts"))

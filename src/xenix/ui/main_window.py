@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -13,12 +13,12 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QSizePolicy,
+    QSpacerItem,
     QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
-from ..resources import package_resource_path
 from ..services.dataset_contracts import DatasetAttachmentInput
 from ..services.project_workspace import ProjectWorkspaceService
 from .analysis_search import AnalysisSearch, SearchEntry
@@ -53,7 +53,7 @@ class WorkbenchAccount:
 
 
 def _workbench_header(
-    root: QWidget, title: QLabel, find_button: QPushButton, account_button: QPushButton | None,
+    root: QWidget, find_button: QPushButton, account_button: QPushButton | None,
 ) -> QWidget:
     header = QWidget(root)
     header.setObjectName("mainHeader")
@@ -64,18 +64,12 @@ def _workbench_header(
         GEOMETRY.panel_padding, 7, GEOMETRY.panel_padding, 7,
     )
     header_layout.setSpacing(GEOMETRY.control_gap)
-    mark = QLabel(header)
-    mark.setPixmap(QIcon(str(package_resource_path("app-icon.svg"))).pixmap(QSize(21, 21), root.devicePixelRatioF()))
-    style_text(title, "wordmark")
-    brand = QHBoxLayout()
-    brand.addWidget(mark)
-    brand.addWidget(title)
-    brand.addStretch(1)
+    # The native title bar already names the product; the header keeps only workbench actions.
+    header_layout.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum), 0, 0)
     header_layout.setColumnStretch(0, 1)
     header_layout.setColumnStretch(2, 1)
     style_button(find_button, "field", compact=True, align_left=True)
     find_button.setFixedSize(286, 31)
-    header_layout.addLayout(brand, 0, 0)
     header_layout.addWidget(find_button, 0, 1)
     if account_button is not None:
         style_button(account_button, "quiet", compact=True)
@@ -113,7 +107,6 @@ class MainWindow(QMainWindow):
         self._auxiliary_windows = windows.auxiliary(self)
         self._auxiliary_windows.settings_saved.connect(self._reload_agent_provider)
 
-        self._title_label = QLabel(parent=self)
         self._account_button = account.button if account is not None else None
         self._find_button = QPushButton(parent=self)
         self._find_button.setIcon(icon("ph.magnifying-glass"))
@@ -222,6 +215,21 @@ class MainWindow(QMainWindow):
         sidebar_layout = self._history_panel.layout()
         assert isinstance(sidebar_layout, QVBoxLayout)
         sidebar_layout.addLayout(utilities)
+        self._sidebar_utilities = utilities
+
+    def _fit_sidebar_utilities(self) -> None:
+        # Translated labels and platform fonts change the footer width; never let the sidebar clip it.
+        utilities = getattr(self, "_sidebar_utilities", None)
+        if utilities is None:
+            return
+        for button in (self._knowledge_button, self._tasks_button, self._settings_button):
+            button.ensurePolished()
+        utilities.invalidate()
+        sidebar_layout = self._history_panel.layout()
+        assert sidebar_layout is not None
+        margins = sidebar_layout.contentsMargins()
+        needed = utilities.sizeHint().width() + margins.left() + margins.right()
+        self._history_panel.setMinimumWidth(max(GEOMETRY.sidebar_min_width, needed))
 
     def _install_conversation_header(self, conversation: QWidget) -> None:
         self._inspect_button = QPushButton(self)
@@ -262,7 +270,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        layout.addWidget(_workbench_header(root, self._title_label, self._find_button, self._account_button))
+        layout.addWidget(_workbench_header(root, self._find_button, self._account_button))
 
         content_splitter = QSplitter(Qt.Orientation.Horizontal, root)
         content_splitter.setObjectName("workbenchSidebarSplitter")
@@ -534,11 +542,7 @@ class MainWindow(QMainWindow):
             self.closing.emit()
 
     def retranslate_ui(self) -> None:
-        if self._account_button is not None:
-            self.setWindowTitle(self.tr("Xenix"))
-        else:
-            self.setWindowTitle(self.tr("Xenix Native"))
-        self._title_label.setText(self.tr("Xenix"))
+        self.setWindowTitle(self.tr("Xenix"))
         shortcut = self._find_shortcut.key().toString(QKeySequence.SequenceFormat.NativeText)
         self._find_button.setText(f"{self.tr('Find analyses')}   {shortcut}")
         self._find_button.setAccessibleName(self.tr("Find analyses"))
@@ -549,6 +553,7 @@ class MainWindow(QMainWindow):
         self._settings_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Preferences))
         self._knowledge_button.setText(self.tr("Knowledge"))
         self._tasks_button.setText(QCoreApplication.translate("WorkbenchInspector", "Tasks"))
+        self._fit_sidebar_utilities()
         self._tasks_button.setToolTip(QCoreApplication.translate("WorkbenchInspector", "Background tasks"))
         self._refresh_conversation_heading()
         self._history_panel.retranslate_ui()

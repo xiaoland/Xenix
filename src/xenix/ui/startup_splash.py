@@ -2,24 +2,32 @@ from __future__ import annotations
 
 from enum import Enum
 from pathlib import Path
+import sys
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QUrl
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQuick import QQuickView
 
+from xenix.build_info import APP_VERSION
 from xenix.resources import package_resource_path
 
 
 _STARTUP_FONT_FILES = (
-    Path("C:/Windows/Fonts/consola.ttf"),
-    Path("C:/Windows/Fonts/consolab.ttf"),
-    Path("C:/Windows/Fonts/cour.ttf"),
-    Path("C:/Windows/Fonts/courbd.ttf"),
     Path("C:/Windows/Fonts/segoeui.ttf"),
-    Path("C:/Windows/Fonts/segoeuib.ttf"),
+    Path("C:/Windows/Fonts/seguisb.ttf"),
+    Path("C:/Windows/Fonts/msyh.ttc"),
+    Path("C:/Windows/Fonts/msyhbd.ttc"),
+    Path("C:/Windows/Fonts/msjh.ttc"),
+    Path("C:/Windows/Fonts/msjhbd.ttc"),
+    Path("C:/Windows/Fonts/YuGothM.ttc"),
     Path("C:/Windows/Fonts/arial.ttf"),
-    Path("C:/Windows/Fonts/arialbd.ttf"),
 )
+# Per-script families, so the splash never falls back to a mismatched CJK face.
+_SPLASH_FAMILIES = {
+    "win32": {"latin": "Segoe UI", "sc": "Microsoft YaHei UI", "tc": "Microsoft JhengHei UI", "ja": "Yu Gothic UI"},
+    "darwin": {"latin": "", "sc": "PingFang SC", "tc": "PingFang TC", "ja": "Hiragino Sans"},
+}
+_TRADITIONAL_MARKERS = frozenset("擇體運啟載數據庫準備記錄")
 _STARTUP_FONTS_LOADED = False
 
 
@@ -68,6 +76,19 @@ class StartupSplash(QQuickView):
         self._set_stage_text(self._stage_text(stage))
 
     def retranslate_ui(self) -> None:
+        root = self.rootObject()
+        if root is not None:
+            product = self.tr("Xenix")
+            tagline = self.tr("Tabular data analysis workbench")
+            root.setProperty("productName", product)
+            # Localized product names keep the original Xenix name beside them.
+            root.setProperty("latinName", "" if product == "Xenix" else "Xenix")
+            root.setProperty("tagline", tagline)
+            root.setProperty("versionText", self.tr("Version %1").replace("%1", APP_VERSION))
+            family = _splash_family(product + tagline + self._stage_text(self._stage))
+            if family:
+                root.setProperty("displayFamily", family)
+                root.setProperty("textFamily", family)
         self._set_stage_text(self._stage_text(self._stage))
 
     def event(self, event: QEvent) -> bool:
@@ -102,3 +123,16 @@ class StartupSplash(QQuickView):
             if font_path.is_file():
                 QFontDatabase.addApplicationFont(str(font_path))
         _STARTUP_FONTS_LOADED = True
+
+
+def _splash_family(text: str) -> str:
+    families = _SPLASH_FAMILIES.get(sys.platform)
+    if families is None:
+        return ""
+    if any("\u3040" <= ch <= "\u30ff" for ch in text):
+        return families["ja"]
+    if any(ch in _TRADITIONAL_MARKERS for ch in text):
+        return families["tc"]
+    if any("\u4e00" <= ch <= "\u9fff" for ch in text):
+        return families["sc"]
+    return families["latin"]

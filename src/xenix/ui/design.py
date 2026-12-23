@@ -39,17 +39,17 @@ from .scrollbar_style import style_scrollbar as style_scrollbar
 WINDOWS_UI_FAMILY = "Segoe UI"
 WINDOWS_CJK_FAMILY = "Microsoft YaHei UI"
 
-TextRole = Literal["title", "heading", "body", "caption", "wordmark"]
+TextRole = Literal["title", "heading", "body", "caption"]
 ButtonRole = Literal["primary", "secondary", "quiet", "destructive", "navigation", "field"]
 StatusTone = Literal["neutral", "info", "success", "warning", "error"]
 PanelTone = Literal["surface", "subtle", "info", "warning", "error"]
 
+# 13 px body text on the 96 dpi grid keeps desktop density; hierarchy comes from size and color before weight.
 _TYPE = {
-    "title": (16.5, QFont.Weight.DemiBold),
-    "heading": (12.0, QFont.Weight.DemiBold),
-    "body": (10.5, QFont.Weight.Normal),
+    "title": (15.0, QFont.Weight.DemiBold),
+    "heading": (11.25, QFont.Weight.DemiBold),
+    "body": (9.75, QFont.Weight.Normal),
     "caption": (9.0, QFont.Weight.Normal),
-    "wordmark": (13.5, QFont.Weight.DemiBold),
 }
 
 _TONES = {
@@ -92,17 +92,14 @@ _BUTTONS = {
     ),
     "field": _ButtonColors(
         COLORS.surface, COLORS.ink, COLORS.subtle, COLORS.button_neutral_hover,
-        COLORS.focus, COLORS.control_border,
+        COLORS.focus, COLORS.control_stroke,
     ),
 }
 
 
 def _text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = None) -> QFont:
     if sys.platform == "win32":
-        families = [WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY]
-        if role == "wordmark":
-            families.insert(0, "Segoe UI Variable Display")
-        font.setFamilies(families)
+        font.setFamilies([WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY])
     points, default_weight = _TYPE[role]
     # Cocoa maps one point to one logical pixel. Match the 96 dpi design grid.
     font.setPointSizeF(points * 96 / 72 if sys.platform == "darwin" else points)
@@ -184,8 +181,7 @@ def style_button(
         colors.focus, GEOMETRY.control_radius,
     )
     padding = GEOMETRY.micro_gap if compact else GEOMETRY.content_gap
-    weight = QFont.Weight.DemiBold if role == "primary" else QFont.Weight.Medium
-    button.setFont(_text_font(button.font(), "body", weight=weight))
+    button.setFont(_text_font(button.font(), "body", weight=QFont.Weight.Normal))
     if not compact:
         button.setMinimumHeight(max(button.minimumHeight(), GEOMETRY.control_height))
         button.setIconSize(QSize(GEOMETRY.icon_size, GEOMETRY.icon_size))
@@ -209,13 +205,15 @@ def style_button(
 
 def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
     background = COLORS.subtle if compact else COLORS.surface
-    border = "transparent" if compact else COLORS.control_border
+    border = "transparent" if compact else COLORS.control_stroke
+    baseline = "transparent" if compact else COLORS.control_border
     combo.setMinimumHeight(max(combo.minimumHeight(), GEOMETRY.control_height))
     combo.setStyleSheet(f"""
         QComboBox {{
             background-color: {background};
             color: {COLORS.ink};
             border: 1px solid {border};
+            border-bottom-color: {baseline};
             border-radius: {GEOMETRY.control_radius}px;
             padding: 3px 0 3px {GEOMETRY.control_gap}px;
         }}
@@ -231,7 +229,11 @@ def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
             width: 0px;
             height: 0px;
         }}
-        QComboBox:hover {{ background-color: {COLORS.button_neutral_hover}; border-color: {COLORS.control_border}; }}
+        QComboBox:hover {{
+            background-color: {COLORS.button_neutral_hover if compact else COLORS.subtle};
+            border-color: {COLORS.control_border if compact else COLORS.control_stroke};
+            border-bottom-color: {COLORS.control_border};
+        }}
         QComboBox:focus {{ border-color: {COLORS.focus}; }}
         QComboBox:on {{ background-color: {COLORS.button_neutral_pressed}; border-color: {COLORS.focus}; }}
         QComboBox:disabled {{
@@ -376,7 +378,9 @@ def style_input(
             selector = "QKeySequenceEdit QLineEdit"
         else:
             selector = "QLineEdit"
-    border = COLORS.error if invalid else ("transparent" if embedded else COLORS.control_border)
+    border = COLORS.error if invalid else ("transparent" if embedded else COLORS.control_stroke)
+    # Fluent-style edge: light sides keep the page calm, the darker baseline keeps the 3:1 boundary.
+    baseline = COLORS.error if invalid else ("transparent" if embedded else COLORS.control_border)
     focus = COLORS.error if invalid else COLORS.focus
     background = "transparent" if embedded else COLORS.surface
     top_padding = 1 if embedded else GEOMETRY.micro_gap + 1
@@ -386,6 +390,7 @@ def style_input(
             background-color: {background};
             color: {COLORS.ink};
             border: 1px solid {border};
+            border-bottom-color: {baseline};
             border-radius: {GEOMETRY.control_radius}px;
             padding: {top_padding}px {GEOMETRY.control_gap + 1}px {GEOMETRY.micro_gap + 1}px;
         }}

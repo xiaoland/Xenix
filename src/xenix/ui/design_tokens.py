@@ -15,6 +15,7 @@ class _Colors:
     subtle: str = "#F4F4F4"
     user_message: str = "#EFEFEF"
     line: str = "#DFDFDF"
+    control_stroke: str = "#D4D4D4"
     control_border: str = "#898989"
     action: str = "#2C2C2C"
     action_hover: str = "#434343"
@@ -45,9 +46,9 @@ class _Geometry:
     content_gap: int = 12
     panel_padding: int = 16
     window_padding: int = 24
-    control_radius: int = 6
-    panel_radius: int = 10
-    control_height: int = 34
+    control_radius: int = 4
+    panel_radius: int = 8
+    control_height: int = 32
     icon_size: int = 16
     sidebar_width: int = 232
     sidebar_min_width: int = 216
