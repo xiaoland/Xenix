@@ -372,38 +372,38 @@
 <context>
     <name>ChatMessageBubble</name>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="343"/>
+        <location filename="../ui/conversation/widgets/message.py" line="347"/>
         <source>Building interactive answer…</source>
         <translation>操作できる回答を生成中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="277"/>
+        <location filename="../ui/conversation/widgets/message.py" line="281"/>
         <source>Edit</source>
         <translation>編集</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="283"/>
-        <location filename="../ui/conversation/widgets/message.py" line="284"/>
+        <location filename="../ui/conversation/widgets/message.py" line="287"/>
+        <location filename="../ui/conversation/widgets/message.py" line="288"/>
         <source>Copy</source>
         <translation>コピー</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="284"/>
+        <location filename="../ui/conversation/widgets/message.py" line="288"/>
         <source>Copied</source>
         <translation>コピーしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="298"/>
+        <location filename="../ui/conversation/widgets/message.py" line="302"/>
         <source>You</source>
         <translation>あなた</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="300"/>
+        <location filename="../ui/conversation/widgets/message.py" line="304"/>
         <source>Tool</source>
         <translation>ツール</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="302"/>
+        <location filename="../ui/conversation/widgets/message.py" line="306"/>
         <source>System</source>
         <translation>システム</translation>
     </message>
@@ -1315,37 +1315,60 @@
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="287"/>
+        <location filename="../ui/history/panel.py" line="410"/>
         <source>New analysis in %1</source>
         <translation>%1 で分析を新規作成</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="302"/>
+        <location filename="../ui/history/panel.py" line="426"/>
+        <source>Pinned</source>
+        <translation>ピン留め</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="430"/>
         <source>No project</source>
         <translation>プロジェクトなし</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="361"/>
+        <location filename="../ui/history/panel.py" line="430"/>
+        <location filename="../ui/history/panel.py" line="541"/>
         <source>Conversations</source>
         <translation>会話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="333"/>
+        <location filename="../ui/history/panel.py" line="513"/>
         <source>Open project</source>
         <translation>プロジェクトを開く</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="402"/>
+        <location filename="../ui/history/panel.py" line="576"/>
+        <source>Unpin</source>
+        <translation>ピン留めを外す</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="576"/>
+        <location filename="../ui/history/panel.py" line="627"/>
+        <source>Pin</source>
+        <translation>ピン留め</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="585"/>
         <source>Move to project</source>
         <translation>プロジェクトに移動</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="408"/>
+        <location filename="../ui/history/panel.py" line="592"/>
+        <source>Create project...</source>
+        <translation>プロジェクトを作成...</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="594"/>
         <source>Remove from project</source>
         <translation>プロジェクトから外す</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="433"/>
+        <location filename="../ui/history/panel.py" line="496"/>
+        <location filename="../ui/history/panel.py" line="638"/>
         <source>Move conversation</source>
         <translation>会話を移動</translation>
     </message>
@@ -2144,65 +2167,65 @@ Trigger: %2</source>
         <translation>停止しました。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="320"/>
-        <location filename="../ui/history/panel.py" line="447"/>
-        <location filename="../ui/history/panel.py" line="476"/>
-        <location filename="../ui/main_window.py" line="343"/>
-        <location filename="../ui/main_window.py" line="436"/>
+        <location filename="../ui/history/panel.py" line="454"/>
+        <location filename="../ui/history/panel.py" line="652"/>
+        <location filename="../ui/history/panel.py" line="681"/>
+        <location filename="../ui/main_window.py" line="351"/>
+        <location filename="../ui/main_window.py" line="444"/>
         <source>Untitled conversation</source>
         <translation>無題の会話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="360"/>
+        <location filename="../ui/history/panel.py" line="540"/>
         <source>Projects</source>
         <translation>プロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="395"/>
+        <location filename="../ui/history/panel.py" line="578"/>
         <source>Rename</source>
         <translation>名前を変更</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="396"/>
+        <location filename="../ui/history/panel.py" line="579"/>
         <source>Generate title...</source>
         <translation>タイトルを生成...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="411"/>
+        <location filename="../ui/history/panel.py" line="597"/>
         <source>Copy thread ID</source>
         <translation>スレッド ID をコピー</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="412"/>
+        <location filename="../ui/history/panel.py" line="599"/>
         <source>Delete</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="445"/>
-        <location filename="../ui/history/panel.py" line="458"/>
+        <location filename="../ui/history/panel.py" line="650"/>
+        <location filename="../ui/history/panel.py" line="663"/>
         <source>Rename Thread</source>
         <translation>スレッド名を変更</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="446"/>
+        <location filename="../ui/history/panel.py" line="651"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>スレッド名</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="472"/>
-        <location filename="../ui/history/panel.py" line="480"/>
-        <location filename="../ui/history/panel.py" line="494"/>
+        <location filename="../ui/history/panel.py" line="677"/>
+        <location filename="../ui/history/panel.py" line="685"/>
+        <location filename="../ui/history/panel.py" line="699"/>
         <source>Delete Thread</source>
         <translation>スレッドを削除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="473"/>
+        <location filename="../ui/history/panel.py" line="678"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>このスレッドを削除する前に、実行中の処理を停止してください。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="481"/>
+        <location filename="../ui/history/panel.py" line="686"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>「{title}」を削除しますか？ この操作は取り消せません。</translation>
     </message>
@@ -2231,12 +2254,12 @@ Trigger: %2</source>
         <translation>スレッドのタイトルを生成中...</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="341"/>
+        <location filename="../ui/main_window.py" line="349"/>
         <source>Back to project %1</source>
         <translation>プロジェクト「%1」に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="505"/>
+        <location filename="../ui/main_window.py" line="513"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
@@ -2249,27 +2272,27 @@ Trigger: %2</source>
         <translation type="vanished">Xenix ネイティブ版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="508"/>
+        <location filename="../ui/main_window.py" line="516"/>
         <source>Find analyses</source>
         <translation>分析を検索</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="509"/>
+        <location filename="../ui/main_window.py" line="517"/>
         <source>Data and results</source>
         <translation>データと結果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="510"/>
+        <location filename="../ui/main_window.py" line="518"/>
         <source>Resize sidebar</source>
         <translation>サイドバーの幅を調整</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="512"/>
+        <location filename="../ui/main_window.py" line="520"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="514"/>
+        <location filename="../ui/main_window.py" line="522"/>
         <source>Knowledge</source>
         <translation>ナレッジ</translation>
     </message>
@@ -2411,76 +2434,76 @@ Trigger: %2</source>
 <context>
     <name>ProjectWorkspacePage</name>
     <message>
-        <location filename="../ui/history/panel.py" line="362"/>
-        <location filename="../ui/project_workspace.py" line="225"/>
+        <location filename="../ui/history/panel.py" line="542"/>
+        <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>新規分析</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="365"/>
-        <location filename="../ui/project_workspace.py" line="203"/>
-        <location filename="../ui/project_workspace.py" line="209"/>
-        <location filename="../ui/project_workspace.py" line="223"/>
+        <location filename="../ui/history/panel.py" line="545"/>
+        <location filename="../ui/project_workspace.py" line="210"/>
+        <location filename="../ui/project_workspace.py" line="216"/>
+        <location filename="../ui/project_workspace.py" line="230"/>
         <source>New project</source>
         <translation>新規プロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="178"/>
+        <location filename="../ui/project_workspace.py" line="179"/>
         <source>Untitled conversation</source>
         <translation>無題の会話</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="203"/>
+        <location filename="../ui/project_workspace.py" line="210"/>
         <source>Project name</source>
         <translation>プロジェクト名</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="209"/>
+        <location filename="../ui/project_workspace.py" line="216"/>
         <source>Enter a project name.</source>
         <translation>プロジェクト名を入力してください。</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="222"/>
+        <location filename="../ui/project_workspace.py" line="229"/>
         <source>Projects</source>
         <translation>プロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="224"/>
+        <location filename="../ui/project_workspace.py" line="231"/>
         <source>All projects</source>
         <translation>すべてのプロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="226"/>
+        <location filename="../ui/project_workspace.py" line="233"/>
         <source>Continue analysis</source>
         <translation>分析を続ける</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="227"/>
+        <location filename="../ui/project_workspace.py" line="234"/>
         <source>Data and results</source>
         <translation>データと結果</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="228"/>
+        <location filename="../ui/project_workspace.py" line="235"/>
         <source>Conversations</source>
         <translation>会話</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="229"/>
+        <location filename="../ui/project_workspace.py" line="236"/>
         <source>Data</source>
         <translation>データ</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="230"/>
+        <location filename="../ui/project_workspace.py" line="237"/>
         <source>Create a project to keep its conversations and data together.</source>
         <translation>プロジェクトを作成すると、関連する会話とデータをまとめて管理できます。</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="231"/>
+        <location filename="../ui/project_workspace.py" line="238"/>
         <source>No analyses yet. Start a new analysis to get going.</source>
         <translation>分析はまだありません。「新規分析」を選んで開始してください。</translation>
     </message>
     <message>
-        <location filename="../ui/project_workspace.py" line="232"/>
+        <location filename="../ui/project_workspace.py" line="239"/>
         <source>Data imported in project conversations will appear here.</source>
         <translation>プロジェクト内の会話でインポートしたデータがここに表示されます。</translation>
     </message>
@@ -3931,13 +3954,13 @@ Text vectors: %2</source>
 <context>
     <name>WorkbenchInspector</name>
     <message>
-        <location filename="../ui/main_window.py" line="515"/>
+        <location filename="../ui/main_window.py" line="523"/>
         <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Tasks</source>
         <translation>タスク</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="516"/>
+        <location filename="../ui/main_window.py" line="524"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <location filename="../ui/workbench_inspector.py" line="173"/>
         <source>Background tasks</source>

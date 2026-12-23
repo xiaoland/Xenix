@@ -37,6 +37,12 @@ class _SyntheticHistory:
     def move_thread_to_project(self, thread_id: int, project_id: int | None) -> None:
         self._threads = [replace(row, project_id=project_id) if row.id == thread_id else row for row in self._threads]
 
+    def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
+        self._threads = [replace(row, pinned=pinned) if row.id == thread_id else row for row in self._threads]
+
+    def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
+        del thread_id, above_id, below_id
+
     def delete_thread(self, thread_id: int) -> None:
         self._threads = [row for row in self._threads if row.id != thread_id]
 

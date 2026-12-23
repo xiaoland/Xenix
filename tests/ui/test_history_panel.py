@@ -20,6 +20,7 @@ class _Port:
         self.threads = [HistoryThreadSummary(102, "Alpha"), HistoryThreadSummary(101, None)]
         self.deleted: list[str] = []
         self.renamed: list[tuple[str, str | None]] = []
+        self.reordered: list[tuple[int, int | None, int | None]] = []
 
     def list_threads(self) -> Sequence[HistoryThreadSummary]: return tuple(self.threads)
     def rename_thread(self, thread_id: str, title: str | None) -> HistoryThreadSummary:
@@ -31,6 +32,18 @@ class _Port:
         self.threads = [
             replace(thread, project_id=project_id) if thread.id == thread_id else thread for thread in self.threads
         ]
+    def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
+        self.threads = [replace(thread, pinned=pinned) if thread.id == thread_id else thread for thread in self.threads]
+        # Like the service: pinned conversations lead the list.
+        self.threads.sort(key=lambda thread: not thread.pinned)
+    def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
+        self.reordered.append((thread_id, above_id, below_id))
+        moved = next(thread for thread in self.threads if thread.id == thread_id)
+        rest = [thread for thread in self.threads if thread.id != thread_id]
+        index = next((i + 1 for i, thread in enumerate(rest) if thread.id == above_id), None)
+        if index is None:
+            index = next((i for i, thread in enumerate(rest) if thread.id == below_id), len(rest))
+        self.threads = [*rest[:index], moved, *rest[index:]]
     def delete_thread(self, thread_id: str) -> None:
         self.deleted.append(thread_id)
         self.threads = [thread for thread in self.threads if thread.id != thread_id]
@@ -231,3 +244,78 @@ def test_rename_port_exception_shows_warning(qtbot: QtBot, monkeypatch) -> None:
 
     assert warnings == ["warned"]
     assert port.renamed == []
+
+
+def _row_ids(panel: HistoryPanel) -> list[object]:
+    rows: list[object] = []
+    for index in range(panel._list.count()):
+        item = panel._list.item(index)
+        widget = panel._list.itemWidget(item)
+        rows.append(item.data(Qt.ItemDataRole.UserRole) or (widget.text() if isinstance(widget, QLabel) else None))
+    return rows
+
+
+def test_pinned_conversations_lead_under_their_own_heading(qtbot: QtBot) -> None:
+    port = _Port()
+    port.threads.append(HistoryThreadSummary(100, "Gamma"))
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.refresh()
+    assert _row_ids(panel) == [102, 101, 100]
+
+    panel._set_pinned(100, True)
+
+    assert _row_ids(panel) == ["Pinned", 100, "Conversations", 102, 101]
+    assert not panel._list_heading.isVisibleTo(panel)
+
+
+def test_dropping_a_conversation_reorders_and_pins_by_section(qtbot: QtBot) -> None:
+    port = _Port()
+    port.threads.append(HistoryThreadSummary(100, "Gamma"))
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.refresh()
+
+    # Drop Gamma (row 2) at the top of the list.
+    panel._drop_thread(100, 0)
+    assert port.reordered[-1] == (100, None, 102)
+    assert _row_ids(panel) == [100, 102, 101]
+
+    panel._set_pinned(102, True)
+    assert _row_ids(panel) == ["Pinned", 102, "Conversations", 100, 101]
+    # Dropping just under the pinned row pins the dragged conversation after it.
+    panel._drop_thread(101, 2)
+    assert [thread.id for thread in port.threads if thread.pinned] == [102, 101]
+    assert port.reordered[-1] == (101, 102, None)
+
+
+def test_dropping_into_a_project_moves_the_conversation(qtbot: QtBot) -> None:
+    port = _Port()
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.set_projects({10: "Retail"})
+    panel.refresh()
+    moved: list[tuple[object, object]] = []
+    panel.thread_project_changed.connect(lambda thread_id, project_id: moved.append((thread_id, project_id)))
+
+    panel._drop_thread(101, 1)
+
+    assert moved == [(101, 10)]
+    assert next(thread for thread in port.threads if thread.id == 101).project_id == 10
+
+
+def test_move_to_project_is_offered_without_projects_and_can_create_one(qtbot: QtBot) -> None:
+    panel = HistoryPanel(_Port(), is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.refresh()
+
+    menu, handlers = panel._thread_menu(102)
+
+    assert [action.text() for action in menu.actions() if action.text()][:2] == ["Pin", "Rename"]
+    move = next(action for action in menu.actions() if action.text() == "Move to project")
+    submenu = move.menu()
+    assert submenu is not None and [action.text() for action in submenu.actions()] == ["Create project..."]
+    with qtbot.waitSignal(panel.create_project_for_thread_requested) as signal:
+        handlers[submenu.actions()[0]]()
+    assert signal.args == [102]
+    menu.deleteLater()

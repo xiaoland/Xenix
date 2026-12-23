@@ -47,6 +47,7 @@ class ProjectWorkspacePage(QWidget):
             style_text(title, "title")
         self._create = QPushButton()
         self._back = QPushButton()
+        self._back.setIcon(icon("ph.arrow-left"))
         self._start = QPushButton()
         self._start.setIcon(icon(EDIT_OUTLINE_ICON))
         self._continue = QPushButton()
@@ -200,15 +201,21 @@ class ProjectWorkspacePage(QWidget):
         listing.addItem(item)
 
     def create_project(self) -> None:
+        project_id = self.ask_new_project()
+        if project_id is not None:
+            self.project_selected.emit(project_id)
+
+    def ask_new_project(self) -> int | None:
+        """Ask for a name and create the project; None when cancelled or left blank."""
         name, accepted = prompt_text(self, self.tr("New project"), self.tr("Project name"))
         if not accepted:
-            return
+            return None
         try:
             project = self._service.create_project(name)
         except ValidationError:
             show_message("warning", self, self.tr("New project"), self.tr("Enter a project name."))
-            return
-        self.project_selected.emit(project.id)
+            return None
+        return project.id
 
     def _start_analysis(self) -> None:
         if self._project_id is not None:

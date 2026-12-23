@@ -2,10 +2,23 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from functools import partial
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QFocusEvent, QIcon, QResizeEvent
+from PySide6.QtCore import QByteArray, QCoreApplication, QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QDrag,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QFocusEvent,
+    QIcon,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QFrame,
     QHBoxLayout,
@@ -28,6 +41,108 @@ from .title_generation import TitleExecutor, TitleGeneration
 
 
 _PROJECT_ROLE = Qt.ItemDataRole.UserRole + 1
+# Which sidebar section a row belongs to: "pinned", "independent" or "project:<id>".
+_SECTION_ROLE = Qt.ItemDataRole.UserRole + 2
+_THREAD_MIME = "application/x-xenix-conversation"
+# Text in the list lines up with the navigation icons; conversations nested in a
+# project line up with the project name, which sits where navigation labels start.
+_ROW_INSET = 10
+_NESTED_INSET = 28
+_PROJECT_INSET = 3
+
+
+class _HistoryList(QListWidget):
+    """Conversation list whose rows can be dragged into a new place or section."""
+
+    thread_dropped = Signal(int, int)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        # The style's drop indicator is a coloured box; draw a plain ink line instead.
+        self.setDropIndicatorShown(False)
+        self._indicator = QFrame(self.viewport())
+        self._indicator.setFixedHeight(2)
+        self._indicator.setStyleSheet(f"background: {COLORS.ink}; border-radius: 1px;")
+        self._indicator.hide()
+
+    def startDrag(self, supportedActions: Qt.DropAction) -> None:
+        item = self.currentItem()
+        thread_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        if not isinstance(thread_id, int):
+            return
+        mime = QMimeData()
+        mime.setData(_THREAD_MIME, QByteArray(str(thread_id).encode()))
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        row = self.itemWidget(item)
+        if row is not None:
+            pixmap = row.grab()
+            drag.setPixmap(pixmap)
+            drag.setHotSpot(QPoint(pixmap.width() // 6, pixmap.height() // 2))
+        drag.exec(Qt.DropAction.MoveAction)
+        self._indicator.hide()
+
+    def insertion_row(self, position: QPoint) -> int:
+        item = self.itemAt(position)
+        if item is None:
+            return self.count()
+        row = self.row(item)
+        if item.data(_PROJECT_ROLE) is not None:
+            return row + 1
+        return row if position.y() < self.visualItemRect(item).center().y() else row + 1
+
+    def _accepts(self, event: QDragMoveEvent | QDragEnterEvent | QDropEvent) -> bool:
+        return event.source() is self and event.mimeData().hasFormat(_THREAD_MIME)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if self._accepts(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        super().dragMoveEvent(event)  # keeps edge auto-scroll
+        if not self._accepts(event):
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._show_indicator(self.insertion_row(event.position().toPoint()))
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:
+        self._indicator.hide()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        self._indicator.hide()
+        if not self._accepts(event):
+            event.ignore()
+            return
+        thread_id = int(bytes(event.mimeData().data(_THREAD_MIME).data()).decode())
+        row = self.insertion_row(event.position().toPoint())
+        # Never let Qt move the item itself: the panel re-renders from storage.
+        event.setDropAction(Qt.DropAction.IgnoreAction)
+        event.accept()
+        self.thread_dropped.emit(thread_id, row)
+
+    def _show_indicator(self, row: int) -> None:
+        if self.count() == 0:
+            self._indicator.hide()
+            return
+        if row < self.count():
+            rect = self.visualItemRect(self.item(row))
+            y = rect.top() - 1
+        else:
+            rect = self.visualItemRect(self.item(self.count() - 1))
+            y = rect.bottom()
+        section = self.item(max(0, min(row, self.count() - 1))).data(_SECTION_ROLE)
+        inset = _NESTED_INSET if isinstance(section, str) and section.startswith("project:") else _ROW_INSET
+        self._indicator.setGeometry(rect.left() + inset - 2, max(0, y), max(0, rect.width() - inset), 2)
+        self._indicator.show()
+        self._indicator.raise_()
 
 
 class _HistoryThreadRow(QWidget):
@@ -38,7 +153,7 @@ class _HistoryThreadRow(QWidget):
         self._label.setTextFormat(Qt.TextFormat.PlainText)
         self._label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setContentsMargins(26 if nested else 9, 0, 8, 0)
+        self.setContentsMargins(_NESTED_INSET if nested else _ROW_INSET, 0, 8, 0)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._label)
@@ -109,6 +224,7 @@ class HistoryPanel(QFrame):
     new_thread_requested = Signal()
     projects_requested = Signal()
     create_project_requested = Signal()
+    create_project_for_thread_requested = Signal(int)
     project_requested = Signal(int)
     project_analysis_requested = Signal(int)
     threads_changed = Signal()
@@ -158,10 +274,11 @@ class HistoryPanel(QFrame):
         self._list_heading = QLabel(self)
         style_text(self._list_heading, "caption")
         self._list_heading.setStyleSheet(f"color: {COLORS.muted};")
-        self._list_heading.setContentsMargins(10, 8, 0, 2)
+        self._list_heading.setContentsMargins(_ROW_INSET + 5, 8, 0, 2)
         self._list_heading.hide()
-        self._list = QListWidget(self)
+        self._list = _HistoryList(self)
         self._list.setObjectName("historyList")
+        self._list.thread_dropped.connect(self._drop_thread)
         style_list(self._list, transient_scrollbar=True, focus_item=True)
         self._list.itemClicked.connect(self._on_item_clicked)
         self._list.itemActivated.connect(self._on_item_activated)
@@ -190,6 +307,7 @@ class HistoryPanel(QFrame):
         project_controls.addWidget(self._add_project)
         # Projects head the conversation list: their groups are the first rows beneath it.
         layout.addWidget(project_header)
+        layout.addSpacing(2)
         layout.addWidget(self._list_heading)
         layout.addWidget(self._list, 1)
         self.setMinimumWidth(GEOMETRY.sidebar_min_width)
@@ -263,19 +381,24 @@ class HistoryPanel(QFrame):
         scroll_position = scrollbar.value()
         self._list.clear()
         by_project: dict[int, list[HistoryThreadSummary]] = {project_id: [] for project_id in self._projects}
+        pinned: list[HistoryThreadSummary] = []
         independent: list[HistoryThreadSummary] = []
         for thread in self._threads.values():
-            if thread.project_id is not None and thread.project_id in by_project:
+            if thread.pinned:
+                pinned.append(thread)
+            elif thread.project_id is not None and thread.project_id in by_project:
                 by_project[thread.project_id].append(thread)
             else:
                 independent.append(thread)
         for project_id, title in self._projects.items():
             item = QListWidgetItem()
             item.setData(_PROJECT_ROLE, project_id)
+            item.setData(_SECTION_ROLE, f"project:{project_id}")
             item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsDragEnabled)
             item.setSizeHint(QSize(0, 32))
             layout = QHBoxLayout(row := QWidget(self._list))
-            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setContentsMargins(_PROJECT_INSET, 0, 0, 0)
             layout.setSpacing(0)
             name = _ProjectTitleButton(title, row)
             name.clicked.connect(lambda _checked, key=project_id: self.project_requested.emit(key))
@@ -296,37 +419,94 @@ class HistoryPanel(QFrame):
             if project_id == self._active_project:
                 self._list.setCurrentItem(item)
             for thread in by_project[project_id]:
-                self._add_thread(thread, nested=True)
-        # Without projects the list is plain history; name it above the list so it does not read as projects.
-        self._list_heading.setVisible(bool(independent) and not self._projects)
-        if independent and self._projects:
-            group = self.tr("No project")
-            heading = QListWidgetItem()
-            heading.setFlags(Qt.ItemFlag.NoItemFlags)
-            heading.setData(Qt.ItemDataRole.AccessibleTextRole, group)
-            heading.setSizeHint(QSize(0, 34))
-            label = QLabel(group)
-            style_text(label, "caption")
-            label.setStyleSheet(f"color: {COLORS.muted};")
-            label.setContentsMargins(9, 8, 0, 0)
-            self._list.addItem(heading)
-            self._list.setItemWidget(heading, label)
+                self._add_thread(thread, f"project:{project_id}", nested=True)
+        # Without projects or pins the list is plain history; name it above the list so it does not read as projects.
+        sectioned = bool(self._projects) or bool(pinned)
+        self._list_heading.setVisible(bool(independent) and not sectioned)
+        if pinned:
+            self._add_heading(self.tr("Pinned"), "pinned")
+            for thread in pinned:
+                self._add_thread(thread, "pinned")
+        if independent and sectioned:
+            group = self.tr("No project") if self._projects else self.tr("Conversations")
+            self._add_heading(group, "independent")
         for thread in independent:
-            self._add_thread(thread)
+            self._add_thread(thread, "independent")
         if self._selected_thread_id is not None and not self._projects_active:
             self._select_item(self._selected_thread_id)
         scrollbar.setValue(scroll_position)
 
-    def _add_thread(self, summary: HistoryThreadSummary, *, nested: bool = False) -> None:
+    def _add_heading(self, text: str, section: str) -> None:
+        heading = QListWidgetItem()
+        heading.setFlags(Qt.ItemFlag.NoItemFlags)
+        heading.setData(Qt.ItemDataRole.AccessibleTextRole, text)
+        heading.setData(_SECTION_ROLE, section)
+        heading.setSizeHint(QSize(0, 34))
+        label = QLabel(text)
+        style_text(label, "caption")
+        label.setStyleSheet(f"color: {COLORS.muted};")
+        label.setContentsMargins(_ROW_INSET, 8, 0, 0)
+        self._list.addItem(heading)
+        self._list.setItemWidget(heading, label)
+
+    def _add_thread(
+        self, summary: HistoryThreadSummary, section: str, *, nested: bool = False,
+    ) -> None:
         title = summary.title or QCoreApplication.translate("MainWindow", "Untitled conversation")
         item = QListWidgetItem()
         item.setData(Qt.ItemDataRole.UserRole, summary.id)
+        item.setData(_SECTION_ROLE, section)
         item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
         item.setToolTip(title)
         self._list.addItem(item)
         row = _HistoryThreadRow(summary.id, title, self._list, nested=nested)
         item.setSizeHint(QSize(0, 32))
         self._list.setItemWidget(item, row)
+
+    def _drop_thread(self, thread_id: int, row: int) -> None:
+        """Place a dragged conversation where it was dropped, changing pin or project to match the section."""
+        if self._shutdown or thread_id not in self._threads:
+            return
+        section = self._section_at(row)
+        if section is None:
+            return
+        kind, _, key = section.partition(":")
+        project_id = int(key) if kind == "project" else None
+        siblings = [
+            key for index in range(self._list.count())
+            if (key := self._list.item(index).data(Qt.ItemDataRole.UserRole)) != thread_id
+            and isinstance(key, int) and self._list.item(index).data(_SECTION_ROLE) == section
+        ]
+        before = sum(
+            1 for index in range(min(row, self._list.count()))
+            if self._list.item(index).data(Qt.ItemDataRole.UserRole) in siblings
+        )
+        above = siblings[before - 1] if before > 0 else None
+        below = siblings[before] if before < len(siblings) else None
+        summary = self._threads[thread_id]
+        try:
+            if kind != "pinned" and summary.project_id != project_id:
+                if self._is_thread_running(thread_id):
+                    return
+                self._port.move_thread_to_project(thread_id, project_id)
+            if summary.pinned != (kind == "pinned"):
+                self._port.set_thread_pinned(thread_id, kind == "pinned")
+            self._port.reorder_thread(thread_id, above_id=above, below_id=below)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
+            show_message("warning", self, self.tr("Move conversation"), str(exc))
+        self.refresh()
+        if kind != "pinned" and summary.project_id != project_id:
+            self.thread_project_changed.emit(thread_id, project_id)
+
+    def _section_at(self, row: int) -> str | None:
+        """The section a drop lands in: the row above it decides, or the first row for a drop at the top."""
+        for index in (row - 1, row):
+            if 0 <= index < self._list.count():
+                section = self._list.item(index).data(_SECTION_ROLE)
+                if isinstance(section, str):
+                    return section
+        return None
 
     def _open_project_menu(self, project_id: int, position: QPoint) -> None:
         menu = QMenu(self)
@@ -387,42 +567,66 @@ class HistoryPanel(QFrame):
     def _open_context_menu(self, position: QPoint) -> None:
         if self._shutdown:
             return
-        item = self._list.itemAt(position)
-        thread_id = self._thread_id(item)
+        thread_id = self._thread_id(self._list.itemAt(position))
         if thread_id is None:
             return
+        menu, handlers = self._thread_menu(thread_id)
+        chosen = menu.exec(self._list.viewport().mapToGlobal(position))
+        menu.deleteLater()
+        handler = handlers.get(chosen) if chosen is not None else None
+        if handler is not None:
+            handler()
+
+    def _thread_menu(self, thread_id: int) -> tuple[QMenu, dict[QAction, Callable[[], None]]]:
         menu = QMenu(self)
         style_menu(menu, submenu_space=True)
+        handlers: dict[QAction, Callable[[], None]] = {}
+        pinned = self._threads[thread_id].pinned
+        pin = menu.addAction(self.tr("Unpin") if pinned else self.tr("Pin"))
+        handlers[pin] = lambda: self._set_pinned(thread_id, not pinned)
+        menu.addSeparator()
         rename = menu.addAction(QCoreApplication.translate("MainWindow", "Rename"))
+        handlers[rename] = lambda: self._rename(thread_id)
         generate = menu.addAction(QCoreApplication.translate("MainWindow", "Generate title..."))
+        handlers[generate] = lambda: self._title_generation.start(thread_id)
         source = self._threads[thread_id].project_id
-        destinations: dict[QAction, int | None] = {}
         other_projects = [(key, name) for key, name in self._projects.items() if key != source]
         running = self._is_thread_running(thread_id)
+        # Always offered: with no project yet, the submenu still creates one for this conversation.
+        move = menu.addMenu(self.tr("Move to project"))
+        style_menu(move)
+        move.menuAction().setEnabled(not running)
+        for project_id, name in other_projects:
+            action = move.addAction(icon("ph.folder-simple"), name.replace("&", "&&"))
+            handlers[action] = partial(self._move_thread, thread_id, project_id)
         if other_projects:
-            move = menu.addMenu(self.tr("Move to project"))
-            style_menu(move)
-            move.menuAction().setEnabled(not running)
-            for project_id, name in other_projects:
-                destinations[move.addAction(name.replace("&", "&&"))] = project_id
+            move.addSeparator()
+        create = move.addAction(plus_icon(), self.tr("Create project..."))
+        handlers[create] = lambda: self.create_project_for_thread_requested.emit(thread_id)
         if source is not None:
             remove = menu.addAction(self.tr("Remove from project"))
             remove.setEnabled(not running)
-            destinations[remove] = None
+            handlers[remove] = lambda: self._move_thread(thread_id, None)
         copy_id = menu.addAction(QCoreApplication.translate("MainWindow", "Copy thread ID"))
+        handlers[copy_id] = lambda: QApplication.clipboard().setText(str(thread_id))
+        menu.addSeparator()
         delete = menu.addAction(QCoreApplication.translate("MainWindow", "Delete"))
-        chosen = menu.exec(self._list.viewport().mapToGlobal(position))
-        menu.deleteLater()
-        if chosen is rename:
-            self._rename(thread_id)
-        elif chosen is generate:
-            self._title_generation.start(thread_id)
-        elif chosen is not None and chosen in destinations:
-            self._move_thread(thread_id, destinations[chosen])
-        elif chosen is copy_id:
-            QApplication.clipboard().setText(str(thread_id))
-        elif chosen is delete:
-            self._delete(thread_id)
+        handlers[delete] = lambda: self._delete(thread_id)
+        return menu, handlers
+
+    def move_thread(self, thread_id: int, project_id: int | None) -> None:
+        self._move_thread(thread_id, project_id)
+
+    def _set_pinned(self, thread_id: int, pinned: bool) -> None:
+        if self._shutdown or thread_id not in self._threads:
+            return
+        try:
+            self._port.set_thread_pinned(thread_id, pinned)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
+            show_message("warning", self, self.tr("Pin"), str(exc))
+            return
+        self.refresh()
 
     def _move_thread(self, thread_id: int, project_id: int | None) -> None:
         if self._shutdown or thread_id not in self._threads or self._is_thread_running(thread_id):

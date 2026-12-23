@@ -523,7 +523,8 @@ def test_moving_a_conversation_keeps_its_draft_and_prior_data(
     assert preview.item(0, 0).text() == "East"
 
     send_file("after-move")
-    assert [dataset.name for dataset in projects.overview(first.id).datasets] == ["after-move"]
+    # A project's data covers its conversations' tables, including those used before the move.
+    assert [dataset.name for dataset in projects.overview(first.id).datasets] == ["after-move", "before-move"]
     window.close()
 
     reopened = _build_connected_window(qtbot, storage=storage, tmp_path=tmp_path, llm_service=llm)

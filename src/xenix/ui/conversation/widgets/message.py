@@ -229,14 +229,18 @@ class ChatMessageBubble(QFrame):
         if actions:
             footer = QHBoxLayout()
             footer.setSpacing(2)
-            footer.addStretch(1)
+            # User actions sit under the right-aligned bubble; answer actions
+            # start where the answer text starts.
             if author == "You":
+                footer.addStretch(1)
                 self._edit_button = self._action_button("chat.message.edit", EDIT_OUTLINE_ICON)
                 self._edit_button.clicked.connect(self.edit_requested.emit)
                 footer.addWidget(self._edit_button)
             self._copy_button = self._action_button("chat.message.copy", "ph.copy")
             self._copy_button.clicked.connect(self.copy_requested.emit)
             footer.addWidget(self._copy_button)
+            if author != "You":
+                footer.addStretch(1)
             column.addLayout(footer)
             self._translate_actions()
 

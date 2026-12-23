@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
         self._chat_workspace.artifact_preview_requested.connect(self._inspect_artifact)
         self._history_panel.projects_requested.connect(self._show_projects)
         self._history_panel.create_project_requested.connect(self._project_page.create_project)
+        self._history_panel.create_project_for_thread_requested.connect(self._create_project_for_thread)
         self._history_panel.project_requested.connect(self._show_project)
         self._history_panel.project_analysis_requested.connect(self._chat_workspace.start_analysis)
         self._history_panel.threads_changed.connect(self._refresh_conversation_heading)
@@ -319,6 +320,13 @@ class MainWindow(QMainWindow):
     def _refresh_projects(self) -> None:
         self._project_names = {project.id: project.name for project in self._projects.list_projects()}
         self._history_panel.set_projects(self._project_names)
+
+    def _create_project_for_thread(self, thread_id: int) -> None:
+        project_id = self._project_page.ask_new_project()
+        if project_id is None:
+            return
+        self._refresh_projects()
+        self._history_panel.move_thread(thread_id, project_id)
 
     def _refresh_project_overview(self) -> None:
         if self._overview_project is not None:

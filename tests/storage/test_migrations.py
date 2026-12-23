@@ -19,6 +19,7 @@ from xenix.services.storage.migrations import (
     migrate_v24_to_v25,
     migrate_v25_to_v26,
     migrate_v26_to_v27,
+    migrate_v30_to_v31,
     run_migrations,
 )
 from xenix.services.storage.identity import reserve_ids
@@ -560,6 +561,30 @@ def test_supported_version_with_incomplete_source_shape_is_preserved(
         StorageBootstrapService().initialize(paths)
 
     assert sqlite_user_version(db_path) == version
+
+
+def test_v31_adds_unpinned_unranked_sidebar_order_to_existing_threads(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v30.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY, title VARCHAR, "
+                "project_id INTEGER, system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
+                "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_thread VALUES (7, 'Kept', NULL, 'Prompt', NULL, ?, ?)",
+                (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
+            )
+            connection.exec_driver_sql("PRAGMA user_version=30")
+
+        assert migrate_v30_to_v31(engine) == 31
+        with Session(engine) as session:
+            thread = session.get(ConversationThreadRow, 7)
+            assert thread is not None and thread.title == "Kept"
+            assert thread.pinned_at is None and thread.display_rank is None
+    finally:
+        engine.dispose()
 
 
 def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_path: Path) -> None:

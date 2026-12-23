@@ -315,6 +315,7 @@ def style_list(view: QListWidget, *, transient_scrollbar: bool = False, focus_it
 
 def style_menu(menu: QMenu, *, submenu_space: bool = False) -> None:
     right_padding = GEOMETRY.content_gap + (GEOMETRY.control_gap if submenu_space else 0)
+    chevron = package_resource_path("chevron-right.svg").as_posix()
     menu.setStyleSheet(f"""
         QMenu {{
             background: {COLORS.surface};
@@ -328,6 +329,8 @@ def style_menu(menu: QMenu, *, submenu_space: bool = False) -> None:
         }}
         QMenu::item:selected {{ background: {COLORS.selected}; }}
         QMenu::item:disabled {{ color: {COLORS.button_disabled_text}; }}
+        QMenu::separator {{ height: 1px; background: {COLORS.line}; margin: {GEOMETRY.micro_gap}px {GEOMETRY.control_gap}px; }}
+        QMenu::right-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; margin-right: {GEOMETRY.micro_gap}px; }}
     """)
 
 
