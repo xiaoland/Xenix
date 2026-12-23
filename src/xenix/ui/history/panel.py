@@ -264,9 +264,7 @@ class HistoryPanel(QFrame):
         self._project_header = project_header
         self._projects_button = QPushButton(project_header)
         self._projects_button.setCheckable(True)
-        self._projects_button.setFixedHeight(GEOMETRY.control_height)
-        self._projects_button.setIcon(icon("ph.folders"))
-        style_button(self._projects_button, "row", align_left=True)
+        self._style_projects_heading()
         self._projects_button.clicked.connect(self.projects_requested)
         self._add_project = _ProjectHoverAction(plus_icon(), project_header)
         self._add_project.clicked.connect(self.create_project_requested)
@@ -314,6 +312,26 @@ class HistoryPanel(QFrame):
         self.setMaximumWidth(GEOMETRY.sidebar_max_width)
         self.retranslate_ui()
 
+
+    def _style_projects_heading(self) -> None:
+        # "Projects" reads as the first list heading, level with "Pinned" and "No project";
+        # it still opens the overview, and hovering it reveals the new-project action.
+        button = self._projects_button
+        style_button(button, "row", align_left=True, interaction_fill=False)
+        style_text(button, "caption")
+        button.setMinimumHeight(0)
+        button.setFixedHeight(28)
+        button.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {COLORS.muted};
+                border: 1px solid transparent;
+                border-radius: {GEOMETRY.control_radius}px;
+                padding: 6px 4px 0 {_ROW_INSET + 4}px;
+                text-align: left;
+            }}
+            QPushButton:hover, QPushButton:checked {{ color: {COLORS.ink}; }}
+        """)
 
     @property
     def new_button(self) -> QPushButton:

@@ -102,8 +102,9 @@ def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> No
     assert panel._list.item(1).data(Qt.ItemDataRole.UserRole) == 102
     heading = panel._list.itemWidget(panel._list.item(2))
     assert isinstance(heading, QLabel) and heading.text() == "No project"
-    # Group headings read as subordinate labels under the navigation rows.
-    assert heading.font().pointSizeF() < panel._projects_button.font().pointSizeF()
+    # "Projects" is the first list heading: same type as "No project", and no navigation icon.
+    assert heading.font().pointSizeF() == panel._projects_button.font().pointSizeF()
+    assert panel._projects_button.icon().isNull()
 
     create_project = find_control(panel, "workbench.navigation.create-project", QPushButton)
     project_row = panel._list.itemWidget(panel._list.item(0))
