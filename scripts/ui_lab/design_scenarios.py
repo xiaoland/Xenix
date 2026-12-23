@@ -64,7 +64,7 @@ def build_design_foundations(_context: ScenarioContext) -> ScenarioHandle:
     swatches = QHBoxLayout()
     swatches.setSpacing(GEOMETRY.content_gap)
     for text, value in (
-        ("Logo 灰", COLORS.brand_mark),
+        ("Logo 橙", COLORS.brand_orange),
         ("炭黑", COLORS.ink),
         ("主操作", COLORS.action),
         ("工作区", COLORS.canvas),

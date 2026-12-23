@@ -181,14 +181,15 @@ class HistoryPanel(QFrame):
         self._top_row.addWidget(self._new_button, 1)
         layout.addLayout(self._top_row)
         layout.addSpacing(GEOMETRY.control_gap)
+        self._navigation_end = layout.count()
+        layout.addSpacing(GEOMETRY.control_gap)
         project_controls = QHBoxLayout(project_header)
         project_controls.setContentsMargins(0, 0, 0, 0)
         project_controls.setSpacing(0)
         project_controls.addWidget(self._projects_button, 1)
         project_controls.addWidget(self._add_project)
+        # Projects head the conversation list: their groups are the first rows beneath it.
         layout.addWidget(project_header)
-        self._navigation_end = layout.count()
-        layout.addSpacing(GEOMETRY.control_gap)
         layout.addWidget(self._list_heading)
         layout.addWidget(self._list, 1)
         self.setMinimumWidth(GEOMETRY.sidebar_min_width)
@@ -203,7 +204,7 @@ class HistoryPanel(QFrame):
     def install_navigation(
         self, *, search: QWidget, destinations: tuple[QWidget, ...], footer: tuple[QWidget, ...],
     ) -> None:
-        """Place window-level actions: search beside 'new', destinations under Projects, settings last."""
+        """Place window-level actions: search beside 'new', destinations above the project-led list, settings last."""
         layout = self.layout()
         assert isinstance(layout, QVBoxLayout)
         self._top_row.addWidget(search)
@@ -307,7 +308,7 @@ class HistoryPanel(QFrame):
             label = QLabel(group)
             style_text(label, "caption")
             label.setStyleSheet(f"color: {COLORS.muted};")
-            label.setContentsMargins(1, 8, 0, 0)
+            label.setContentsMargins(9, 8, 0, 0)
             self._list.addItem(heading)
             self._list.setItemWidget(heading, label)
         for thread in independent:

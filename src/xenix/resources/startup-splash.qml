@@ -123,9 +123,9 @@ Rectangle {
                 height: 2
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "#00d4d4d8" }
-                    GradientStop { position: 0.5; color: "#d4d4d8" }
-                    GradientStop { position: 1.0; color: "#00d4d4d8" }
+                    GradientStop { position: 0.0; color: "#00ed6609" }
+                    GradientStop { position: 0.5; color: "#ed6609" }
+                    GradientStop { position: 1.0; color: "#00ed6609" }
                 }
             }
 

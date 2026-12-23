@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class _Colors:
-    brand_mark: str = "#9A9AA2"
+    brand_orange: str = "#ED6609"
     ink: str = "#18181B"
     muted: str = "#56565F"
     canvas: str = "#FFFFFF"
