@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import motion
-from ...design import COLORS, GEOMETRY, style_button, style_panel, style_text
+from ...design import COLORS, GEOMETRY, rich_text_style_sheet, style_button, style_panel, style_text
 from ...icons import EDIT_OUTLINE_ICON, icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify
@@ -32,9 +32,7 @@ USER_MESSAGE_DOCUMENT_STYLE_SHEET = f"""
 body, p, li, pre, code, table, thead, tbody, tr, td, th {{
     color: {COLORS.ink};
 }}
-a {{
-    color: {COLORS.link};
-}}
+{rich_text_style_sheet()}
 """.strip()
 
 
@@ -211,7 +209,7 @@ class ChatMessageBubble(QFrame):
             browser.setOpenLinks(False)
             browser.setOpenExternalLinks(False)
             browser.setFrameShape(QFrame.NoFrame)
-            browser.document().setDefaultStyleSheet(f"a {{ color: {COLORS.link}; }}")
+            browser.document().setDefaultStyleSheet(rich_text_style_sheet())
             browser.anchorClicked.connect(self._handle_link_activated)
             browser.setHtml(self._render_blocks(blocks))
             card_layout.addWidget(browser)

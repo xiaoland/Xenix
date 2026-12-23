@@ -88,7 +88,8 @@ def test_disabled_motion_and_editor_focus_outline_follow_the_surface(qtbot):
     host.resize(630, 250)
     frame = composer._composer
     qtbot.waitUntil(lambda: composer.editor.height() > 45)
-    assert _pixel(frame, 35, frame.height() - 1) == QColor(COLORS.focus)
+    # The composer's focus edge is the neutral field baseline; the blue ring is reserved for keyboard focus.
+    assert _pixel(frame, 35, frame.height() - 1) == QColor(COLORS.control_border)
     assert composer.editor.hasFocus()
     bar.setValue(12)
     assert bar.graphicsEffect().opacity() == 1.0

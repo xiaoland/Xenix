@@ -40,7 +40,7 @@ WINDOWS_UI_FAMILY = "Segoe UI"
 WINDOWS_CJK_FAMILY = "Microsoft YaHei UI"
 
 TextRole = Literal["title", "heading", "body", "caption"]
-ButtonRole = Literal["primary", "secondary", "quiet", "destructive", "navigation", "field"]
+ButtonRole = Literal["primary", "secondary", "quiet", "destructive", "navigation", "field", "row"]
 StatusTone = Literal["neutral", "info", "success", "warning", "error"]
 PanelTone = Literal["surface", "subtle", "info", "warning", "error"]
 
@@ -90,6 +90,10 @@ _BUTTONS = {
         COLORS.chrome, COLORS.ink, COLORS.button_neutral_hover,
         COLORS.selected, COLORS.focus, COLORS.control_border,
     ),
+    # Sidebar destinations read as list rows: ink text, no resting fill, the list selection color when active.
+    "row": _ButtonColors(
+        "transparent", COLORS.ink, COLORS.button_neutral_hover, COLORS.selected, COLORS.focus,
+    ),
     "field": _ButtonColors(
         COLORS.surface, COLORS.ink, COLORS.subtle, COLORS.button_neutral_hover,
         COLORS.focus, COLORS.control_stroke,
@@ -105,6 +109,27 @@ def _text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = Non
     font.setPointSizeF(points * 96 / 72 if sys.platform == "darwin" else points)
     font.setWeight(default_weight if weight is None else weight)
     return font
+
+
+def rich_text_style_sheet() -> str:
+    """Document CSS that keeps Markdown headings below window titles and rules quiet.
+
+    Qt's HTML importer ignores numeric font sizes on headings and only honours the keyword scale
+    (medium is 1x, large 1.2x, x-large 1.5x the body size).
+    """
+    mono = "Cascadia Mono, Consolas, Menlo, monospace"
+    return f"""
+a {{ color: {COLORS.link}; }}
+h1 {{ font-size: large; font-weight: 600; margin-top: 18px; margin-bottom: 6px; }}
+h2 {{ font-size: large; font-weight: 600; margin-top: 16px; margin-bottom: 6px; }}
+h3, h4, h5, h6 {{ font-size: medium; font-weight: 600; margin-top: 12px; margin-bottom: 4px; }}
+p {{ margin-top: 0px; margin-bottom: 8px; }}
+li {{ margin-bottom: 2px; }}
+hr {{ height: 1px; background-color: {COLORS.line}; border-width: 0px; margin-top: 8px; margin-bottom: 8px; }}
+code {{ font-family: {mono}; font-size: 12px; background-color: {COLORS.subtle}; }}
+pre {{ font-family: {mono}; font-size: 12px; background-color: {COLORS.subtle}; padding: 8px; }}
+th {{ background-color: {COLORS.subtle}; font-weight: 600; }}
+""".strip()
 
 
 def configure_application_font(app: QApplication) -> None:

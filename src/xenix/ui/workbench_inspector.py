@@ -20,7 +20,7 @@ from ..services.audit_contracts import AuditReference, CatalogScope, ProjectScop
 from ..services.audit_service import AuditQueryService
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
-from .motion import PageStack, TabIndicator
+from .motion import KeyboardFocusProperty, PageStack, TabIndicator
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_scrollbar, style_table, style_text
 from .icons import icon
 from .job_center import JobCenterView
@@ -100,8 +100,11 @@ class WorkbenchInspector(QWidget):
                 border-radius: {GEOMETRY.control_radius}px; }}
             QTabBar::tab:selected {{ font-weight: 600; }}
             QTabBar::tab:hover {{ background: {COLORS.button_neutral_hover}; }}
-            QTabBar::tab:focus {{ border-color: {COLORS.focus}; }}
+            QTabBar[keyboardFocus="true"]::tab:focus {{ border-color: {COLORS.focus}; }}
         """)
+        # Mouse clicks select a tab without leaving a focus frame; Tab still reaches it.
+        self._tabs.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        KeyboardFocusProperty(self._tabs)
         TabIndicator(self._tabs, COLORS.action)
         identify(self._tabs, "workbench.inspector.tabs")
         self._close = QToolButton(self)

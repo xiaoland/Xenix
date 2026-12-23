@@ -308,7 +308,7 @@
 <context>
     <name>CatalogRows</name>
     <message>
-        <location filename="../ui/motion.py" line="288"/>
+        <location filename="../ui/motion.py" line="321"/>
         <source>Filtering…</source>
         <translation>Filtering…</translation>
     </message>
@@ -328,7 +328,7 @@
     </message>
     <message>
         <location filename="../ui/conversation/composer.py" line="213"/>
-        <location filename="../ui/workbench_inspector.py" line="168"/>
+        <location filename="../ui/workbench_inspector.py" line="171"/>
         <source>Select registered data</source>
         <translation>Select registered data</translation>
     </message>
@@ -415,38 +415,38 @@
 <context>
     <name>ChatMessageBubble</name>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="345"/>
+        <location filename="../ui/conversation/widgets/message.py" line="343"/>
         <source>Building interactive answer…</source>
         <translation>Building interactive answer…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="279"/>
+        <location filename="../ui/conversation/widgets/message.py" line="277"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="285"/>
-        <location filename="../ui/conversation/widgets/message.py" line="286"/>
+        <location filename="../ui/conversation/widgets/message.py" line="283"/>
+        <location filename="../ui/conversation/widgets/message.py" line="284"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="286"/>
+        <location filename="../ui/conversation/widgets/message.py" line="284"/>
         <source>Copied</source>
         <translation>Copied</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="300"/>
+        <location filename="../ui/conversation/widgets/message.py" line="298"/>
         <source>You</source>
         <translation>You</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="302"/>
+        <location filename="../ui/conversation/widgets/message.py" line="300"/>
         <source>Tool</source>
         <translation>Tool</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="304"/>
+        <location filename="../ui/conversation/widgets/message.py" line="302"/>
         <source>System</source>
         <translation>System</translation>
     </message>
@@ -523,37 +523,37 @@
 <context>
     <name>ConnectionRetryItem</name>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="258"/>
+        <location filename="../ui/conversation/widgets/items.py" line="260"/>
         <source>Connecting ({attempt}/{max})</source>
         <translation>Connecting ({attempt}/{max})</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="269"/>
+        <location filename="../ui/conversation/widgets/items.py" line="271"/>
         <source>Hide details</source>
         <translation>Hide details</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="269"/>
+        <location filename="../ui/conversation/widgets/items.py" line="271"/>
         <source>Show details</source>
         <translation>Show details</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="298"/>
+        <location filename="../ui/conversation/widgets/items.py" line="300"/>
         <source>LLM connection retry</source>
         <translation>LLM connection retry</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="305"/>
+        <location filename="../ui/conversation/widgets/items.py" line="307"/>
         <source>Attempt {attempt}/{max}</source>
         <translation>Attempt {attempt}/{max}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="311"/>
+        <location filename="../ui/conversation/widgets/items.py" line="313"/>
         <source>Attempt</source>
         <translation>Attempt</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="315"/>
+        <location filename="../ui/conversation/widgets/items.py" line="317"/>
         <source>Error code: `{code}`</source>
         <translation>Error code: `{code}`</translation>
     </message>
@@ -1652,13 +1652,17 @@
         <translation>New analysis in %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="300"/>
+        <location filename="../ui/history/panel.py" line="271"/>
+        <source>Conversations</source>
+        <translation>Conversations</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="302"/>
         <source>Open project</source>
         <translation>Open project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="272"/>
-        <location filename="../ui/history/panel.py" line="274"/>
+        <location filename="../ui/history/panel.py" line="271"/>
         <source>No project</source>
         <translation>No project</translation>
     </message>
@@ -1671,17 +1675,17 @@
         <translation type="vanished">Expand %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="368"/>
+        <location filename="../ui/history/panel.py" line="370"/>
         <source>Move to project</source>
         <translation>Move to project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="374"/>
+        <location filename="../ui/history/panel.py" line="376"/>
         <source>Remove from project</source>
         <translation>Remove from project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="399"/>
+        <location filename="../ui/history/panel.py" line="401"/>
         <source>Move conversation</source>
         <translation>Move conversation</translation>
     </message>
@@ -1689,7 +1693,7 @@
 <context>
     <name>JobCenterView</name>
     <message>
-        <location filename="../ui/job_center.py" line="231"/>
+        <location filename="../ui/job_center.py" line="236"/>
         <source>Jobs could not be loaded.</source>
         <translation>Jobs could not be loaded.</translation>
     </message>
@@ -1702,7 +1706,7 @@
         <translation type="vanished">Source not recorded</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="263"/>
+        <location filename="../ui/job_center.py" line="268"/>
         <source>%1 jobs, %2 active, %3 failed</source>
         <translation>%1 jobs, %2 active, %3 failed</translation>
     </message>
@@ -1711,7 +1715,7 @@
         <translation type="vanished">This task has no available source conversation.</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="40"/>
+        <location filename="../ui/job_presentation.py" line="70"/>
         <source>Reference: %1
 Domain: %2
 Type: %3
@@ -1728,7 +1732,7 @@ Phase: %6
 Updated: %7</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="54"/>
+        <location filename="../ui/job_presentation.py" line="84"/>
         <source>
 Error: %1</source>
         <translation>
@@ -1739,12 +1743,12 @@ Error: %1</translation>
         <translation type="vanished">Job Details</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="270"/>
+        <location filename="../ui/job_center.py" line="275"/>
         <source>No matching tasks.</source>
         <translation>No matching tasks.</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="270"/>
+        <location filename="../ui/job_center.py" line="275"/>
         <source>No background tasks yet.</source>
         <translation>No background tasks yet.</translation>
     </message>
@@ -1753,128 +1757,128 @@ Error: %1</translation>
         <translation type="vanished">Retry affected imports</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="296"/>
+        <location filename="../ui/job_center.py" line="301"/>
         <source>Retry</source>
         <translation>Retry</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="296"/>
+        <location filename="../ui/job_center.py" line="301"/>
         <source>Retry OCR preparation</source>
         <translation>Retry OCR preparation</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="299"/>
+        <location filename="../ui/job_center.py" line="304"/>
         <source>Cancel OCR preparation</source>
         <translation>Cancel OCR preparation</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="56"/>
+        <location filename="../ui/job_presentation.py" line="86"/>
         <source>
 Started: {time}</source>
         <translation>
 Started: {time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="58"/>
+        <location filename="../ui/job_presentation.py" line="88"/>
         <source>
 Finished: {time}</source>
         <translation>
 Finished: {time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="410"/>
+        <location filename="../ui/job_center.py" line="415"/>
         <source>Task logs could not be loaded.</source>
         <translation>Task logs could not be loaded.</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="442"/>
-        <location filename="../ui/job_presentation.py" line="11"/>
+        <location filename="../ui/job_center.py" line="447"/>
+        <location filename="../ui/job_presentation.py" line="41"/>
         <source>Knowledge</source>
         <translation>Knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="443"/>
-        <location filename="../ui/job_presentation.py" line="12"/>
+        <location filename="../ui/job_center.py" line="448"/>
+        <location filename="../ui/job_presentation.py" line="42"/>
         <source>Machine learning</source>
         <translation>Machine learning</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="18"/>
+        <location filename="../ui/job_presentation.py" line="48"/>
         <source>Queued</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="19"/>
+        <location filename="../ui/job_presentation.py" line="49"/>
         <source>Running</source>
         <translation>Running</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="20"/>
+        <location filename="../ui/job_presentation.py" line="50"/>
         <source>Succeeded</source>
         <translation>Succeeded</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="21"/>
+        <location filename="../ui/job_presentation.py" line="51"/>
         <source>Failed</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="22"/>
+        <location filename="../ui/job_presentation.py" line="52"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="28"/>
+        <location filename="../ui/job_presentation.py" line="58"/>
         <source>Import</source>
         <translation>Import</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="29"/>
+        <location filename="../ui/job_presentation.py" line="59"/>
         <source>Prepare OCR</source>
         <translation>Prepare OCR</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="30"/>
+        <location filename="../ui/job_presentation.py" line="60"/>
         <source>Content preparation</source>
         <translation>Content preparation</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="31"/>
+        <location filename="../ui/job_presentation.py" line="61"/>
         <source>Index build</source>
         <translation>Index build</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="32"/>
+        <location filename="../ui/job_presentation.py" line="62"/>
         <source>Model training</source>
         <translation>Model training</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="33"/>
+        <location filename="../ui/job_presentation.py" line="63"/>
         <source>Parameter tuning</source>
         <translation>Parameter tuning</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="34"/>
+        <location filename="../ui/job_presentation.py" line="64"/>
         <source>Evaluation</source>
         <translation>Evaluation</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="35"/>
+        <location filename="../ui/job_presentation.py" line="65"/>
         <source>Apply model</source>
         <translation>Apply model</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="453"/>
+        <location filename="../ui/job_center.py" line="458"/>
         <source>View results</source>
         <translation>View results</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="456"/>
+        <location filename="../ui/job_center.py" line="461"/>
         <source>Task list</source>
         <translation>Task list</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="462"/>
+        <location filename="../ui/job_center.py" line="467"/>
         <source>Application tasks</source>
         <translation>Application tasks</translation>
     </message>
@@ -1891,7 +1895,7 @@ Finished: {time}</translation>
         <translation type="vanished">Background tasks</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="452"/>
+        <location filename="../ui/job_center.py" line="457"/>
         <source>Search background tasks</source>
         <translation>Search background tasks</translation>
     </message>
@@ -1900,12 +1904,12 @@ Finished: {time}</translation>
         <translation type="vanished">Jobs</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="441"/>
+        <location filename="../ui/job_center.py" line="446"/>
         <source>All services</source>
         <translation>All services</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="445"/>
+        <location filename="../ui/job_center.py" line="450"/>
         <source>All statuses</source>
         <translation>All statuses</translation>
     </message>
@@ -1950,13 +1954,13 @@ Finished: {time}</translation>
         <translation type="vanished">Details</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="299"/>
-        <location filename="../ui/job_center.py" line="454"/>
+        <location filename="../ui/job_center.py" line="304"/>
+        <location filename="../ui/job_center.py" line="459"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="455"/>
+        <location filename="../ui/job_center.py" line="460"/>
         <source>Refresh</source>
         <translation>Refresh</translation>
     </message>
@@ -1965,7 +1969,7 @@ Finished: {time}</translation>
         <translation type="vanished">Close</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="457"/>
+        <location filename="../ui/job_center.py" line="462"/>
         <source>Load more</source>
         <translation>Load more</translation>
     </message>
@@ -3033,7 +3037,8 @@ Trigger: %2</translation>
         <translation type="vanished">New analysis</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="533"/>
+        <location filename="../ui/main_window.py" line="534"/>
+        <location filename="../ui/main_window.py" line="536"/>
         <source>Find analyses</source>
         <translation>Find analyses</translation>
     </message>
@@ -3046,7 +3051,7 @@ Trigger: %2</translation>
         <translation type="vanished">Xenix Native</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="530"/>
+        <location filename="../ui/main_window.py" line="532"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
@@ -3055,22 +3060,22 @@ Trigger: %2</translation>
         <translation type="vanished">Account</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="534"/>
+        <location filename="../ui/main_window.py" line="537"/>
         <source>Data and results</source>
         <translation>Data and results</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="535"/>
+        <location filename="../ui/main_window.py" line="538"/>
         <source>Resize sidebar</source>
         <translation>Resize sidebar</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="537"/>
+        <location filename="../ui/main_window.py" line="540"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="539"/>
+        <location filename="../ui/main_window.py" line="542"/>
         <source>Knowledge</source>
         <translation>Knowledge</translation>
     </message>
@@ -3143,33 +3148,33 @@ Trigger: %2</translation>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="361"/>
+        <location filename="../ui/history/panel.py" line="363"/>
         <source>Rename</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="362"/>
+        <location filename="../ui/history/panel.py" line="364"/>
         <source>Generate title...</source>
         <translation>Generate title...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="377"/>
+        <location filename="../ui/history/panel.py" line="379"/>
         <source>Copy thread ID</source>
         <translation>Copy thread ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="378"/>
+        <location filename="../ui/history/panel.py" line="380"/>
         <source>Delete</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="411"/>
-        <location filename="../ui/history/panel.py" line="424"/>
+        <location filename="../ui/history/panel.py" line="413"/>
+        <location filename="../ui/history/panel.py" line="426"/>
         <source>Rename Thread</source>
         <translation>Rename Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="412"/>
+        <location filename="../ui/history/panel.py" line="414"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>Thread name</translation>
@@ -3199,33 +3204,33 @@ Trigger: %2</translation>
         <translation>Apply Generated Title</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="287"/>
-        <location filename="../ui/history/panel.py" line="413"/>
-        <location filename="../ui/history/panel.py" line="442"/>
-        <location filename="../ui/main_window.py" line="368"/>
-        <location filename="../ui/main_window.py" line="461"/>
+        <location filename="../ui/history/panel.py" line="289"/>
+        <location filename="../ui/history/panel.py" line="415"/>
+        <location filename="../ui/history/panel.py" line="444"/>
+        <location filename="../ui/main_window.py" line="370"/>
+        <location filename="../ui/main_window.py" line="463"/>
         <source>Untitled conversation</source>
         <translation>Untitled conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="438"/>
-        <location filename="../ui/history/panel.py" line="446"/>
-        <location filename="../ui/history/panel.py" line="460"/>
+        <location filename="../ui/history/panel.py" line="440"/>
+        <location filename="../ui/history/panel.py" line="448"/>
+        <location filename="../ui/history/panel.py" line="462"/>
         <source>Delete Thread</source>
         <translation>Delete Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="439"/>
+        <location filename="../ui/history/panel.py" line="441"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>Stop the current run before deleting this thread.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="447"/>
+        <location filename="../ui/history/panel.py" line="449"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>Delete &quot;{title}&quot;? This action cannot be undone.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="327"/>
+        <location filename="../ui/history/panel.py" line="329"/>
         <source>Projects</source>
         <translation>Projects</translation>
     </message>
@@ -3234,7 +3239,7 @@ Trigger: %2</translation>
         <translation type="vanished">Recent conversations</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="366"/>
+        <location filename="../ui/main_window.py" line="368"/>
         <source>Back to project %1</source>
         <translation>Back to project %1</translation>
     </message>
@@ -3372,7 +3377,7 @@ Trigger: %2</translation>
         <translation>Untitled conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="331"/>
+        <location filename="../ui/history/panel.py" line="333"/>
         <location filename="../ui/project_workspace.py" line="203"/>
         <location filename="../ui/project_workspace.py" line="209"/>
         <location filename="../ui/project_workspace.py" line="223"/>
@@ -3400,7 +3405,7 @@ Trigger: %2</translation>
         <translation>All projects</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="328"/>
+        <location filename="../ui/history/panel.py" line="330"/>
         <location filename="../ui/project_workspace.py" line="225"/>
         <source>New analysis</source>
         <translation>New analysis</translation>
@@ -3464,12 +3469,12 @@ Trigger: %2</translation>
         <translation type="vanished">This conversation has no outputs yet, or no outputs match these filters.</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="351"/>
+        <location filename="../ui/results_view.py" line="352"/>
         <source>Loading recorded evidence…</source>
         <translation>Loading recorded evidence…</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="359"/>
+        <location filename="../ui/results_view.py" line="360"/>
         <source>Evidence could not be loaded. Retry with Refresh.</source>
         <translation>Evidence could not be loaded. Retry with Refresh.</translation>
     </message>
@@ -3600,7 +3605,7 @@ Trigger: %2</translation>
         <translation type="vanished">Current conversation</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="309"/>
+        <location filename="../ui/result_detail_page.py" line="350"/>
         <source>Source conversation unavailable</source>
         <translation>Source conversation unavailable</translation>
     </message>
@@ -3620,42 +3625,42 @@ Trigger: %2</translation>
         <translation type="vanished">No audit records yet.</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="190"/>
+        <location filename="../ui/results_view.py" line="191"/>
         <source>This result is unavailable.</source>
         <translation>This result is unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="221"/>
+        <location filename="../ui/results_view.py" line="222"/>
         <source>Back to result</source>
         <translation>Back to result</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="223"/>
+        <location filename="../ui/results_view.py" line="224"/>
         <source>Task results</source>
         <translation>Task results</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="225"/>
+        <location filename="../ui/results_view.py" line="226"/>
         <source>All results</source>
         <translation>All results</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="267"/>
+        <location filename="../ui/results_view.py" line="268"/>
         <source>Open a conversation to see its results.</source>
         <translation>Open a conversation to see its results.</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="275"/>
+        <location filename="../ui/results_view.py" line="276"/>
         <source>Loading results…</source>
         <translation>Loading results…</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="284"/>
+        <location filename="../ui/results_view.py" line="285"/>
         <source>Results could not be loaded. Retry with Refresh.</source>
         <translation>Results could not be loaded. Retry with Refresh.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/results_view.py" line="297"/>
+        <location filename="../ui/results_view.py" line="298"/>
         <source>Showing %n result(s)</source>
         <translation>
             <numerusform>Showing %n result</numerusform>
@@ -3663,69 +3668,68 @@ Trigger: %2</translation>
         </translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="299"/>
+        <location filename="../ui/results_view.py" line="300"/>
         <source>No matching results</source>
         <translation>No matching results</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="301"/>
+        <location filename="../ui/results_view.py" line="302"/>
         <source>No referenced results in this conversation.</source>
         <translation>No referenced results in this conversation.</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="303"/>
+        <location filename="../ui/results_view.py" line="304"/>
         <source>No results yet.</source>
         <translation>No results yet.</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="365"/>
+        <location filename="../ui/results_view.py" line="366"/>
         <source>No recorded evidence is available for this result.</source>
         <translation>No recorded evidence is available for this result.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="206"/>
+        <location filename="../ui/result_detail_page.py" line="241"/>
         <source>Waiting for task results; no interpretation yet.</source>
         <translation>Waiting for task results; no interpretation yet.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="210"/>
+        <location filename="../ui/result_detail_page.py" line="245"/>
         <source>Output available; the Agent has not interpreted it yet.</source>
         <translation>Output available; the Agent has not interpreted it yet.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="212"/>
+        <location filename="../ui/result_detail_page.py" line="247"/>
         <source>No Agent explanation was saved for this output.</source>
         <translation>No Agent explanation was saved for this output.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="214"/>
+        <location filename="../ui/result_detail_page.py" line="249"/>
         <source>Queued</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="215"/>
+        <location filename="../ui/result_detail_page.py" line="250"/>
         <source>Running</source>
         <translation>Running</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="216"/>
+        <location filename="../ui/result_detail_page.py" line="251"/>
         <source>Succeeded</source>
         <translation>Succeeded</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="217"/>
+        <location filename="../ui/result_detail_page.py" line="252"/>
         <source>Failed</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="218"/>
+        <location filename="../ui/result_detail_page.py" line="253"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="220"/>
         <source>Task: {status}</source>
-        <translation>Task: {status}</translation>
+        <translation type="vanished">Task: {status}</translation>
     </message>
     <message>
         <location filename="../ui/result_detail_text.py" line="19"/>
@@ -3779,63 +3783,63 @@ Trigger: %2</translation>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="295"/>
+        <location filename="../ui/result_detail_page.py" line="335"/>
         <source>File unavailable</source>
         <translation>File unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="296"/>
+        <location filename="../ui/result_detail_page.py" line="336"/>
         <source>Open original</source>
         <translation>Open original</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="398"/>
+        <location filename="../ui/results_view.py" line="399"/>
         <source>Dataset</source>
         <translation>Dataset</translation>
     </message>
     <message>
         <location filename="../ui/result_detail_text.py" line="49"/>
-        <location filename="../ui/results_view.py" line="399"/>
+        <location filename="../ui/results_view.py" line="400"/>
         <source>Model</source>
         <translation>Model</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="400"/>
+        <location filename="../ui/results_view.py" line="401"/>
         <source>Chart</source>
         <translation>Chart</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="401"/>
+        <location filename="../ui/results_view.py" line="402"/>
         <source>Report</source>
         <translation>Report</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="402"/>
+        <location filename="../ui/results_view.py" line="403"/>
         <source>Application result</source>
         <translation>Application result</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="403"/>
+        <location filename="../ui/results_view.py" line="404"/>
         <source>Other output</source>
         <translation>Other output</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="410"/>
+        <location filename="../ui/results_view.py" line="411"/>
         <source>All types</source>
         <translation>All types</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="418"/>
+        <location filename="../ui/results_view.py" line="419"/>
         <source>Referenced</source>
         <translation>Referenced</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="420"/>
+        <location filename="../ui/results_view.py" line="421"/>
         <source>Search results</source>
         <translation>Search results</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="165"/>
+        <location filename="../ui/result_detail_page.py" line="198"/>
         <source>Sources and evidence</source>
         <translation>Sources and evidence</translation>
     </message>
@@ -3848,7 +3852,7 @@ Trigger: %2</translation>
         <translation type="vanished">All output types</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="417"/>
+        <location filename="../ui/results_view.py" line="418"/>
         <source>Generated here</source>
         <translation>Generated here</translation>
     </message>
@@ -3857,12 +3861,12 @@ Trigger: %2</translation>
         <translation type="vanished">Search outputs</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="422"/>
+        <location filename="../ui/results_view.py" line="423"/>
         <source>Refresh</source>
         <translation>Refresh</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="423"/>
+        <location filename="../ui/results_view.py" line="424"/>
         <source>Load more</source>
         <translation>Load more</translation>
     </message>
@@ -3875,7 +3879,7 @@ Trigger: %2</translation>
         <translation type="vanished">Back to output</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="424"/>
+        <location filename="../ui/results_view.py" line="425"/>
         <source>Clear task filter</source>
         <translation>Clear task filter</translation>
     </message>
@@ -3909,17 +3913,17 @@ Trigger: %2</translation>
         <translation type="vanished">Open a conversation to see its audit records.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="166"/>
+        <location filename="../ui/result_detail_page.py" line="199"/>
         <source>Original records and history</source>
         <translation>Original records and history</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="167"/>
+        <location filename="../ui/result_detail_page.py" line="200"/>
         <source>View in Data</source>
         <translation>View in Data</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="168"/>
+        <location filename="../ui/result_detail_page.py" line="201"/>
         <source>View background task</source>
         <translation>View background task</translation>
     </message>
@@ -5131,12 +5135,12 @@ Text vectors: %2</translation>
         <translation type="vanished">Open tool call details</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="159"/>
+        <location filename="../ui/conversation/widgets/items.py" line="160"/>
         <source>Hide result</source>
         <translation>Hide result</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="159"/>
+        <location filename="../ui/conversation/widgets/items.py" line="160"/>
         <source>Show result</source>
         <translation>Show result</translation>
     </message>
@@ -5191,12 +5195,12 @@ Text vectors: %2</translation>
 <context>
     <name>WorkbenchInspector</name>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="159"/>
+        <location filename="../ui/workbench_inspector.py" line="162"/>
         <source>Results</source>
         <translation>Results</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="160"/>
+        <location filename="../ui/workbench_inspector.py" line="163"/>
         <source>Data</source>
         <translation>Data</translation>
     </message>
@@ -5205,15 +5209,15 @@ Text vectors: %2</translation>
         <translation type="vanished">Audit</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="540"/>
-        <location filename="../ui/workbench_inspector.py" line="161"/>
+        <location filename="../ui/main_window.py" line="543"/>
+        <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Tasks</source>
         <translation>Tasks</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="541"/>
-        <location filename="../ui/workbench_inspector.py" line="162"/>
-        <location filename="../ui/workbench_inspector.py" line="170"/>
+        <location filename="../ui/main_window.py" line="545"/>
+        <location filename="../ui/workbench_inspector.py" line="165"/>
+        <location filename="../ui/workbench_inspector.py" line="173"/>
         <source>Background tasks</source>
         <translation>Background tasks</translation>
     </message>
@@ -5250,48 +5254,48 @@ Text vectors: %2</translation>
         <translation type="vanished">Open Audit Center</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="171"/>
+        <location filename="../ui/workbench_inspector.py" line="174"/>
         <source>Close panel</source>
         <translation>Close panel</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="347"/>
+        <location filename="../ui/workbench_inspector.py" line="350"/>
         <source>Preview unavailable. Open the original to view it.</source>
         <translation>Preview unavailable. Open the original to view it.</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="359"/>
+        <location filename="../ui/workbench_inspector.py" line="362"/>
         <source>No data yet. Attach a CSV or Excel file to an analysis.</source>
         <translation>No data yet. Attach a CSV or Excel file to an analysis.</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="375"/>
+        <location filename="../ui/workbench_inspector.py" line="378"/>
         <source>Back to result</source>
         <translation>Back to result</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="379"/>
+        <location filename="../ui/workbench_inspector.py" line="382"/>
         <source>All data</source>
         <translation>All data</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="383"/>
-        <location filename="../ui/workbench_inspector.py" line="407"/>
+        <location filename="../ui/workbench_inspector.py" line="386"/>
+        <location filename="../ui/workbench_inspector.py" line="410"/>
         <source>This data is unavailable.</source>
         <translation>This data is unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="411"/>
+        <location filename="../ui/workbench_inspector.py" line="414"/>
         <source>Preview of up to 25 rows</source>
         <translation>Preview of up to 25 rows</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="414"/>
+        <location filename="../ui/workbench_inspector.py" line="417"/>
         <source>Use for this analysis</source>
         <translation>Use for this analysis</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="420"/>
+        <location filename="../ui/workbench_inspector.py" line="423"/>
         <source>Open source file</source>
         <translation>Open source file</translation>
     </message>

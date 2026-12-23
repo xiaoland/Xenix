@@ -211,9 +211,10 @@ class AnalysisSearch(QFrame):
             reveal(self._empty)
 
     def _reposition(self, ms: int = 0) -> None:
-        center = self._anchor.mapTo(self._host, QPoint(self._anchor.width() // 2, self._anchor.height() + 5))
+        # Drop down from the sidebar search field, aligned with its left edge.
+        center = self._anchor.mapTo(self._host, QPoint(0, self._anchor.height() + 4))
         width = min(460, self._host.width() - 24)
-        left = min(max(center.x() - width // 2, 12), self._host.width() - width - 12)
+        left = min(max(center.x(), 12), self._host.width() - width - 12)
         rows = self._listing.count()
         results_height = min(8, rows) * 32 + 2 if rows else self._empty.sizeHint().height()
         field_height = max(self._query.minimumHeight(), self._query.sizeHint().height())

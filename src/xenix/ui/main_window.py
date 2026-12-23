@@ -7,13 +7,11 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
     QSizePolicy,
-    QSpacerItem,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -50,31 +48,6 @@ class WorkbenchWindows:
 class WorkbenchAccount:
     button: QPushButton
     admit_chat: Callable[[QWidget], bool]
-
-
-def _workbench_header(
-    root: QWidget, find_button: QPushButton, account_button: QPushButton | None,
-) -> QWidget:
-    header = QWidget(root)
-    header.setObjectName("mainHeader")
-    apply_theme(header, background=COLORS.chrome)
-    header_layout = QGridLayout(header)
-    header_layout.setObjectName("mainHeaderLayout")
-    header_layout.setContentsMargins(
-        GEOMETRY.panel_padding, 7, GEOMETRY.panel_padding, 7,
-    )
-    header_layout.setSpacing(GEOMETRY.control_gap)
-    # The native title bar already names the product; the header keeps only workbench actions.
-    header_layout.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum), 0, 0)
-    header_layout.setColumnStretch(0, 1)
-    header_layout.setColumnStretch(2, 1)
-    style_button(find_button, "field", compact=True, align_left=True)
-    find_button.setFixedSize(286, 31)
-    header_layout.addWidget(find_button, 0, 1)
-    if account_button is not None:
-        style_button(account_button, "quiet", compact=True)
-        header_layout.addWidget(account_button, 0, 2, Qt.AlignmentFlag.AlignRight)
-    return header
 
 
 class MainWindow(QMainWindow):
@@ -214,6 +187,22 @@ class MainWindow(QMainWindow):
         utilities.addStretch(1)
         sidebar_layout = self._history_panel.layout()
         assert isinstance(sidebar_layout, QVBoxLayout)
+        # Search sits with navigation; the native title bar already names the product.
+        style_button(self._find_button, "field", compact=True, align_left=True)
+        self._find_button.setFixedHeight(30)
+        self._find_button.setIconSize(QSize(14, 14))
+        # The shortcut reads as a quiet trailing hint, not part of the label.
+        self._find_hint = QLabel(self._find_button)
+        style_text(self._find_hint, "caption")
+        self._find_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        hint_layout = QHBoxLayout(self._find_button)
+        hint_layout.setContentsMargins(0, 0, GEOMETRY.control_gap, 0)
+        hint_layout.addStretch(1)
+        hint_layout.addWidget(self._find_hint)
+        sidebar_layout.insertWidget(1, self._find_button)
+        if self._account_button is not None:
+            style_button(self._account_button, "row", align_left=True)
+            sidebar_layout.addWidget(self._account_button)
         sidebar_layout.addLayout(utilities)
         self._sidebar_utilities = utilities
 
@@ -269,8 +258,6 @@ class MainWindow(QMainWindow):
         layout.setObjectName("mainWindowRootLayout")
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-
-        layout.addWidget(_workbench_header(root, self._find_button, self._account_button))
 
         content_splitter = QSplitter(Qt.Orientation.Horizontal, root)
         content_splitter.setObjectName("workbenchSidebarSplitter")
@@ -544,7 +531,8 @@ class MainWindow(QMainWindow):
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Xenix"))
         shortcut = self._find_shortcut.key().toString(QKeySequence.SequenceFormat.NativeText)
-        self._find_button.setText(f"{self.tr('Find analyses')}   {shortcut}")
+        self._find_button.setText(self.tr("Find analyses"))
+        self._find_hint.setText(shortcut)
         self._find_button.setAccessibleName(self.tr("Find analyses"))
         self._inspect_button.setText(self.tr("Data and results"))
         self._sidebar_handle.setAccessibleName(self.tr("Resize sidebar"))

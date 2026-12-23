@@ -203,7 +203,7 @@ class ChatComposer(QWidget):
         composer_layout.addWidget(self._confirmation)
         composer_layout.addWidget(self._editor)
         composer_layout.addLayout(self._composer_controls_row)
-        FocusOutline(self._composer, self._editor, COLORS.focus, GEOMETRY.panel_radius)
+        FocusOutline(self._composer, self._editor, COLORS.control_border, GEOMETRY.panel_radius)
 
     def retranslate_ui(self) -> None:
         self._editor.setPlaceholderText(self.tr("Message Xenix"))
