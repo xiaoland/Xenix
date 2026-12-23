@@ -207,7 +207,19 @@ class MainWindow(QMainWindow):
         self._conversation_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         style_text(self._conversation_title, "title")
         self._project_context = QPushButton(self)
-        style_button(self._project_context, "quiet", compact=True, align_left=True)
+        style_button(self._project_context, "quiet", compact=True, align_left=True, interaction_fill=False)
+        # The project name starts on the title's left edge, so it gets no fill or side padding;
+        # hover darkens the text instead.
+        self._project_context.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {COLORS.muted};
+                border: 0;
+                padding: 1px 0;
+                text-align: left;
+            }}
+            QPushButton:hover {{ color: {COLORS.ink}; }}
+        """)
         identify(self._project_context, "workbench.conversation.project")
         self._project_context.clicked.connect(self._back_to_project)
         heading = QHBoxLayout()
@@ -215,8 +227,10 @@ class MainWindow(QMainWindow):
         labels = QVBoxLayout()
         labels.setSpacing(0)
         self._project_context.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        labels.addStretch(1)
         labels.addWidget(self._project_context)
         labels.addWidget(self._conversation_title)
+        labels.addStretch(1)
         heading.addLayout(labels, 1)
         heading.addWidget(self._inspect_button)
         self._conversation_header = QWidget(conversation)
