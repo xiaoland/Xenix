@@ -307,7 +307,7 @@ def style_list(view: QListWidget, *, transient_scrollbar: bool = False, focus_it
             border-radius: {GEOMETRY.control_radius}px;
             padding: 2px {GEOMETRY.micro_gap}px;
         }}
-        QListWidget::item:hover {{ background: {COLORS.canvas}; }}
+        QListWidget::item:hover {{ background: {COLORS.button_neutral_hover}; }}
         QListWidget::item:selected {{ background: {COLORS.selected}; color: {COLORS.ink}; }}
         {focus_outline}
     """)

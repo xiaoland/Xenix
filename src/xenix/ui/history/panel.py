@@ -140,11 +140,12 @@ class HistoryPanel(QFrame):
         apply_theme(self, background=COLORS.sidebar)
         self._new_button = QPushButton(self)
         self._new_button.setObjectName("newThreadButton")
-        self._new_button.setIcon(icon(EDIT_OUTLINE_ICON))
-        style_button(self._new_button, "row", align_left=True)
+        self._new_button.setIcon(icon("ph.plus", color=COLORS.on_action))
+        style_button(self._new_button, "primary")
         self._new_button.setFixedHeight(GEOMETRY.control_height)
         self._new_button.clicked.connect(self._request_new_thread)
         project_header = QWidget(self)
+        self._project_header = project_header
         self._projects_button = QPushButton(project_header)
         self._projects_button.setCheckable(True)
         self._projects_button.setFixedHeight(GEOMETRY.control_height)
@@ -175,19 +176,42 @@ class HistoryPanel(QFrame):
         layout.setObjectName("historySidebarLayout")
         layout.setContentsMargins(12, 14, 12, 12)
         layout.setSpacing(GEOMETRY.micro_gap)
-        layout.addWidget(self._new_button)
+        self._top_row = QHBoxLayout()
+        self._top_row.setSpacing(GEOMETRY.micro_gap + 2)
+        self._top_row.addWidget(self._new_button, 1)
+        layout.addLayout(self._top_row)
+        layout.addSpacing(GEOMETRY.control_gap)
         project_controls = QHBoxLayout(project_header)
         project_controls.setContentsMargins(0, 0, 0, 0)
         project_controls.setSpacing(0)
         project_controls.addWidget(self._projects_button, 1)
         project_controls.addWidget(self._add_project)
         layout.addWidget(project_header)
+        self._navigation_end = layout.count()
+        layout.addSpacing(GEOMETRY.control_gap)
         layout.addWidget(self._list_heading)
         layout.addWidget(self._list, 1)
         self.setMinimumWidth(GEOMETRY.sidebar_min_width)
         self.setMaximumWidth(GEOMETRY.sidebar_max_width)
         self.retranslate_ui()
 
+
+    @property
+    def new_button(self) -> QPushButton:
+        return self._new_button
+
+    def install_navigation(
+        self, *, search: QWidget, destinations: tuple[QWidget, ...], footer: tuple[QWidget, ...],
+    ) -> None:
+        """Place window-level actions: search beside 'new', destinations under Projects, settings last."""
+        layout = self.layout()
+        assert isinstance(layout, QVBoxLayout)
+        self._top_row.addWidget(search)
+        for offset, widget in enumerate(destinations):
+            layout.insertWidget(self._navigation_end + offset, widget)
+        self._navigation_end += len(destinations)
+        for widget in footer:
+            layout.addWidget(widget)
 
     @property
     def selected_thread_id(self) -> int | None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
 )
@@ -52,9 +52,18 @@ def _button(text: str, action: Callable[[], None] | None, role: ButtonRole = "se
     return button
 
 
+def listing(*parts: str) -> str:
+    """Join visible parts with the locale's comma; DESIGN.md forbids the middle dot as a separator."""
+    return QCoreApplication.translate("ConsumerAccountDialog", ", ").join(part for part in parts if part)
+
+
+def detailed(item: str, detail: str) -> str:
+    return QCoreApplication.translate("ConsumerAccountDialog", "{item} ({detail})").format(item=item, detail=detail)
+
+
 def _row(title: str, value: str, action: Callable[[], None] | None, caption: str = "") -> QPushButton:
     button = _button("", action, "quiet")
-    button.setAccessibleName(" · ".join(filter(None, (title, caption, value))))
+    button.setAccessibleName(listing(title, caption, value))
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     line = QHBoxLayout(button)
     line.setContentsMargins(8, 9, 8, 9)

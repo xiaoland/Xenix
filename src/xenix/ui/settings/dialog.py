@@ -140,7 +140,7 @@ class SettingsDialog(QDialog):
         self._build_ui()
         self._wire_events()
         self.retranslate_ui()
-        self.resize(534 if managed_models else 760, 364 if managed_models else 716)
+        self.resize(600 if managed_models else 760, 440 if managed_models else 716)
 
     def _assign_semantic_identities(self) -> None:
         identify(self._language_selector, "settings.general.language")

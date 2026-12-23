@@ -7,7 +7,7 @@ from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QWidget
 
@@ -117,7 +117,7 @@ def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(q
     ]
     dialog._render()
     rows = find_controls(dialog, "account.entry", QPushButton)
-    assert [row.accessibleName().split(" · ")[-1] for row in rows] == ["-6", "+12,000"]
+    assert [row.accessibleName().split(QCoreApplication.translate("ConsumerAccountDialog", ", "))[-1] for row in rows] == ["-6", "+12,000"]
     labels = dialog.view.findChildren(QLabel)
     assert all(not label.isVisible() for label in labels if order_id in label.text() or entry.requestId in label.text())
     holds = find_control(dialog, "account.holds", QPushButton)

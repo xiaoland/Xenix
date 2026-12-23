@@ -32,7 +32,7 @@ class SearchEntry:
 class AnalysisSearch(QFrame):
     entry_selected = Signal(str, int)
 
-    def __init__(self, host: QWidget, anchor: QWidget) -> None:
+    def __init__(self, host: QWidget, anchor: QWidget, *, align: QWidget | None = None) -> None:
         super().__init__(host)
         self._expand = QPropertyAnimation(self, b"geometry", self)
         self._expand.finished.connect(self._settle)
@@ -40,6 +40,7 @@ class AnalysisSearch(QFrame):
         self._matches: list[SearchEntry] = []
         self._host = host
         self._anchor = anchor
+        self._align = align or anchor
         self._entries: list[SearchEntry] = []
         self._previous_focus: QWidget | None = None
         self.setFrameShape(QFrame.Shape.StyledPanel)
@@ -211,10 +212,11 @@ class AnalysisSearch(QFrame):
             reveal(self._empty)
 
     def _reposition(self, ms: int = 0) -> None:
-        # Drop down from the sidebar search field, aligned with its left edge.
+        # Drop down below the search button, aligned with the start of its sidebar row.
         center = self._anchor.mapTo(self._host, QPoint(0, self._anchor.height() + 4))
         width = min(460, self._host.width() - 24)
-        left = min(max(center.x(), 12), self._host.width() - width - 12)
+        start = self._align.mapTo(self._host, QPoint(0, 0)).x()
+        left = min(max(start, 12), self._host.width() - width - 12)
         rows = self._listing.count()
         results_height = min(8, rows) * 32 + 2 if rows else self._empty.sizeHint().height()
         field_height = max(self._query.minimumHeight(), self._query.sizeHint().height())

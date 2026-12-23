@@ -34,7 +34,8 @@ def test_press_is_immediate_and_release_can_be_interrupted(qtbot, monkeypatch, b
     fill = button.findChild(motion.ButtonFill)
     fill.setCurrentTime(fill.duration() // 4)
     midway = _pixel(button, 12, 12)
-    assert QColor(COLORS.action_pressed).red() < midway.red() < QColor(COLORS.action_hover).red()
+    # Release eases back toward the resting or hover fill; both sit between pressed and resting on the accent's blue channel.
+    assert QColor(COLORS.action_pressed).blue() < midway.blue() < QColor(COLORS.action).blue()
     qtbot.keyPress(button, Qt.Key.Key_Space)
     assert _pixel(button, 12, 12) == QColor(COLORS.action_pressed)
     qtbot.keyRelease(button, Qt.Key.Key_Space)

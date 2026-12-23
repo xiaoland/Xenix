@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -177,50 +177,21 @@ class MainWindow(QMainWindow):
         identify(self._knowledge_button, "main.header.knowledge")
         identify(self._tasks_button, "workbench.background-tasks")
 
-        utilities = QHBoxLayout()
-        utilities.setSpacing(0)
-        for button in (self._knowledge_button, self._tasks_button, self._settings_button):
-            style_button(button, "quiet", compact=True, align_left=True)
-            style_text(button, "caption")
-            button.setIconSize(QSize(14, 14))
-            utilities.addWidget(button)
-        utilities.addStretch(1)
-        sidebar_layout = self._history_panel.layout()
-        assert isinstance(sidebar_layout, QVBoxLayout)
-        # Search sits with navigation; the native title bar already names the product.
-        style_button(self._find_button, "field", compact=True, align_left=True)
-        self._find_button.setFixedHeight(30)
-        self._find_button.setIconSize(QSize(14, 14))
-        # The shortcut reads as a quiet trailing hint, not part of the label.
-        self._find_hint = QLabel(self._find_button)
-        style_text(self._find_hint, "caption")
-        # The button's style sheet takes over child palettes, so the muted color must be a style rule too.
-        self._find_hint.setStyleSheet(f"color: {COLORS.muted}; background: transparent;")
-        self._find_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        hint_layout = QHBoxLayout(self._find_button)
-        hint_layout.setContentsMargins(0, 0, GEOMETRY.control_gap, 0)
-        hint_layout.addStretch(1)
-        hint_layout.addWidget(self._find_hint)
-        sidebar_layout.insertWidget(1, self._find_button)
+        sidebar_rows = [self._knowledge_button, self._tasks_button, self._settings_button]
         if self._account_button is not None:
-            style_button(self._account_button, "row", align_left=True)
-            sidebar_layout.addWidget(self._account_button)
-        sidebar_layout.addLayout(utilities)
-        self._sidebar_utilities = utilities
-
-    def _fit_sidebar_utilities(self) -> None:
-        # Translated labels and platform fonts change the footer width; never let the sidebar clip it.
-        utilities = getattr(self, "_sidebar_utilities", None)
-        if utilities is None:
-            return
-        for button in (self._knowledge_button, self._tasks_button, self._settings_button):
-            button.ensurePolished()
-        utilities.invalidate()
-        sidebar_layout = self._history_panel.layout()
-        assert sidebar_layout is not None
-        margins = sidebar_layout.contentsMargins()
-        needed = utilities.sizeHint().width() + margins.left() + margins.right()
-        self._history_panel.setMinimumWidth(max(GEOMETRY.sidebar_min_width, needed))
+            sidebar_rows.append(self._account_button)
+        for button in sidebar_rows:
+            style_button(button, "row", align_left=True)
+            button.setFixedHeight(GEOMETRY.control_height)
+        # Search is a companion to "new analysis"; the shortcut lives in its tooltip.
+        style_button(self._find_button, "secondary", compact=True)
+        self._find_button.setFixedSize(GEOMETRY.control_height, GEOMETRY.control_height)
+        footer = (self._account_button, self._settings_button) if self._account_button else (self._settings_button,)
+        self._history_panel.install_navigation(
+            search=self._find_button,
+            destinations=(self._knowledge_button, self._tasks_button),
+            footer=footer,
+        )
 
     def _install_conversation_header(self, conversation: QWidget) -> None:
         self._inspect_button = QPushButton(self)
@@ -233,7 +204,7 @@ class MainWindow(QMainWindow):
         self._conversation_title.setTextFormat(Qt.TextFormat.PlainText)
         self._conversation_title.setMinimumWidth(0)
         self._conversation_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        style_text(self._conversation_title, "heading")
+        style_text(self._conversation_title, "title")
         self._project_context = QPushButton(self)
         style_button(self._project_context, "quiet", compact=True, align_left=True)
         identify(self._project_context, "workbench.conversation.project")
@@ -305,7 +276,7 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(root)
         content_splitter.setSizes([GEOMETRY.sidebar_width, self.width() - GEOMETRY.sidebar_width])
-        self._search = AnalysisSearch(root, self._find_button)
+        self._search = AnalysisSearch(root, self._find_button, align=self._history_panel.new_button)
         self._search.entry_selected.connect(self._open_search_entry)
         self._refresh_projects()
         self._chat_workspace.refresh_history()
@@ -533,8 +504,7 @@ class MainWindow(QMainWindow):
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Xenix"))
         shortcut = self._find_shortcut.key().toString(QKeySequence.SequenceFormat.NativeText)
-        self._find_button.setText(self.tr("Find analyses"))
-        self._find_hint.setText(shortcut)
+        self._find_button.setToolTip(f"{self.tr('Find analyses')} ({shortcut})")
         self._find_button.setAccessibleName(self.tr("Find analyses"))
         self._inspect_button.setText(self.tr("Data and results"))
         self._sidebar_handle.setAccessibleName(self.tr("Resize sidebar"))
@@ -543,7 +513,6 @@ class MainWindow(QMainWindow):
         self._settings_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Preferences))
         self._knowledge_button.setText(self.tr("Knowledge"))
         self._tasks_button.setText(QCoreApplication.translate("WorkbenchInspector", "Tasks"))
-        self._fit_sidebar_utilities()
         self._tasks_button.setToolTip(QCoreApplication.translate("WorkbenchInspector", "Background tasks"))
         self._refresh_conversation_heading()
         self._history_panel.retranslate_ui()
