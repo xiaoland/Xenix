@@ -548,8 +548,9 @@ def test_live_stream_over_a_socket(qtbot: Any) -> None:
     qtbot.waitUntil(lambda: len(server.audio) == 9_600)
     server.reply(_completed("1", "先看销售额。"))
     server.reply(_text("2", "再看", "复购。"))
-    qtbot.waitUntil(lambda: bool(heard))
-    assert heard[-1] == ("先看销售额。再看", "复购")
+    qtbot.waitUntil(lambda: bool(heard) and heard[-1] == ("先看销售额。再看", "复购"))
+    shown = [confirmed + tentative for confirmed, tentative in heard]
+    assert shown == ["先看销售额。再看复购"[:length] for length in range(1, 11)]
     stream.send(SPEECH[10_000:])
     stream.finish()
     qtbot.waitUntil(lambda: bool(texts))
@@ -564,7 +565,7 @@ def test_live_stream_over_a_socket(qtbot: Any) -> None:
     assert session["turn_detection"]["type"] == "server_vad"
 
 
-def test_finished_recording_is_sent_as_one_piece(qtbot: Any) -> None:
+def test_finished_recording_is_sent_in_committed_segments(qtbot: Any) -> None:
     server = SpeechServer()
     server.answer = [_completed("1", "你好"), {"type": "session.finished"}]
     transcriber = _provider(server.url)

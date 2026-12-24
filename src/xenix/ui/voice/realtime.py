@@ -17,8 +17,9 @@ from ...services.transcription import AUDIO_CHUNK_BYTES, Transcript, audio_event
 _LIVE_CATCH_UP_MS = 25
 _REPLAY_MS = 5
 _CONNECT_TIMEOUT_MS = 10_000
-# Partial results come in bursts. Show only the last of each burst.
-_SETTLE_MS = 30
+# In a long sentence, words arrive in bursts two seconds apart. Spread each burst out so that text keeps flowing.
+_BURST_MS = 1_000
+_SLOWEST_LETTER_MS = 80
 
 
 class SpeechStream(QObject):
@@ -43,8 +44,9 @@ class SpeechStream(QObject):
         self._transcript = Transcript()
         self._sender = QTimer(self)
         self._sender.timeout.connect(self._send_chunk)
-        self._settle = QTimer(self, singleShot=True, interval=_SETTLE_MS)
-        self._settle.timeout.connect(lambda: self.heard.emit(self._transcript.confirmed, self._transcript.tentative))
+        self._shown = 0
+        self._typist = QTimer(self)
+        self._typist.timeout.connect(self._show_letter)
         self._connecting = QTimer(self, singleShot=True, interval=_CONNECT_TIMEOUT_MS)
         self._connecting.timeout.connect(lambda: self._fail("offline"))
         self._connecting.start()
@@ -70,7 +72,7 @@ class SpeechStream(QObject):
 
     def _close(self) -> None:
         self._over = True
-        for timer in (self._sender, self._settle, self._connecting):
+        for timer in (self._sender, self._typist, self._connecting):
             timer.stop()
         self._socket.abort()
         self.deleteLater()
@@ -130,10 +132,21 @@ class SpeechStream(QObject):
                 error = event.get("error")
                 self._fail(str(error.get("code") or "") if isinstance(error, dict) else "")
             case _:
-                if self._transcript.update(event) and not self._settle.isActive():
-                    self._settle.start()
+                if self._transcript.update(event):
+                    waiting = len(self._transcript.confirmed + self._transcript.tentative) - self._shown
+                    self._typist.setInterval(min(_SLOWEST_LETTER_MS, _BURST_MS // max(1, waiting)))
+                    if not self._typist.isActive():
+                        self._typist.start()
                 if self._recording is not None and str(event["type"]).endswith(".completed"):
                     self._pump()
+
+    def _show_letter(self) -> None:
+        confirmed, tentative = self._transcript.confirmed, self._transcript.tentative
+        length = len(confirmed + tentative)
+        self._shown = min(self._shown + 1, length)
+        if self._shown == length:
+            self._typist.stop()
+        self.heard.emit(confirmed[:self._shown], tentative[:max(0, self._shown - len(confirmed))])
 
     def _pump(self) -> None:
         if self.ready and not self._over and not self._sender.isActive() and (
