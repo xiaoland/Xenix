@@ -104,6 +104,9 @@ for (const scope of contract.reauthScope.options) {
   const name = scope.shape.action.value.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join('')
   registries.input.add(scope, { id: name + 'Request' })
 }
+// Transcription shares POST /v1/chat/completions, which OpenAPI can describe only once. Export its shapes by name.
+reference(contract.transcriptionRequest, 'input')
+reference(contract.transcriptionResponse)
 registries.output.add(contract.entriesResponse.shape.items.element, { id: 'WalletEntry' })
 registries.output.add(contract.meResponse.shape.id, { id: 'ResourceId' })
 registries.output.add(contract.challengeResponse.shape.expiresAt, { id: 'Timestamp' })

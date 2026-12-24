@@ -48,6 +48,7 @@ from .conversation_source_files import open_source_file, register_source_attachm
 from .conversation_links import ConversationLinks
 from .conversation_messages import ConversationMessages
 from .conversation_model_selection import ConversationModelSelection
+from .conversation_voice import ConversationVoice, VoiceServices
 from .history import HistoryPanel
 from .motion import reveal
 
@@ -92,6 +93,7 @@ class ChatWorkspace(QObject):
         thread_detail_view: ThreadDetailView,
         conversation_executor: SubmissionExecutor | None = None,
         admit_chat: Callable[[], bool] | None = None,
+        voice: VoiceServices | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -108,6 +110,7 @@ class ChatWorkspace(QObject):
         self._links = ConversationLinks(services.link_router, thread_detail_view)
         self._messages = ConversationMessages(services.session, thread_detail_view, services.current_locale)
         self._models = ConversationModelSelection(services.session, services.models, thread_detail_view)
+        self.voice = ConversationVoice(voice, thread_detail_view, lambda: self._lane, self) if voice else None
 
         self._thread_detail_view.set_artifact_resolver(self._artifact_service.resolve_uri)
         self._thread_detail_view.message_submitted.connect(self._submit_chat_message)
@@ -179,6 +182,8 @@ class ChatWorkspace(QObject):
 
     def shutdown(self) -> None:
         self._closed = True
+        if self.voice:
+            self.voice.shutdown()
         self._thread_detail_view.timeline.stop_answers()
         if self._admit_chat:
             self.pause_hosted_chats()
@@ -557,6 +562,8 @@ class ChatWorkspace(QObject):
             self._thread_detail_view.abort_composer_submission()
             self._thread_detail_view.set_running(lane.active is not None and not lane.paused)
         self._render_queue()
+        if self.voice:
+            self.voice.lane_changed()
 
     def _switch_composer_draft(self, previous: ThreadInput, lane: ThreadInput) -> None:
         composer = self._thread_detail_view.composer
@@ -574,6 +581,8 @@ class ChatWorkspace(QObject):
                 self.conversation_changed.emit(thread_id)
 
     def _on_history_thread_deleted(self, thread_id: int) -> None:
+        if self.voice:
+            self.voice.forget(self._inputs.threads.get(thread_id))
         self._inputs.forget(thread_id)
         if self.conversation_thread_id != thread_id:
             self.refresh_history(selected_thread_id=self.conversation_thread_id)
