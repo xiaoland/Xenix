@@ -362,7 +362,7 @@
     <message>
         <location filename="../ui/conversation/composer.py" line="140"/>
         <location filename="../ui/conversation/composer.py" line="289"/>
-        <location filename="../ui/conversation/composer.py" line="520"/>
+        <location filename="../ui/conversation/composer.py" line="527"/>
         <source>Attach files</source>
         <translation>添加文件</translation>
     </message>
@@ -419,37 +419,37 @@
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="322"/>
+        <location filename="../ui/conversation/composer.py" line="324"/>
         <source>Voice input</source>
         <translation>语音输入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="324"/>
+        <location filename="../ui/conversation/composer.py" line="326"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>不用打字，直接说。按一下 {shortcut} 开始，或按住说话</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="369"/>
+        <location filename="../ui/conversation/composer.py" line="376"/>
         <source>Add to voice dictionary</source>
         <translation>加入语音词典</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="419"/>
+        <location filename="../ui/conversation/composer.py" line="426"/>
         <source>Send</source>
         <translation>发送</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="419"/>
+        <location filename="../ui/conversation/composer.py" line="426"/>
         <source>Queue message</source>
         <translation>加入队列</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="427"/>
+        <location filename="../ui/conversation/composer.py" line="434"/>
         <source>Preparing attachments</source>
         <translation>正在准备附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="522"/>
+        <location filename="../ui/conversation/composer.py" line="529"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>数据文件 (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -1581,7 +1581,7 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConversationVoice</name>
     <message>
-        <location filename="../ui/conversation_voice.py" line="171"/>
+        <location filename="../ui/conversation_voice.py" line="173"/>
         <source>“{term}” was added to your voice dictionary.</source>
         <translation>已将“{term}”加入语音词典。</translation>
     </message>
@@ -4220,31 +4220,31 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="375"/>
+        <location filename="../ui/settings/dialog.py" line="374"/>
         <source>Unable to save the interactive answer preference</source>
         <translation>无法保存交互式回答设置</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="278"/>
+        <location filename="../ui/settings/dialog.py" line="277"/>
         <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
         <translation>在本机运行 AI 生成的交互控件，方便比较方案和试算。计算结果可能有误，关闭后只显示文字。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="264"/>
+        <location filename="../ui/settings/dialog.py" line="263"/>
         <source>Choose a different key for each shortcut.</source>
         <translation>每个快捷键都要设成不同的按键。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="276"/>
+        <location filename="../ui/settings/dialog.py" line="275"/>
         <source>Enable interactive answers</source>
         <translation>启用交互式回答</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="274"/>
-        <location filename="../ui/settings/dialog.py" line="461"/>
-        <location filename="../ui/settings/dialog.py" line="470"/>
-        <location filename="../ui/settings/dialog.py" line="482"/>
-        <location filename="../ui/settings/dialog.py" line="512"/>
+        <location filename="../ui/settings/dialog.py" line="273"/>
+        <location filename="../ui/settings/dialog.py" line="460"/>
+        <location filename="../ui/settings/dialog.py" line="469"/>
+        <location filename="../ui/settings/dialog.py" line="481"/>
+        <location filename="../ui/settings/dialog.py" line="511"/>
         <location filename="../ui/settings/provider.py" line="197"/>
         <location filename="../ui/settings/provider.py" line="221"/>
         <source>Settings</source>
@@ -4288,27 +4288,27 @@ Trigger: %2</source>
         <translation>超时</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="288"/>
+        <location filename="../ui/settings/dialog.py" line="287"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="289"/>
+        <location filename="../ui/settings/dialog.py" line="288"/>
         <source>Conversation</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="69"/>
+        <location filename="../ui/settings/shortcuts.py" line="67"/>
         <source>Keyboard Shortcuts</source>
         <translation>快捷键</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="283"/>
+        <location filename="../ui/settings/dialog.py" line="282"/>
         <source>Knowledge Base</source>
         <translation>知识库</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="290"/>
+        <location filename="../ui/settings/dialog.py" line="289"/>
         <source>ML Workers</source>
         <translation>ML 工作器</translation>
     </message>
@@ -4317,27 +4317,27 @@ Trigger: %2</source>
         <translation type="vanished">请选择两个不同的快捷键。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="270"/>
+        <location filename="../ui/settings/dialog.py" line="269"/>
         <source>Saved</source>
         <translation>已保存</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="275"/>
+        <location filename="../ui/settings/dialog.py" line="274"/>
         <source>Interface language</source>
         <translation>界面语言</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="281"/>
+        <location filename="../ui/settings/dialog.py" line="280"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="282"/>
+        <location filename="../ui/settings/dialog.py" line="281"/>
         <source>Voice</source>
         <translation>语音</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="470"/>
+        <location filename="../ui/settings/dialog.py" line="469"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>请选择一个向量模型后再启用文本向量。</translation>
     </message>
@@ -4513,7 +4513,7 @@ Trigger: %2</source>
         <translation>添加 SSH 工作器...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="296"/>
+        <location filename="../ui/settings/dialog.py" line="295"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
@@ -4546,7 +4546,7 @@ Trigger: %2</source>
         <translation type="vanished">打开日志目录</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="297"/>
+        <location filename="../ui/settings/dialog.py" line="296"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -4625,12 +4625,12 @@ Trigger: %2</source>
         <translation type="vanished">简体中文</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="394"/>
+        <location filename="../ui/settings/dialog.py" line="393"/>
         <source>Language Switch Failed</source>
         <translation>语言切换失败</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="395"/>
+        <location filename="../ui/settings/dialog.py" line="394"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -4647,22 +4647,22 @@ Trigger: %2</source>
         <translation type="vanished">Embedding 设置已保存，但无法将文本向量重建加入队列。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="521"/>
+        <location filename="../ui/settings/dialog.py" line="520"/>
         <source>Rebuild text vectors?</source>
         <translation>重建文本向量？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="524"/>
+        <location filename="../ui/settings/dialog.py" line="523"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>语义检索需要与当前设置兼容的文本向量。现在为知识库中的内容重建向量吗？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="529"/>
+        <location filename="../ui/settings/dialog.py" line="528"/>
         <source>Save and rebuild now</source>
         <translation>保存并立即重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="533"/>
+        <location filename="../ui/settings/dialog.py" line="532"/>
         <source>Save; rebuild later</source>
         <translation>保存；稍后重建</translation>
     </message>
@@ -4830,22 +4830,22 @@ Text vectors: %2</source>
 <context>
     <name>ShortcutSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="70"/>
+        <location filename="../ui/settings/shortcuts.py" line="68"/>
         <source>Restore defaults</source>
         <translation>恢复默认</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="71"/>
+        <location filename="../ui/settings/shortcuts.py" line="69"/>
         <source>Send or queue a message</source>
         <translation>发送或排队消息</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="72"/>
+        <location filename="../ui/settings/shortcuts.py" line="70"/>
         <source>Steer the conversation</source>
         <translation>插话</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="73"/>
+        <location filename="../ui/settings/shortcuts.py" line="71"/>
         <source>Voice input, tap or hold</source>
         <translation>语音输入（按一下或按住）</translation>
     </message>
@@ -5653,32 +5653,36 @@ Text vectors: %2</source>
 <context>
     <name>VoiceSession</name>
     <message>
-        <location filename="../ui/voice/session.py" line="79"/>
+        <location filename="../ui/voice/session.py" line="83"/>
         <source>Xenix can&apos;t use the microphone. Allow it in System Settings, then try again.</source>
         <translation>Xenix 无法使用麦克风。请在系统设置中允许后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="83"/>
+        <location filename="../ui/voice/session.py" line="91"/>
         <source>No microphone was found. Connect one and try again.</source>
         <translation>没有找到麦克风。请接上麦克风后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="93"/>
         <source>The microphone is muted or blocked. Check its settings, then try again.</source>
-        <translation>麦克风被静音或禁用了。请检查麦克风设置后重试。</translation>
+        <translation type="vanished">麦克风被静音或禁用了。请检查麦克风设置后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="167"/>
+        <location filename="../ui/voice/session.py" line="101"/>
+        <source>No sound came from the microphone. Check it, or choose another in Settings.</source>
+        <translation>麦克风没有声音。请检查麦克风，或在设置里换一个。</translation>
+    </message>
+    <message>
+        <location filename="../ui/voice/session.py" line="175"/>
         <source>Speech recognition took too long. Try again.</source>
         <translation>语音识别等待太久。请重试。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="173"/>
+        <location filename="../ui/voice/session.py" line="181"/>
         <source>Speech recognition is no longer available. Try again after signing in.</source>
         <translation>语音识别暂时不可用。请登录后重试。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="177"/>
+        <location filename="../ui/voice/session.py" line="185"/>
         <source>Nothing was heard. Move closer to the microphone and try again.</source>
         <translation>没有听到声音。请靠近麦克风再说一次。</translation>
     </message>
@@ -5686,28 +5690,48 @@ Text vectors: %2</source>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="94"/>
+        <location filename="../ui/settings/voice.py" line="103"/>
+        <source>System default ({name})</source>
+        <translation>跟随系统（{name}）</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="103"/>
+        <source>System default</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="116"/>
+        <source>{name} (not connected)</source>
+        <translation>{name}（未连接）</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="159"/>
         <source>Automatic</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="99"/>
+        <location filename="../ui/settings/voice.py" line="164"/>
+        <source>Microphone</source>
+        <translation>麦克风</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="166"/>
         <source>Speech recognition model</source>
         <translation>语音识别模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="101"/>
+        <location filename="../ui/settings/voice.py" line="168"/>
         <source>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</source>
         <translation>要使用语音输入，请先在“AI”页的提供商中添加语音模型，例如 qwen3-asr-flash。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
-        <location filename="../ui/settings/voice.py" line="109"/>
+        <location filename="../ui/settings/voice.py" line="170"/>
+        <location filename="../ui/settings/voice.py" line="176"/>
         <source>Voice dictionary</source>
         <translation>语音词典</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="105"/>
+        <location filename="../ui/settings/voice.py" line="172"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>把人名、缩写和专业词汇按你想要的写法填在这里，每行一个。这些词会和对话中的文件名、项目名、列名一起随录音发送，让识别更准确。</translation>
     </message>

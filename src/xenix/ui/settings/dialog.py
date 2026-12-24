@@ -49,6 +49,7 @@ from .ocr import OcrSettings
 from .provider import ProviderSettingsEditor
 from .shortcuts import ShortcutSettingsEditor
 from .voice import VoiceSettingsEditor
+from ..voice.microphones import MICROPHONE_FILE
 
 
 @dataclass(frozen=True)
@@ -119,7 +120,8 @@ class SettingsDialog(QDialog):
         self._saved_shortcuts = ConversationShortcuts.load(self._shortcut_path)
         self._shortcut_settings = ShortcutSettingsEditor(self._saved_shortcuts)
         self._voice_settings = VoiceSettingsEditor(
-            environment.paths.config / VOCABULARY_FILE, choose_model=not managed_models,
+            environment.paths.config / VOCABULARY_FILE, environment.paths.config / MICROPHONE_FILE,
+            choose_model=not managed_models,
         )
         self._index_status = KnowledgeIndexStatus(capabilities.knowledge_index, managed_models=managed_models)
         self._feedback_timer = QTimer(self, singleShot=True, interval=1800)
@@ -252,7 +254,7 @@ class SettingsDialog(QDialog):
             self._save_button.setVisible(general or current == self._tab_indexes[SettingsTab.VOICE])
             self._save_button.setEnabled(
                 shortcuts is not None
-                and (shortcuts != self._saved_shortcuts or self._voice_settings.vocabulary_changed)
+                and (shortcuts != self._saved_shortcuts or self._voice_settings.device_settings_changed)
             )
         else:
             self._save_button.setVisible(current != self._tab_indexes[SettingsTab.ML_WORKERS])
@@ -452,7 +454,7 @@ class SettingsDialog(QDialog):
             self._ai_settings_service.save(settings)
             if shortcuts != self._saved_shortcuts:
                 shortcuts.save(self._shortcut_path)
-            self._voice_settings.save_vocabulary()
+            self._voice_settings.save_device_settings()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             show_message("warning", self, self.tr("Settings"), str(exc))
@@ -500,11 +502,11 @@ class SettingsDialog(QDialog):
         self._show_saved()
 
     def _save_managed_settings(self, shortcuts: ConversationShortcuts) -> None:
-        if shortcuts == self._saved_shortcuts and not self._voice_settings.vocabulary_changed:
+        if shortcuts == self._saved_shortcuts and not self._voice_settings.device_settings_changed:
             return
         try:
             shortcuts.save(self._shortcut_path)
-            self._voice_settings.save_vocabulary()
+            self._voice_settings.save_device_settings()
         except OSError as exc:
             show_message("warning", self, self.tr("Settings"), str(exc))
             return

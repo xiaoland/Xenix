@@ -98,7 +98,7 @@ class VoiceSession(QObject):
         pcm = self._recorder.stop()
         if len(pcm) > BYTES_PER_SECOND and not any(pcm):
             # Systems deliver exact zeros instead of an error while microphone access is blocked.
-            self._fail(self.tr("The microphone is muted or blocked. Check its settings, then try again."))
+            self._fail(self.tr("No sound came from the microphone. Check it, or choose another in Settings."))
         elif len(pcm) < _MIN_SECONDS * BYTES_PER_SECOND or is_silent(pcm):
             self._no_speech()
         else:

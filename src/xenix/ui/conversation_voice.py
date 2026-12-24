@@ -31,6 +31,7 @@ _HINT_WAIT_SECONDS = 0.3
 class VoiceServices:
     transcriber: Transcriber
     vocabulary_path: Path
+    microphone_path: Path
     # Names already in the conversation's project and data. Runs on a worker thread.
     hints: Callable[[int | None, int | None], list[str]]
 
@@ -49,6 +50,7 @@ class ConversationVoice(QObject):
         self._owner: ThreadInput | None = None
         self._sent_context = ""
         self._reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-hints")
+        recorder = recorder or MicrophoneRecorder(self, choice_path=services.microphone_path)
         self.session = VoiceSession(services.transcriber, self, recorder=recorder)
         composer = view.composer
         composer.voice_bar.bind(self.session)

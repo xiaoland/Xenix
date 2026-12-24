@@ -109,6 +109,7 @@ def build_workbench_window(
 def _voice_services(
     paths: AppPaths, runtime: RuntimeServices, consumer_session: ConsumerSession | None,
 ) -> VoiceServices:
+    from .ui.voice.microphones import MICROPHONE_FILE
     from .ui.voice.transcribers import ProviderTranscriber, Transcriber
 
     transcriber: Transcriber
@@ -129,7 +130,7 @@ def _voice_services(
             names += workspace.datasets.preview_dataset(dataset.id).columns
         return names
 
-    return VoiceServices(transcriber, paths.config / VOCABULARY_FILE, hints)
+    return VoiceServices(transcriber, paths.config / VOCABULARY_FILE, paths.config / MICROPHONE_FILE, hints)
 
 
 def _managed_workbench(

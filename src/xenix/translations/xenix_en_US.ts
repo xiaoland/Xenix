@@ -335,7 +335,7 @@
     <message>
         <location filename="../ui/conversation/composer.py" line="140"/>
         <location filename="../ui/conversation/composer.py" line="289"/>
-        <location filename="../ui/conversation/composer.py" line="520"/>
+        <location filename="../ui/conversation/composer.py" line="527"/>
         <source>Attach files</source>
         <translation>Attach files</translation>
     </message>
@@ -392,37 +392,37 @@
         <translation>Attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="322"/>
+        <location filename="../ui/conversation/composer.py" line="324"/>
         <source>Voice input</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="324"/>
+        <location filename="../ui/conversation/composer.py" line="326"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>Speak instead of typing. Press {shortcut}, or hold it while you talk.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="369"/>
+        <location filename="../ui/conversation/composer.py" line="376"/>
         <source>Add to voice dictionary</source>
         <translation>Add to voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="419"/>
+        <location filename="../ui/conversation/composer.py" line="426"/>
         <source>Send</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="419"/>
+        <location filename="../ui/conversation/composer.py" line="426"/>
         <source>Queue message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="427"/>
+        <location filename="../ui/conversation/composer.py" line="434"/>
         <source>Preparing attachments</source>
         <translation>Preparing attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="522"/>
+        <location filename="../ui/conversation/composer.py" line="529"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>Data files (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -1509,7 +1509,7 @@
 <context>
     <name>ConversationVoice</name>
     <message>
-        <location filename="../ui/conversation_voice.py" line="171"/>
+        <location filename="../ui/conversation_voice.py" line="173"/>
         <source>“{term}” was added to your voice dictionary.</source>
         <translation>“{term}” was added to your voice dictionary.</translation>
     </message>
@@ -4083,31 +4083,31 @@ Trigger: %2</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="375"/>
+        <location filename="../ui/settings/dialog.py" line="374"/>
         <source>Unable to save the interactive answer preference</source>
         <translation>Unable to save the interactive answer preference</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="278"/>
+        <location filename="../ui/settings/dialog.py" line="277"/>
         <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
         <translation>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="264"/>
+        <location filename="../ui/settings/dialog.py" line="263"/>
         <source>Choose a different key for each shortcut.</source>
         <translation>Choose a different key for each shortcut.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="276"/>
+        <location filename="../ui/settings/dialog.py" line="275"/>
         <source>Enable interactive answers</source>
         <translation>Enable interactive answers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="274"/>
-        <location filename="../ui/settings/dialog.py" line="461"/>
-        <location filename="../ui/settings/dialog.py" line="470"/>
-        <location filename="../ui/settings/dialog.py" line="482"/>
-        <location filename="../ui/settings/dialog.py" line="512"/>
+        <location filename="../ui/settings/dialog.py" line="273"/>
+        <location filename="../ui/settings/dialog.py" line="460"/>
+        <location filename="../ui/settings/dialog.py" line="469"/>
+        <location filename="../ui/settings/dialog.py" line="481"/>
+        <location filename="../ui/settings/dialog.py" line="511"/>
         <location filename="../ui/settings/provider.py" line="197"/>
         <location filename="../ui/settings/provider.py" line="221"/>
         <source>Settings</source>
@@ -4118,52 +4118,52 @@ Trigger: %2</translation>
         <translation type="vanished">Language</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="288"/>
+        <location filename="../ui/settings/dialog.py" line="287"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="289"/>
+        <location filename="../ui/settings/dialog.py" line="288"/>
         <source>Conversation</source>
         <translation type="unfinished">Conversation</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="69"/>
+        <location filename="../ui/settings/shortcuts.py" line="67"/>
         <source>Keyboard Shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="283"/>
+        <location filename="../ui/settings/dialog.py" line="282"/>
         <source>Knowledge Base</source>
         <translation>Knowledge Base</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="290"/>
+        <location filename="../ui/settings/dialog.py" line="289"/>
         <source>ML Workers</source>
         <translation>ML Workers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="270"/>
+        <location filename="../ui/settings/dialog.py" line="269"/>
         <source>Saved</source>
         <translation>Saved</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="275"/>
+        <location filename="../ui/settings/dialog.py" line="274"/>
         <source>Interface language</source>
         <translation>Interface language</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="281"/>
+        <location filename="../ui/settings/dialog.py" line="280"/>
         <source>General</source>
         <translation>General</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="282"/>
+        <location filename="../ui/settings/dialog.py" line="281"/>
         <source>Voice</source>
         <translation>Voice</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="470"/>
+        <location filename="../ui/settings/dialog.py" line="469"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4352,12 +4352,12 @@ Trigger: %2</translation>
         <translation>Add SSH worker...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="296"/>
+        <location filename="../ui/settings/dialog.py" line="295"/>
         <source>About</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="297"/>
+        <location filename="../ui/settings/dialog.py" line="296"/>
         <source>Save</source>
         <translation>Save</translation>
     </message>
@@ -4436,12 +4436,12 @@ Trigger: %2</translation>
         <translation type="vanished">Simplified Chinese</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="394"/>
+        <location filename="../ui/settings/dialog.py" line="393"/>
         <source>Language Switch Failed</source>
         <translation>Language Switch Failed</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="395"/>
+        <location filename="../ui/settings/dialog.py" line="394"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -4458,22 +4458,22 @@ Trigger: %2</translation>
         <translation type="vanished">Embedding settings were saved, but the vector rebuild could not be queued.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="521"/>
+        <location filename="../ui/settings/dialog.py" line="520"/>
         <source>Rebuild text vectors?</source>
         <translation>Rebuild text vectors?</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="524"/>
+        <location filename="../ui/settings/dialog.py" line="523"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="529"/>
+        <location filename="../ui/settings/dialog.py" line="528"/>
         <source>Save and rebuild now</source>
         <translation>Save and rebuild now</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="533"/>
+        <location filename="../ui/settings/dialog.py" line="532"/>
         <source>Save; rebuild later</source>
         <translation>Save; rebuild later</translation>
     </message>
@@ -4641,22 +4641,22 @@ Text vectors: %2</translation>
 <context>
     <name>ShortcutSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="70"/>
+        <location filename="../ui/settings/shortcuts.py" line="68"/>
         <source>Restore defaults</source>
         <translation>Restore defaults</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="71"/>
+        <location filename="../ui/settings/shortcuts.py" line="69"/>
         <source>Send or queue a message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="72"/>
+        <location filename="../ui/settings/shortcuts.py" line="70"/>
         <source>Steer the conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="73"/>
+        <location filename="../ui/settings/shortcuts.py" line="71"/>
         <source>Voice input, tap or hold</source>
         <translation>Voice input, tap or hold</translation>
     </message>
@@ -5396,32 +5396,36 @@ Text vectors: %2</translation>
 <context>
     <name>VoiceSession</name>
     <message>
-        <location filename="../ui/voice/session.py" line="79"/>
+        <location filename="../ui/voice/session.py" line="83"/>
         <source>Xenix can&apos;t use the microphone. Allow it in System Settings, then try again.</source>
         <translation>Xenix can&apos;t use the microphone. Allow it in System Settings, then try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="83"/>
+        <location filename="../ui/voice/session.py" line="91"/>
         <source>No microphone was found. Connect one and try again.</source>
         <translation>No microphone was found. Connect one and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="93"/>
         <source>The microphone is muted or blocked. Check its settings, then try again.</source>
-        <translation>The microphone is muted or blocked. Check its settings, then try again.</translation>
+        <translation type="vanished">The microphone is muted or blocked. Check its settings, then try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="167"/>
+        <location filename="../ui/voice/session.py" line="101"/>
+        <source>No sound came from the microphone. Check it, or choose another in Settings.</source>
+        <translation>No sound came from the microphone. Check it, or choose another in Settings.</translation>
+    </message>
+    <message>
+        <location filename="../ui/voice/session.py" line="175"/>
         <source>Speech recognition took too long. Try again.</source>
         <translation>Speech recognition took too long. Try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="173"/>
+        <location filename="../ui/voice/session.py" line="181"/>
         <source>Speech recognition is no longer available. Try again after signing in.</source>
         <translation>Speech recognition is no longer available. Try again after signing in.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="177"/>
+        <location filename="../ui/voice/session.py" line="185"/>
         <source>Nothing was heard. Move closer to the microphone and try again.</source>
         <translation>Nothing was heard. Move closer to the microphone and try again.</translation>
     </message>
@@ -5429,28 +5433,48 @@ Text vectors: %2</translation>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="94"/>
+        <location filename="../ui/settings/voice.py" line="103"/>
+        <source>System default ({name})</source>
+        <translation>System default ({name})</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="103"/>
+        <source>System default</source>
+        <translation>System default</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="116"/>
+        <source>{name} (not connected)</source>
+        <translation>{name} (not connected)</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="159"/>
         <source>Automatic</source>
         <translation>Automatic</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="99"/>
+        <location filename="../ui/settings/voice.py" line="164"/>
+        <source>Microphone</source>
+        <translation>Microphone</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="166"/>
         <source>Speech recognition model</source>
         <translation>Speech recognition model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="101"/>
+        <location filename="../ui/settings/voice.py" line="168"/>
         <source>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</source>
         <translation>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
-        <location filename="../ui/settings/voice.py" line="109"/>
+        <location filename="../ui/settings/voice.py" line="170"/>
+        <location filename="../ui/settings/voice.py" line="176"/>
         <source>Voice dictionary</source>
         <translation>Voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="105"/>
+        <location filename="../ui/settings/voice.py" line="172"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</translation>
     </message>

@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QByteArray, QObject, Qt, Signal
 from PySide6.QtGui import QTextCursor
+from PySide6.QtMultimedia import QMediaDevices
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
@@ -20,8 +21,10 @@ from xenix.ui.chatbot import ThreadDetailView
 from xenix.ui.conversation.inputs import ThreadInput
 from xenix.ui.conversation.shortcuts import DEFAULT_VOICE_SHORTCUT, ConversationShortcuts
 from xenix.ui.conversation_voice import ConversationVoice, VoiceServices
+from xenix.ui.settings import voice as voice_settings
 from xenix.ui.settings.voice import VoiceSettingsEditor
 from xenix.ui.voice.hold_key import HOLD_MS
+from xenix.ui.voice.microphones import Microphone, input_device
 from xenix.ui.voice.recorder import MicrophoneRecorder
 from xenix.ui.voice.session import VoiceState
 from xenix.ui.voice.transcribers import ProviderTranscriber, VoiceAvailability
@@ -90,7 +93,9 @@ class Harness:
         self.vocabulary = tmp_path / "voice.json"
         self.hints: list[str] = ["订单金额"]
         self.voice = ConversationVoice(
-            VoiceServices(self.transcriber, self.vocabulary, lambda _thread, _project: self.hints),
+            VoiceServices(
+                self.transcriber, self.vocabulary, tmp_path / "microphone.json", lambda _thread, _project: self.hints,
+            ),
             self.view, lambda: self.lane, self.window, recorder=self.recorder,
         )
         self.voice.set_shortcut(DEFAULT_VOICE_SHORTCUT)
@@ -299,7 +304,7 @@ def test_selected_word_joins_the_vocabulary(harness: Harness) -> None:
 def test_settings_keep_words_added_while_editing(qtbot: Any, tmp_path: Path) -> None:
     path = tmp_path / "voice.json"
     VoiceVocabulary(terms=["one", "two"]).save(path)
-    editor = VoiceSettingsEditor(path, choose_model=True)
+    editor = VoiceSettingsEditor(path, tmp_path / "microphone.json", choose_model=True)
     qtbot.addWidget(editor)
     editor.terms_editor.setPlainText("two\nthree")
     VoiceVocabulary.load(path).with_term("added").save(path)
@@ -370,3 +375,58 @@ def test_restored_draft_continues_at_its_end(harness: Harness) -> None:
     harness.voice.toggle()
     harness.transcriber.succeed("再看复购率")
     assert harness.text == "先看销售额，再看复购率"
+
+
+class _Device:
+    def __init__(self, identity: str) -> None:
+        self._identity = identity
+
+    def id(self) -> QByteArray:
+        return QByteArray(self._identity.encode())
+
+    def description(self) -> str:
+        return self._identity.title()
+
+
+def test_recording_uses_the_chosen_microphone_while_it_is_connected(monkeypatch: pytest.MonkeyPatch) -> None:
+    built_in, headset = _Device("built-in"), _Device("headset")
+    connected = [built_in, headset]
+    monkeypatch.setattr(QMediaDevices, "audioInputs", lambda: connected)
+    monkeypatch.setattr(QMediaDevices, "defaultAudioInput", lambda: built_in)
+    assert input_device(Microphone()) is built_in
+    assert input_device(Microphone("headset", "Headset")) is headset
+    connected.remove(headset)
+    assert input_device(Microphone("headset", "Headset")) is built_in
+
+
+def test_microphone_choice_survives_unplugging(
+    qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built_in, headset = Microphone("built-in", "Built-in"), Microphone("headset", "Headset")
+    connected = [built_in, headset]
+    notify: list[Callable[[], None]] = []
+    monkeypatch.setattr(voice_settings, "connected_microphones", lambda: (built_in, list(connected)))
+    monkeypatch.setattr(voice_settings, "watch_microphones", lambda _parent, changed: notify.append(changed))
+    path = tmp_path / "microphone.json"
+    editor = VoiceSettingsEditor(tmp_path / "voice.json", path, choose_model=False)
+    qtbot.addWidget(editor)
+    editor.show()
+    selector = editor.microphone_selector
+    assert [selector.itemText(row) for row in range(selector.count())] == [
+        "System default (Built-in)", "Built-in", "Headset",
+    ]
+    assert not editor.device_settings_changed
+    selector.setCurrentIndex(2)
+    assert editor.device_settings_changed
+    editor.save_device_settings()
+    assert Microphone.load(path) == headset
+    assert not editor.device_settings_changed
+
+    connected.remove(headset)
+    notify[0]()
+    assert selector.currentText() == "Headset (not connected)"
+    assert not editor.device_settings_changed
+    connected.append(headset)
+    notify[0]()
+    assert selector.currentText() == "Headset"
+    assert len(notify) == 1

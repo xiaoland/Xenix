@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Signal
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
 from ...services.ai_providers import AIModelOption
@@ -11,19 +12,27 @@ from ...services.transcription import VoiceVocabulary
 from ..design import style_input, style_text
 from ..picker import Picker
 from ..semantic_identity import identify
+from ..voice.microphones import Microphone, connected_microphones, watch_microphones
 from .model_selection import replace_model_options
 
 
 class VoiceSettingsEditor(QWidget):
-    """The word list, plus the recognition model when the user runs their own providers."""
+    """The microphone and word list, plus the recognition model when the user runs their own providers."""
 
     changed = Signal()
 
-    def __init__(self, vocabulary_path: Path, *, choose_model: bool) -> None:
+    def __init__(self, vocabulary_path: Path, microphone_path: Path, *, choose_model: bool) -> None:
         super().__init__()
         self._path = vocabulary_path
         self._options: list[AIModelOption] = []
         self._saved = VoiceVocabulary.load(vocabulary_path)
+        self._microphone_path = microphone_path
+        self._saved_microphone = Microphone.load(microphone_path)
+        self._default_microphone = Microphone()
+        self._microphones: list[Microphone] | None = None
+        self._microphone_label = QLabel()
+        self.microphone_selector = identify(Picker(), "settings.voice.microphone")
+        self._microphone_label.setBuddy(self.microphone_selector)
         self._model_label = QLabel()
         self._model_selector = identify(Picker(), "settings.voice.model")
         self._model_label.setBuddy(self._model_selector)
@@ -41,6 +50,9 @@ class VoiceSettingsEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
+        layout.addWidget(self._microphone_label)
+        layout.addWidget(self.microphone_selector)
+        layout.addSpacing(12)
         if choose_model:
             layout.addWidget(self._model_label)
             layout.addWidget(self._model_selector)
@@ -51,7 +63,61 @@ class VoiceSettingsEditor(QWidget):
         layout.addWidget(self.terms_editor)
         self.terms_editor.setPlainText("\n".join(self._saved.terms))
         self.terms_editor.textChanged.connect(self.changed)
+        self._show_microphones(self._saved_microphone)
+        self.microphone_selector.currentIndexChanged.connect(self.changed)
         self.retranslate_ui()
+
+    @property
+    def device_settings_changed(self) -> bool:
+        """Whether anything kept on this computer, outside the AI settings, has unsaved edits."""
+        return self.vocabulary_changed or self._selected_microphone() != self._saved_microphone
+
+    def save_device_settings(self) -> None:
+        self.save_vocabulary()
+        selected = self._selected_microphone()
+        if selected != self._saved_microphone:
+            selected.save(self._microphone_path)
+            self._saved_microphone = selected
+
+    def showEvent(self, event: QShowEvent) -> None:
+        # Loading the media backend is slow, so wait until the user opens this page.
+        if self._microphones is None:
+            watch_microphones(self, self._refresh_microphones)
+        self._refresh_microphones()
+        super().showEvent(event)
+
+    def _refresh_microphones(self) -> None:
+        self._default_microphone, self._microphones = connected_microphones()
+        self._show_microphones(self._selected_microphone())
+
+    def _selected_microphone(self) -> Microphone:
+        selected = self.microphone_selector.currentData()
+        return selected if isinstance(selected, Microphone) else Microphone()
+
+    def _show_microphones(self, selected: Microphone) -> None:
+        """List what is connected, and keep an unplugged choice so it returns with the device."""
+        blocker = QSignalBlocker(self.microphone_selector)
+        self.microphone_selector.clear()
+        default = self._default_microphone.name
+        self.microphone_selector.addItem(
+            self.tr("System default ({name})").format(name=default) if default else self.tr("System default"),
+            Microphone(),
+        )
+        connected = self._microphones or []
+        for microphone in connected:
+            # A renamed device is still the same choice.
+            same = microphone.id == selected.id
+            self.microphone_selector.addItem(microphone.name, selected if same else microphone)
+            if same:
+                self.microphone_selector.setCurrentIndex(self.microphone_selector.count() - 1)
+        if selected.id and all(microphone.id != selected.id for microphone in connected):
+            self.microphone_selector.addItem(
+                selected.name if self._microphones is None
+                else self.tr("{name} (not connected)").format(name=selected.name),
+                selected,
+            )
+            self.microphone_selector.setCurrentIndex(self.microphone_selector.count() - 1)
+        blocker.unblock()
 
     def load_settings(self, settings: VoiceSettings) -> None:
         self._replace_choices(settings.fq_model_key)
@@ -95,6 +161,8 @@ class VoiceSettingsEditor(QWidget):
         self._model_hint.setHidden(bool(self._options))
 
     def retranslate_ui(self) -> None:
+        self._microphone_label.setText(self.tr("Microphone"))
+        self._show_microphones(self._selected_microphone())
         self._model_label.setText(self.tr("Speech recognition model"))
         self._model_hint.setText(self.tr(
             "Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input."

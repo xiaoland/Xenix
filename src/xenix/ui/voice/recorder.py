@@ -1,15 +1,17 @@
-"""Capture the default microphone as 16 kHz mono PCM."""
+"""Capture the chosen microphone as 16 kHz mono PCM."""
 
 from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QIODevice, QObject, Qt, Signal
 
 from ...services.transcription import SAMPLE_RATE
+from .microphones import Microphone, input_device
 
 if TYPE_CHECKING:
     from PySide6.QtMultimedia import QAudioFormat, QAudioSource
@@ -39,8 +41,9 @@ class MicrophoneRecorder(QObject):
     level_changed = Signal(float)
     failed = Signal()
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, choice_path: Path | None = None) -> None:
         super().__init__(parent)
+        self._choice_path = choice_path
         self._source: QAudioSource | None = None
         self._format: QAudioFormat | None = None
         self._stream: QIODevice | None = None
@@ -54,10 +57,11 @@ class MicrophoneRecorder(QObject):
 
     def start(self) -> bool:
         # Loading the media backend is slow, so wait until the user first records.
-        from PySide6.QtMultimedia import QAudioFormat, QAudioSource, QMediaDevices
+        from PySide6.QtMultimedia import QAudioFormat, QAudioSource
 
         self.stop()
-        device = QMediaDevices.defaultAudioInput()
+        # Read the choice each time so a change in Settings applies to the next recording.
+        device = input_device(Microphone.load(self._choice_path) if self._choice_path is not None else Microphone())
         if device.isNull():
             return False
         wanted = QAudioFormat()
