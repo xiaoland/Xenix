@@ -176,6 +176,26 @@ def test_latin_words_get_a_space_and_chinese_does_not(harness: Harness) -> None:
     assert harness.text == "show sales by region按月"
 
 
+@pytest.mark.parametrize(("draft", "start", "end"), [
+    ("📊show replace sales", 7, 14),
+    ("📊show|sales", 6, 7),
+])
+def test_voice_inserts_between_latin_words_after_an_emoji(harness: Harness, draft: str, start: int, end: int) -> None:
+    editor = harness.composer.editor
+    editor.setPlainText(draft)
+    cursor = editor.textCursor()
+    cursor.setPosition(start)
+    cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+    editor.setTextCursor(cursor)
+    harness.start()
+    harness.voice.toggle()
+    harness.transcriber.succeed("monthly")
+    assert harness.text == "📊show monthly sales"
+    assert harness.sent == []
+    editor.undo()
+    assert harness.text == draft
+
+
 def test_failure_keeps_the_recording_for_retry(harness: Harness) -> None:
     harness.start()
     harness.voice.toggle()

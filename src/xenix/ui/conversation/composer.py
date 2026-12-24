@@ -357,8 +357,13 @@ class ChatComposer(QWidget):
     def insert_spoken_text(self, text: str) -> None:
         """Insert at the cursor as one undoable edit, and leave sending to the user."""
         cursor = self._editor.textCursor()
-        before = self._editor.toPlainText()[:cursor.selectionStart()]
-        cursor.insertText(joining_space(before, text) + text)
+        before = QTextCursor(cursor)
+        before.setPosition(cursor.selectionStart())
+        before.movePosition(QTextCursor.MoveOperation.PreviousCharacter, QTextCursor.MoveMode.KeepAnchor)
+        after = QTextCursor(cursor)
+        after.setPosition(cursor.selectionEnd())
+        after.movePosition(QTextCursor.MoveOperation.NextCharacter, QTextCursor.MoveMode.KeepAnchor)
+        cursor.insertText(joining_space(before.selectedText(), text) + text + joining_space(text, after.selectedText()))
         self._editor.setTextCursor(cursor)
         self._editor.ensureCursorVisible()
 
