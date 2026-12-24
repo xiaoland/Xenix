@@ -25,6 +25,7 @@ from .chatbot import ThreadDetailView
 from .conversation.execution import SubmissionExecutor
 from .conversation_source_files import open_source_file
 from .conversation.shortcuts import ConversationShortcuts
+from .conversation_voice import VoiceServices
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_text
 from .history import HistoryPanel, HistoryPort
 from .icons import icon
@@ -71,6 +72,7 @@ class MainWindow(QMainWindow):
         conversation_executor: SubmissionExecutor | None = None,
         shortcut_settings_path: Path | None = None,
         account: WorkbenchAccount | None = None,
+        voice: VoiceServices | None = None,
     ) -> None:
         super().__init__()
         self._projects = project_workspace
@@ -105,6 +107,7 @@ class MainWindow(QMainWindow):
             thread_detail_view=self._thread_detail_view,
             conversation_executor=conversation_executor,
             admit_chat=(lambda: account.admit_chat(self)) if account else None,
+            voice=voice,
             parent=self,
         )
 
@@ -116,6 +119,8 @@ class MainWindow(QMainWindow):
         self._reload_conversation_shortcuts()
 
     def _connect_feature_navigation(self) -> None:
+        if self._chat_workspace.voice:
+            self._chat_workspace.voice.setup_requested.connect(lambda: self._open_settings(tab=SettingsTab.VOICE))
         self._auxiliary_windows.interactive_answers_changed.connect(self._chat_workspace.refresh_interactive_answers)
         self._chat_workspace.conversation_changed.connect(self._sync_inspector_thread)
         self._chat_workspace.conversation_selected.connect(self._show_conversation)
@@ -278,6 +283,8 @@ class MainWindow(QMainWindow):
         work_area.addWidget(conversation, 1)
         self._workbench.addWidget(self._conversation_page)
         self._workbench.addWidget(self._project_page)
+        if self._chat_workspace.voice:
+            self._workbench.currentChanged.connect(self._chat_workspace.voice.leave)
         self._splitter.addWidget(self._workbench)
         self._inspector_slide = InspectorSlide(self._splitter, self._inspector)
         self._splitter.setStretchFactor(0, 1)
@@ -508,9 +515,14 @@ class MainWindow(QMainWindow):
 
     def _reload_conversation_shortcuts(self) -> None:
         if self._shortcut_settings_path is not None:
-            self._thread_detail_view.composer.set_conversation_shortcuts(
-                ConversationShortcuts.load(self._shortcut_settings_path)
-            )
+            self._apply_shortcuts(ConversationShortcuts.load(self._shortcut_settings_path))
+        else:
+            self._apply_shortcuts(ConversationShortcuts())
+
+    def _apply_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
+        self._thread_detail_view.composer.set_conversation_shortcuts(shortcuts)
+        if self._chat_workspace.voice:
+            self._chat_workspace.voice.set_shortcut(shortcuts.voice)
 
     # Lifecycle --------------------------------------------------------------
 

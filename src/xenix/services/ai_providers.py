@@ -19,6 +19,7 @@ class AIProtocol(StrEnum):
 class AIModelKind(StrEnum):
     CHAT = "chat"
     EMBEDDING = "embedding"
+    TRANSCRIPTION = "transcription"
 
 
 class AIProviderConfig(BaseModel):
@@ -31,6 +32,7 @@ class AIProviderConfig(BaseModel):
     api_key: str = Field(default="", repr=False)
     models: list[str] = Field(default_factory=lambda: [DEFAULT_MODEL_KEY])
     embedding_models: list[str] = Field(default_factory=list)
+    transcription_models: list[str] = Field(default_factory=list)
     timeout_seconds: int = Field(default=120, ge=1, le=3600)
     streaming_enabled: bool = True
     dialect_config: dict[str, Any] = Field(default_factory=dict)
@@ -50,14 +52,14 @@ class AIProviderConfig(BaseModel):
     def _normalize_display_name(cls, value: str) -> str:
         return value.strip()
 
-    @field_validator("models", "embedding_models")
+    @field_validator("models", "embedding_models", "transcription_models")
     @classmethod
     def _normalize_models(cls, value: list[str]) -> list[str]:
         return list(dict.fromkeys(model.strip() for model in value if model.strip()))
 
     @model_validator(mode="after")
     def _require_models(self) -> AIProviderConfig:
-        if not self.models and not self.embedding_models:
+        if not self.models and not self.embedding_models and not self.transcription_models:
             raise ValueError("Provider must define at least one model.")
         return self
 
@@ -87,6 +89,15 @@ def parse_fq_model_key(value: str) -> AIModelRef:
 
 
 def model_options(providers: list[AIProviderConfig], kind: AIModelKind) -> list[AIModelOption]:
+    def published(provider: AIProviderConfig) -> list[str]:
+        match kind:
+            case AIModelKind.CHAT:
+                return provider.models
+            case AIModelKind.EMBEDDING:
+                return provider.embedding_models
+            case AIModelKind.TRANSCRIPTION:
+                return provider.transcription_models
+
     return [
         AIModelOption(
             fq_model_key=fq_model_key(provider.key, model),
@@ -95,5 +106,5 @@ def model_options(providers: list[AIProviderConfig], kind: AIModelKind) -> list[
             label=f"{provider.display_name or provider.key} / {model}",
         )
         for provider in providers
-        for model in (provider.models if kind is AIModelKind.CHAT else provider.embedding_models)
+        for model in published(provider)
     ]

@@ -82,12 +82,13 @@ class ConsumerSession(QObject):
         failure: Callable[[str], None],
         *,
         token: str | None = None,
+        timeout_ms: int = 15_000,
     ) -> QNetworkReply:
         """Send one JSON or empty response through Qt. The model gateway consumes EventStream."""
         if self._network is None:
             self._network = QNetworkAccessManager(self)
         request = QNetworkRequest(QUrl(self.api_url + operation.path))
-        request.setTransferTimeout(15_000)
+        request.setTransferTimeout(timeout_ms)
         request.setAttribute(
             QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.ManualRedirectPolicy,
         )

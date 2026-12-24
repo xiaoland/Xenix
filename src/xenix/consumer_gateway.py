@@ -49,7 +49,7 @@ def _chat_request(payload: dict[str, Any]) -> inputs.ChatRequest:
         return _CHAT_REQUEST.validate_python(payload, strict=True)
     except ValueError:
         # Pydantic errors can include the original conversation.
-        raise ValidationError(_message("invalid_request"), error_code="invalid_request", retryable=False) from None
+        raise ValidationError(gateway_message("invalid_request"), error_code="invalid_request", retryable=False) from None
 
 
 class LocalWorkers(MLWorkerSettingsService):
@@ -99,7 +99,7 @@ class ConsumerEmbeddingSettings:
         )
 
 
-def _message(code: str) -> str:
+def gateway_message(code: str) -> str:
     return {
         "session_invalid": QCoreApplication.translate("ConsumerAI", "Sign in from Account to use Xenix AI."),
         "insufficient_credits": QCoreApplication.translate(
@@ -228,12 +228,12 @@ class _Gateway:
         code, details = self._resolve_failure(code, request_id)
         if turn and turn.stopped:
             raise ThreadPausedError(turn.thread_id)
-        raise failure(f"{_message(code)}\n{request_id}", error_code=code, error_details=details, retryable=False)
+        raise failure(f"{gateway_message(code)}\n{request_id}", error_code=code, error_details=details, retryable=False)
 
     def _require_session(self, failure: type[ValidationError]) -> None:
         active = self.session.active
         if active is None or self.token != active.token:
-            raise failure(_message("session_invalid"), error_code="session_invalid")
+            raise failure(gateway_message("session_invalid"), error_code="session_invalid")
 
     def _resolve_failure(self, code: str, request_id: str) -> tuple[str, dict[str, Any]]:
         details: dict[str, Any] = {"request_id": request_id}
@@ -271,9 +271,9 @@ class ConsumerLLMService(LLMService):
     ) -> OpenAICompatibleChatProvider:
         active = self.session.active
         if active is None:
-            raise ValidationError(_message("session_invalid"), error_code="session_invalid")
+            raise ValidationError(gateway_message("session_invalid"), error_code="session_invalid")
         if not active.account.chat:
-            raise ValidationError(_message("model_unavailable"), error_code="model_unavailable")
+            raise ValidationError(gateway_message("model_unavailable"), error_code="model_unavailable")
         return _ConsumerChat(self.session, active.token)
 
 

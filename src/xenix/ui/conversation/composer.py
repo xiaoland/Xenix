@@ -9,7 +9,7 @@ from __future__ import annotations
 
 
 from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -23,11 +23,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...services.transcription import MAX_TERM_LENGTH
 from ..picker import Picker
 from ..design import COLORS, GEOMETRY, style_button, style_input, style_menu, style_panel
 from ..icons import attach_file_icon, icon, spinner_icon
 from ..motion import FocusOutline
 from ..semantic_identity import identify
+from ..voice.bar import VoiceBar
 from .presentation import (
     ComposerAttachmentState,
     ComposerAttachmentStatus,
@@ -43,6 +45,12 @@ from .widgets import AutoGrowingTextEdit
 _COMPOSER_HORIZONTAL_PADDING = 10
 
 
+def joining_space(before: str, text: str) -> str:
+    """Separate adjacent Latin words. Chinese and Japanese text joins without a space."""
+    latin = before[-1:].isascii() and (before[-1:].isalnum() or before[-1:] in ".,!?;:")
+    return " " if before and latin and text[:1].isascii() and text[:1].isalnum() else ""
+
+
 class ChatComposer(QWidget):
     message_submitted = Signal(str, list, str)
     steering_submitted = Signal(str, list, str)
@@ -55,6 +63,8 @@ class ChatComposer(QWidget):
     data_requested = Signal()
     attachment_menu_opening = Signal()
     project_selected = Signal(object)
+    voice_requested = Signal()
+    vocabulary_term_added = Signal(str)
 
     def __init__(self, parent: QWidget | None = None, *, fixed_model: str | None = None) -> None:
         super().__init__(parent)
@@ -63,6 +73,9 @@ class ChatComposer(QWidget):
         self._awaiting_step_confirmation = False
         self._workspace_mode = False
         self._wrap_draft_controls = False
+        self._voice_active = False
+        self._voice_enabled = False
+        self._voice_shortcut = ""
 
         composer_layout = self._build_panel()
         self._build_attachment_controls()
@@ -158,6 +171,22 @@ class ChatComposer(QWidget):
         self._models = ComposerModels(self, fixed_model)
         self._models.selected.connect(self.model_selected.emit)
 
+        self._voice_button = identify(QPushButton(), "chat.composer.voice")
+        self._voice_button.setFixedSize(34, 34)
+        self._voice_button.setIcon(icon("ph.microphone"))
+        self._voice_button.setIconSize(QSize(18, 18))
+        style_button(self._voice_button, "quiet", compact=True)
+        self._voice_button.clicked.connect(self.voice_requested)
+        self._voice_button.hide()
+        self._voice_bar = VoiceBar()
+        self._voice_bar.hide()
+        self._voice_escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        self._voice_escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._voice_escape.setEnabled(False)
+        self._voice_escape.activated.connect(self._voice_bar.cancel_requested)
+        self._editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._editor.customContextMenuRequested.connect(self._show_editor_menu)
+
         self._send_button = QPushButton()
         identify(self._send_button, "chat.composer.send-or-stop")
         self._send_button.setObjectName("sendButton")
@@ -195,10 +224,13 @@ class ChatComposer(QWidget):
         send_layout.addWidget(self._models.widget)
         send_layout.addWidget(self._stop_button)
         send_layout.addWidget(self._steer_button)
+        send_layout.addWidget(self._voice_button)
         send_layout.addWidget(self._send_button)
         self._composer_controls_row.setColumnStretch(1, 1)
         self._composer_controls_row.addWidget(self._draft_controls, 0, 0, Qt.AlignmentFlag.AlignLeft)
         self._composer_controls_row.addWidget(self._send_controls, 0, 2, Qt.AlignmentFlag.AlignRight)
+
+        self._composer_controls_row.addWidget(self._voice_bar, 2, 0, 1, 3)
 
         composer_layout.addWidget(self._confirmation)
         composer_layout.addWidget(self._editor)
@@ -223,6 +255,7 @@ class ChatComposer(QWidget):
             self.tr("Drop files to attach"), self.tr("Release here to add them to the next message"),
         )
         self._sync_send_button_text()
+        self._sync_voice_text()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.LanguageChange:
@@ -265,6 +298,8 @@ class ChatComposer(QWidget):
         self._preparing_submission = False
         self._attachment_bar.restore(states)
         self._editor.setPlainText(text)
+        # Continue where the draft ends, whether by typing or speaking.
+        self._editor.moveCursor(QTextCursor.MoveOperation.End)
 
     def set_running(self, running: bool) -> None:
         self._running = running
@@ -280,6 +315,68 @@ class ChatComposer(QWidget):
         self._editor.set_conversation_shortcuts(shortcuts)
         self._send_button.setToolTip(shortcuts.send)
         self._steer_button.setToolTip(shortcuts.steer)
+        self._voice_shortcut = QKeySequence.fromString(
+            shortcuts.voice, QKeySequence.SequenceFormat.PortableText,
+        ).toString(QKeySequence.SequenceFormat.NativeText)
+        self._sync_voice_text()
+
+    def _sync_voice_text(self) -> None:
+        self._voice_button.setAccessibleName(self.tr("Voice input"))
+        self._voice_button.setToolTip(
+            self.tr("Speak instead of typing. Press {shortcut}, or hold it while you talk.").format(
+                shortcut=self._voice_shortcut,
+            )
+        )
+
+    @property
+    def voice_bar(self) -> VoiceBar:
+        return self._voice_bar
+
+    @property
+    def voice_button(self) -> QPushButton:
+        return self._voice_button
+
+    @property
+    def can_start_voice(self) -> bool:
+        return self._editor.isEnabled() and not self._voice_button.isHidden() and self._voice_enabled
+
+    def set_voice_available(self, available: bool, *, enabled: bool) -> None:
+        self._voice_enabled = enabled
+        self._voice_button.setVisible(available)
+        self._sync_composer_controls_enabled()
+        self._layout_draft_controls()
+
+    def set_voice_active(self, active: bool) -> None:
+        """While speaking, the recording controls replace the action row and Enter finishes instead of sending."""
+        self._voice_active = active
+        self._draft_controls.setHidden(active)
+        self._send_controls.setHidden(active)
+        self._voice_bar.setVisible(active)
+        self._voice_escape.setEnabled(active)
+
+    def insert_spoken_text(self, text: str) -> None:
+        """Insert at the cursor as one undoable edit, and leave sending to the user."""
+        cursor = self._editor.textCursor()
+        before = QTextCursor(cursor)
+        before.setPosition(cursor.selectionStart())
+        before.movePosition(QTextCursor.MoveOperation.PreviousCharacter, QTextCursor.MoveMode.KeepAnchor)
+        after = QTextCursor(cursor)
+        after.setPosition(cursor.selectionEnd())
+        after.movePosition(QTextCursor.MoveOperation.NextCharacter, QTextCursor.MoveMode.KeepAnchor)
+        cursor.insertText(joining_space(before.selectedText(), text) + text + joining_space(text, after.selectedText()))
+        self._editor.setTextCursor(cursor)
+        self._editor.ensureCursorVisible()
+
+    def _show_editor_menu(self, position: QPoint) -> None:
+        menu = self._editor.createStandardContextMenu()
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        term = self._editor.textCursor().selectedText().strip()
+        if not self._voice_button.isHidden() and 0 < len(term) <= MAX_TERM_LENGTH and "\u2029" not in term:
+            menu.addSeparator()
+            menu.addAction(self.tr("Add to voice dictionary")).triggered.connect(
+                lambda: self.vocabulary_term_added.emit(term)
+            )
+        menu.popup(self._editor.viewport().mapToGlobal(position))
 
     def begin_composer_submission(self, attachment_paths: list[str]) -> None:
         """Lock the captured Composer input while Harness owns its import."""
@@ -436,6 +533,7 @@ class ChatComposer(QWidget):
     def restore_composer(self, text: str, file_paths: list[str]) -> None:
         self._preparing_submission = False
         self._editor.setPlainText(text)
+        self._editor.moveCursor(QTextCursor.MoveOperation.End)
         self._attachment_bar.restore(())
         self.add_local_files(file_paths, notify=False)
 
@@ -455,6 +553,9 @@ class ChatComposer(QWidget):
         self._submit_draft(steer=True)
 
     def _submit_draft(self, *, steer: bool) -> None:
+        if self._voice_active:
+            self._voice_bar.primary_requested.emit()
+            return
         if self._preparing_submission or self._awaiting_step_confirmation:
             return
         text = self._editor.toPlainText().strip()
@@ -471,6 +572,7 @@ class ChatComposer(QWidget):
         self._editor.setEnabled(can_edit)
         self._attach_button.setEnabled(can_edit)
         self._project_picker.setEnabled(can_edit)
+        self._voice_button.setEnabled(can_edit and self._voice_enabled)
         send_enabled = (
             can_edit and not self._attachment_bar.has_unready()
             and bool(self._editor.toPlainText().strip() or self._attachment_bar.paths)

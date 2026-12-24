@@ -19,6 +19,7 @@ from xenix.consumer_credentials import Credential
 from xenix.consumer_gateway import LocalWorkers
 from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
+from xenix.services.transcription import VOCABULARY_FILE, VoiceVocabulary
 from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET, ConsumerAccountButton, ConsumerAccountDialog
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
 from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
@@ -378,16 +379,24 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     )
     qtbot.addWidget(dialog)
     dialog.show()
-    assert dialog._tabs.count() == 2
+    assert dialog._tabs.count() == 3
     for tab in (SettingsTab.CONVERSATION, SettingsTab.ML_WORKERS, SettingsTab.AI):
         dialog.show_tab(tab)
         assert find_control(dialog, "settings.shortcuts.send").isVisible()
     for hidden in ("settings.llm.provider.selector", "settings.knowledge.ocr.setup", "settings.embedding.model",
-                   "settings.ml-workers.add-ssh", "settings.llm.default-model"):
+                   "settings.ml-workers.add-ssh", "settings.llm.default-model", "settings.voice.model",
+                   "settings.ai.provider.transcription-models"):
         assert not find_controls(dialog, hidden)
     qtbot.keyClick(dialog._shortcut_settings.steer_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
     dialog._save_button.click()
     assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).steer == "Alt+Return"
+    dialog.show_tab(SettingsTab.VOICE)
+    dialog._voice_settings.terms_editor.setPlainText("Xenix\n复购率")
+    assert dialog._save_button.isVisible() and dialog._save_button.isEnabled()
+    dialog._save_button.click()
+    assert VoiceVocabulary.load(app_paths.config / VOCABULARY_FILE).terms == ["Xenix", "复购率"]
+    assert not dialog._save_button.isEnabled()
+    dialog.show_tab(SettingsTab.SHORTCUTS)
     assert all(path.read_text() == "invalid settings" for path in (ai.settings_path, workers.settings_path))
     assert find_control(dialog, "settings.general.language").isVisible()
     assert find_control(dialog, "settings.about.open").isVisible()
