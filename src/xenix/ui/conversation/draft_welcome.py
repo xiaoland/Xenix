@@ -6,6 +6,7 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..design import COLORS, GEOMETRY, style_button, style_text
+from ..edition_badge import EditionBadge
 from ..icons import icon
 from ..semantic_identity import identify, identify_repeated_item
 
@@ -41,6 +42,7 @@ class DraftWelcome(QWidget):
         self._guide = identify(QPushButton(self), "chat.draft.onboarding")
         style_button(self._guide, "quiet", compact=True)
         self._guide.clicked.connect(self.onboarding_requested.emit)
+        layout.addWidget(EditionBadge(self), 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addWidget(self._title)
         layout.addWidget(self._subtitle)
         layout.addWidget(self._guide, 0, Qt.AlignmentFlag.AlignHCenter)

@@ -84,6 +84,7 @@ class ChatWorkspace(QObject):
     harness_failed = Signal(object)
     _harness_failure_received = Signal(str, object)
     artifact_preview_requested = Signal(str)
+    turn_finished = Signal()
 
     def __init__(
         self,
@@ -441,6 +442,7 @@ class ChatWorkspace(QObject):
         self._inputs.finish(submission_id)
         self._render_queue()
         self._drain_queue(lane)
+        self.turn_finished.emit()
 
     def _restore_stable_message_view(self) -> None:
         if self.conversation_thread_id is None:

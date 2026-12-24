@@ -9,6 +9,7 @@ from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQuick import QQuickView
 
 from xenix.build_info import APP_VERSION
+from xenix.edition import enterprise_label, is_enterprise
 from xenix.resources import package_resource_path
 
 
@@ -79,13 +80,14 @@ class StartupSplash(QQuickView):
         root = self.rootObject()
         if root is not None:
             product = self.tr("Xenix")
-            tagline = self.tr("Tabular data analysis workbench")
+            tagline = self.tr("The data agent for your business")
             root.setProperty("productName", product)
             # Localized product names keep the original Xenix name beside them.
             root.setProperty("latinName", "" if product == "Xenix" else "Xenix")
             root.setProperty("tagline", tagline)
+            root.setProperty("editionText", enterprise_label() if is_enterprise() else "")
             root.setProperty("versionText", self.tr("Version %1").replace("%1", APP_VERSION))
-            family = _splash_family(product + tagline + self._stage_text(self._stage))
+            family = _splash_family(product + tagline + enterprise_label() + self._stage_text(self._stage))
             if family:
                 root.setProperty("displayFamily", family)
                 root.setProperty("textFamily", family)

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from hashlib import sha256
+from pathlib import Path
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
 from socket import SHUT_RDWR, socket
 from socket import close as close_socket
@@ -58,10 +59,13 @@ class LocalWorkers(MLWorkerSettingsService):
 
 
 class ConsumerConversationSettings:
-    def __init__(self, session: ConsumerSession) -> None:
+    def __init__(self, session: ConsumerSession, titles_off: Path | None = None) -> None:
         self.session = session
+        self._titles_off = titles_off
 
     def load(self) -> LLMSettings:
+        # Xenix AI names new conversations unless the user turned it off; then the first message names them.
+        titles = self._titles_off is None or not self._titles_off.exists()
         return LLMSettings(
             providers=[
                 AIProviderConfig(
@@ -72,6 +76,7 @@ class ConsumerConversationSettings:
                 )
             ],
             default_fq_model_key="xenix-cloud/chat",
+            thread_title_fq_model_key="xenix-cloud/chat" if titles else "",
             retry_attempts=1,
         )
 
@@ -260,8 +265,8 @@ class _Gateway:
 
 
 class ConsumerLLMService(LLMService):
-    def __init__(self, session: ConsumerSession) -> None:
-        super().__init__(ConsumerConversationSettings(session))
+    def __init__(self, session: ConsumerSession, titles_off: Path | None = None) -> None:
+        super().__init__(ConsumerConversationSettings(session, titles_off))
         self.session = session
 
     def _build_provider_from_settings(

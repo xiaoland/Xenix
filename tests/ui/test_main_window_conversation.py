@@ -105,6 +105,24 @@ def test_queued_message_uses_available_draft_model_after_settings_refresh(
     assert queued.text == "Try another model"
 
 
+def test_each_finished_turn_reads_the_account_balance_again(qtbot, ui_artifacts, tmp_path) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    from xenix.ui.main_window import WorkbenchAccount
+
+    refreshed: list[bool] = []
+    account = WorkbenchAccount(QPushButton(), lambda _owner: True, turn_finished=lambda: refreshed.append(True))
+    window, _harness, executor = _window(qtbot, ui_artifacts, tmp_path, account=account)
+    view = window._thread_detail_view
+    view.composer.editor.setPlainText("How did lunch sell?")
+    qtbot.keyClick(view.composer.editor, Qt.Key.Key_Return)
+    active = executor.submissions[0]
+    active.on_event(_snapshot_event(active, final=False))
+    assert refreshed == []
+    active.on_event(_snapshot_event(active, final=True))
+    assert refreshed == [True]
+
+
 def test_chat_shortcuts_can_be_reassigned(qtbot, ui_artifacts, tmp_path) -> None:
     window, _harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     view = window._thread_detail_view

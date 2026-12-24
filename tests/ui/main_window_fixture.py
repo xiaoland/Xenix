@@ -89,7 +89,9 @@ def _text_event(event_id: int, text: str) -> ChatbotEvent:
     )
 
 
-def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None, audit=None, empty=False):
+def _window(
+    qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None, audit=None, empty=False, account=None,
+):
     executor = _ControlledExecutor()
     harness = _Harness()
     if empty:
@@ -121,6 +123,7 @@ def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_ser
         ),
         ),
         conversation_executor=executor,
+        account=account,
     )
     qtbot.addWidget(window)
     ui_artifacts.register(window, name="main-window-conversation")

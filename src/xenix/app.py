@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from .application_lifetime import ApplicationLifetime
 from .application_services import ApplicationServices
 from .config import APP_NAME, APP_ORGANIZATION, AppPaths, ensure_app_dirs, get_app_paths
+from .edition import set_consumer
 from .exceptions import StorageBootstrapError
 from .i18n import TranslationManager
 from .logging import setup_logging, shutdown_logging
@@ -483,6 +484,7 @@ def build_main_window(
     """Bind runtime cleanup before presenting the desktop. On failure close everything assembled so far."""
     build_start = time.perf_counter()
     _emit_startup_timing("build_main_window.start")
+    set_consumer(consumer_session is not None)
     app, paths, translation_manager = _create_startup_shell()
     startup = _StartupPresentation(app, show if show_splash is None else show_splash)
     lifetime = ApplicationLifetime()
