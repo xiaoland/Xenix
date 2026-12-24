@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from itertools import pairwise
 from typing import Annotated, Literal
 
@@ -120,7 +121,14 @@ class Metric(Element):
     @model_validator(mode="after")
     def valid_comparison(self) -> Metric:
         if self.baseline is not None and isinstance(self.value, str):
-            raise ValueError("a comparison needs a numeric value")
+            # toFixed() hands back digits as a string; a comparison reads them as the number they show.
+            try:
+                number = float(self.value.replace(",", ""))
+            except ValueError:
+                raise ValueError("a comparison needs a numeric value") from None
+            if not math.isfinite(number):
+                raise ValueError("a comparison needs a numeric value")
+            self.value = number
         return self
 
 

@@ -689,3 +689,8 @@ def test_pending_link_click_is_ignored_and_shimmers(qtbot):
     assert bubble._links is not None and bubble._links.active
     bubble._handle_link_activated(QUrl("xenix-pending:artifact://148"))
     assert opened == []
+
+
+def test_comparison_reads_digits_written_as_text_as_their_number():
+    metric = validated_tree('{"kind":"metric","label":"x","value":"1,234.5","baseline":1000}')
+    assert (metric.value, metric.baseline) == (1234.5, 1000)
