@@ -83,6 +83,8 @@ export const meResponse = z.object({
   billing: z.boolean(), billingPortal: z.boolean(),
   entitlements: z.object({ byok: z.literal(false) }),
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
+  // Absent until the gateway serves transcriptionRequest. The desktop shows voice input only when true.
+  transcription: z.boolean().optional(),
   planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
 })
 export const walletResponse = z.object({
@@ -139,6 +141,23 @@ export const chatRequest = z.strictObject({
   max_tokens: z.number().int().positive().optional(),
   max_completion_tokens: z.number().int().positive().optional(),
 }).refine((input) => !(input.max_tokens && input.max_completion_tokens))
+// Qwen3-ASR's native Chat Completions shape on POST /v1/chat/completions, selected by the model alias.
+// The system message is recognition context (names and terms), never an instruction.
+export const transcriptionRequest = z.strictObject({
+  model: z.literal('transcription'),
+  messages: z.array(z.union([
+    z.strictObject({ role: z.literal('system'), content: z.array(z.strictObject({ type: z.literal('text'), text: z.string().max(4000) })).length(1) }),
+    z.strictObject({
+      role: z.literal('user'),
+      content: z.array(z.strictObject({
+        type: z.literal('input_audio'),
+        input_audio: z.strictObject({ data: z.string().startsWith('data:audio/wav;base64,').max(10 * 1024 * 1024) }),
+      })).length(1),
+    }),
+  ])).min(1).max(2),
+  stream: z.literal(false).optional(),
+  asr_options: z.strictObject({ language: z.string().optional(), enable_itn: z.boolean().optional() }).optional(),
+}).refine((input) => input.messages.map(({ role }) => role).join() === (input.messages.length === 1 ? 'user' : 'system,user'))
 export const embeddingRequest = z.strictObject({
   model: z.literal('embedding'),
   input: z.union([z.string().min(1).max(100_000), z.array(z.string().min(1).max(100_000)).min(1).max(128)]),
@@ -170,6 +189,13 @@ export const chatResponse = z.object({
   id: z.string().min(1), object: z.literal('chat.completion'), created: units, model: z.literal('chat'),
   choices: z.array(z.object({
     index: z.literal(0), finish_reason: finishReason, message: completionMessage,
+  })).length(1),
+  usage: modelUsage,
+})
+export const transcriptionResponse = z.object({
+  id: z.string().min(1), object: z.literal('chat.completion'), created: units, model: z.literal('transcription'),
+  choices: z.array(z.object({
+    index: z.literal(0), finish_reason: finishReason, message: z.object({ role: assistantRole, content: z.string() }),
   })).length(1),
   usage: modelUsage,
 })

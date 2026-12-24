@@ -16,8 +16,10 @@ class ShortcutSettingsEditor(QWidget):
         super().__init__()
         self._send_label = QLabel()
         self._steer_label = QLabel()
+        self._voice_label = QLabel()
         self.send_editor = QKeySequenceEdit(QKeySequence.fromString(shortcuts.send, PORTABLE))
         self.steer_editor = QKeySequenceEdit(QKeySequence.fromString(shortcuts.steer, PORTABLE))
+        self.voice_editor = QKeySequenceEdit(QKeySequence.fromString(shortcuts.voice, PORTABLE))
         self._title = QLabel()
         style_text(self._title, "heading")
         self.defaults = identify(QPushButton(), "settings.shortcuts.defaults")
@@ -34,6 +36,7 @@ class ShortcutSettingsEditor(QWidget):
         for row, label, editor, identifier in (
             (1, self._send_label, self.send_editor, "settings.shortcuts.send"),
             (2, self._steer_label, self.steer_editor, "settings.shortcuts.steer"),
+            (3, self._voice_label, self.voice_editor, "settings.shortcuts.voice"),
         ):
             editor.setMaximumSequenceLength(1)
             style_input(editor)
@@ -51,11 +54,13 @@ class ShortcutSettingsEditor(QWidget):
         defaults = ConversationShortcuts()
         self.send_editor.setKeySequence(QKeySequence.fromString(defaults.send, PORTABLE))
         self.steer_editor.setKeySequence(QKeySequence.fromString(defaults.steer, PORTABLE))
+        self.voice_editor.setKeySequence(QKeySequence.fromString(defaults.voice, PORTABLE))
 
     def current_settings(self) -> ConversationShortcuts:
         return ConversationShortcuts(
             send=self.send_editor.keySequence().toString(PORTABLE),
             steer=self.steer_editor.keySequence().toString(PORTABLE),
+            voice=self.voice_editor.keySequence().toString(PORTABLE),
         )
 
     def retranslate_ui(self) -> None:
@@ -63,8 +68,9 @@ class ShortcutSettingsEditor(QWidget):
         self.defaults.setText(self.tr("Restore defaults"))
         self._send_label.setText(self.tr("Send or queue a message"))
         self._steer_label.setText(self.tr("Steer the conversation"))
+        self._voice_label.setText(self.tr("Voice input, tap or hold"))
         # Qt caches the native key names separately from the shortcuts being edited.
-        for editor in (self.send_editor, self.steer_editor):
+        for editor in (self.send_editor, self.steer_editor, self.voice_editor):
             editor.setKeySequence(editor.keySequence())
 
     def changeEvent(self, event: QEvent) -> None:

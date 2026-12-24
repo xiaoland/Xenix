@@ -221,6 +221,7 @@ if macos:
             "LSMinimumSystemVersion": "15.0",
             "LSApplicationCategoryType": "public.app-category.productivity",
             "CFBundleLocalizations": ["en", "zh-Hans", "zh-Hant", "ja"],
+            "NSMicrophoneUsageDescription": "Xenix listens only while you record a voice message, and turns it into text.",
         },
     )
 else:

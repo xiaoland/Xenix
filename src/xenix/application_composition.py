@@ -24,7 +24,9 @@ from .services.knowledge_workspace_service import KnowledgeTaskActions, Knowledg
 from .services.link_router import LinkRouter
 from .services.paddle_ocr import PaddleOcrDeploymentService
 from .services.storage.layout import database_path
+from .services.transcription import VOCABULARY_FILE
 from .ui.chat_workspace import ConversationServices
+from .ui.conversation_voice import VoiceServices
 from .ui.main_window import MainWindow, WorkbenchAccount, WorkbenchWindows
 from .ui.workbench_inspector import WorkbenchInspector
 from .ui.settings import SettingsEnvironment
@@ -32,6 +34,9 @@ from .ui.settings import SettingsEnvironment
 if TYPE_CHECKING:
     from .consumer import ConsumerSession
     from .services.storage.bootstrap import StorageContext
+
+_HINT_DATASETS = 40
+_HINT_COLUMN_DATASETS = 3
 
 
 def _desktop_ocr(paths: AppPaths, *, automatic: bool) -> PaddleOcrDeploymentService | None:
@@ -70,6 +75,7 @@ def build_workbench_window(
     from .ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE
     from .ui.history import HarnessHistoryAdapter
 
+    voice = _voice_services(paths, runtime, consumer_session)
     windows = _feature_windows(
         runtime, SettingsEnvironment(paths, log_path, database_path(paths), translation_manager),
         paddle_ocr_deployment, managed_models=managed is not None,
@@ -87,6 +93,7 @@ def build_workbench_window(
         project_workspace=workspace.projects,
         windows=windows,
         account=account,
+        voice=voice,
     )
     lifetime.add_cleanup("main window", window.close)
     if consumer_session is not None:
@@ -97,6 +104,32 @@ def build_workbench_window(
         on_services_ready(application)
 
     return window
+
+
+def _voice_services(
+    paths: AppPaths, runtime: RuntimeServices, consumer_session: ConsumerSession | None,
+) -> VoiceServices:
+    from .ui.voice.transcribers import ProviderTranscriber, Transcriber
+
+    transcriber: Transcriber
+    if consumer_session is not None:
+        from .consumer_transcription import ConsumerTranscriber
+
+        transcriber = ConsumerTranscriber(consumer_session)
+    else:
+        transcriber = ProviderTranscriber(lambda: runtime.ai_settings.load().transcription_settings())
+    workspace = runtime.workspace
+
+    def hints(thread_id: int | None, project_id: int | None) -> list[str]:
+        """Project and data names, then the columns of the few datasets people are most likely discussing."""
+        datasets = workspace.datasets.list_workspace_datasets(project_id, thread_id=thread_id)
+        names = [project.name for project in workspace.projects.list_projects() if project.id == project_id]
+        names += [dataset.name for dataset in datasets[:_HINT_DATASETS]]
+        for dataset in datasets[:_HINT_COLUMN_DATASETS]:
+            names += workspace.datasets.preview_dataset(dataset.id).columns
+        return names
+
+    return VoiceServices(transcriber, paths.config / VOCABULARY_FILE, hints)
 
 
 def _managed_workbench(

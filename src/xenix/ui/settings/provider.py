@@ -26,7 +26,7 @@ from ._card import Card
 
 
 class ProviderSettingsEditor(QWidget):
-    """Edit provider connections and the two model lists they publish."""
+    """Edit provider connections and the model lists they publish."""
 
     providers_changed = Signal(list)
 
@@ -45,6 +45,7 @@ class ProviderSettingsEditor(QWidget):
         self._provider_api_key_label = QLabel()
         self._provider_models_label = QLabel()
         self._embedding_models_label = QLabel()
+        self._transcription_models_label = QLabel()
         self._provider_timeout_label = QLabel()
         self._provider_streaming_label = QLabel()
         self._provider_selector = Picker()
@@ -60,6 +61,8 @@ class ProviderSettingsEditor(QWidget):
         self._provider_models_input.setFixedHeight(82)
         self._embedding_models_input = QPlainTextEdit()
         self._embedding_models_input.setFixedHeight(82)
+        self._transcription_models_input = QPlainTextEdit()
+        self._transcription_models_input.setFixedHeight(56)
         self._provider_timeout_input = QSpinBox()
         self._provider_timeout_input.setRange(1, 3600)
         self._provider_timeout_input.setSuffix(" s")
@@ -75,6 +78,7 @@ class ProviderSettingsEditor(QWidget):
             self._provider_api_key_input,
             self._provider_models_input,
             self._embedding_models_input,
+            self._transcription_models_input,
             self._provider_timeout_input,
         ):
             style_input(field)
@@ -96,6 +100,7 @@ class ProviderSettingsEditor(QWidget):
             (self._provider_api_key_input, "settings.llm.provider.api-key"),
             (self._provider_models_input, "settings.llm.provider.models"),
             (self._embedding_models_input, "settings.ai.provider.embedding-models"),
+            (self._transcription_models_input, "settings.ai.provider.transcription-models"),
             (self._provider_timeout_input, "settings.llm.provider.timeout"),
             (self._provider_streaming_checkbox, "settings.llm.provider.streaming"),
         ):
@@ -125,6 +130,7 @@ class ProviderSettingsEditor(QWidget):
         provider_layout.addRow(self._provider_api_key_label, self._provider_api_key_input)
         provider_layout.addRow(self._provider_models_label, self._provider_models_input)
         provider_layout.addRow(self._embedding_models_label, self._embedding_models_input)
+        provider_layout.addRow(self._transcription_models_label, self._transcription_models_input)
         provider_layout.addRow(self._provider_timeout_label, self._provider_timeout_input)
         provider_layout.addRow(self._provider_streaming_label, self._provider_streaming_checkbox)
         layout.addWidget(Card(provider_content))
@@ -135,6 +141,7 @@ class ProviderSettingsEditor(QWidget):
         self._remove_provider_button.clicked.connect(self._remove_provider)
         self._provider_models_input.textChanged.connect(self._on_provider_identity_changed)
         self._embedding_models_input.textChanged.connect(self._on_provider_identity_changed)
+        self._transcription_models_input.textChanged.connect(self._on_provider_identity_changed)
         self._provider_key_input.editingFinished.connect(self._on_provider_identity_changed)
         self._provider_name_input.editingFinished.connect(self._on_provider_identity_changed)
 
@@ -148,9 +155,11 @@ class ProviderSettingsEditor(QWidget):
         self._provider_api_key_label.setText(QCoreApplication.translate("SettingsDialog", "API key"))
         self._provider_models_label.setText(QCoreApplication.translate("SettingsDialog", "Chat models"))
         self._embedding_models_label.setText(QCoreApplication.translate("SettingsDialog", "Embedding models"))
+        self._transcription_models_label.setText(QCoreApplication.translate("SettingsDialog", "Speech models"))
         model_hint = QCoreApplication.translate("SettingsDialog", "One model ID per line")
         self._provider_models_input.setPlaceholderText(model_hint)
         self._embedding_models_input.setPlaceholderText(model_hint)
+        self._transcription_models_input.setPlaceholderText(model_hint)
         self._provider_timeout_label.setText(QCoreApplication.translate("SettingsDialog", "Timeout"))
         self._provider_streaming_label.setText(QCoreApplication.translate("SettingsDialog", "Streaming"))
         self._add_provider_button.setText(QCoreApplication.translate("SettingsDialog", "Add"))
@@ -258,6 +267,7 @@ class ProviderSettingsEditor(QWidget):
         self._provider_api_key_input.setText(provider.api_key)
         self._provider_models_input.setPlainText("\n".join(provider.models))
         self._embedding_models_input.setPlainText("\n".join(provider.embedding_models))
+        self._transcription_models_input.setPlainText("\n".join(provider.transcription_models))
         self._provider_timeout_input.setValue(provider.timeout_seconds)
         self._provider_streaming_checkbox.setChecked(provider.streaming_enabled)
         self._active_provider_index = provider_index
@@ -278,6 +288,7 @@ class ProviderSettingsEditor(QWidget):
             api_key=self._provider_api_key_input.text(),
             models=self._model_lines(self._provider_models_input),
             embedding_models=self._model_lines(self._embedding_models_input),
+            transcription_models=self._model_lines(self._transcription_models_input),
             timeout_seconds=self._provider_timeout_input.value(),
             streaming_enabled=self._provider_streaming_checkbox.isChecked(),
             dialect_config=current.dialect_config,

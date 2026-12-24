@@ -90,8 +90,11 @@ Agent 根据当前问题组织文字、数据和可交互的内容，决定它�
 - Local services, SQLite state, and local canonical artifacts remain authoritative.
   SSH workers provide execution and cache capacity only.
 - External LLM-provider APIs are adapters, not a Xenix-owned remote backend.
-- AI settings manage provider connections and their chat and embedding model lists. Conversation settings select chat models for the default response, title, and turn guard. Knowledge settings select an embedding model for text vectors.
+- AI settings manage provider connections and their chat, embedding, and speech recognition model lists. Conversation settings select chat models for the default response, title, and turn guard. Knowledge settings select an embedding model for text vectors.
 - While a conversation runs, the composer accepts queued follow-ups and steering messages. The message queue sits above the composer. Keyboard shortcuts configure both actions, with Enter and Ctrl+Enter as their defaults.
+- Voice input turns speech into draft text in the composer and never sends it. Clicking the microphone or tapping its shortcut starts a recording that a second tap finishes, and holding the shortcut records until release. The default shortcut is Ctrl+M, using the Control key on macOS as well. Escape discards the recording. A failed request keeps the recording in memory until the user retries or discards it. Text returns to the conversation where it was spoken, even after the user moves to another one.
+- The voice dictionary holds names and terms the user wants written exactly. It accompanies each recording together with names of attachments, the project, datasets, and columns, and corrects the case and spacing of Latin terms in the result. Users edit it in Settings or add selected composer text from the context menu.
+- 语音输入属于桌面界面，headless 运行时不提供。自部署版在设置中选择提供商和语音识别模型。消费版固定使用 Xenix 托管的识别服务，不显示模型和提供商选项，词典始终可以编辑。
 - Message actions appear as icons below the bubble's right edge. User messages can be edited and resent from any position. A confirmation is required when the edit removes later conversation records. Copying a message into the Xenix composer restores its text and original attachment references as a draft.
 - MVP exposes one global Knowledge Library. Its internal identity permits future
   multiple-library instances, but no library-management UI is promised.
@@ -110,7 +113,7 @@ Agent 根据当前问题组织文字、数据和可交互的内容，决定它�
 
 - **Dataset**: registered tabular data available to Xenix analysis and model work.
 - **Artifact**: a service-registered result that the user can open or preview.
-- **AI provider**: a configured AI API connection exposing chat models, embedding models, or both.
+- **AI provider**: a configured AI API connection exposing any of chat, embedding, and speech recognition models.
 - **LLM model**: the provider model selected for a conversation's next assistant
   response.
 - **Trained analyzer**: a reusable analysis or ML result that can be applied to

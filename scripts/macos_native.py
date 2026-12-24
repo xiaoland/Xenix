@@ -75,7 +75,9 @@ def install_sparkle(app: Path, settings: dict[str, object]) -> None:
     identity = os.environ.get("XENIX_MAC_SIGN_IDENTITY") or "-"
     flags = ["--options", "runtime", "--timestamp"] if identity != "-" else []
     for target in (binaries / "Autoupdate", binaries / "Updater.app", framework, bridge, app):
-        subprocess.run(["codesign", "--force", "--sign", identity, *flags, target], check=True)
+        # The hardened runtime denies the microphone unless the app itself declares it.
+        entitlements = ["--entitlements", ROOT / "native/macos/entitlements.plist"] if target == app and flags else []
+        subprocess.run(["codesign", "--force", "--sign", identity, *flags, *entitlements, target], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
 
 

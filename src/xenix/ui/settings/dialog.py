@@ -31,6 +31,7 @@ from ...services.ai_settings import AISettings, AISettingsChange, AISettingsServ
 from ...services.knowledge_indexes import KnowledgeIndexRequests
 from ...services.ml.worker_settings import MLWorkerSettingsService
 from ...services.paddle_ocr import PaddleOcrDeploymentPort
+from ...services.transcription import VOCABULARY_FILE
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
 from ..design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs, style_text
@@ -47,6 +48,7 @@ from .ml_workers import MLWorkers
 from .ocr import OcrSettings
 from .provider import ProviderSettingsEditor
 from .shortcuts import ShortcutSettingsEditor
+from .voice import VoiceSettingsEditor
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,9 @@ class SettingsDialog(QDialog):
         self._shortcut_path = environment.paths.config / SHORTCUT_SETTINGS_FILE
         self._saved_shortcuts = ConversationShortcuts.load(self._shortcut_path)
         self._shortcut_settings = ShortcutSettingsEditor(self._saved_shortcuts)
+        self._voice_settings = VoiceSettingsEditor(
+            environment.paths.config / VOCABULARY_FILE, choose_model=not managed_models,
+        )
         self._index_status = KnowledgeIndexStatus(capabilities.knowledge_index, managed_models=managed_models)
         self._feedback_timer = QTimer(self, singleShot=True, interval=1800)
         self._feedback_timer.timeout.connect(self._clear_feedback)
@@ -133,6 +138,7 @@ class SettingsDialog(QDialog):
             self._refresh_model_choices(self._saved_settings.providers)
             self._conversation_settings.load_settings(self._saved_settings.conversation)
             self._embedding_settings.load_settings(self._saved_settings.knowledge)
+            self._voice_settings.load_settings(self._saved_settings.voice)
 
         self._tab_indexes: dict[SettingsTab, int] = {}
         self._assign_semantic_identities()
@@ -199,6 +205,7 @@ class SettingsDialog(QDialog):
             add_tab(SettingsTab.AI, "ph.cpu", self._provider_editor)
             add_tab(SettingsTab.CONVERSATION, "ph.chats", Card(self._conversation_settings))
         add_tab(SettingsTab.SHORTCUTS, "ph.sliders-horizontal", Card(general))
+        add_tab(SettingsTab.VOICE, "ph.microphone", Card(self._voice_settings))
         if self._managed_models:
             add_tab(SettingsTab.KNOWLEDGE_BASE, "ph.books", Card(self._index_status))
         else:
@@ -222,6 +229,8 @@ class SettingsDialog(QDialog):
         self._tabs.currentChanged.connect(self._sync_footer)
         self._shortcut_settings.send_editor.keySequenceChanged.connect(self._sync_footer)
         self._shortcut_settings.steer_editor.keySequenceChanged.connect(self._sync_footer)
+        self._shortcut_settings.voice_editor.keySequenceChanged.connect(self._sync_footer)
+        self._voice_settings.changed.connect(self._sync_footer)
         if not self._managed_models:
             self._provider_editor.providers_changed.connect(self._refresh_model_choices)
             self._ml_workers.worker_saved.connect(self.ml_worker_settings_saved.emit)
@@ -240,13 +249,16 @@ class SettingsDialog(QDialog):
             shortcuts = None
         self._shortcut_settings.defaults.setVisible(shortcuts != ConversationShortcuts())
         if self._managed_models:
-            self._save_button.setVisible(general)
-            self._save_button.setEnabled(shortcuts is not None and shortcuts != self._saved_shortcuts)
+            self._save_button.setVisible(general or current == self._tab_indexes[SettingsTab.VOICE])
+            self._save_button.setEnabled(
+                shortcuts is not None
+                and (shortcuts != self._saved_shortcuts or self._voice_settings.vocabulary_changed)
+            )
         else:
             self._save_button.setVisible(current != self._tab_indexes[SettingsTab.ML_WORKERS])
             self._save_button.setEnabled(not general or shortcuts is not None)
         if general and shortcuts is None:
-            self._feedback.setText(self.tr("Choose two distinct keyboard shortcuts."))
+            self._feedback.setText(self.tr("Choose a different key for each shortcut."))
             self._feedback.setStyleSheet(f"color: {COLORS.error}")
 
     def _show_saved(self) -> None:
@@ -264,8 +276,10 @@ class SettingsDialog(QDialog):
             "Figures may be inaccurate. Turn off to show text only."
         ))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.SHORTCUTS], self.tr("General"))
+        self._tabs.setTabText(self._tab_indexes[SettingsTab.VOICE], self.tr("Voice"))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.KNOWLEDGE_BASE], self.tr("Knowledge Base"))
         self._shortcut_settings.retranslate_ui()
+        self._voice_settings.retranslate_ui()
         self._index_status.retranslate_ui()
         if not self._managed_models:
             self._tabs.setTabText(self._tab_indexes[SettingsTab.AI], self.tr("AI"))
@@ -297,6 +311,7 @@ class SettingsDialog(QDialog):
             super().showEvent(event)
             self.hide()
             return
+        self._voice_settings.reload_vocabulary()
         self._sync_footer()
         self._sync_knowledge_tab()
         super().showEvent(event)
@@ -404,6 +419,7 @@ class SettingsDialog(QDialog):
     def _refresh_model_choices(self, providers: list[AIProviderConfig]) -> None:
         self._conversation_settings.set_model_options(model_options(providers, AIModelKind.CHAT))
         self._embedding_settings.set_model_options(model_options(providers, AIModelKind.EMBEDDING))
+        self._voice_settings.set_model_options(model_options(providers, AIModelKind.TRANSCRIPTION))
 
     def _save_agent_settings(self) -> None:
         self._clear_feedback()
@@ -415,7 +431,7 @@ class SettingsDialog(QDialog):
             self._shortcut_settings.steer_editor.setFocus()
             return
         if self._managed_models:
-            self._save_managed_shortcuts(shortcuts)
+            self._save_managed_settings(shortcuts)
             return
         settings = self._edited_settings()
         if settings is None:
@@ -436,6 +452,7 @@ class SettingsDialog(QDialog):
             self._ai_settings_service.save(settings)
             if shortcuts != self._saved_shortcuts:
                 shortcuts.save(self._shortcut_path)
+            self._voice_settings.save_vocabulary()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             show_message("warning", self, self.tr("Settings"), str(exc))
@@ -455,6 +472,7 @@ class SettingsDialog(QDialog):
                 providers=self._provider_editor.current_providers(),
                 conversation=self._conversation_settings.current_settings(),
                 knowledge=knowledge,
+                voice=self._voice_settings.current_settings(),
             )
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
@@ -481,11 +499,12 @@ class SettingsDialog(QDialog):
             self._index_status.refresh()
         self._show_saved()
 
-    def _save_managed_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
-        if shortcuts == self._saved_shortcuts:
+    def _save_managed_settings(self, shortcuts: ConversationShortcuts) -> None:
+        if shortcuts == self._saved_shortcuts and not self._voice_settings.vocabulary_changed:
             return
         try:
             shortcuts.save(self._shortcut_path)
+            self._voice_settings.save_vocabulary()
         except OSError as exc:
             show_message("warning", self, self.tr("Settings"), str(exc))
             return

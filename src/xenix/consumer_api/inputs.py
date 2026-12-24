@@ -149,6 +149,37 @@ class RevokeAllSessionsRequest(TypedDict, closed=True):
     action: Literal['revoke_all_sessions']
 
 
+class MessagesSystem(TypedDict, closed=True):
+    role: Literal['system']
+    content: list[ContentItem]
+
+
+class InputAudio(TypedDict, closed=True):
+    data: str
+
+
+class ContentItem2(TypedDict, closed=True):
+    type: Literal['input_audio']
+    input_audio: InputAudio
+
+
+class MessagesUser(TypedDict, closed=True):
+    role: Literal['user']
+    content: list[ContentItem2]
+
+
+class AsrOptions(TypedDict, closed=True):
+    language: NotRequired[str]
+    enable_itn: NotRequired[bool]
+
+
+class TranscriptionRequest(TypedDict, closed=True):
+    model: Literal['transcription']
+    messages: list[MessagesSystem | MessagesUser]
+    stream: NotRequired[Literal[False]]
+    asr_options: NotRequired[AsrOptions]
+
+
 class ChallengeRequestReauth(TypedDict, closed=True):
     purpose: Literal['reauth']
     identityId: str

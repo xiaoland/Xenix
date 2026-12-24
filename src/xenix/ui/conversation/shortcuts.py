@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
@@ -13,6 +14,8 @@ from PySide6.QtGui import QKeySequence
 
 SHORTCUT_SETTINGS_FILE = "shortcuts.json"
 PORTABLE = QKeySequence.SequenceFormat.PortableText
+# Portable "Meta" is the Control key on macOS, where Command+M minimizes the window.
+DEFAULT_VOICE_SHORTCUT = "Meta+M" if sys.platform == "darwin" else "Ctrl+M"
 
 
 def normalized_key(combination: QKeyCombination) -> QKeyCombination:
@@ -38,9 +41,10 @@ def shortcut_key(text: str) -> QKeyCombination:
 class ConversationShortcuts:
     send: str = "Return"
     steer: str = "Ctrl+Return"
+    voice: str = DEFAULT_VOICE_SHORTCUT
 
     def __post_init__(self) -> None:
-        if shortcut_key(self.send) == shortcut_key(self.steer):
+        if len({shortcut_key(self.send), shortcut_key(self.steer), shortcut_key(self.voice)}) != 3:
             raise ValueError("Conversation shortcuts must be distinct.")
 
     @classmethod
@@ -49,15 +53,22 @@ class ConversationShortcuts:
             return cls()
         try:
             payload = json.loads(path.read_bytes())
-            if isinstance(payload, dict) and isinstance(payload.get("send"), str) and isinstance(payload.get("steer"), str):
-                return cls(send=payload["send"], steer=payload["steer"])
         except (OSError, ValueError):
-            pass
+            return cls()
+        if not isinstance(payload, dict) or not isinstance(payload.get("send"), str) or not isinstance(payload.get("steer"), str):
+            return cls()
+        voice = payload.get("voice")
+        # Files from earlier versions have no voice key, and their other keys may already use its default.
+        for candidate in (voice if isinstance(voice, str) else DEFAULT_VOICE_SHORTCUT, "Ctrl+Shift+M", "Ctrl+Alt+M"):
+            try:
+                return cls(send=payload["send"], steer=payload["steer"], voice=candidate)
+            except ValueError:
+                continue
         return cls()
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=path.parent) as directory:
             temporary = Path(directory) / path.name
-            temporary.write_text(json.dumps({"send": self.send, "steer": self.steer}, indent=2), encoding="utf-8")
+            temporary.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
             temporary.replace(path)
