@@ -503,3 +503,30 @@ class ConsumerAccountDialog(QDialog):
             destructive=True, cancel_button=True,
         ):
             self.session.sign_out()
+
+
+def require_chat(
+    session: ConsumerSession, owner: QWidget, *, dialog_factory: Callable[[ConsumerSession, QWidget], QDialog] | None = None,
+) -> bool:
+    """Gate a chat message on a chat-enabled account. Signing in from the gate closes the dialog and lets the held message go out."""
+
+    def can_chat() -> bool:
+        active = session.active
+        return active is not None and active.account.chat
+
+    if can_chat():
+        return True
+    dialog = (dialog_factory or ConsumerAccountDialog)(session, owner)
+    signing_in = session.active is None
+
+    def admitted() -> None:
+        if signing_in and can_chat():
+            dialog.accept()
+
+    session.changed.connect(admitted)
+    try:
+        dialog.exec()
+    finally:
+        session.changed.disconnect(admitted)
+        dialog.deleteLater()
+    return can_chat()

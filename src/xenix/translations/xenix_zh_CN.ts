@@ -251,39 +251,44 @@
 <context>
     <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
         <source>Draft a request for a text answer</source>
         <translation>起草追问，请 AI 用文字说明</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <location filename="../ui/conversation/answer_panel.py" line="58"/>
         <source>This answer has no readable explanation.</source>
         <translation>这条回答缺少文字说明。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <location filename="../ui/conversation/answer_panel.py" line="52"/>
         <source>Please explain the result in plain text, including the key figures.</source>
         <translation>请用文字解释结果，并列出关键数字。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <location filename="../ui/conversation/answer_panel.py" line="61"/>
         <source>Explore this answer</source>
         <translation>打开交互面板</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <location filename="../ui/conversation/answer_panel.py" line="64"/>
         <source>Preparing interactive answer…</source>
         <translation>正在准备交互内容…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <location filename="../ui/conversation/answer_panel.py" line="66"/>
         <source>Interaction unavailable. You can still ask a follow-up below.</source>
         <translation>交互内容暂时不可用。你仍可在下方追问。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <location filename="../ui/conversation/answer_panel.py" line="123"/>
         <source>Add to follow-up</source>
         <translation>带入追问</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="134"/>
+        <source>This part of the answer could not be shown.</source>
+        <translation>这部分内容无法显示。</translation>
     </message>
 </context>
 <context>
@@ -442,38 +447,38 @@
 <context>
     <name>ChatMessageBubble</name>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="347"/>
+        <location filename="../ui/conversation/widgets/message.py" line="364"/>
         <source>Building interactive answer…</source>
         <translation>正在生成交互内容…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="281"/>
+        <location filename="../ui/conversation/widgets/message.py" line="298"/>
         <source>Edit</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="287"/>
-        <location filename="../ui/conversation/widgets/message.py" line="288"/>
+        <location filename="../ui/conversation/widgets/message.py" line="304"/>
+        <location filename="../ui/conversation/widgets/message.py" line="305"/>
         <source>Copy</source>
         <translation>复制</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="288"/>
+        <location filename="../ui/conversation/widgets/message.py" line="305"/>
         <source>Copied</source>
         <translation>已复制</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="302"/>
+        <location filename="../ui/conversation/widgets/message.py" line="319"/>
         <source>You</source>
         <translation>你</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="304"/>
+        <location filename="../ui/conversation/widgets/message.py" line="321"/>
         <source>Tool</source>
         <translation>工具</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="306"/>
+        <location filename="../ui/conversation/widgets/message.py" line="323"/>
         <source>System</source>
         <translation>系统</translation>
     </message>
@@ -481,8 +486,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="125"/>
-        <location filename="../ui/conversation/timeline.py" line="126"/>
+        <location filename="../ui/conversation/timeline.py" line="145"/>
+        <location filename="../ui/conversation/timeline.py" line="146"/>
         <source>Scroll to bottom</source>
         <translation>滚动到底部</translation>
     </message>
@@ -500,14 +505,14 @@
         <translation>替换这条消息？</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="284"/>
+        <location filename="../ui/chat_workspace.py" line="288"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation>
             <numerusform>保存会删除 %n 条后续会话记录，并发送编辑后的消息。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="504"/>
+        <location filename="../ui/chat_workspace.py" line="508"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>可在「账号」的「用量」中查看请求 {id}。</translation>
     </message>
@@ -1682,42 +1687,42 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>DraftStarters</name>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="81"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="102"/>
         <source>Find trends in sales data</source>
         <translation>找出销售数据的趋势</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="82"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="103"/>
         <source>Clean up a spreadsheet</source>
         <translation>清洗一份表格</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="83"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="104"/>
         <source>Forecast next month</source>
         <translation>预测下个月</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="84"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="105"/>
         <source>Ask my knowledge base</source>
         <translation>问问我的知识库</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="89"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="110"/>
         <source>Analyze the attached sales table: summarize the main trends and point out anything unusual.</source>
         <translation>分析附件中的销售表：概括主要趋势，并指出异常之处。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="91"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="112"/>
         <source>Check the attached table for missing values, duplicates and inconsistent formats, then give me a cleaned version.</source>
         <translation>检查附件表格中的缺失值、重复项和格式不一致，然后给我一份清洗后的版本。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="94"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="115"/>
         <source>Forecast next month&apos;s figures from the historical data and explain how reliable the forecast is.</source>
         <translation>根据历史数据预测下个月的数字，并说明预测的可靠程度。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="95"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="116"/>
         <source>Search my knowledge base for material on this topic and summarize the key points.</source>
         <translation>在我的知识库中查找与这个主题相关的资料，并总结要点。</translation>
     </message>
@@ -1725,12 +1730,47 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>DraftWelcome</name>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="41"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="61"/>
+        <source>Not sure where to start?</source>
+        <translation>不知道从哪开始？</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="52"/>
+        <source>I run a restaurant. Which dishes are often ordered together and would make good combos?</source>
+        <translation>我开了家餐馆，帮我看看哪些菜经常被一起点，适合做成套餐？</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="53"/>
+        <source>I have an online shop. Make me a sales report for last month showing which products sell best.</source>
+        <translation>我在网上开店，帮我做一份上个月的销售报表，看看哪些商品卖得最好。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="54"/>
+        <source>I sell on Amazon. How much stock should I order for each product next month?</source>
+        <translation>我做亚马逊跨境，帮我估一下下个月每个款该备多少货。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="55"/>
+        <source>Find the regular customers who have stopped coming, and tell me how to win them back.</source>
+        <translation>帮我找出最近不怎么来的老顾客，告诉我怎么把他们拉回来。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="56"/>
+        <source>Which days and hours are busiest in my shop, and how should I schedule staff?</source>
+        <translation>我店里哪几天、哪几个时段最忙？排班该怎么安排？</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="57"/>
+        <source>Which products make me the most money, and which are dragging me down?</source>
+        <translation>哪些商品最赚钱，哪些在拖后腿？帮我看看。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="62"/>
         <source>What would you like to analyze today?</source>
         <translation>今天想分析什么？</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="43"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="64"/>
         <source>Add a spreadsheet or document and ask in plain words. Xenix cleans the data, runs the analysis and explains what it finds.</source>
         <translation>添加表格或文档，用日常语言提问。择析会清洗数据、完成分析，并解释它的发现。</translation>
     </message>
@@ -1785,39 +1825,38 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="410"/>
+        <location filename="../ui/history/panel.py" line="446"/>
         <source>New analysis in %1</source>
         <translation>在 %1 新建分析</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="426"/>
+        <location filename="../ui/history/panel.py" line="424"/>
         <source>Pinned</source>
         <translation>已置顶</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="430"/>
-        <location filename="../ui/history/panel.py" line="541"/>
+        <location filename="../ui/history/panel.py" line="459"/>
         <source>Conversations</source>
         <translation>对话</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="513"/>
+        <location filename="../ui/history/panel.py" line="542"/>
         <source>Open project</source>
         <translation>打开项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="576"/>
+        <location filename="../ui/history/panel.py" line="609"/>
         <source>Unpin</source>
         <translation>取消置顶</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="576"/>
-        <location filename="../ui/history/panel.py" line="627"/>
+        <location filename="../ui/history/panel.py" line="609"/>
+        <location filename="../ui/history/panel.py" line="651"/>
         <source>Pin</source>
         <translation>置顶</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="430"/>
+        <location filename="../ui/history/panel.py" line="459"/>
         <source>No project</source>
         <translation>无项目</translation>
     </message>
@@ -1830,23 +1869,23 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">展开 %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="585"/>
+        <location filename="../ui/history/panel.py" line="620"/>
         <source>Move to project</source>
         <translation>移动到项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="592"/>
+        <location filename="../ui/history/panel.py" line="628"/>
         <source>Create project...</source>
         <translation>创建项目...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="594"/>
+        <location filename="../ui/history/panel.py" line="631"/>
         <source>Remove from project</source>
         <translation>移出项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="496"/>
-        <location filename="../ui/history/panel.py" line="638"/>
+        <location filename="../ui/history/panel.py" line="525"/>
+        <location filename="../ui/history/panel.py" line="662"/>
         <source>Move conversation</source>
         <translation>移动会话</translation>
     </message>
@@ -3210,7 +3249,7 @@ Trigger: %2</source>
         <translation type="vanished">新建分析</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="516"/>
+        <location filename="../ui/main_window.py" line="534"/>
         <source>Find analyses</source>
         <translation>查找分析</translation>
     </message>
@@ -3223,7 +3262,7 @@ Trigger: %2</source>
         <translation type="vanished">Xenix 原生版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="513"/>
+        <location filename="../ui/main_window.py" line="531"/>
         <source>Xenix</source>
         <translation>择析</translation>
     </message>
@@ -3232,22 +3271,22 @@ Trigger: %2</source>
         <translation type="vanished">账号</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="517"/>
+        <location filename="../ui/main_window.py" line="535"/>
         <source>Data and results</source>
         <translation>数据与成果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="518"/>
+        <location filename="../ui/main_window.py" line="536"/>
         <source>Resize sidebar</source>
         <translation>调整侧栏宽度</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="520"/>
+        <location filename="../ui/main_window.py" line="538"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="522"/>
+        <location filename="../ui/main_window.py" line="540"/>
         <source>Knowledge</source>
         <translation>知识库</translation>
     </message>
@@ -3299,7 +3338,7 @@ Trigger: %2</source>
         <translation>打开链接</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="479"/>
+        <location filename="../ui/chat_workspace.py" line="483"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>已提交的消息正在准备中，无法停止。</translation>
     </message>
@@ -3371,38 +3410,38 @@ Trigger: %2</source>
         <translation>所选源路径不是文件。</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="502"/>
+        <location filename="../ui/chat_workspace.py" line="506"/>
         <source>Stopped.</source>
         <translation>已停止。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="578"/>
+        <location filename="../ui/history/panel.py" line="612"/>
         <source>Rename</source>
         <translation>重命名</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="579"/>
+        <location filename="../ui/history/panel.py" line="614"/>
         <source>Generate title...</source>
         <translation>生成标题...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="597"/>
+        <location filename="../ui/history/panel.py" line="634"/>
         <source>Copy thread ID</source>
         <translation>复制线程 ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="599"/>
+        <location filename="../ui/history/panel.py" line="637"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="650"/>
-        <location filename="../ui/history/panel.py" line="663"/>
+        <location filename="../ui/history/panel.py" line="674"/>
+        <location filename="../ui/history/panel.py" line="687"/>
         <source>Rename Thread</source>
         <translation>重命名线程</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="651"/>
+        <location filename="../ui/history/panel.py" line="675"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>线程名称</translation>
@@ -3432,33 +3471,33 @@ Trigger: %2</source>
         <translation>应用生成的标题</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="454"/>
-        <location filename="../ui/history/panel.py" line="652"/>
-        <location filename="../ui/history/panel.py" line="681"/>
-        <location filename="../ui/main_window.py" line="351"/>
-        <location filename="../ui/main_window.py" line="444"/>
+        <location filename="../ui/history/panel.py" line="483"/>
+        <location filename="../ui/history/panel.py" line="676"/>
+        <location filename="../ui/history/panel.py" line="705"/>
+        <location filename="../ui/main_window.py" line="369"/>
+        <location filename="../ui/main_window.py" line="462"/>
         <source>Untitled conversation</source>
         <translation>未命名对话</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="677"/>
-        <location filename="../ui/history/panel.py" line="685"/>
-        <location filename="../ui/history/panel.py" line="699"/>
+        <location filename="../ui/history/panel.py" line="701"/>
+        <location filename="../ui/history/panel.py" line="709"/>
+        <location filename="../ui/history/panel.py" line="723"/>
         <source>Delete Thread</source>
         <translation>删除线程</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="678"/>
+        <location filename="../ui/history/panel.py" line="702"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>删除此线程前请先停止当前运行。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="686"/>
+        <location filename="../ui/history/panel.py" line="710"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>删除“{title}”？此操作无法撤销。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="540"/>
+        <location filename="../ui/history/panel.py" line="299"/>
         <source>Projects</source>
         <translation>项目</translation>
     </message>
@@ -3467,7 +3506,7 @@ Trigger: %2</source>
         <translation type="vanished">最近对话</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="349"/>
+        <location filename="../ui/main_window.py" line="367"/>
         <source>Back to project %1</source>
         <translation>返回项目 %1</translation>
     </message>
@@ -3604,7 +3643,7 @@ Trigger: %2</source>
         <translation>未命名对话</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="545"/>
+        <location filename="../ui/history/panel.py" line="315"/>
         <location filename="../ui/project_workspace.py" line="210"/>
         <location filename="../ui/project_workspace.py" line="216"/>
         <location filename="../ui/project_workspace.py" line="230"/>
@@ -3632,7 +3671,7 @@ Trigger: %2</source>
         <translation>所有项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="542"/>
+        <location filename="../ui/history/panel.py" line="569"/>
         <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>新建分析</translation>
@@ -5316,106 +5355,121 @@ Text vectors: %2</source>
     </message>
     <message>
         <location filename="../ui/conversation/presentation.py" line="382"/>
+        <source>Generating sample data...</source>
+        <translation>正在生成样例数据...</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <source>Generated sample data</source>
+        <translation>样例数据已生成</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <source>Cancelled sample data generation</source>
+        <translation>已取消生成样例数据</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="387"/>
         <source>Selecting features...</source>
         <translation>正在选择特征...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <location filename="../ui/conversation/presentation.py" line="388"/>
         <source>Selected features</source>
         <translation>特征已选择</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <location filename="../ui/conversation/presentation.py" line="389"/>
         <source>Cancelled feature selection</source>
         <translation>特征选择已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="385"/>
+        <location filename="../ui/conversation/presentation.py" line="390"/>
         <source>Loading model metadata...</source>
         <translation>正在加载模型元数据...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="386"/>
+        <location filename="../ui/conversation/presentation.py" line="391"/>
         <source>Loaded model metadata</source>
         <translation>模型元数据已加载</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="387"/>
+        <location filename="../ui/conversation/presentation.py" line="392"/>
         <source>Cancelled model metadata lookup</source>
         <translation>模型元数据查询已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="388"/>
+        <location filename="../ui/conversation/presentation.py" line="393"/>
         <source>Training model...</source>
         <translation>正在训练模型...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="389"/>
+        <location filename="../ui/conversation/presentation.py" line="394"/>
         <source>Trained model</source>
         <translation>模型已训练</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="390"/>
+        <location filename="../ui/conversation/presentation.py" line="395"/>
         <source>Cancelled model training</source>
         <translation>模型训练已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="391"/>
+        <location filename="../ui/conversation/presentation.py" line="396"/>
         <source>Tuning model...</source>
         <translation>正在调优模型...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="392"/>
+        <location filename="../ui/conversation/presentation.py" line="397"/>
         <source>Tuned model</source>
         <translation>模型已调优</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="393"/>
+        <location filename="../ui/conversation/presentation.py" line="398"/>
         <source>Model tuning running in background</source>
         <translation>模型调优正在后台运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="394"/>
+        <location filename="../ui/conversation/presentation.py" line="399"/>
         <source>Cancelled model tuning</source>
         <translation>模型调优已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="395"/>
+        <location filename="../ui/conversation/presentation.py" line="400"/>
         <source>Applying model...</source>
         <translation>正在应用模型...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="396"/>
+        <location filename="../ui/conversation/presentation.py" line="401"/>
         <source>Applied model</source>
         <translation>模型已应用</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="397"/>
+        <location filename="../ui/conversation/presentation.py" line="402"/>
         <source>Model training running in background</source>
         <translation>模型训练正在后台运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="398"/>
+        <location filename="../ui/conversation/presentation.py" line="403"/>
         <source>Model apply running in background</source>
         <translation>模型应用正在后台运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="399"/>
+        <location filename="../ui/conversation/presentation.py" line="404"/>
         <source>Checking model task...</source>
         <translation>正在检查模型任务...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="400"/>
+        <location filename="../ui/conversation/presentation.py" line="405"/>
         <source>Checked model task</source>
         <translation>模型任务已检查</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="401"/>
+        <location filename="../ui/conversation/presentation.py" line="406"/>
         <source>Cancelled model task check</source>
         <translation>模型任务检查已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="402"/>
+        <location filename="../ui/conversation/presentation.py" line="407"/>
         <source>Cancelled model apply</source>
         <translation>模型应用已取消</translation>
     </message>
@@ -5489,12 +5543,12 @@ Text vectors: %2</source>
 <context>
     <name>UsageOverviewItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="422"/>
+        <location filename="../ui/conversation/presentation.py" line="427"/>
         <source> ({cached} cached)</source>
         <translation>（{cached} 缓存命中）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="426"/>
+        <location filename="../ui/conversation/presentation.py" line="431"/>
         <source>↑ {input}    ↓ {output}</source>
         <translation>↑ {input}    ↓ {output}</translation>
     </message>
@@ -5550,13 +5604,13 @@ Text vectors: %2</source>
         <translation type="vanished">审计</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="523"/>
+        <location filename="../ui/main_window.py" line="541"/>
         <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Tasks</source>
         <translation>后台任务</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="524"/>
+        <location filename="../ui/main_window.py" line="542"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <location filename="../ui/workbench_inspector.py" line="173"/>
         <source>Background tasks</source>
@@ -5744,8 +5798,8 @@ Reason: {reason}</source>
 <context>
     <name>_OperationNotificationBar</name>
     <message>
-        <location filename="../ui/chatbot.py" line="83"/>
         <location filename="../ui/chatbot.py" line="84"/>
+        <location filename="../ui/chatbot.py" line="85"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>

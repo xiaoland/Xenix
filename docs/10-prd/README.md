@@ -38,7 +38,7 @@ supports, and what uncertainty remains.
 
 ## Capabilities and Workflows
 
-The desktop opens to the new-analysis composer. The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
+The desktop opens to the new-analysis composer, or to 「开始使用」 (Getting Started) while there are no analyses yet. The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
 
 1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the
@@ -58,15 +58,40 @@ The desktop opens to the new-analysis composer. The sidebar groups saved analyse
    running job. Knowledge work resumes after a restart; model training is not
    automatically resumed.
 
+## 开始使用
+
+我们的用户大多没有数据分析经验，也不该被假设会主动探索。第一次打开、还没有任何分析时，桌面进入「开始使用」：页面上没有欢迎语和选项，只有输入框，里面预填一句示范提问，例如「我开了家餐馆，帮我看看哪些菜经常被一起点，适合做成套餐？」，每隔几秒以打字机效果换成下一句。
+用户直接发送就能出发。一旦打字、点击输入框或发送，轮换立即停止，发出去的总是完整的一句；直接打字或用输入法输入会替换掉示范提问。
+首发覆盖餐饮、零售电商和跨境电商。引导通过对话教会用户直接说出想要的成果，例如一份菜品套餐推荐或一份月度销售报表，而不是填写资料或点击功能导览。
+引导会话列出成果需要的数据、每份数据的关键字段，并只针对用户在用的系统说明一般从哪里导出。用户手上没有数据时，Agent 现场生成明确标注为样例的数据来演示，样例不属于用户的业务记录。
+Agent 先做再问：从用户的话里推断行业、目标和时间范围，一句话说明假设后直接给出成果，由用户事后纠正。只有任何合理假设都做不下去时才反问，而且一次只问一个短问题，并给出可点击的答案，不连环追问，不摆表单。
+每轮回答都给出可直接点击的下一步，用户不必打字也能继续。引导会话和普通分析一样消耗积分，因此每轮都要产出用户看得到的东西，只提问或确认的一轮是浪费。
+未登录也能打开「开始使用」和修改预填的提问。消费版在第一次发送时要求登录，登录成功后自动发出这条消息，继续同一段对话。新建分析页保留「不知道从哪开始？」入口，随时回到引导。
+
+## 回答的说法与详略
+
+用户多是餐饮、零售和网店的经营者，没有分析背景，也不爱读长文。回答像熟悉生意的顾问对老板说话：开头一两句给出结论、对生意的意义和关键数字，不复述问题，不讲操作过程。
+回答使用用户自己的生意说法，不用统计、机器学习和数据库术语，也不直接搬原始列名；确有必要的概念当场换成大白话，用户先用了的术语可以沿用。
+回答简短但不漏关键：凡是会改变用户决定或可能误导用户的发现、数字和局限（步骤失败或未完成、结果暂不能用、数字不能相加、数据太少、缺口削弱结论）都用一句大白话说明。
+排版保持清爽：短段落，不用表情，长回答才用标题，只加粗最关键的几个数字，表格只用于多项多指标对比。结尾给出一个具体的下一步。
+评估时用真实会话的同一份计算结果对比改动前后的回答，从用户角度检查好懂、开门见山、排版、忠实和下一步，忠实程度不得低于改动前。
+
 ## 桌面会话中的生成式回答
 
 Windows 桌面默认启用交互式回答。用户可在设置的常规页关闭，后续生成和历史阅读均尊重这一选择。
 
 业务用户可以在回答里核对差异、试算条件和澄清业务口径，把选定的条件带入后续分析，减少为了同一个决定反复描述上下文的负担。
 Agent 根据当前问题组织文字、数据和可交互的内容，决定它们如何联动。简单问题可以只用文字回答，已有明确规则时直接采用，避免重复确认。
+可交互的内容穿插在正文中，出现在讲到它的位置，像一篇图文并茂的说明，而不是正文之后再附一块控件。某一处内容无法显示时只影响那一处，其余正文和控件照常可用。
+
+回答边写边显示：正文随模型输出逐段出现，写完的图表和控件随即出现在原位，还在写的位置显示渐变占位；回答写完后控件才可以操作。
+还没有去处的链接（正在写的链接、尚未生成好的文件）以渐变闪光显示且点击无效，文件就绪后自动变成普通链接。
 
 例如，用户可以先调节采购预算，查看采购组合和预计毛利的变化。如果用户转而关心某种商品缺货的影响，回答可以对比可替代的商品和收益损失。
 试算应让用户分清原始结果、当前假设和相应变化。用户能看到下一步将采用的条件，决定是否提交。查看或调整试算不更改已交付的结果。
+用户多半不想打字，分析结果或反问之后，回答提供几条一键回复，点一下即作为用户的下一条消息发出；其余情况用户直接在输入框里说。
+下一步需要用户自己的数据时，一键回复可以带上附文件：点一下先选文件，文件导入完成后连同这句话一起发出；取消选择则什么也不发，用户已在输入框写了内容时只放入附件和这句话，由用户自己发送。
+Agent 每次请求都知道用户本地的当天日期（只到日，不含时刻），「下个月」「上周」等说法按这个日期理解。
 回答继续生成时应保留用户已经做出的选择。交互不可用时，仍能阅读结论、核对已交付的成果并用文字继续对话。
 
 评估时要实际改变条件，核对界面显示、下一步采用的条件和业务结果是否一致，同时检查无需交互的任务是否仍能直接完成。

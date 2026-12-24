@@ -1,8 +1,9 @@
-"""Native view of one committed answer. No direct submission or service access."""
+"""Native view of one committed answer. Only a clicked Reply submits, through the conversation's normal path."""
 
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
@@ -11,21 +12,28 @@ from PySide6.QtWidgets import (
 )
 
 from ...services.answer_ui import InteractiveAnswer
-from ..design import COLORS, GEOMETRY, style_button, style_combo, style_input, style_panel, style_text
+from ..design import COLORS, GEOMETRY, style_button, style_combo, style_input, style_panel, style_slider, style_text
 from ..semantic_identity import identify
 from .answer_runtime import (
-    AnswerWorker, Bar, Button, Choice, Delta, Disclosure, Draft, Group, Metric, Node, Select, Slider,
-    Table, Text, Trend,
+    AnswerWorker, Bar, Broken, Button, Choice, Delta, Disclosure, Document, Draft, Group, Markdown, Metric, Node,
+    Reply, Replies, Select, Slider, Table, Text, Trend,
 )
 from .answer_widgets import AnswerTable, Figure, TrendPlot, display, plain
 
 
 class AnswerPanel(QWidget):
     draft_requested = Signal(str)
+    reply_requested = Signal(str, bool)
     activation_requested = Signal(object)
+    # A running answer document shows its own text, so the message stops showing the static copy.
+    live_changed = Signal(bool)
 
-    def __init__(self, answer: InteractiveAnswer, parent: QWidget | None) -> None:
+    def __init__(
+        self, answer: InteractiveAnswer, parent: QWidget | None,
+        markdown: Callable[[str], QWidget] | None = None,
+    ) -> None:
         super().__init__(parent)
+        self._markdown = markdown
         identify(self, "chat.answer.panel")
         self.answer = answer
         self.worker: AnswerWorker | None = None
@@ -41,18 +49,19 @@ class AnswerPanel(QWidget):
         self._open.clicked.connect(self._open_answer)
         self._layout.addWidget(self._open)
         self._body: _AnswerBody | None = None
-        self._root: Node | None = None
+        self._replied = False
+        self._root: Node | Document | None = None
         self._focus: int | None = None
         self._translate()
 
     def _open_answer(self) -> None:
-        if not self.answer.prose:
+        if not self.answer.prose and not self.answer.document:
             self.draft_requested.emit(self.tr("Please explain the result in plain text, including the key figures."))
         else:
             self.activation_requested.emit(self)
 
     def _translate(self) -> None:
-        if not self.answer.prose:
+        if not self.answer.prose and not self.answer.document:
             self._note.setText(self.tr("This answer has no readable explanation."))
             self._open.setText(self.tr("Draft a request for a text answer"))
             return
@@ -91,6 +100,8 @@ class AnswerPanel(QWidget):
             self._body.hide()
             self._body.deleteLater()
             self._body = None
+            if self.answer.document:
+                self.live_changed.emit(False)
         self._root = None
         self._focus = None
         self.status = status
@@ -106,17 +117,31 @@ class AnswerPanel(QWidget):
         self._body.setEnabled(False)
         self.worker.activate(action, value)
 
-    def _render(self, root: Node) -> None:
+    def _reply(self, text: str, attach: bool) -> None:
+        if self._replied:
+            return
+        self._replied = not attach
+        self.reply_requested.emit(text, attach)
+
+    def _render(self, root: Node | Document) -> None:
         previous = self._body
         if previous is not None:
             previous.hide()
             previous.deleteLater()
         self._root = root
-        self._body = _AnswerBody(root, self.tr("Add to follow-up"), previous)
+        self._body = _AnswerBody(
+            root, self.tr("Add to follow-up"), previous,
+            markdown=self._markdown, broken_label=self.tr("This part of the answer could not be shown."),
+        )
         self._body.activated.connect(self._activate)
         self._body.draft_requested.connect(self.draft_requested.emit)
+        self._body.reply_requested.connect(self._reply)
+        if self._replied:
+            self._body.close_replies()
         self._layout.addWidget(self._body)
         self._body.show()
+        if isinstance(root, Document) and previous is None:
+            self.live_changed.emit(True)
         self.status = "ready"
         self._translate()
         if self._focus is not None and self._focus < len(self._body.controls):
@@ -129,10 +154,17 @@ class _AnswerBody(QFrame):
 
     activated = Signal(int, object)
     draft_requested = Signal(str)
+    reply_requested = Signal(str, bool)
 
-    def __init__(self, root: Node, draft_label: str, previous: _AnswerBody | None) -> None:
+    def __init__(
+        self, root: Node | Document, draft_label: str, previous: _AnswerBody | None,
+        *, markdown: Callable[[str], QWidget] | None = None, broken_label: str = "",
+    ) -> None:
         super().__init__()
+        self._markdown = markdown
+        self._broken_label = broken_label
         self.controls: list[QWidget] = []
+        self._replies: list[QPushButton] = []
         self._draft_label = draft_label
         self._entries: dict[str, deque[str]] = defaultdict(deque)
         self._expanded: dict[str, deque[bool]] = defaultdict(deque)
@@ -143,23 +175,44 @@ class _AnswerBody(QFrame):
                 elif isinstance(control, QToolButton):
                     self._expanded[control.accessibleName()].append(control.isChecked())
 
-        style_panel(self)
         layout = QVBoxLayout(self)
-        padding = GEOMETRY.panel_padding
-        layout.setContentsMargins(padding, padding, padding, padding)
-        self._build(layout, root)
+        if isinstance(root, Document):
+            # A document flows with the message: prose and components in the order they were written.
+            identify(self, "chat.answer.document")
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(GEOMETRY.content_gap)
+            for child in root.children:
+                self._build(layout, child)
+        else:
+            style_panel(self)
+            padding = GEOMETRY.panel_padding
+            layout.setContentsMargins(padding, padding, padding, padding)
+            self._build(layout, root)
         self._entries.clear()
         self._expanded.clear()
 
     def _build(self, layout: QBoxLayout, node: Node) -> None:
         if isinstance(node, Group):
             self._group(layout, node)
+        elif isinstance(node, Markdown):
+            view = self._markdown(node.text) if self._markdown is not None else plain(node.text, "body")
+            layout.addWidget(identify(view, "chat.answer.markdown"))
+        elif isinstance(node, Broken):
+            layout.addWidget(identify(plain(self._broken_label, "caption"), "chat.answer.broken"))
         elif isinstance(node, Text):
             layout.addWidget(identify(plain(node.text, "heading" if node.heading else "body"), "chat.answer.text"))
         elif isinstance(node, Button):
             self._button(layout, node)
         elif isinstance(node, Draft):
             self._draft(layout, node)
+        elif isinstance(node, Reply):
+            self._reply(layout, node)
+        elif isinstance(node, Replies):
+            replies = QVBoxLayout()
+            replies.setSpacing(GEOMETRY.content_gap)
+            layout.addLayout(replies)
+            for reply in node.children:
+                self._reply(replies, reply)
         elif isinstance(node, Disclosure):
             self._disclosure(layout, node)
         elif isinstance(node, Choice):
@@ -208,6 +261,29 @@ class _AnswerBody(QFrame):
         button.clicked.connect(lambda: self.activated.emit(node.action, None))
         self.controls.append(button)
         layout.addWidget(button)
+
+    def _reply(self, layout: QBoxLayout, node: Reply) -> None:
+        label = node.label or node.text
+        reply = identify(QPushButton(label.replace("&", "&&")), "chat.answer.reply")
+        reply.setAccessibleName(label)
+        reply.setToolTip(node.text if node.label else "")
+        style_button(reply)
+
+        def send() -> None:
+            # One answer offers one next step: the first click sends, the rest stay as a record.
+            # A reply that attaches files stays open until the user has picked them.
+            if not node.attach:
+                self.close_replies()
+            self.reply_requested.emit(node.text, node.attach)
+
+        reply.clicked.connect(send)
+        self._replies.append(reply)
+        self.controls.append(reply)
+        layout.addWidget(reply)
+
+    def close_replies(self) -> None:
+        for button in self._replies:
+            button.setEnabled(False)
 
     def _draft(self, layout: QBoxLayout, node: Draft) -> None:
         draft = identify(QPushButton(self._draft_label), "chat.answer.draft")
@@ -290,6 +366,7 @@ class _AnswerBody(QFrame):
             control.textActivated.connect(lambda value: self.activated.emit(node.action, value))
         else:
             control = identify(QSlider(Qt.Orientation.Horizontal), "chat.answer.slider")
+            style_slider(control)
             control.setRange(0, (node.max - node.min) // node.step)
             control.setValue((node.value - node.min) // node.step)
 

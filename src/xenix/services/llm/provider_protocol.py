@@ -96,6 +96,9 @@ class ProviderStreamEvent:
     raw_payload: dict[str, Any] = field(default_factory=dict)
 
     answer_progress: bool = False
+    # Cumulative visible text of the current attempt, for display only. "" withdraws it.
+    text_preview: str | None = None
+    preview_document: bool = False
 
     @property
     def is_tool_call_delta(self) -> bool:

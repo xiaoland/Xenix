@@ -42,6 +42,22 @@ class Draft(Element):
     text: str = Field(min_length=1, max_length=1024)
 
 
+class Reply(Element):
+    """A complete next message. Only the user's click sends it; the answer script cannot."""
+
+    kind: Literal["reply"]
+    text: str = Field(min_length=1, max_length=512)
+    label: Label | None = None
+    attach: bool = False
+
+
+class Replies(Element):
+    """The answer's closing next steps; the first click sends one of them."""
+
+    kind: Literal["replies"]
+    children: list[Reply] = Field(min_length=1, max_length=6)
+
+
 class Select(Element):
     kind: Literal["select"]
     label: Label
@@ -171,6 +187,19 @@ class Table(Element):
         return self
 
 
+class Markdown(Element):
+    """A static paragraph run of an answer document, rendered like the message text."""
+
+    kind: Literal["markdown"]
+    text: str = Field(max_length=32_768)
+
+
+class Broken(Element):
+    """A part of an answer document that could not be shown."""
+
+    kind: Literal["broken"]
+
+
 class Group(Element):
     kind: Literal["stack", "row"]
     children: list[Node] = Field(max_length=48)
@@ -184,7 +213,7 @@ class Disclosure(Element):
 
 
 Node = Annotated[
-    Group | Disclosure | Text | Button | Draft | Select | Choice | Slider | Bar | Metric | Delta | Trend | Table,
+    Group | Disclosure | Markdown | Broken | Text | Button | Draft | Reply | Replies | Select | Choice | Slider | Bar | Metric | Delta | Trend | Table,
     Field(discriminator="kind"),
 ]
 Group.model_rebuild()
@@ -192,18 +221,43 @@ Disclosure.model_rebuild()
 _TREE = TypeAdapter(Node)
 
 
+class Document(Element):
+    kind: Literal["document"]
+    children: list[Node] = Field(max_length=96)
+
+
+def validated_document(payload: str) -> Document:
+    """Validate each top-level part on its own so one invalid component only breaks itself."""
+    raw = json.loads(payload)
+    if not isinstance(raw, dict) or raw.get("kind") != "document" or not isinstance(raw.get("children"), list):
+        raise ValueError("not an answer document")
+    children: list[Node] = []
+    for child in raw["children"]:
+        try:
+            children.append(validated_tree(json.dumps(child)))
+        except (ValidationError, ValueError):
+            children.append(Broken(kind="broken"))
+    document = Document(kind="document", children=children)
+    _check_limits(document, 160)
+    return document
+
+
 def validated_tree(payload: str) -> Node:
     root = _TREE.validate_json(payload)
-    pending = [(root, 1)]
+    _check_limits(root)
+    return root
+
+
+def _check_limits(root: Node | Document, limit: int = 96) -> None:
+    pending: list[tuple[Node | Document, int]] = [(root, 1)]
     count = 0
     while pending:
         node, depth = pending.pop()
         count += 1
-        if depth > 8 or count > 96:
+        if depth > 8 or count > limit:
             raise ValueError("answer exceeds native layout limits")
-        if isinstance(node, (Group, Disclosure)):
+        if isinstance(node, (Group, Disclosure, Replies, Document)):
             pending.extend((child, depth + 1) for child in node.children)
-    return root
 
 
 class WorkerResponse(Element):
@@ -254,13 +308,21 @@ class AnswerWorker(QObject):
             if rows is None:
                 self._fail("attachment")
                 return
-        self._write(source=self._answer.source, rows=rows)
+        if self._answer.document:
+            self._write(parts=[list(part) for part in self._answer.parts], rows=rows)
+        else:
+            self._write(source=self._answer.source, rows=rows)
+
+    def load(self, parts: tuple[tuple[str, str], ...]) -> None:
+        """Render a newer version of the document being previewed in the same process."""
+        self._timer.start(3000)
+        self._write(parts=[list(part) for part in parts], rows=None)
 
     def activate(self, action: int, value: int | str | None) -> None:
         self._timer.start(1200)
         self._write(action=action, value=value)
 
-    def _write(self, **payload: int | str | None) -> None:
+    def _write(self, **payload: object) -> None:
         self._process.write((json.dumps({"version": 1, **payload}) + "\n").encode())
 
     def _receive(self) -> None:
@@ -277,7 +339,7 @@ class AnswerWorker(QObject):
             if reply.error or not reply.tree:
                 self._fail(reply.error or "invalid")
                 return
-            tree = validated_tree(reply.tree)
+            tree = validated_document(reply.tree) if self._answer.document else validated_tree(reply.tree)
         except (ValidationError, ValueError):
             self._fail("invalid")
             return

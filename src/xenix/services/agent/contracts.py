@@ -137,6 +137,7 @@ class ChatSession(Protocol):
         interface_locale: str | None = None,
         *,
         project_id: int | None = None,
+        onboarding: bool = False,
     ) -> ConversationSnapshot: ...
 
     def get_thread_snapshot(self, thread_id: int) -> ConversationSnapshot: ...

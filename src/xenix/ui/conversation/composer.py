@@ -7,9 +7,10 @@ and emits intents as signals.  It never reaches into the timeline or the shell.
 
 from __future__ import annotations
 
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -29,6 +30,7 @@ from ..icons import attach_file_icon, icon, spinner_icon
 from ..motion import FocusOutline
 from ..semantic_identity import identify
 from .presentation import (
+    SUPPORTED_DATASET_SUFFIXES,
     ComposerAttachmentState,
     ComposerAttachmentStatus,
 )
@@ -60,6 +62,7 @@ class ChatComposer(QWidget):
         super().__init__(parent)
         self._running = False
         self._preparing_submission = False
+        self._send_when_ready = False
         self._awaiting_step_confirmation = False
         self._workspace_mode = False
         self._wrap_draft_controls = False
@@ -144,6 +147,7 @@ class ChatComposer(QWidget):
         self._editor.steer_requested.connect(self._handle_steer_clicked)
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
         self._editor.textChanged.connect(self._sync_composer_controls_enabled)
+        self._editor.textChanged.connect(self._keep_edited_reply)
 
         self._project_picker = Picker(compact=True)
         self._project_picker.setFixedHeight(34)
@@ -425,13 +429,48 @@ class ChatComposer(QWidget):
         self._attachments_menu.popup(origin)
 
     def _choose_files(self) -> None:
+        self._attachment_bar.add_local_files(self._pick_data_files())
+
+    def _pick_data_files(self) -> list[str]:
         paths, _selected_filter = QFileDialog.getOpenFileNames(
             self,
             self.tr("Attach files"),
             "",
             self.tr("Data files (*.csv *.xlsx *.xls)"),
         )
+        return paths
+
+    def send_with_files(self, text: str) -> bool:
+        """Let the user pick data files, then send *text* with them once they are ready.
+
+        A draft the user already typed stays first and waits for their own Send.
+        Returns whether any file was picked.
+        """
+
+        if not self._editor.isEnabled() or self._editor.isReadOnly():
+            return False
+        paths = [path for path in self._pick_data_files() if Path(path).suffix.lower() in SUPPORTED_DATASET_SUFFIXES]
+        if not paths:
+            return False
+        draft = self._editor.toPlainText().strip()
+        self._editor.setPlainText(f"{draft}\n{text}" if draft else text)
+        self._editor.moveCursor(QTextCursor.MoveOperation.End)
+        self._send_when_ready = not draft
         self._attachment_bar.add_local_files(paths)
+        self._send_ready_reply()
+        return True
+
+    def _keep_edited_reply(self) -> None:
+        # Once the user edits the reply, sending it is their call.
+        self._send_when_ready = False
+
+    def _send_ready_reply(self) -> None:
+        if not self._send_when_ready or self._attachment_bar.has_pending():
+            return
+        self._send_when_ready = False
+        # A file that failed to import keeps the message in the composer for the user to fix.
+        if not self._attachment_bar.has_unready():
+            self._submit_draft(steer=False)
 
     def restore_composer(self, text: str, file_paths: list[str]) -> None:
         self._preparing_submission = False
@@ -447,6 +486,7 @@ class ChatComposer(QWidget):
     def _sync_attachment_controls(self) -> None:
         self._sync_send_button_text()
         self._sync_composer_controls_enabled()
+        self._send_ready_reply()
 
     def _handle_button_clicked(self) -> None:
         self._submit_draft(steer=False)

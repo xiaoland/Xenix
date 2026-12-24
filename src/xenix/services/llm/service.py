@@ -36,6 +36,8 @@ from .tool_protocol import (
 )
 
 SETTINGS_FILE_NAME = "agent_settings.json"
+# Display previews of the text being written are throttled; the committed response is unaffected.
+PREVIEW_INTERVAL = 0.05
 LLMDialect = AIProtocol
 LLMModelOption = AIModelOption
 LLMModelRef = AIModelRef
@@ -222,6 +224,7 @@ class LLMService:
         max_attempts = self._max_attempts(settings.retry_attempts)
         previous_error: Exception | None = None
         for attempt_number in range(1, max_attempts + 1):
+            previewed = 0.0
             if previous_error is not None:
                 yield self._retry_event(
                     attempt_number=attempt_number,
@@ -238,19 +241,30 @@ class LLMService:
                     # Tool-call-progress deltas carry no text content, so they
                     # stream live to keep the UI progress indicator immediate.
                     buffered_events = []
-                    # Only a phase change may cross the retry boundary. Partial JSX,
-                    # text and links stay private until the attempt succeeds.
-                    watch_answer = bool(messages and answer_ui.MARKER in messages[0].content)
+                    # Previews show the text being written. They are display only:
+                    # a failed attempt withdraws its preview and only the
+                    # buffered response of a successful attempt is committed.
+                    answer_marker = answer_ui.interactive_prompt(messages[0].content) if messages else None
+                    watch_answer = answer_marker is not None
+                    document = answer_marker == answer_ui.DOCUMENT_MARKER
                     prefix = ""
                     events = stream(messages, tools)
                     for event in events:
-                        if watch_answer and event.delta_text:
+                        if event.delta_text:
                             prefix += event.delta_text
+                            now = time.monotonic()
+                            if now - previewed >= PREVIEW_INTERVAL and len(prefix) <= 65536:
+                                previewed = now
+                                yield ProviderStreamEvent(
+                                    text_preview=answer_ui.preview_text(prefix, answer_marker),
+                                    preview_document=document,
+                                )
+                        if watch_answer and event.delta_text:
                             if len(prefix) > 32768:
                                 watch_answer = False
-                            elif "\n" in event.delta_text and "xenix-ui" in prefix:
+                            elif "\n" in event.delta_text:
                                 complete_lines = prefix.rpartition("\n")[0]
-                                if answer_ui.split_answer(complete_lines) is not None:
+                                if answer_ui.answer_started(complete_lines, answer_marker):
                                     watch_answer = False
                                     yield ProviderStreamEvent(answer_progress=True)
                         if self._is_live_tool_call_progress(event):
@@ -263,6 +277,9 @@ class LLMService:
                 yield from buffered_events
                 return
             except Exception as exc:
+                if previewed:
+                    # The partial text of a failed attempt never stays on screen.
+                    yield ProviderStreamEvent(text_preview="")
                 if not self._should_retry(exc, attempt_number=attempt_number, max_attempts=max_attempts):
                     raise
                 previous_error = exc

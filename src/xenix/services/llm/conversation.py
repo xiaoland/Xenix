@@ -423,7 +423,7 @@ def _forward_progress(
     events: Iterator[ProviderStreamEvent | LLMRetryEvent],
     pending_message_id: int,
 ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
-    """Only progress is observable before the final response is staged."""
+    """Only progress and display previews are observable before the final response is staged."""
     final_response: ProviderResponse | None = None
     for event in events:
         if isinstance(event, LLMRetryEvent):
@@ -431,6 +431,11 @@ def _forward_progress(
             continue
         if event.answer_progress:
             yield ConversationLiveEvent(kind="answer_progress", pending_message_id=pending_message_id)
+        if event.text_preview is not None:
+            yield ConversationLiveEvent(
+                kind="text_preview", pending_message_id=pending_message_id,
+                text=event.text_preview, document=event.preview_document,
+            )
         if event.is_tool_call_delta:
             yield ConversationLiveEvent(kind="tool_progress", pending_message_id=pending_message_id)
         if event.response is not None:

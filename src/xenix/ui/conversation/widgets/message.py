@@ -25,6 +25,8 @@ from ...semantic_identity import identify
 from ..presentation import ArtifactResolver, ChatbotBlock, render_content_blocks
 from .artifacts import ArtifactPreviewDocument
 from .common import _propagate_geometry_change
+from ..answer_stream import AnswerStream
+from ..shimmer import PENDING_LINK, LinkReadiness, LinkShimmer, mark_pending_links
 from .text import AutoHeightTextBrowser
 
 USER_MESSAGE_BACKGROUND = QColor(COLORS.user_message)
@@ -144,6 +146,38 @@ class UserMessageBody(QWidget):
         return self._document.documentLayout().anchorAt(position)
 
 
+class MarkdownView(AutoHeightTextBrowser):
+    """A Markdown run of an answer document. Links without a destination shimmer until they have one."""
+
+    def __init__(self, ready: LinkReadiness, artifact_resolver: ArtifactResolver | None) -> None:
+        super().__init__(artifact_resolver=artifact_resolver)
+        self.setOpenLinks(False)
+        self.setOpenExternalLinks(False)
+        self.setFrameShape(QFrame.NoFrame)
+        self.document().setDefaultStyleSheet(rich_text_style_sheet())
+        self._ready = ready
+        self._links = LinkShimmer(self)
+        self._markdown: tuple[str, bool] | None = None
+        self._recheck = QTimer(self)
+        self._recheck.setSingleShot(True)
+        self._recheck.setInterval(2000)
+        self._recheck.timeout.connect(self._render)
+
+    def set_markdown(self, text: str, *, partial: bool = False) -> None:
+        if self._markdown != (text, partial):
+            self._markdown = (text, partial)
+            self._render()
+
+    def _render(self) -> None:
+        if self._markdown is None:
+            return
+        markdown, waiting = mark_pending_links(self._markdown[0], self._ready, partial=self._markdown[1])
+        self.setHtml(render_chat_markdown(markdown, inline_artifact_images=True))
+        self._links.refresh()
+        if waiting:
+            self._recheck.start()
+
+
 class ChatMessageBubble(QFrame):
     link_activated = Signal(str)
     source_file_activated = Signal(str)
@@ -163,6 +197,14 @@ class ChatMessageBubble(QFrame):
         self._author = author
         self._author_label: QLabel | None = None
         self._artifact_resolver = artifact_resolver
+        self._ready = LinkReadiness(artifact_resolver)
+        self._links: LinkShimmer | None = None
+        self._recheck = QTimer(self)
+        self._recheck.setSingleShot(True)
+        self._recheck.setInterval(2000)
+        self._recheck.timeout.connect(self._recheck_links)
+        self._preview = False
+        self._stream: AnswerStream | None = None
         self._source_attachment_targets: dict[str, str] = {}
         self._edit_button: QToolButton | None = None
         self._copy_button: QToolButton | None = None
@@ -213,7 +255,8 @@ class ChatMessageBubble(QFrame):
             browser.setFrameShape(QFrame.NoFrame)
             browser.document().setDefaultStyleSheet(rich_text_style_sheet())
             browser.anchorClicked.connect(self._handle_link_activated)
-            browser.setHtml(self._render_blocks(blocks))
+            self._links = LinkShimmer(browser)
+            self._set_html(self._render_blocks(blocks))
             card_layout.addWidget(browser)
 
         row_layout = QHBoxLayout(self)
@@ -325,13 +368,23 @@ class ChatMessageBubble(QFrame):
 
     def _render_blocks(self, blocks: list[ChatbotBlock]) -> str:
         self._source_attachment_targets.clear()
-        return render_chat_markdown(
-            render_content_blocks(
-                blocks,
-                source_attachment_target_resolver=self._source_attachment_target,
-            ),
-            inline_artifact_images=True,
+        markdown, waiting = mark_pending_links(
+            render_content_blocks(blocks, source_attachment_target_resolver=self._source_attachment_target),
+            self._ready,
         )
+        if waiting:
+            # Ask again until the linked artifacts are ready to open.
+            self._recheck.start()
+        return render_chat_markdown(markdown, inline_artifact_images=True)
+
+    def _set_html(self, html: str) -> None:
+        self._browser.setHtml(html)
+        if self._links is not None:
+            self._links.refresh()
+
+    def _recheck_links(self) -> None:
+        if not self._preview and self._links is not None:
+            self._set_html(self._render_blocks(self._blocks))
 
     def set_available_width(self, width: int) -> None:
         if self._card.objectName() == "chatMessageUser":
@@ -363,21 +416,61 @@ class ChatMessageBubble(QFrame):
         assert self._answer_progress is not None
         title = self.tr("Building interactive answer…")
         self._answer_progress.setAccessibleName(title)
-        self._browser.setHtml(title)
+        self._set_html(title)
 
     def attach_answer(self, panel: QWidget) -> None:
         self._card.layout().addWidget(panel)
         panel.show()
 
+    def show_static_text(self, visible: bool) -> None:
+        """Hide the readable copy while a running answer document shows the same text itself."""
+        self._browser.setVisible(visible)
+
+    def markdown_view(self, text: str) -> MarkdownView:
+        """A paragraph run of an answer document, rendered and linked like this message's own text."""
+        view = MarkdownView(self._ready, self._artifact_resolver)
+        view.anchorClicked.connect(self._handle_link_activated)
+        view.set_markdown(text)
+        return view
+
+    @property
+    def has_preview(self) -> bool:
+        return self._preview
+
+    def show_preview(self, text: str, *, document: bool) -> None:
+        """Show the reply as it is being written. The committed message replaces this bubble."""
+        self._preview = True
+        if self._answer_progress is not None:
+            self._answer_progress.setVisible(False)
+        if document:
+            if self._stream is None:
+                self._stream = AnswerStream(self.markdown_view, self._card)
+                self._card.layout().addWidget(self._stream)
+                self._browser.setVisible(False)
+            self._stream.update(text)
+            return
+        markdown, _ = mark_pending_links(text, self._ready, partial=True)
+        self._set_html(render_chat_markdown(markdown, inline_artifact_images=True))
+
+    def clear_preview(self) -> None:
+        self._preview = False
+        if self._stream is not None:
+            self._stream.stop()
+            self._stream.hide()
+            self._stream.deleteLater()
+            self._stream = None
+            self._browser.setVisible(True)
+
     def set_blocks(self, blocks: list[ChatbotBlock]) -> None:
         self._blocks = list(blocks)
-        self._browser.setHtml(self._render_blocks(self._blocks))
+        self._set_html(self._render_blocks(self._blocks))
 
     def retranslate_ui(self) -> None:
         self._translate_actions()
         if self._author_label is not None:
             self._author_label.setText(self._display_author())
-        self._browser.setHtml(self._render_blocks(self._blocks))
+        if not self._preview:
+            self._set_html(self._render_blocks(self._blocks))
         if self._answer_progress is not None and not self._answer_progress.isHidden():
             self._show_answer_progress()
 
@@ -393,6 +486,8 @@ class ChatMessageBubble(QFrame):
 
     def _handle_link_activated(self, url) -> None:
         target = url.toString() if hasattr(url, "toString") else str(url)
+        if target.startswith(PENDING_LINK):
+            return
         source_path = self._source_attachment_targets.get(target)
         if source_path is not None:
             self.source_file_activated.emit(source_path)

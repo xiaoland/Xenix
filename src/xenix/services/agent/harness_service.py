@@ -38,6 +38,7 @@ from .chat_projection import ChatProjection
 from .chatbot_events import (
     ChatbotEvent,
 )
+from .onboarding import onboarding_system_prompt, onboarding_title
 from .contracts import (
     AgentHarnessStreamEvent,
     AttachmentImportEvent,
@@ -91,16 +92,21 @@ class AgentHarnessService:
         interface_locale: str | None = None,
         *,
         project_id: int | None = None,
+        onboarding: bool = False,
     ) -> ConversationSnapshot:
         selected = self._resolve_fq_model_key(fq_model_key, None)
+        system_prompt = (
+            default_agent_thread_system_prompt(interface_locale) + answer_ui.INSTRUCTIONS
+            if answer_ui.runtime_available() else None
+        )
+        if onboarding:
+            system_prompt = onboarding_system_prompt(system_prompt or default_agent_thread_system_prompt(interface_locale))
+            title = title or onboarding_title(interface_locale)
         return self._conversation_service.create_thread(
             CreateConversationThreadInput(
                 title=title,
                 project_id=project_id,
-                system_prompt=(
-                    default_agent_thread_system_prompt(interface_locale) + answer_ui.INSTRUCTIONS
-                    if answer_ui.runtime_available() else None
-                ),
+                system_prompt=system_prompt,
                 interface_locale=interface_locale,
                 selected_fq_model_key=selected,
             )

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from .conversation.composer import ChatComposer
 from .conversation.draft_welcome import DraftStarters, DraftWelcome
+from .conversation.example_requests import ExampleRequestRotator
 from .conversation.presentation import ComposerAttachmentState, ComposerAttachmentStatus
 from .conversation.queue_panel import MessageQueuePanel
 from .conversation.timeline import ChatTimeline
@@ -116,6 +118,7 @@ class ThreadDetailView(QWidget):
     step_budget_continue_requested = Signal()
     step_budget_stop_requested = Signal()
     model_selected = Signal(str)
+    onboarding_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, fixed_model: str | None = None) -> None:
         super().__init__(parent)
@@ -130,7 +133,12 @@ class ThreadDetailView(QWidget):
         self.starters = DraftStarters(self)
         self.welcome.hide()
         self.starters.hide()
+        send = self.composer.findChild(QPushButton, "sendButton")
+        self._examples = ExampleRequestRotator(
+            self.composer.editor, self.welcome.onboarding_questions, guards=(send,) if send else (), parent=self,
+        )
         self.starters.prompt_chosen.connect(self._use_starter)
+        self.welcome.onboarding_requested.connect(self.onboarding_requested.emit)
 
         self.composer.message_submitted.connect(self.message_submitted.emit)
         self.composer.steering_submitted.connect(self.steering_submitted.emit)
@@ -145,6 +153,7 @@ class ThreadDetailView(QWidget):
         self.timeline.message_edit_requested.connect(self.message_edit_requested.emit)
         self.timeline.message_copy_requested.connect(self.message_copy_requested.emit)
         self.timeline.draft_requested.connect(self._add_answer_draft)
+        self.timeline.reply_requested.connect(self._send_answer_reply)
 
         root = QVBoxLayout(self)
         root.setObjectName("threadDetailLayout")
@@ -167,6 +176,8 @@ class ThreadDetailView(QWidget):
         self.notification_bar.retranslate_ui()
         self.message_queue.retranslate_ui()
         self.composer.retranslate_ui()
+        if self._examples.active:
+            self._examples.start(self._examples.index)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.LanguageChange:
@@ -180,6 +191,19 @@ class ThreadDetailView(QWidget):
         if editor.isEnabled() and not editor.isReadOnly():
             editor.appendPlainText(text)
             editor.setFocus()
+
+    def _send_answer_reply(self, text: str, attach: bool) -> None:
+        editor = self.composer.editor
+        if not editor.isEnabled():
+            return
+        if not attach:
+            # A clicked reply is a complete user message; the composer draft and attachments stay as they are.
+            self.message_submitted.emit(text, [], self.selected_fq_model_key())
+            return
+        # The reply travels with the picked files through the composer, which imports them first.
+        if self._examples.owns(editor.toPlainText()):
+            self._examples.stop(clear=True)
+        self.composer.send_with_files(text)
 
     def set_artifact_resolver(self, resolver: Any) -> None:
         self.timeline.set_artifact_resolver(resolver)
@@ -197,10 +221,21 @@ class ThreadDetailView(QWidget):
             editor.moveCursor(QTextCursor.MoveOperation.End)
             editor.setFocus()
 
-    def set_draft_view(self, draft: bool) -> None:
+    def set_draft_view(self, draft: bool, *, onboarding: bool = False, question: int | None = None) -> None:
+        """The Getting Started draft is a bare composer holding one of several example requests."""
+        onboarding = draft and onboarding
         self.timeline.setVisible(not draft)
-        self.welcome.setVisible(draft)
-        self.starters.setVisible(draft)
+        self.welcome.setVisible(draft and not onboarding)
+        self.starters.setVisible(draft and not onboarding)
+        editor = self.composer.editor
+        untouched = not editor.toPlainText() or self._examples.owns(editor.toPlainText())
+        if onboarding and untouched:
+            self._examples.start(question)
+        elif untouched and self._examples.owns(editor.toPlainText()):
+            # A plain new analysis does not inherit an example the user never touched.
+            self._examples.stop(clear=draft)
+        else:
+            self._examples.stop()
         self._root_layout.setStretch(0, int(draft))
         self._root_layout.setStretch(self._root_layout.count() - 1, int(draft))
 

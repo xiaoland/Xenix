@@ -33,6 +33,7 @@ from .tool_inputs import (
     DataCleanMetadataInput,
     DataFeatureSelectInput,
     DataIntegrateInput,
+    DataSampleInput,
     DataTokenizeInput,
     ModelApplyInput,
     ModelHyperTrainInput,
@@ -181,6 +182,16 @@ def _preparation_registrations(data_tools: DataTools) -> list[AgentTool[Any]]:
             ),
             input_model=DataTransformToolInput,
             implementation=data_tools.transform,
+        ),
+        AgentTool(
+            name="data.sample",
+            provider_name="data_sample",
+            description=(
+                "Generate an illustrative sample Dataset with DuckDB SQL when the user has no data yet. "
+                "The result is marked synthetic; always tell the user it is sample data, not their records."
+            ),
+            input_model=DataSampleInput,
+            implementation=data_tools.sample,
         ),
         AgentTool(
             name="data.feature.select",

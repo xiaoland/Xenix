@@ -7,7 +7,7 @@ const ts = require("typescript");
 
 const prelude = `
 "use strict";
-const Stack="stack", Row="row", Text="text", Button="button", Draft="draft",
+const Stack="stack", Row="row", Text="text", Button="button", Draft="draft", Reply="reply", Replies="replies",
       Slider="slider", Select="select", Table="table", Bar="bar", Progress=Bar,
       Metric="metric", Delta="delta", Disclosure="disclosure", Choice="choice", Trend="trend";
 const states = [];
@@ -28,6 +28,8 @@ function element(kind, props, ...children) {
     }
     if (kind === Text) return {kind, text:parts.length ? label() : (p.text ?? ""), heading:p.heading};
     if (kind === Draft) return {kind, text:p.text, prompt:p.prompt};
+    if (kind === Reply) return {kind, text:p.text, label:p.label, attach:p.attach};
+    if (kind === Replies) return {kind, children: parts.map(v => typeof v === "object" ? v : {kind:Reply, text:String(v)})};
     if (kind === Metric) return {kind, label:p.label, value:p.value, unit:p.unit, detail:p.detail,
                                  baseline:p.baseline, baselineLabel:p.baselineLabel};
     if (kind === Delta) return {kind, label:p.label, value:p.value, unit:p.unit};
@@ -35,9 +37,13 @@ function element(kind, props, ...children) {
     if (kind === Trend) return {kind, label:p.label, points:p.points, cursor:p.cursor, step:p.step};
     if (kind === Table) {
         if (p.onSelect != null && typeof p.onSelect !== "function") throw Error("invalid table callback");
-        const rowData = p.rows.map(row => row.map(v => typeof v === "number" ? v : String(v ?? "")));
+        // Rows are objects keyed by column name (or arrays in column order); columns fix the order.
+        const cells = row => Array.isArray(row) ? row : p.columns.map(name => row[name]);
+        const rowData = p.rows.map(row => cells(row).map(v => typeof v === "number" ? v : String(v ?? "")));
+        const column = c => typeof c === "string" ? p.columns.indexOf(c) : c;
         const action = p.onSelect == null ? undefined : actions.push(p.onSelect)-1;
-        return {kind, columns:p.columns, rows:rowData, totals:p.totals, barColumn:p.barColumn,
+        return {kind, columns:p.columns, rows:rowData, totals:p.totals && p.totals.map(column),
+                barColumn:p.barColumn == null ? p.barColumn : column(p.barColumn),
                 highlight:p.highlight, action};
     }
     const callback = kind === Button ? p.onClick : p.onChange;
@@ -57,7 +63,7 @@ function render(action, value) {
 }
 `;
 
-function compile(source, rows) {
+function transpile(source) {
     const result = ts.transpileModule(source, {
         fileName: "answer.jsx", reportDiagnostics: true,
         compilerOptions: {
@@ -65,24 +71,53 @@ function compile(source, rows) {
             target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.None
         }
     });
-    if (result.diagnostics.length) return null;
+    return result.diagnostics.length ? null : result.outputText;
+}
+
+function program(code, rows) {
     // Parse as data inside the guest. No user input is evaluated by the host.
-    return prelude + "const rows = JSON.parse(" + JSON.stringify(rows || "[]") + ");\n"
-        + result.outputText + "\nrender()";
+    return prelude + "const rows = JSON.parse(" + JSON.stringify(rows || "[]") + ");\n" + code + "\nrender()";
+}
+
+function compile(source, rows) {
+    const code = transpile(source);
+    return code === null ? null : program(code, rows);
+}
+
+// An answer document: scripts run first, then each part renders in order. A component that
+// does not compile or throws becomes a "broken" node; the rest of the answer still shows.
+function compileDocument(parts, rows) {
+    const scripts = transpile(parts.filter(([kind]) => kind === "script").map(([, body]) => body).join("\n;\n"));
+    if (scripts === null) return null;
+    const children = parts.filter(([kind]) => kind !== "script").map(([kind, body]) => {
+        if (kind === "markdown") return JSON.stringify({kind:"markdown", text:body});
+        const part = kind === "jsx" ? transpile("(" + body + "\n)") : null;
+        if (part === null) return JSON.stringify({kind:"broken"});
+        return "__part(() => " + part.trim().replace(/;$/, "") + ")";
+    });
+    return program("function __part(build) {\n    try { return build(); } catch (error) { return {kind:\"broken\"}; }\n}\n"
+        + "function Answer() {\n" + scripts + "\nreturn {kind:\"document\", children:[" + children.join(",\n") + "]};\n}", rows);
 }
 
 async function main() {
     const engine = await getQuickJS();
-    const vm = engine.newContext();
-    vm.runtime.setMemoryLimit(8 * 1024 * 1024);
-    vm.runtime.setMaxStackSize(320 * 1024);
-    let deadline;
-    vm.runtime.setInterruptHandler(() => performance.now() > deadline);
+    let vm = null, deadline;
+    // Each loaded answer runs in a fresh context; a preview reloads as more of it is written.
+    function fresh() {
+        if (vm) vm.dispose();
+        vm = engine.newContext();
+        vm.runtime.setMemoryLimit(8 * 1024 * 1024);
+        vm.runtime.setMaxStackSize(320 * 1024);
+        vm.runtime.setInterruptHandler(() => performance.now() > deadline);
+    }
     const lines = createInterface({input:process.stdin});
     for await (const line of lines) {
-        const {version, source, rows, action, value} = JSON.parse(line);
+        const {version, source, parts, rows, action, value} = JSON.parse(line);
         if (version !== 1) return fail("invalid");
-        const code = source !== undefined ? compile(source, rows)
+        if (parts !== undefined || source !== undefined) fresh();
+        else if (vm === null) return fail("invalid");
+        const code = parts !== undefined ? compileDocument(parts, rows)
+            : source !== undefined ? compile(source, rows)
             : "render(" + action + "," + JSON.stringify(value) + ")";
         if (code === null) return fail("compile");
         deadline = performance.now() + 150;
@@ -97,7 +132,7 @@ async function main() {
         if (Buffer.byteLength(tree) > 32768) return fail("oversize");
         process.stdout.write(JSON.stringify({version:1, tree}) + "\n");
     }
-    vm.dispose();
+    if (vm) vm.dispose();
 }
 
 function fail(error) {
