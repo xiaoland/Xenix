@@ -143,7 +143,7 @@ def _managed_workbench(
         ConsumerLLMService,
         LocalWorkers,
     )
-    from .ui.consumer_account import ConsumerAccountButton, ConsumerAccountDialog
+    from .ui.consumer_account import ConsumerAccountButton, ConsumerAccountDialog, require_chat
 
     lifetime.add_cleanup("consumer account", consumer_session.shutdown)
     embedding_settings = ConsumerEmbeddingSettings(consumer_session)
@@ -160,14 +160,9 @@ def _managed_workbench(
         dialog.exec()
         dialog.deleteLater()
 
-    def require_chat(owner: QWidget) -> bool:
-        active = consumer_session.active
-        if active is None or not active.account.chat:
-            show_account(owner)
-            return False
-        return True
-
-    return managed, WorkbenchAccount(ConsumerAccountButton(consumer_session, show_account), require_chat)
+    return managed, WorkbenchAccount(
+        ConsumerAccountButton(consumer_session, show_account), lambda owner: require_chat(consumer_session, owner),
+    )
 
 
 def _feature_windows(

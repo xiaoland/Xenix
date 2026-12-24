@@ -150,10 +150,12 @@ class PendingSampling:
 
 @dataclass(frozen=True)
 class ConversationLiveEvent:
-    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress"]
+    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress", "text_preview"]
     pending_message_id: int
     retry: LLMRetryEvent | None = None
     staged_call_id: int | None = None
+    text: str = ""
+    document: bool = False
 
 
 class ThreadPausedError(ValidationError):

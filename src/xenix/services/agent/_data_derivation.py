@@ -2,15 +2,19 @@
 
 from ..dataset_contracts import DatasetDerivationInput, DatasetDerivationSourceInput
 from ..llm.tool_protocol import ToolExecutionContext
-from .tool_inputs import DataCleanInput, DataIntegrateInput, DataTokenizeInput, DataTransformInput
+from .tool_inputs import DataCleanInput, DataIntegrateInput, DataSampleInput, DataTokenizeInput, DataTransformInput
 
 
 def dataset_derivation(
-    request: DataCleanInput | DataIntegrateInput | DataTokenizeInput | DataTransformInput,
+    request: DataCleanInput | DataIntegrateInput | DataSampleInput | DataTokenizeInput | DataTransformInput,
     context: ToolExecutionContext,
 ) -> DatasetDerivationInput:
     """Keep each dataset reference once per role, preserving submitted order and SQL aliases."""
-    if isinstance(request, DataIntegrateInput):
+    if isinstance(request, DataSampleInput):
+        operation = "data.sample"
+        references: set[str] = set()
+        sources: list[DatasetDerivationSourceInput] = []
+    elif isinstance(request, DataIntegrateInput):
         operation = "data.integrate"
         references = {"dataset_ids"}
         sources = [DatasetDerivationSourceInput(dataset_id=key) for key in request.dataset_ids]

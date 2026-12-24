@@ -99,6 +99,7 @@ class ChatWorkspace(QObject):
         super().__init__(parent)
         self._agent_harness_service = services.session
         self._admit_chat = admit_chat
+        self._onboarding_draft = False
         self._artifact_service = services.artifacts
         self._current_locale = services.current_locale
         self._history_panel = history_panel
@@ -113,6 +114,7 @@ class ChatWorkspace(QObject):
 
         self._thread_detail_view.set_artifact_resolver(self._artifact_service.resolve_uri)
         self._thread_detail_view.message_submitted.connect(self._submit_chat_message)
+        self._thread_detail_view.onboarding_requested.connect(self.start_onboarding)
         self._thread_detail_view.steering_submitted.connect(self._steer_chat_message)
         self._thread_detail_view.message_edit_requested.connect(self._edit_message)
         self._thread_detail_view.message_copy_requested.connect(self._copy_message)
@@ -207,11 +209,13 @@ class ChatWorkspace(QObject):
             try:
                 snapshot = self._agent_harness_service.create_thread(
                     interface_locale=self._current_locale(), project_id=self._lane.project_id,
+                    onboarding=self._onboarding_draft,
                 )
             except XenixError as exc:
                 self._thread_detail_view.show_operation_error(str(exc))
                 return
             thread_id = snapshot.thread.id
+            self._onboarding_draft = False
             self._inputs.promote_draft(thread_id)
             self._thread_detail_view.set_draft_view(False)
             self.conversation_changed.emit(thread_id)
@@ -512,10 +516,18 @@ class ChatWorkspace(QObject):
     # Thread lifecycle -------------------------------------------------------
 
     def start_analysis(self, project_id: int | None = None) -> None:
+        self._open_draft(project_id, onboarding=False)
+
+    def start_onboarding(self) -> None:
+        """Getting Started is an ordinary draft whose first message creates a guided thread."""
+        self._open_draft(self._lane.project_id if self.conversation_thread_id is None else None, onboarding=True)
+
+    def _open_draft(self, project_id: int | None, *, onboarding: bool) -> None:
+        self._onboarding_draft = onboarding
         self._history_panel.clear_active_thread()
         self._select_conversation_thread(None, project_id=project_id)
         self._thread_detail_view.clear_messages()
-        self._thread_detail_view.set_draft_view(True)
+        self._thread_detail_view.set_draft_view(True, onboarding=onboarding)
         self._thread_detail_view.composer.editor.setFocus()
         reveal(self._thread_detail_view.composer)
 

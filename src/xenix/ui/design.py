@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QPushButton,
+    QSlider,
     QSpinBox,
     QStyledItemDelegate,
     QTableWidget,
@@ -390,6 +391,20 @@ def style_tabs(tabs: QTabWidget) -> None:
     """)
 
 
+def style_slider(slider: QSlider) -> None:
+    """Ink track and a plain handle, so the platform accent colour never shows."""
+    slider.setStyleSheet(f"""
+        QSlider::groove:horizontal {{ height: 4px; background: {COLORS.line}; border-radius: 2px; }}
+        QSlider::sub-page:horizontal {{ background: {COLORS.ink}; border-radius: 2px; }}
+        QSlider::handle:horizontal {{
+            width: 14px; margin: -6px 0; border-radius: 8px;
+            background: {COLORS.surface}; border: 1px solid {COLORS.control_border};
+        }}
+        QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus {{ border: 2px solid {COLORS.focus}; }}
+        QSlider::sub-page:horizontal:disabled {{ background: {COLORS.control_stroke}; }}
+    """)
+
+
 def style_input(
     editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit,
     *,
@@ -417,6 +432,8 @@ def style_input(
         {selector} {{
             background-color: {background};
             color: {COLORS.ink};
+            selection-background-color: {COLORS.selected};
+            selection-color: {COLORS.ink};
             border: 1px solid {border};
             border-bottom-color: {baseline};
             border-radius: {GEOMETRY.control_radius}px;

@@ -89,9 +89,11 @@ def _text_event(event_id: int, text: str) -> ChatbotEvent:
     )
 
 
-def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None, audit=None):
+def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_service=None, audit=None, empty=False):
     executor = _ControlledExecutor()
     harness = _Harness()
+    if empty:
+        harness.threads = []
     llm = llm_service or SimpleNamespace(model_options=lambda: [], default_fq_model_key=lambda: None)
     projects = Mock(spec=ProjectWorkspaceService)
     projects.list_projects.return_value = []
@@ -123,7 +125,8 @@ def _window(qtbot: QtBot, ui_artifacts: UiArtifactRegistry, tmp_path, *, llm_ser
     qtbot.addWidget(window)
     ui_artifacts.register(window, name="main-window-conversation")
     window.show()
-    window._history_panel.open_thread(102)
+    if not empty:
+        window._history_panel.open_thread(102)
     return window, harness, executor
 
 

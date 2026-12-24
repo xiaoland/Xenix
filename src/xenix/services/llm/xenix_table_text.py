@@ -10,6 +10,7 @@ from typing import Any
 NULL_MARKER = "∅"
 XENIX_TABLE_TEXT_TOOLS_WITH_GENERATED_DATASET_PREVIEW = {
     "data.integrate",
+    "data.sample",
     "data.transform",
     "data.clean",
     "data.tokenize",

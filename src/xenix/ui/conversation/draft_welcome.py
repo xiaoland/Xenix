@@ -13,7 +13,12 @@ _STARTERS = (("trends", "ph.chart-line-up"), ("clean", "ph.table"), ("forecast",
 
 
 class DraftWelcome(QWidget):
-    """A confident first screen: what to do here, said once, above the composer."""
+    """A confident first screen: what to do here, said once, above the composer.
+
+    The Getting Started draft shows no welcome; it only lends its rotating example questions to the composer.
+    """
+
+    onboarding_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -33,11 +38,27 @@ class DraftWelcome(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, GEOMETRY.content_gap)
         layout.setSpacing(GEOMETRY.control_gap)
+        self._guide = identify(QPushButton(self), "chat.draft.onboarding")
+        style_button(self._guide, "quiet", compact=True)
+        self._guide.clicked.connect(self.onboarding_requested.emit)
         layout.addWidget(self._title)
         layout.addWidget(self._subtitle)
+        layout.addWidget(self._guide, 0, Qt.AlignmentFlag.AlignHCenter)
         self.retranslate_ui()
 
+    def onboarding_questions(self) -> tuple[str, ...]:
+        """Requests a new user could send as they are; each names an outcome for a business like theirs."""
+        return (
+            self.tr("I run a restaurant. Which dishes are often ordered together and would make good combos?"),
+            self.tr("I have an online shop. Make me a sales report for last month showing which products sell best."),
+            self.tr("I sell on Amazon. How much stock should I order for each product next month?"),
+            self.tr("Find the regular customers who have stopped coming, and tell me how to win them back."),
+            self.tr("Which days and hours are busiest in my shop, and how should I schedule staff?"),
+            self.tr("Which products make me the most money, and which are dragging me down?"),
+        )
+
     def retranslate_ui(self) -> None:
+        self._guide.setText(self.tr("Not sure where to start?"))
         self._title.setText(self.tr("What would you like to analyze today?"))
         self._subtitle.setText(self.tr(
             "Add a spreadsheet or document and ask in plain words. "

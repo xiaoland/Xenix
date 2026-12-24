@@ -64,7 +64,7 @@ class SkippedCleaning(TypedDict):
 
 
 class DatasetReceipt(TypedDict):
-    """data.clean、data.integrate、data.tokenize 和 data.transform 的结果。
+    """data.clean、data.integrate、data.sample、data.tokenize 和 data.transform 的结果。
 
     XTT 从开头的 tool 行起读取顶格元数据行，例如 dataset_id: 42 和 artifact_id: 73。
     只读首段，勿从预览表格或 source_dataset_id 提取输出编号。结构化回退用同名顶层键。
@@ -87,6 +87,7 @@ class DatasetReceipt(TypedDict):
     cleaning_report: NotRequired[CleaningReport | SkippedCleaning]
     tokenization_report: NotRequired[TokenizationReport]
     transform_report: NotRequired[TransformReport]
+    synthetic: NotRequired[bool]
 
 
 class QueryMatrix(TypedDict):

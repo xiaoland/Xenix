@@ -251,39 +251,44 @@
 <context>
     <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="57"/>
+        <location filename="../ui/conversation/answer_panel.py" line="66"/>
         <source>Draft a request for a text answer</source>
         <translation>Draft a request for a text answer</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="56"/>
+        <location filename="../ui/conversation/answer_panel.py" line="65"/>
         <source>This answer has no readable explanation.</source>
         <translation>This answer has no readable explanation.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="50"/>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
         <source>Please explain the result in plain text, including the key figures.</source>
         <translation>Please explain the result in plain text, including the key figures.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <location filename="../ui/conversation/answer_panel.py" line="68"/>
         <source>Explore this answer</source>
         <translation>Explore this answer</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="62"/>
+        <location filename="../ui/conversation/answer_panel.py" line="71"/>
         <source>Preparing interactive answer…</source>
         <translation>Preparing interactive answer…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="64"/>
+        <location filename="../ui/conversation/answer_panel.py" line="73"/>
         <source>Interaction unavailable. You can still ask a follow-up below.</source>
         <translation>Interaction unavailable. You can still ask a follow-up below.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="115"/>
+        <location filename="../ui/conversation/answer_panel.py" line="133"/>
         <source>Add to follow-up</source>
         <translation>Add to follow-up</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/answer_panel.py" line="134"/>
+        <source>This part of the answer could not be shown.</source>
+        <translation>This part of the answer could not be shown.</translation>
     </message>
 </context>
 <context>
@@ -316,26 +321,26 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="241"/>
-        <location filename="../ui/conversation/composer.py" line="242"/>
+        <location filename="../ui/conversation/composer.py" line="245"/>
+        <location filename="../ui/conversation/composer.py" line="246"/>
         <source>Message Xenix</source>
         <translation>Message Xenix</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="244"/>
+        <location filename="../ui/conversation/composer.py" line="248"/>
         <source>Add files…</source>
         <translation>Add files…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="245"/>
+        <location filename="../ui/conversation/composer.py" line="249"/>
         <location filename="../ui/workbench_inspector.py" line="171"/>
         <source>Select registered data</source>
         <translation>Select registered data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="140"/>
-        <location filename="../ui/conversation/composer.py" line="289"/>
-        <location filename="../ui/conversation/composer.py" line="527"/>
+        <location filename="../ui/conversation/composer.py" line="143"/>
+        <location filename="../ui/conversation/composer.py" line="293"/>
+        <location filename="../ui/conversation/composer.py" line="534"/>
         <source>Attach files</source>
         <translation>Attach files</translation>
     </message>
@@ -344,7 +349,7 @@
         <translation type="vanished">Select data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="246"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <source>Project for this analysis</source>
         <translation>Project for this analysis</translation>
     </message>
@@ -354,75 +359,75 @@
         <translation>Model for the next turn</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="248"/>
+        <location filename="../ui/conversation/composer.py" line="252"/>
         <source>Continue</source>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="249"/>
-        <location filename="../ui/conversation/composer.py" line="250"/>
-        <location filename="../ui/conversation/composer.py" line="252"/>
+        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="254"/>
+        <location filename="../ui/conversation/composer.py" line="256"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="251"/>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="255"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Steer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="255"/>
+        <location filename="../ui/conversation/composer.py" line="259"/>
         <source>Drop files to attach</source>
         <translation>Drop files to attach</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="255"/>
+        <location filename="../ui/conversation/composer.py" line="259"/>
         <source>Release here to add them to the next message</source>
         <translation>Release here to add them to the next message</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="266"/>
+        <location filename="../ui/conversation/composer.py" line="270"/>
         <source>No project</source>
         <translation>No project</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="289"/>
+        <location filename="../ui/conversation/composer.py" line="293"/>
         <source>Attachments</source>
         <translation>Attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="324"/>
+        <location filename="../ui/conversation/composer.py" line="328"/>
         <source>Voice input</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="326"/>
+        <location filename="../ui/conversation/composer.py" line="330"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>Speak instead of typing. Press {shortcut}, or hold it while you talk.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="376"/>
+        <location filename="../ui/conversation/composer.py" line="380"/>
         <source>Add to voice dictionary</source>
         <translation>Add to voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="426"/>
+        <location filename="../ui/conversation/composer.py" line="430"/>
         <source>Send</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="426"/>
+        <location filename="../ui/conversation/composer.py" line="430"/>
         <source>Queue message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="434"/>
+        <location filename="../ui/conversation/composer.py" line="438"/>
         <source>Preparing attachments</source>
         <translation>Preparing attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="529"/>
+        <location filename="../ui/conversation/composer.py" line="536"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>Data files (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -430,38 +435,38 @@
 <context>
     <name>ChatMessageBubble</name>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="364"/>
+        <location filename="../ui/conversation/widgets/message.py" line="417"/>
         <source>Building interactive answer…</source>
         <translation>Building interactive answer…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="298"/>
+        <location filename="../ui/conversation/widgets/message.py" line="341"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="304"/>
-        <location filename="../ui/conversation/widgets/message.py" line="305"/>
+        <location filename="../ui/conversation/widgets/message.py" line="347"/>
+        <location filename="../ui/conversation/widgets/message.py" line="348"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="305"/>
+        <location filename="../ui/conversation/widgets/message.py" line="348"/>
         <source>Copied</source>
         <translation>Copied</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="319"/>
+        <location filename="../ui/conversation/widgets/message.py" line="362"/>
         <source>You</source>
         <translation>You</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="321"/>
+        <location filename="../ui/conversation/widgets/message.py" line="364"/>
         <source>Tool</source>
         <translation>Tool</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="323"/>
+        <location filename="../ui/conversation/widgets/message.py" line="366"/>
         <source>System</source>
         <translation>System</translation>
     </message>
@@ -469,8 +474,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="144"/>
-        <location filename="../ui/conversation/timeline.py" line="145"/>
+        <location filename="../ui/conversation/timeline.py" line="148"/>
+        <location filename="../ui/conversation/timeline.py" line="149"/>
         <source>Scroll to bottom</source>
         <translation>Scroll to bottom</translation>
     </message>
@@ -488,7 +493,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="289"/>
+        <location filename="../ui/chat_workspace.py" line="293"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -496,7 +501,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="509"/>
+        <location filename="../ui/chat_workspace.py" line="513"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>Check Usage in Account for request {id}.</translation>
     </message>
@@ -1509,7 +1514,7 @@
 <context>
     <name>ConversationVoice</name>
     <message>
-        <location filename="../ui/conversation_voice.py" line="173"/>
+        <location filename="../ui/conversation_voice.py" line="175"/>
         <source>“{term}” was added to your voice dictionary.</source>
         <translation>“{term}” was added to your voice dictionary.</translation>
     </message>
@@ -1633,42 +1638,42 @@
 <context>
     <name>DraftStarters</name>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="81"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="102"/>
         <source>Find trends in sales data</source>
         <translation>Find trends in sales data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="82"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="103"/>
         <source>Clean up a spreadsheet</source>
         <translation>Clean up a spreadsheet</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="83"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="104"/>
         <source>Forecast next month</source>
         <translation>Forecast next month</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="84"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="105"/>
         <source>Ask my knowledge base</source>
         <translation>Ask my knowledge base</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="89"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="110"/>
         <source>Analyze the attached sales table: summarize the main trends and point out anything unusual.</source>
         <translation>Analyze the attached sales table: summarize the main trends and point out anything unusual.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="91"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="112"/>
         <source>Check the attached table for missing values, duplicates and inconsistent formats, then give me a cleaned version.</source>
         <translation>Check the attached table for missing values, duplicates and inconsistent formats, then give me a cleaned version.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="94"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="115"/>
         <source>Forecast next month&apos;s figures from the historical data and explain how reliable the forecast is.</source>
         <translation>Forecast next month&apos;s figures from the historical data and explain how reliable the forecast is.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="95"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="116"/>
         <source>Search my knowledge base for material on this topic and summarize the key points.</source>
         <translation>Search my knowledge base for material on this topic and summarize the key points.</translation>
     </message>
@@ -1676,12 +1681,47 @@
 <context>
     <name>DraftWelcome</name>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="41"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="61"/>
+        <source>Not sure where to start?</source>
+        <translation>Not sure where to start?</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="52"/>
+        <source>I run a restaurant. Which dishes are often ordered together and would make good combos?</source>
+        <translation>I run a restaurant. Which dishes are often ordered together and would make good combos?</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="53"/>
+        <source>I have an online shop. Make me a sales report for last month showing which products sell best.</source>
+        <translation>I have an online shop. Make me a sales report for last month showing which products sell best.</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="54"/>
+        <source>I sell on Amazon. How much stock should I order for each product next month?</source>
+        <translation>I sell on Amazon. How much stock should I order for each product next month?</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="55"/>
+        <source>Find the regular customers who have stopped coming, and tell me how to win them back.</source>
+        <translation>Find the regular customers who have stopped coming, and tell me how to win them back.</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="56"/>
+        <source>Which days and hours are busiest in my shop, and how should I schedule staff?</source>
+        <translation>Which days and hours are busiest in my shop, and how should I schedule staff?</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="57"/>
+        <source>Which products make me the most money, and which are dragging me down?</source>
+        <translation>Which products make me the most money, and which are dragging me down?</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/draft_welcome.py" line="62"/>
         <source>What would you like to analyze today?</source>
         <translation>What would you like to analyze today?</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="43"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="64"/>
         <source>Add a spreadsheet or document and ask in plain words. Xenix cleans the data, runs the analysis and explains what it finds.</source>
         <translation>Add a spreadsheet or document and ask in plain words. Xenix cleans the data, runs the analysis and explains what it finds.</translation>
     </message>
@@ -3148,7 +3188,7 @@ Trigger: %2</translation>
         <translation type="vanished">New analysis</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="542"/>
+        <location filename="../ui/main_window.py" line="546"/>
         <source>Find analyses</source>
         <translation>Find analyses</translation>
     </message>
@@ -3161,7 +3201,7 @@ Trigger: %2</translation>
         <translation type="vanished">Xenix Native</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="539"/>
+        <location filename="../ui/main_window.py" line="543"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
@@ -3170,22 +3210,22 @@ Trigger: %2</translation>
         <translation type="vanished">Account</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="543"/>
+        <location filename="../ui/main_window.py" line="547"/>
         <source>Data and results</source>
         <translation>Data and results</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="544"/>
+        <location filename="../ui/main_window.py" line="548"/>
         <source>Resize sidebar</source>
         <translation>Resize sidebar</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="546"/>
+        <location filename="../ui/main_window.py" line="550"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="548"/>
+        <location filename="../ui/main_window.py" line="552"/>
         <source>Knowledge</source>
         <translation>Knowledge</translation>
     </message>
@@ -3248,12 +3288,12 @@ Trigger: %2</translation>
         <translation>Open Link</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="484"/>
+        <location filename="../ui/chat_workspace.py" line="488"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>The submitted message is being prepared and cannot be stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="507"/>
+        <location filename="../ui/chat_workspace.py" line="511"/>
         <source>Stopped.</source>
         <translation>Stopped.</translation>
     </message>
@@ -3317,8 +3357,8 @@ Trigger: %2</translation>
         <location filename="../ui/history/panel.py" line="483"/>
         <location filename="../ui/history/panel.py" line="676"/>
         <location filename="../ui/history/panel.py" line="705"/>
-        <location filename="../ui/main_window.py" line="372"/>
-        <location filename="../ui/main_window.py" line="465"/>
+        <location filename="../ui/main_window.py" line="376"/>
+        <location filename="../ui/main_window.py" line="469"/>
         <source>Untitled conversation</source>
         <translation>Untitled conversation</translation>
     </message>
@@ -3349,7 +3389,7 @@ Trigger: %2</translation>
         <translation type="vanished">Recent conversations</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="370"/>
+        <location filename="../ui/main_window.py" line="374"/>
         <source>Back to project %1</source>
         <translation>Back to project %1</translation>
     </message>
@@ -5186,106 +5226,121 @@ Text vectors: %2</translation>
     </message>
     <message>
         <location filename="../ui/conversation/presentation.py" line="382"/>
+        <source>Generating sample data...</source>
+        <translation>Generating sample data...</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <source>Generated sample data</source>
+        <translation>Generated sample data</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <source>Cancelled sample data generation</source>
+        <translation>Cancelled sample data generation</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="387"/>
         <source>Selecting features...</source>
         <translation>Selecting features...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <location filename="../ui/conversation/presentation.py" line="388"/>
         <source>Selected features</source>
         <translation>Selected features</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <location filename="../ui/conversation/presentation.py" line="389"/>
         <source>Cancelled feature selection</source>
         <translation>Cancelled feature selection</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="385"/>
+        <location filename="../ui/conversation/presentation.py" line="390"/>
         <source>Loading model metadata...</source>
         <translation>Loading model metadata...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="386"/>
+        <location filename="../ui/conversation/presentation.py" line="391"/>
         <source>Loaded model metadata</source>
         <translation>Loaded model metadata</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="387"/>
+        <location filename="../ui/conversation/presentation.py" line="392"/>
         <source>Cancelled model metadata lookup</source>
         <translation>Cancelled model metadata lookup</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="388"/>
+        <location filename="../ui/conversation/presentation.py" line="393"/>
         <source>Training model...</source>
         <translation>Training model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="389"/>
+        <location filename="../ui/conversation/presentation.py" line="394"/>
         <source>Trained model</source>
         <translation>Trained model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="390"/>
+        <location filename="../ui/conversation/presentation.py" line="395"/>
         <source>Cancelled model training</source>
         <translation>Cancelled model training</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="391"/>
+        <location filename="../ui/conversation/presentation.py" line="396"/>
         <source>Tuning model...</source>
         <translation>Tuning model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="392"/>
+        <location filename="../ui/conversation/presentation.py" line="397"/>
         <source>Tuned model</source>
         <translation>Tuned model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="393"/>
+        <location filename="../ui/conversation/presentation.py" line="398"/>
         <source>Model tuning running in background</source>
         <translation>Model tuning running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="394"/>
+        <location filename="../ui/conversation/presentation.py" line="399"/>
         <source>Cancelled model tuning</source>
         <translation>Cancelled model tuning</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="395"/>
+        <location filename="../ui/conversation/presentation.py" line="400"/>
         <source>Applying model...</source>
         <translation>Applying model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="396"/>
+        <location filename="../ui/conversation/presentation.py" line="401"/>
         <source>Applied model</source>
         <translation>Applied model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="397"/>
+        <location filename="../ui/conversation/presentation.py" line="402"/>
         <source>Model training running in background</source>
         <translation>Model training running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="398"/>
+        <location filename="../ui/conversation/presentation.py" line="403"/>
         <source>Model apply running in background</source>
         <translation>Model apply running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="399"/>
+        <location filename="../ui/conversation/presentation.py" line="404"/>
         <source>Checking model task...</source>
         <translation>Checking model task...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="400"/>
+        <location filename="../ui/conversation/presentation.py" line="405"/>
         <source>Checked model task</source>
         <translation>Checked model task</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="401"/>
+        <location filename="../ui/conversation/presentation.py" line="406"/>
         <source>Cancelled model task check</source>
         <translation>Cancelled model task check</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="402"/>
+        <location filename="../ui/conversation/presentation.py" line="407"/>
         <source>Cancelled model apply</source>
         <translation>Cancelled model apply</translation>
     </message>
@@ -5311,12 +5366,12 @@ Text vectors: %2</translation>
 <context>
     <name>UsageOverviewItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="422"/>
+        <location filename="../ui/conversation/presentation.py" line="427"/>
         <source> ({cached} cached)</source>
         <translation> ({cached} cached)</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="426"/>
+        <location filename="../ui/conversation/presentation.py" line="431"/>
         <source>↑ {input}    ↓ {output}</source>
         <translation>↑ {input}    ↓ {output}</translation>
     </message>
@@ -5496,13 +5551,13 @@ Text vectors: %2</translation>
         <translation type="vanished">Audit</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="549"/>
+        <location filename="../ui/main_window.py" line="553"/>
         <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Tasks</source>
         <translation>Tasks</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="550"/>
+        <location filename="../ui/main_window.py" line="554"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <location filename="../ui/workbench_inspector.py" line="173"/>
         <source>Background tasks</source>
@@ -5676,8 +5731,8 @@ State file: {state_path}</translation>
 <context>
     <name>_OperationNotificationBar</name>
     <message>
-        <location filename="../ui/chatbot.py" line="83"/>
-        <location filename="../ui/chatbot.py" line="84"/>
+        <location filename="../ui/chatbot.py" line="85"/>
+        <location filename="../ui/chatbot.py" line="86"/>
         <source>Close</source>
         <translation>Close</translation>
     </message>

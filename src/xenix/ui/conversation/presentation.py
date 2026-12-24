@@ -379,6 +379,11 @@ _TOOL_SUMMARIES = {
     "Transforming dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Transforming dataset..."),
     "Transformed dataset": lambda: QCoreApplication.translate("ToolCallItem", "Transformed dataset"),
     "Cancelled dataset transformation": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset transformation"),
+    "Generating sample data...": lambda: QCoreApplication.translate("ToolCallItem", "Generating sample data..."),
+    "Generated sample data": lambda: QCoreApplication.translate("ToolCallItem", "Generated sample data"),
+    "Cancelled sample data generation": lambda: QCoreApplication.translate(
+        "ToolCallItem", "Cancelled sample data generation"
+    ),
     "Selecting features...": lambda: QCoreApplication.translate("ToolCallItem", "Selecting features..."),
     "Selected features": lambda: QCoreApplication.translate("ToolCallItem", "Selected features"),
     "Cancelled feature selection": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled feature selection"),

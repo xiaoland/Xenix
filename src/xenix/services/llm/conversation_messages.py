@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from ...exceptions import ValidationError
@@ -97,16 +98,27 @@ def build_final_message_rows(
     return rows
 
 
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def today_line(day: date) -> str:
+    # Date only: a clock time would change every request and defeat the provider's prompt cache.
+    return f"Today is {_WEEKDAYS[day.weekday()]}, {day.isoformat()} (the user's local date)."
+
+
 def build_provider_messages(
     snapshot: ConversationSnapshot,
     *,
     tool_registry: AgentToolRegistry,
     context_messages_provider: Callable[[ConversationSnapshot], list[ProviderMessage]] | None = None,
+    today: Callable[[], date] = date.today,
 ) -> list[ProviderMessage]:
     prompt = snapshot.thread.system_prompt
-    interactive = answer_ui.MARKER in prompt
-    if interactive and not answer_ui.enabled():
-        prompt = prompt.partition(answer_ui.MARKER)[0].rstrip()
+    marker = answer_ui.interactive_prompt(prompt)
+    interactive = marker is not None
+    if marker is not None and not answer_ui.enabled():
+        prompt = prompt.partition(marker)[0].rstrip()
+    prompt = f"{prompt.rstrip()}\n\n{today_line(today())}"
     rows: list[ProviderMessage] = [ProviderMessage(role="system", content=prompt)]
     if context_messages_provider is not None:
         # Composition injects provider-neutral contextual instructions.

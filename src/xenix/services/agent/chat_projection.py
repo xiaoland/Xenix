@@ -92,11 +92,8 @@ class ChatProjection:
 
     def events(self, snapshot: ConversationSnapshot, *, fresh_answer: bool = False) -> list[ChatbotEvent]:
         canonical_events = project_chatbot_events(snapshot, tool_presentation_lookup=tool_presentation_for_name)
-        if answer_ui.MARKER in snapshot.thread.system_prompt:
-            self._project_answers(
-                canonical_events, fresh_answer=fresh_answer,
-                allow_postscript=answer_ui.RICH_MARKER in snapshot.thread.system_prompt,
-            )
+        if answer_ui.interactive_prompt(snapshot.thread.system_prompt):
+            self._project_answers(canonical_events, fresh_answer=fresh_answer, system_prompt=snapshot.thread.system_prompt)
         canonical_events = enrich_chatbot_events_with_source_attachments(
             snapshot,
             canonical_events,
@@ -116,7 +113,7 @@ class ChatProjection:
         return events
 
     def _project_answers(
-        self, events: list[ChatbotEvent], *, fresh_answer: bool, allow_postscript: bool = False,
+        self, events: list[ChatbotEvent], *, fresh_answer: bool, system_prompt: str = answer_ui.MARKER,
     ) -> None:
         attachments: dict[int, int | None] = {}
         enabled = answer_ui.enabled()
@@ -128,7 +125,7 @@ class ChatProjection:
                 }
             if event.kind is not ChatbotEventKind.TEXT or event.author is not ChatbotEventAuthor.ASSISTANT or not event.text:
                 continue
-            answer = answer_ui.split_answer(event.text, allow_postscript=allow_postscript)
+            answer = answer_ui.parse_answer(event.text, system_prompt)
             if answer is None:
                 continue
             if not enabled or not answer.source:
@@ -225,10 +222,14 @@ class ChatProjection:
                     retry_events=[_retry_payload(event.retry)],
                 ),
             )
-        elif event.kind in {"tool_progress", "answer_progress"}:
+        elif event.kind in {"tool_progress", "answer_progress", "text_preview"}:
             activity = build_activity_chatbot_event(pending_message_id=event.pending_message_id, sequence_index=0)
             if event.kind == "answer_progress":
                 activity.summary = "interactive_answer"
+            elif event.kind == "text_preview":
+                # Text being written; the next snapshot replaces it.
+                activity.summary = "answer_preview_document" if event.document else "answer_preview"
+                activity.text = event.text
             yield LiveChatEvent(
                 kind="activity",
                 thread_id=thread_id,
