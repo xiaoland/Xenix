@@ -12,8 +12,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QKeySequence
 
-from ..services.transcription import VoiceVocabulary, clean_transcript, recognition_context
-from .conversation.composer import joining_space
+from ..services.transcription import VoiceVocabulary, clean_transcript, joining_space, recognition_context
 from .conversation.inputs import ThreadInput
 from .voice.hold_key import HoldKey
 from .voice.recorder import MicrophoneRecorder
@@ -36,6 +35,16 @@ class VoiceServices:
     hints: Callable[[int | None, int | None], list[str]]
 
 
+@dataclass
+class _Passage:
+    """Where one recording's words go, and what they replace."""
+
+    before: str
+    replaced: str
+    after: str
+    written: bool = False
+
+
 class ConversationVoice(QObject):
     setup_requested = Signal()
 
@@ -48,7 +57,10 @@ class ConversationVoice(QObject):
         self._view = view
         self._current = current
         self._owner: ThreadInput | None = None
+        self._passage: _Passage | None = None
+        self._writing = False
         self._sent_context = ""
+        self._vocabulary = VoiceVocabulary()
         self._reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-hints")
         recorder = recorder or MicrophoneRecorder(self, choice_path=services.microphone_path)
         self.session = VoiceSession(services.transcriber, self, recorder=recorder)
@@ -63,7 +75,8 @@ class ConversationVoice(QObject):
         self._key.pressed.connect(self._key_pressed)
         self._key.released_after_hold.connect(self.session.finish)
         self.session.changed.connect(self.sync)
-        self.session.transcribed.connect(self._insert)
+        self.session.heard.connect(self._write_live)
+        self.session.transcribed.connect(self._settle)
         services.transcriber.changed.connect(self.sync)
         self.sync()
 
@@ -71,15 +84,20 @@ class ConversationVoice(QObject):
         """Another conversation's recording stays out of sight, but the microphone remains taken until it ends."""
         if self.session.state is VoiceState.RECORDING:
             self._key.recording_started()
-        if self.session.state is VoiceState.IDLE:
-            self._owner = None
         composer = self._view.composer
+        if self.session.state is VoiceState.STARTING and self._passage is None:
+            self._passage = _Passage(*composer.draft_around_selection())
+        elif not self.session.active or (self.session.state is VoiceState.FAILED and not self.session.can_resend):
+            self._restore()
+        if not self.session.active:
+            self._owner = None
         elsewhere = self._owner is not None and self._owner is not self._current()
         composer.set_voice_available(
             self._services.transcriber.availability() is not VoiceAvailability.HIDDEN,
             enabled=not elsewhere or self.session.state is VoiceState.FAILED,
         )
-        composer.set_voice_active(self._owner is not None and not elsewhere)
+        here = self._owner is not None and not elsewhere
+        composer.set_voice_active(here, writing=here and self._passage is not None)
 
     def set_shortcut(self, shortcut: str) -> None:
         self._key.set_sequence(QKeySequence.fromString(shortcut, QKeySequence.SequenceFormat.PortableText))
@@ -95,6 +113,8 @@ class ConversationVoice(QObject):
             return
         self._view.clear_operation_notification()
         lane = self._current()
+        # Words from a failed recording in another conversation stay in its draft.
+        self._passage = None
         self._owner = lane
         hints = self._reader.submit(self._services.hints, lane.controller.thread_id, lane.project_id)
         attachments = [
@@ -145,22 +165,54 @@ class ConversationVoice(QObject):
         except Exception:
             logging.getLogger(__name__).exception("Unable to read names for speech recognition")
             names = []
-        vocabulary = VoiceVocabulary.load(self._services.vocabulary_path)
-        self._sent_context = recognition_context(vocabulary.terms, [*attachments, *names])
+        self._vocabulary = VoiceVocabulary.load(self._services.vocabulary_path)
+        self._sent_context = recognition_context(self._vocabulary.terms, [*attachments, *names])
         return self._sent_context
 
     def _clean(self, text: str) -> str:
-        return clean_transcript(text, self._sent_context, VoiceVocabulary.load(self._services.vocabulary_path))
+        return clean_transcript(text, self._sent_context, self._vocabulary)
 
-    def _insert(self, text: str) -> None:
+    def _write_live(self, confirmed: str, tentative: str) -> None:
+        # The boundary can fall inside a word, so leave the spacing between both parts alone.
+        self._write(
+            self._vocabulary.restore_spelling(confirmed.lstrip()), self._vocabulary.restore_spelling(tentative),
+        )
+
+    def _write(self, text: str, tentative: str = "") -> None:
+        passage = self._passage
+        if passage is None or not (text or tentative):
+            return
+        lead = joining_space(passage.before, text + tentative)
+        self._replace(passage, lead + text, tentative, joining_space(text + tentative, passage.after))
+
+    def _settle(self, text: str) -> None:
+        self._write(text)
+        self._passage = None
+
+    def _restore(self) -> None:
+        """Nothing heard is kept, so the draft goes back to what the user had."""
+        passage, self._passage = self._passage, None
+        if passage is not None and passage.written:
+            self._replace(passage, passage.replaced)
+
+    def _replace(self, passage: _Passage, text: str, tentative: str = "", tail: str = "") -> None:
         lane = self._owner
         if lane is self._current():
-            self._view.composer.insert_spoken_text(text)
+            self._writing = True
+            try:
+                self._view.composer.write_between(
+                    passage.before, passage.after, text, tentative, tail, first=not passage.written,
+                )
+            finally:
+                self._writing = False
         elif lane is not None:
-            lane.draft_text += joining_space(lane.draft_text, text) + text
+            lane.draft_text = passage.before + text + tentative + tail + passage.after
+        passage.written = True
 
     def _typed(self) -> None:
         """Typing instead of recording again dismisses a failure that has nothing left to resend."""
+        if self._writing:
+            return
         if self.session.state is VoiceState.FAILED and not self.session.can_resend and self._owner is self._current():
             self.session.cancel()
 

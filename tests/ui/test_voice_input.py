@@ -1,23 +1,24 @@
 from __future__ import annotations
 
+import base64
 import json
-import threading
 import time
 from array import array
 from collections.abc import Callable, Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QByteArray, QObject, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtMultimedia import QMediaDevices
+from PySide6.QtNetwork import QHostAddress
 from PySide6.QtTest import QTest
+from PySide6.QtWebSockets import QWebSocket, QWebSocketServer
 from PySide6.QtWidgets import QWidget
 
-from xenix.consumer_transcription import transcription_operation
-from xenix.services.transcription import TranscriptionSettings, VoiceVocabulary, wav_from_pcm
+from xenix.services.transcription import TranscriptionSettings, VoiceVocabulary
 from xenix.ui.chatbot import ThreadDetailView
 from xenix.ui.conversation.inputs import ThreadInput
 from xenix.ui.conversation.shortcuts import DEFAULT_VOICE_SHORTCUT, ConversationShortcuts
@@ -26,7 +27,8 @@ from xenix.ui.settings import voice as voice_settings
 from xenix.ui.settings.voice import VoiceSettingsEditor
 from xenix.ui.voice.hold_key import HOLD_MS
 from xenix.ui.voice.microphones import Microphone, input_device
-from xenix.ui.voice.recorder import MicrophoneRecorder
+from xenix.ui.voice.realtime import SpeechStream
+from xenix.ui.voice.recorder import MicrophoneRecorder, Resampler
 from xenix.ui.voice.session import VoiceState
 from xenix.ui.voice.transcribers import ProviderTranscriber, VoiceAvailability
 
@@ -54,6 +56,25 @@ class FakeRecorder(MicrophoneRecorder):
         return self.pcm if running else b""
 
 
+class FakeStream(SpeechStream):
+    def __init__(self) -> None:
+        QObject.__init__(self)
+        self.ready = True
+        self.sent = b""
+        self.finishing = False
+        self.aborted = False
+
+    def send(self, pcm: bytes) -> None:
+        self.sent += pcm
+
+    def finish(self) -> None:
+        self.finishing = True
+
+    def abort(self) -> None:
+        self.aborted = True
+        self.blockSignals(True)
+
+
 class FakeTranscriber(QObject):
     changed = Signal()
 
@@ -61,23 +82,31 @@ class FakeTranscriber(QObject):
         super().__init__()
         self.state = VoiceAvailability.READY
         self.contexts: list[str] = []
-        self.cancelled = 0
-        self.succeed: Callable[[str], None] = lambda _text: None
-        self.fail: Callable[[str], None] = lambda _message: None
+        self.streams: list[FakeStream] = []
 
     def availability(self) -> VoiceAvailability:
         return self.state
 
-    def transcribe(
-        self, wav: bytes, context: str, success: Callable[[str], None], failure: Callable[[str], None],
-    ) -> Callable[[], None]:
-        self.contexts.append(context)
-        self.succeed, self.fail = success, failure
+    def open(self, context: Callable[[], str]) -> SpeechStream:
+        self.contexts.append(context())
+        self.streams.append(FakeStream())
+        return self.streams[-1]
 
-        def cancel() -> None:
-            self.cancelled += 1
+    def explain(self, code: str) -> str:
+        return code
 
-        return cancel
+    @property
+    def stream(self) -> FakeStream:
+        return self.streams[-1]
+
+    def hear(self, confirmed: str, tentative: str = "") -> None:
+        self.stream.heard.emit(confirmed, tentative)
+
+    def succeed(self, text: str) -> None:
+        self.stream.finished.emit(text)
+
+    def fail(self, code: str) -> None:
+        self.stream.failed.emit(code)
 
 
 class Harness:
@@ -167,7 +196,7 @@ def test_enter_finishes_and_escape_discards(harness: Harness) -> None:
     assert harness.sent == []
     QTest.keyClick(harness.composer.editor, Qt.Key.Key_Escape)
     assert harness.state is VoiceState.IDLE
-    assert harness.transcriber.cancelled == 1
+    assert harness.transcriber.stream.aborted
     harness.transcriber.succeed("late")
     assert harness.text == "draft"
     QTest.keyClick(harness.composer.editor, Qt.Key.Key_Return)
@@ -204,13 +233,93 @@ def test_voice_inserts_between_latin_words_after_an_emoji(harness: Harness, draf
 
 def test_failure_keeps_the_recording_for_retry(harness: Harness) -> None:
     harness.start()
-    harness.voice.toggle()
+    harness.transcriber.stream.ready = False
     harness.transcriber.fail("offline")
     assert harness.composer.voice_bar.message == "offline"
+    assert not harness.recorder.running
     harness.composer.voice_bar.primary_button.click()
     assert harness.state is VoiceState.TRANSCRIBING
+    assert harness.transcriber.stream.sent == SPEECH
     harness.transcriber.succeed("again")
     assert harness.text == "again"
+
+
+def test_words_appear_while_speaking(harness: Harness) -> None:
+    editor = harness.composer.editor
+    editor.setPlainText("请按旧的汇总")
+    cursor = editor.textCursor()
+    cursor.setPosition(2)
+    cursor.setPosition(4, QTextCursor.MoveMode.KeepAnchor)
+    editor.setTextCursor(cursor)
+    harness.start()
+    harness.recorder.captured.emit(b"live")
+    assert harness.transcriber.stream.sent == b"live"
+    harness.transcriber.hear("", "地区河")
+    assert harness.text == "请按地区河汇总"
+    harness.transcriber.hear("地区", "和月份")
+    assert harness.text == "请按地区和月份汇总"
+    QTest.keyClicks(editor, "x")
+    assert harness.text == "请按地区和月份汇总"
+    colors = {}
+    for position in (4, 7):
+        cursor.setPosition(position)
+        colors[position] = cursor.charFormat().foreground().color().name()
+    assert colors[4] != colors[7]
+
+    harness.voice.toggle()
+    harness.transcriber.succeed("地区和月份")
+    assert harness.text == "请按地区和月份汇总"
+    cursor.setPosition(7)
+    assert cursor.charFormat().foreground().color().name() == colors[4]
+    assert not editor.isReadOnly()
+    editor.undo()
+    assert harness.text == "请按旧的汇总"
+
+
+def test_escape_restores_the_draft_after_live_words(harness: Harness) -> None:
+    harness.composer.editor.setPlainText("📊draft")
+    harness.composer.editor.selectAll()
+    harness.start()
+    harness.transcriber.hear("heard", " more")
+    assert harness.text == "heard more"
+    QTest.keyClick(harness.composer.editor, Qt.Key.Key_Escape)
+    assert harness.text == "📊draft"
+    assert not harness.composer.editor.isReadOnly()
+
+
+def test_lost_connection_does_not_interrupt_the_speaker(harness: Harness) -> None:
+    harness.start()
+    harness.transcriber.hear("先看", "销售")
+    harness.transcriber.fail("interrupted")
+    assert harness.state is VoiceState.RECORDING
+    assert harness.text == "先看销售"
+    harness.voice.toggle()
+    assert harness.state is VoiceState.TRANSCRIBING
+    assert len(harness.transcriber.streams) == 2
+    assert harness.transcriber.stream.sent == SPEECH
+    harness.transcriber.hear("先")
+    assert harness.text == "先看销售"
+    harness.transcriber.succeed("先看销售额")
+    assert harness.text == "先看销售额"
+
+
+def test_connection_lost_while_finishing_is_replayed_once(harness: Harness) -> None:
+    harness.start()
+    harness.voice.toggle()
+    harness.transcriber.fail("interrupted")
+    assert harness.state is VoiceState.TRANSCRIBING
+    harness.transcriber.fail("interrupted")
+    assert harness.state is VoiceState.FAILED
+    assert len(harness.transcriber.streams) == 2
+
+
+def test_signing_out_stops_listening(harness: Harness) -> None:
+    harness.start()
+    harness.transcriber.state = VoiceAvailability.HIDDEN
+    harness.transcriber.changed.emit()
+    assert harness.state is VoiceState.FAILED
+    assert not harness.recorder.running
+    assert harness.transcriber.stream.aborted
 
 
 def test_silence_costs_nothing_and_typing_dismisses_it(harness: Harness) -> None:
@@ -218,7 +327,8 @@ def test_silence_costs_nothing_and_typing_dismisses_it(harness: Harness) -> None
     harness.start()
     harness.voice.toggle()
     assert harness.state is VoiceState.FAILED
-    assert harness.transcriber.contexts == []
+    assert harness.transcriber.stream.aborted
+    assert harness.composer.voice_bar.message.startswith("Nothing was heard")
     QTest.keyClicks(harness.composer.editor, "a")
     assert harness.state is VoiceState.IDLE
     assert harness.composer.send_button.isVisible()
@@ -242,11 +352,20 @@ def test_time_limit_finishes_instead_of_losing_speech(harness: Harness) -> None:
 
 
 def test_text_returns_to_the_conversation_it_was_spoken_in(harness: Harness) -> None:
-    spoken_in = harness.lane
+    spoken_in, other = harness.lane, ThreadInput()
+    harness.composer.editor.setPlainText("first")
+    harness.composer.editor.moveCursor(QTextCursor.MoveOperation.End)
     harness.start()
-    spoken_in.draft_text = "first"
-    harness.lane = ThreadInput()
-    harness.voice.lane_changed()
+    harness.transcriber.hear("sec")
+
+    def switch(lane: ThreadInput) -> None:
+        harness.lane.draft_text = harness.text
+        harness.lane = lane
+        harness.composer.restore_draft(lane.draft_text, ())
+        harness.voice.lane_changed()
+
+    switch(other)
+    assert not harness.composer.editor.isReadOnly()
     assert harness.state is VoiceState.TRANSCRIBING
     assert not harness.composer.voice_bar.isVisible()
     assert not harness.composer.voice_button.isEnabled()
@@ -254,6 +373,14 @@ def test_text_returns_to_the_conversation_it_was_spoken_in(harness: Harness) -> 
     assert spoken_in.draft_text == "first second"
     assert harness.text == ""
     assert harness.composer.voice_button.isEnabled()
+
+    switch(spoken_in)
+    harness.start()
+    harness.transcriber.hear("thi")
+    switch(other)
+    switch(spoken_in)
+    harness.transcriber.succeed("third")
+    assert harness.text == "first second third"
 
 
 def test_deleting_the_conversation_discards_its_recording(harness: Harness) -> None:
@@ -341,50 +468,167 @@ def test_older_shortcut_files_keep_their_keys(tmp_path: Path, payload: dict[str,
     assert (loaded.send, loaded.steer) == (payload["send"], payload["steer"])
 
 
-def test_provider_request_over_http(qtbot: Any) -> None:
-    received: list[tuple[str, str | None, dict[str, Any]]] = []
-    statuses = [200, 401]
+class SpeechServer(QObject):
+    """Speak the service's side of the protocol on a loopback socket."""
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            received.append((self.path, self.headers["Authorization"], body))
-            answer = json.dumps({"choices": [{"message": {"content": "你好 Xenix"}}]}).encode()
-            self.send_response(statuses.pop(0))
-            self.send_header("Content-Length", str(len(answer)))
-            self.end_headers()
-            self.wfile.write(answer)
+    def __init__(self, *, create: bool = True) -> None:
+        super().__init__()
+        self.events: list[dict[str, Any]] = []
+        self.requests: list[tuple[str, bytes]] = []
+        self.answer: list[dict[str, Any]] = []
+        self._create = create
+        self._server = QWebSocketServer("speech", QWebSocketServer.SslMode.NonSecureMode, self)
+        assert self._server.listen(QHostAddress(QHostAddress.SpecialAddress.LocalHost))
+        self._server.newConnection.connect(self._connected)
+        self.url = f"http://127.0.0.1:{self._server.serverPort()}/v1"
 
-        def log_message(self, *_args: object) -> None:
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        transcriber = ProviderTranscriber(lambda: TranscriptionSettings(
-            base_url=f"http://127.0.0.1:{server.server_port}/v1", api_key="key", model="qwen3-asr-flash",
+    def _connected(self) -> None:
+        client = self._server.nextPendingConnection()
+        self.client: QWebSocket = client
+        request = client.request()
+        self.requests.append((
+            request.url().path() + "?" + request.url().query(), bytes(request.rawHeader("Authorization").data()),
         ))
-        texts: list[str] = []
-        errors: list[str] = []
-        transcriber.transcribe(wav_from_pcm(SPEECH), "Xenix", texts.append, errors.append)
-        qtbot.waitUntil(lambda: bool(texts))
-        transcriber.transcribe(wav_from_pcm(SPEECH), "", texts.append, errors.append)
-        qtbot.waitUntil(lambda: bool(errors))
-    finally:
-        server.shutdown()
-        server.server_close()
-    path, authorization, body = received[0]
-    assert (path, authorization, body["model"]) == ("/v1/chat/completions", "Bearer key", "qwen3-asr-flash")
-    assert texts == ["你好 Xenix"]
-    assert "API key" in errors[0]
+        client.textMessageReceived.connect(self._received)
+        if self._create:
+            self.reply({"type": "session.created"})
+
+    def reply(self, event: dict[str, Any]) -> None:
+        self.client.sendTextMessage(json.dumps(event))
+
+    def _received(self, message: str) -> None:
+        event = json.loads(message)
+        self.events.append(event)
+        if event["type"] == "session.update":
+            self.reply({"type": "session.updated"})
+        elif event["type"] == "input_audio_buffer.commit":
+            self.reply(self.answer.pop(0))
+        elif event["type"] == "session.finish":
+            for answer in self.answer:
+                self.reply(answer)
+
+    @property
+    def audio(self) -> bytes:
+        return b"".join(base64.b64decode(event["audio"]) for event in self.events if "audio" in event)
+
+    @property
+    def types(self) -> list[str]:
+        return [event["type"] for event in self.events if "audio" not in event]
 
 
-def test_hosted_request_uses_the_gateway_contract() -> None:
-    operation = transcription_operation(wav_from_pcm(SPEECH), "Xenix")
-    assert (operation.method, operation.path) == ("POST", "/v1/chat/completions")
-    body = json.loads(operation.body or b"")
-    assert body["model"] == "transcription"
-    assert [message["role"] for message in body["messages"]] == ["system", "user"]
+def _provider(url: str) -> ProviderTranscriber:
+    return ProviderTranscriber(lambda: TranscriptionSettings(base_url=url, api_key="key", model="asr-realtime"))
+
+
+def _text(item: str, text: str, stash: str) -> dict[str, Any]:
+    return {
+        "type": "conversation.item.input_audio_transcription.text", "item_id": item, "text": text, "stash": stash,
+    }
+
+
+def _completed(item: str, transcript: str) -> dict[str, Any]:
+    return {
+        "type": "conversation.item.input_audio_transcription.completed", "item_id": item, "transcript": transcript,
+    }
+
+
+def test_live_stream_over_a_socket(qtbot: Any) -> None:
+    server = SpeechServer()
+    server.answer = [_completed("2", "再看复购率。"), {"type": "session.finished"}]
+    transcriber = _provider(server.url)
+    stream = transcriber.open(lambda: "Xenix")
+    heard: list[tuple[str, str]] = []
+    texts: list[str] = []
+    failures: list[str] = []
+    stream.heard.connect(lambda *parts: heard.append(parts))
+    stream.finished.connect(texts.append)
+    stream.failed.connect(failures.append)
+    # Speech starts before the connection does.
+    stream.send(SPEECH[:10_000])
+    qtbot.waitUntil(lambda: len(server.audio) == 9_600)
+    server.reply(_completed("1", "先看销售额。"))
+    server.reply(_text("2", "再看", "复购。"))
+    qtbot.waitUntil(lambda: bool(heard))
+    assert heard[-1] == ("先看销售额。再看", "复购")
+    stream.send(SPEECH[10_000:])
+    stream.finish()
+    qtbot.waitUntil(lambda: bool(texts))
+
+    assert texts == ["先看销售额。再看复购率。"]
+    assert failures == []
+    assert server.audio == SPEECH
+    assert server.requests == [("/v1/realtime?model=asr-realtime", b"Bearer key")]
+    assert server.types == ["session.update", "session.finish"]
+    session = server.events[0]["session"]
+    assert session["input_audio_transcription"] == {"corpus": {"text": "Xenix"}}
+    assert session["turn_detection"]["type"] == "server_vad"
+
+
+def test_finished_recording_is_sent_as_one_piece(qtbot: Any) -> None:
+    server = SpeechServer()
+    server.answer = [_completed("1", "你好"), {"type": "session.finished"}]
+    transcriber = _provider(server.url)
+    stream = transcriber.open(str)
+    texts: list[str] = []
+    stream.finished.connect(texts.append)
+    stream.send(SPEECH)
+    stream.finish()
+    qtbot.waitUntil(lambda: bool(texts))
+    assert server.audio == SPEECH
+    assert server.types == ["session.update", "input_audio_buffer.commit", "session.finish"]
+    assert server.events[0]["session"]["turn_detection"] is None
+
+
+def test_stream_failures(qtbot: Any) -> None:
+    server = SpeechServer()
+    transcriber = _provider(server.url)
+    failures: list[str] = []
+
+    def opened(source: ProviderTranscriber = transcriber) -> SpeechStream:
+        stream = source.open(str)
+        stream.failed.connect(failures.append)
+        return stream
+
+    stream = opened()
+    qtbot.waitUntil(lambda: stream.ready)
+    server.reply({"type": "error", "error": {"code": "model_not_found"}})
+    qtbot.waitUntil(lambda: len(failures) == 1)
+    stream = opened()
+    qtbot.waitUntil(lambda: stream.ready)
+    server.client.close()
+    qtbot.waitUntil(lambda: len(failures) == 2)
+    unreachable = _provider("http://127.0.0.1:1/v1")
+    opened(unreachable)
+    qtbot.waitUntil(lambda: len(failures) == 3)
+    assert failures == ["model_not_found", "interrupted", "offline"]
+    opened().abort()
+    qtbot.wait(100)
+    assert len(failures) == 3
+
+    refusing = SpeechServer(create=False)
+    refused = _provider(refusing.url)
+    opened(refused)
+    qtbot.waitUntil(lambda: bool(refusing.requests))
+    refusing.reply({"code": "InvalidParameter", "message": "Model not exist."})
+    qtbot.waitUntil(lambda: len(failures) == 4)
+    opened(refused)
+    qtbot.waitUntil(lambda: len(refusing.requests) == 2)
+    refusing.client.close()
+    qtbot.waitUntil(lambda: len(failures) == 5)
+    assert failures[3:] == ["InvalidParameter", "unavailable"]
+
+
+@pytest.mark.parametrize("rate", [48_000, 44_100, 16_000, 8_000])
+def test_resampling_in_pieces_matches_the_whole(rate: int) -> None:
+    from scipy.signal import resample_poly
+
+    samples = (0.5 * np.sin(2 * np.pi * 440 * np.arange(rate) / rate)).astype(np.float32)
+    resampler = Resampler(rate)
+    pieces = [resampler.feed(piece) for piece in np.array_split(samples, 37)]
+    heard = np.frombuffer(b"".join(pieces) + resampler.flush(), dtype="<i2")[:16_000]
+    assert heard.size == 16_000
+    whole = resample_poly(samples, 16_000, rate) * 32_767
+    assert np.abs(heard - whole).max() <= 2
 
 
 def test_restored_draft_continues_at_its_end(harness: Harness) -> None:

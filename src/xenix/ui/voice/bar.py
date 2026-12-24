@@ -18,6 +18,8 @@ from .session import VoiceSession, VoiceState
 _BAR_WIDTH = 3
 _BAR_STEP = 6
 _COUNTDOWN_SECONDS = 15
+# The final words usually arrive sooner than this. Explain the wait only when there is one.
+_PATIENCE_MS = 700
 _QUIET_DB, _LOUD_DB = -52.0, -14.0
 
 
@@ -110,6 +112,8 @@ class VoiceBar(QWidget):
         self.setMinimumHeight(34)
         self._clock = QTimer(self, interval=200)
         self._clock.timeout.connect(self._sync_time)
+        self._patience = QTimer(self, singleShot=True, interval=_PATIENCE_MS)
+        self._patience.timeout.connect(lambda: self._center.setCurrentWidget(self._message))
 
     @property
     def primary_button(self) -> QPushButton:
@@ -137,7 +141,12 @@ class VoiceBar(QWidget):
         failed = state is VoiceState.FAILED
         if state is VoiceState.STARTING:
             self._waveform.reset()
-        self._center.setCurrentWidget(self._waveform if recording else self._message)
+        finishing = state is VoiceState.TRANSCRIBING
+        if not finishing:
+            self._patience.stop()
+            self._center.setCurrentWidget(self._waveform if recording else self._message)
+        elif not self._patience.isActive():
+            self._patience.start()
         self._message.setText({
             VoiceState.STARTING: self.tr("Turning on the microphone…"),
             VoiceState.TRANSCRIBING: self.tr("Turning speech into text…"),
@@ -145,9 +154,10 @@ class VoiceBar(QWidget):
         }.get(state, ""))
         self._message.setStyleSheet(f"color: {COLORS.error if failed else COLORS.muted}")
         self._time.setVisible(recording)
-        self._primary.setVisible(recording or failed)
+        self._primary.setVisible(recording or failed or finishing)
+        self._primary.setEnabled(not finishing)
         self._primary.setText(
-            self.tr("Done") if recording else self.tr("Try again") if self._session.can_resend else self.tr("Record again")
+            self.tr("Done") if recording or finishing else self.tr("Try again") if self._session.can_resend else self.tr("Record again")
         )
         dismiss = self.tr("Discard this recording (Esc)")
         self._cancel.setToolTip(dismiss)

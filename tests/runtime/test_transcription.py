@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import base64
-import io
-import json
-import wave
 from array import array
 from pathlib import Path
 
@@ -13,14 +10,14 @@ from xenix.services.ai_providers import AIProviderConfig
 from xenix.services.ai_settings import AISettings, VoiceSettings
 from xenix.services.transcription import (
     MAX_TERMS,
-    TranscriptionError,
+    Transcript,
+    TranscriptionSettings,
     VoiceVocabulary,
     clean_transcript,
     is_silent,
     recognition_context,
-    transcript_from_response,
-    transcription_request,
-    wav_from_pcm,
+    recording_events,
+    session_update,
 )
 
 
@@ -28,31 +25,57 @@ def _tone(level: int, samples: int = 3_200) -> bytes:
     return array("h", [level, -level] * (samples // 2)).tobytes()
 
 
-def test_request_uses_the_native_qwen_asr_shape() -> None:
-    wav = wav_from_pcm(_tone(1_000))
-    body = transcription_request("qwen3-asr-flash", wav, "XGBoost\n销售额")
-
-    system, user = body["messages"]
-    assert system == {"role": "system", "content": [{"type": "text", "text": "XGBoost\n销售额"}]}
-    data = user["content"][0]["input_audio"]["data"]
-    assert base64.b64decode(data.removeprefix("data:audio/wav;base64,")) == wav
-    assert "language" not in body["asr_options"]
-    with wave.open(io.BytesIO(wav)) as audio:
-        assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (1, 2, 16_000)
+def _event(kind: str, item: str, **fields: str) -> dict[str, str]:
+    return {"type": f"conversation.item.input_audio_transcription.{kind}", "item_id": item, **fields}
 
 
-def test_request_without_context_has_only_audio() -> None:
-    assert [message["role"] for message in transcription_request("m", b"", "")["messages"]] == ["user"]
+def test_session_never_names_a_language() -> None:
+    session = session_update("XGBoost\n销售额", live=True)["session"]
+    assert session["input_audio_transcription"] == {"corpus": {"text": "XGBoost\n销售额"}}
+    assert session_update("", live=False)["session"]["input_audio_transcription"] == {}
 
 
-@pytest.mark.parametrize("payload", [b"", b"{}", b'{"choices": []}', b'{"choices": [{"message": {"content": null}}]}'])
-def test_malformed_response_is_an_error(payload: bytes) -> None:
-    with pytest.raises(TranscriptionError):
-        transcript_from_response(payload)
+@pytest.mark.parametrize(("base_url", "endpoint"), [
+    ("https://ws.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", "wss://ws.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=m"),
+    ("https://dashscope.aliyuncs.com/compatible-mode/v1/", "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=m"),
+    ("http://asr.local:8000/v1", "ws://asr.local:8000/v1/realtime?model=m"),
+])
+def test_realtime_endpoint_follows_the_provider(base_url: str, endpoint: str) -> None:
+    assert TranscriptionSettings(base_url=base_url, model="m").endpoint == endpoint
 
 
-def test_response_text() -> None:
-    assert transcript_from_response(json.dumps({"choices": [{"message": {"content": "你好"}}]}).encode()) == "你好"
+def test_transcript_keeps_every_segment_without_an_id() -> None:
+    kind = "conversation.item.input_audio_transcription"
+    transcript = Transcript()
+    transcript.update({"type": f"{kind}.text", "text": "第一", "stash": "段"})
+    transcript.update({"type": f"{kind}.completed", "transcript": "第一段。"})
+    transcript.update({"type": f"{kind}.text", "text": "第二", "stash": ""})
+    assert transcript.confirmed == "第一段。第二"
+    transcript.update({"type": f"{kind}.completed", "transcript": "第二段。"})
+    assert transcript.confirmed == "第一段。第二段。"
+
+
+def test_long_recording_is_cut_where_it_is_quiet() -> None:
+    pcm = _tone(1_000, 25 * 16_000) + bytes(16_000) + _tone(1_000, 20 * 16_000)
+    events = list(recording_events(pcm))
+    assert b"".join(base64.b64decode(event["audio"]) for event in events if "audio" in event) == pcm
+    commits = [index for index, event in enumerate(events) if event["type"] == "input_audio_buffer.commit"]
+    assert len(commits) == 2
+    assert 250 <= commits[0] <= 256
+    assert events[-1] == {"type": "session.finish"}
+
+
+def test_transcript_joins_sentences_and_replaces_guesses() -> None:
+    transcript = Transcript()
+    assert (transcript.confirmed, transcript.tentative) == ("", "")
+    assert transcript.update(_event("text", "1", text="", stash="Show sails."))
+    assert (transcript.confirmed, transcript.tentative) == ("", "Show sails")
+    transcript.update(_event("completed", "1", transcript="Show sales."))
+    transcript.update(_event("text", "2", text="", stash="By"))
+    assert (transcript.confirmed, transcript.tentative) == ("Show sales.", " By")
+    transcript.update(_event("text", "2", text="By", stash=" region."))
+    assert (transcript.confirmed, transcript.tentative) == ("Show sales. By", " region")
+    assert not transcript.update({"type": "input_audio_buffer.committed"})
 
 
 @pytest.mark.parametrize(("heard", "written"), [
@@ -113,6 +136,6 @@ def test_settings_fall_back_to_the_first_published_model() -> None:
     assert AISettings(providers=providers[:1]).transcription_settings() is None
     chosen = AISettings(providers=providers, voice=VoiceSettings(fq_model_key="speech/two")).transcription_settings()
     assert chosen is not None and chosen.model == "two"
-    assert chosen.endpoint == "https://speech.example/compatible-mode/v1/chat/completions"
+    assert chosen.endpoint == "wss://speech.example/compatible-mode/v1/realtime?model=two"
     missing = AISettings(providers=providers, voice=VoiceSettings(fq_model_key="gone/x")).transcription_settings()
     assert missing is not None and missing.model == "one"

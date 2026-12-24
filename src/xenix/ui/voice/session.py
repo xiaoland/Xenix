@@ -7,11 +7,13 @@ from enum import StrEnum
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from ...services.transcription import BYTES_PER_SECOND, MAX_SECONDS, is_silent, wav_from_pcm
+from ...services.transcription import BYTES_PER_SECOND, MAX_SECONDS, is_silent
+from .realtime import SpeechStream
 from .recorder import MicrophoneRecorder, request_microphone
 from .transcribers import Transcriber, VoiceAvailability
 
-_REQUEST_TIMEOUT_MS = 75_000
+# Every partial result starts this over.
+_REPLY_TIMEOUT_MS = 20_000
 _MIN_SECONDS = 0.3
 # Opening a cold device can block for seconds. Show that it is starting before that happens.
 _PAINT_MS = 20
@@ -26,10 +28,15 @@ class VoiceState(StrEnum):
 
 
 class VoiceSession(QObject):
-    """A failed request keeps its recording until the user retries, discards it, or records again."""
+    """Words arrive while the user talks. The recording stays in memory until they are final.
+
+    A connection lost mid-sentence doesn't interrupt the speaker: the whole recording is recognized again at the end.
+    """
 
     changed = Signal()
     level_changed = Signal(float)
+    # Confirmed words, then a tentative tail that the next signal may rewrite.
+    heard = Signal(str, str)
     transcribed = Signal(str)
 
     def __init__(
@@ -41,13 +48,14 @@ class VoiceSession(QObject):
         self._transcriber = transcriber
         self._recorder = recorder or MicrophoneRecorder(self)
         self._recorder.level_changed.connect(self._heard)
+        self._recorder.captured.connect(self._captured)
         self._recorder.failed.connect(self._recorder_failed)
         self._context: Callable[[], str] = str
         self._clean: Callable[[str], str] = str.strip
         self._pcm = b""
         self._attempt = 0
-        self._cancel_request: Callable[[], None] | None = None
-        self._timeout = QTimer(self, singleShot=True, interval=_REQUEST_TIMEOUT_MS)
+        self._stream: SpeechStream | None = None
+        self._timeout = QTimer(self, singleShot=True, interval=_REPLY_TIMEOUT_MS)
         self._timeout.timeout.connect(self._timed_out)
         transcriber.changed.connect(self._availability_changed)
 
@@ -64,7 +72,7 @@ class VoiceSession(QObject):
         return self.state is VoiceState.FAILED and bool(self._pcm)
 
     def start(self, context: Callable[[], str], clean: Callable[[str], str] = str.strip) -> None:
-        """Read the context only when sending, so slow lookups never delay the first word."""
+        """Read the context only once connected, so slow lookups never delay the first word."""
         if self.state not in {VoiceState.IDLE, VoiceState.FAILED}:
             return
         self._context = context
@@ -87,6 +95,7 @@ class VoiceSession(QObject):
                 return
             if self._recorder.start():
                 self._enter(VoiceState.RECORDING)
+                self._stream = self._open(live=True)
             else:
                 self._fail(self.tr("No microphone was found. Connect one and try again."))
 
@@ -95,41 +104,57 @@ class VoiceSession(QObject):
     def finish(self) -> None:
         if self.state is not VoiceState.RECORDING:
             return
-        pcm = self._recorder.stop()
-        if len(pcm) > BYTES_PER_SECOND and not any(pcm):
+        # Stopping delivers the last captured audio to the stream first.
+        self._pcm = self._recorder.stop()
+        if len(self._pcm) > BYTES_PER_SECOND and not any(self._pcm):
             # Systems deliver exact zeros instead of an error while microphone access is blocked.
-            self._fail(self.tr("No sound came from the microphone. Check it, or choose another in Settings."))
-        elif len(pcm) < _MIN_SECONDS * BYTES_PER_SECOND or is_silent(pcm):
+            self._give_up(self.tr("No sound came from the microphone. Check it, or choose another in Settings."))
+        elif len(self._pcm) < _MIN_SECONDS * BYTES_PER_SECOND or is_silent(self._pcm):
             self._no_speech()
+        elif self._stream is None:
+            self._replay()
         else:
-            self._pcm = pcm
-            self._send()
+            self._enter(VoiceState.TRANSCRIBING)
+            self._timeout.start()
+            self._stream.finish()
 
     def retry(self) -> None:
         if self.can_resend:
-            self._send()
+            if self._transcriber.availability() is VoiceAvailability.READY:
+                self._replay()
         elif self.state is VoiceState.FAILED:
             self.start(self._context, self._clean)
 
     def cancel(self) -> None:
-        """Drop the recording and ignore any reply still on its way."""
+        """Drop the recording and everything heard from it."""
         if self.state is VoiceState.IDLE:
             return
         self._attempt += 1
         self._recorder.stop()
-        self._stop_request()
+        self._close_stream()
         self._pcm = b""
         self._enter(VoiceState.IDLE)
 
-    def _send(self) -> None:
-        self._attempt += 1
-        attempt = self._attempt
+    def _replay(self) -> None:
+        self._enter(VoiceState.TRANSCRIBING)
+        self._timeout.start()
+        self._stream = self._open(live=False)
+        self._stream.send(self._pcm)
+        self._stream.finish()
 
-        def succeeded(text: str) -> None:
-            if attempt != self._attempt:
-                return
+    def _open(self, *, live: bool) -> SpeechStream:
+        stream = self._transcriber.open(self._context)
+
+        def heard(confirmed: str, tentative: str) -> None:
+            if self.state is VoiceState.TRANSCRIBING:
+                self._timeout.start()
+            # A replay starts over from the first word. Leave what is on screen until its final text is ready.
+            if live:
+                self.heard.emit(confirmed, tentative)
+
+        def finished(text: str) -> None:
             self._timeout.stop()
-            self._cancel_request = None
+            self._stream = None
             text = self._clean(text)
             if not text:
                 self._no_speech()
@@ -139,23 +164,32 @@ class VoiceSession(QObject):
             self.transcribed.emit(text)
             self._enter(VoiceState.IDLE)
 
-        def failed(message: str) -> None:
-            if attempt == self._attempt:
-                self._timeout.stop()
-                self._cancel_request = None
-                self._fail(message)
+        def failed(code: str) -> None:
+            self._timeout.stop()
+            self._stream = None
+            if live and stream.ready:
+                # Keep listening.
+                if self.state is VoiceState.TRANSCRIBING:
+                    self._replay()
+                return
+            if self.state is VoiceState.RECORDING:
+                self._pcm = self._recorder.stop()
+            self._fail(self._transcriber.explain(code))
 
-        self._enter(VoiceState.TRANSCRIBING)
-        self._timeout.start()
-        cancel = self._transcriber.transcribe(wav_from_pcm(self._pcm), self._context(), succeeded, failed)
-        if self.state is VoiceState.TRANSCRIBING and attempt == self._attempt:
-            self._cancel_request = cancel
+        stream.heard.connect(heard)
+        stream.finished.connect(finished)
+        stream.failed.connect(failed)
+        return stream
 
-    def _stop_request(self) -> None:
+    def _close_stream(self) -> None:
         self._timeout.stop()
-        cancel, self._cancel_request = self._cancel_request, None
-        if cancel is not None:
-            cancel()
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            stream.abort()
+
+    def _captured(self, pcm: bytes) -> None:
+        if self._stream is not None:
+            self._stream.send(pcm)
 
     def _heard(self, level: float) -> None:
         if self.state is not VoiceState.RECORDING:
@@ -170,19 +204,24 @@ class VoiceSession(QObject):
             self.finish()
 
     def _timed_out(self) -> None:
-        self._attempt += 1
-        self._stop_request()
+        self._close_stream()
         self._fail(self.tr("Speech recognition took too long. Try again."))
 
     def _availability_changed(self) -> None:
-        if self.state is VoiceState.TRANSCRIBING and self._transcriber.availability() is not VoiceAvailability.READY:
-            self._attempt += 1
-            self._stop_request()
+        if self._stream is not None and self._transcriber.availability() is not VoiceAvailability.READY:
+            self._close_stream()
+            if self.state is VoiceState.RECORDING:
+                self._pcm = self._recorder.stop()
             self._fail(self.tr("Speech recognition is no longer available. Try again after signing in."))
 
     def _no_speech(self) -> None:
+        self._give_up(self.tr("Nothing was heard. Move closer to the microphone and try again."))
+
+    def _give_up(self, message: str) -> None:
+        """Fail without anything worth sending again."""
+        self._close_stream()
         self._pcm = b""
-        self._fail(self.tr("Nothing was heard. Move closer to the microphone and try again."))
+        self._fail(message)
 
     def _fail(self, message: str) -> None:
         self._enter(VoiceState.FAILED, message)

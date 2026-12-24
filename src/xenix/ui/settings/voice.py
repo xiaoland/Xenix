@@ -165,7 +165,7 @@ class VoiceSettingsEditor(QWidget):
         self._show_microphones(self._selected_microphone())
         self._model_label.setText(self.tr("Speech recognition model"))
         self._model_hint.setText(self.tr(
-            "Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input."
+            "Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input."
         ))
         self._title.setText(self.tr("Voice dictionary"))
         self._hint.setText(self.tr(

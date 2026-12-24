@@ -83,7 +83,7 @@ export const meResponse = z.object({
   billing: z.boolean(), billingPortal: z.boolean(),
   entitlements: z.object({ byok: z.literal(false) }),
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
-  // Absent until the gateway serves transcriptionRequest. The desktop shows voice input only when true.
+  // Absent until the gateway serves realtime transcription. The desktop shows voice input only when true.
   transcription: z.boolean().optional(),
   planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
 })
@@ -141,23 +141,34 @@ export const chatRequest = z.strictObject({
   max_tokens: z.number().int().positive().optional(),
   max_completion_tokens: z.number().int().positive().optional(),
 }).refine((input) => !(input.max_tokens && input.max_completion_tokens))
-// Qwen3-ASR's native Chat Completions shape on POST /v1/chat/completions, selected by the model alias.
-// The system message is recognition context (names and terms), never an instruction.
-export const transcriptionRequest = z.strictObject({
-  model: z.literal('transcription'),
-  messages: z.array(z.union([
-    z.strictObject({ role: z.literal('system'), content: z.array(z.strictObject({ type: z.literal('text'), text: z.string().max(4000) })).length(1) }),
-    z.strictObject({
-      role: z.literal('user'),
-      content: z.array(z.strictObject({
-        type: z.literal('input_audio'),
-        input_audio: z.strictObject({ data: z.string().startsWith('data:audio/wav;base64,').max(10 * 1024 * 1024) }),
-      })).length(1),
+// GET /v1/realtime?model=transcription upgrades to a WebSocket that carries Qwen3-ASR's realtime events as JSON text.
+// corpus.text is recognition context (names and terms), never an instruction.
+export const transcriptionClientEvent = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('session.update'),
+    session: z.strictObject({
+      modalities: z.tuple([z.literal('text')]), input_audio_format: z.literal('pcm'), sample_rate: z.literal(16000),
+      input_audio_transcription: z.strictObject({ corpus: z.strictObject({ text: z.string().max(4000) }).optional() }),
+      // null sends a finished recording: each commit ends a segment, and the next one follows its completed event.
+      turn_detection: z.strictObject({
+        type: z.literal('server_vad'), threshold: z.number().min(-1).max(1), silence_duration_ms: z.number().int().min(200).max(6000),
+      }).nullable(),
     }),
-  ])).min(1).max(2),
-  stream: z.literal(false).optional(),
-  asr_options: z.strictObject({ language: z.string().optional(), enable_itn: z.boolean().optional() }).optional(),
-}).refine((input) => input.messages.map(({ role }) => role).join() === (input.messages.length === 1 ? 'user' : 'system,user'))
+  }),
+  z.strictObject({ type: z.literal('input_audio_buffer.append'), audio: z.string().min(1).max(16 * 1024) }),
+  z.strictObject({ type: z.literal('input_audio_buffer.commit') }),
+  z.strictObject({ type: z.literal('session.finish') }),
+])
+// Clients ignore other event types. Segments the client commits may omit item_id.
+export const transcriptionServerEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('session.created') }), z.object({ type: z.literal('session.updated') }),
+  // text is confirmed. stash is a guess that later events may rewrite.
+  z.object({ type: z.literal('conversation.item.input_audio_transcription.text'), item_id: z.string().optional(), text: z.string(), stash: z.string() }),
+  z.object({ type: z.literal('conversation.item.input_audio_transcription.completed'), item_id: z.string().optional(), transcript: z.string() }),
+  z.object({ type: z.literal('conversation.item.input_audio_transcription.failed'), item_id: z.string().optional(), error: z.object({ code: z.string() }) }),
+  z.object({ type: z.literal('session.finished') }),
+  z.object({ type: z.literal('error'), error: z.object({ code: z.string() }) }),
+])
 export const embeddingRequest = z.strictObject({
   model: z.literal('embedding'),
   input: z.union([z.string().min(1).max(100_000), z.array(z.string().min(1).max(100_000)).min(1).max(128)]),
@@ -189,13 +200,6 @@ export const chatResponse = z.object({
   id: z.string().min(1), object: z.literal('chat.completion'), created: units, model: z.literal('chat'),
   choices: z.array(z.object({
     index: z.literal(0), finish_reason: finishReason, message: completionMessage,
-  })).length(1),
-  usage: modelUsage,
-})
-export const transcriptionResponse = z.object({
-  id: z.string().min(1), object: z.literal('chat.completion'), created: units, model: z.literal('transcription'),
-  choices: z.array(z.object({
-    index: z.literal(0), finish_reason: finishReason, message: z.object({ role: assistantRole, content: z.string() }),
   })).length(1),
   usage: modelUsage,
 })

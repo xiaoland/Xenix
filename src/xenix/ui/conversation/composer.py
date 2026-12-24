@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut, QTextCursor
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -47,10 +47,8 @@ from .widgets import AutoGrowingTextEdit
 _COMPOSER_HORIZONTAL_PADDING = 10
 
 
-def joining_space(before: str, text: str) -> str:
-    """Separate adjacent Latin words. Chinese and Japanese text joins without a space."""
-    latin = before[-1:].isascii() and (before[-1:].isalnum() or before[-1:] in ".,!?;:")
-    return " " if before and latin and text[:1].isascii() and text[:1].isalnum() else ""
+def _units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
 
 
 class ChatComposer(QWidget):
@@ -350,24 +348,41 @@ class ChatComposer(QWidget):
         self._sync_composer_controls_enabled()
         self._layout_draft_controls()
 
-    def set_voice_active(self, active: bool) -> None:
-        """While speaking, the recording controls replace the action row and Enter finishes instead of sending."""
+    def set_voice_active(self, active: bool, *, writing: bool = False) -> None:
+        """While speaking, the recording controls replace the action row and Enter finishes instead of sending.
+
+        Speech owns the text while it is *writing*, so a stray key can't land in words about to be rewritten.
+        """
         self._voice_active = active
+        self._editor.setReadOnly(writing)
         self._draft_controls.setHidden(active)
         self._send_controls.setHidden(active)
         self._voice_bar.setVisible(active)
         self._voice_escape.setEnabled(active)
 
-    def insert_spoken_text(self, text: str) -> None:
-        """Insert at the cursor as one undoable edit, and leave sending to the user."""
+    def draft_around_selection(self) -> tuple[str, str, str]:
+        """The draft before, inside, and after the selection."""
         cursor = self._editor.textCursor()
-        before = QTextCursor(cursor)
-        before.setPosition(cursor.selectionStart())
-        before.movePosition(QTextCursor.MoveOperation.PreviousCharacter, QTextCursor.MoveMode.KeepAnchor)
-        after = QTextCursor(cursor)
-        after.setPosition(cursor.selectionEnd())
-        after.movePosition(QTextCursor.MoveOperation.NextCharacter, QTextCursor.MoveMode.KeepAnchor)
-        cursor.insertText(joining_space(before.selectedText(), text) + text + joining_space(text, after.selectedText()))
+        # Qt counts UTF-16 units.
+        units = self._editor.toPlainText().encode("utf-16-le")
+        start, end = cursor.selectionStart() * 2, cursor.selectionEnd() * 2
+        return units[:start].decode("utf-16-le"), units[start:end].decode("utf-16-le"), units[end:].decode("utf-16-le")
+
+    def write_between(self, before: str, after: str, text: str, tentative: str, tail: str, *, first: bool) -> None:
+        """Replace what lies between *before* and *after*. Every write since the first is undone as one edit."""
+        cursor = self._editor.textCursor()
+        cursor.beginEditBlock() if first else cursor.joinPreviousEditBlock()
+        cursor.setPosition(_units(before))
+        cursor.setPosition(
+            self._editor.document().characterCount() - 1 - _units(after), QTextCursor.MoveMode.KeepAnchor,
+        )
+        cursor.insertText(text, QTextCharFormat())
+        if tentative:
+            muted = QTextCharFormat()
+            muted.setForeground(QColor(COLORS.muted))
+            cursor.insertText(tentative, muted)
+        cursor.insertText(tail, QTextCharFormat())
+        cursor.endEditBlock()
         self._editor.setTextCursor(cursor)
         self._editor.ensureCursorVisible()
 

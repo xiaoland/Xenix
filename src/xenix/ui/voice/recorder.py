@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from math import gcd
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QIODevice, QObject, Qt, Signal
 
-from ...services.transcription import SAMPLE_RATE
+from ...services.transcription import BYTES_PER_SECOND, SAMPLE_RATE
 from .microphones import Microphone, input_device
 
 if TYPE_CHECKING:
     from PySide6.QtMultimedia import QAudioFormat, QAudioSource
+
+# Reach of the resampling filter on each side, in input samples, up to 192 kHz devices.
+_FILTER_SAMPLES = 128
 
 
 def request_microphone(context: QObject, done: Callable[[bool], None]) -> None:
@@ -39,6 +43,8 @@ class MicrophoneRecorder(QObject):
     """One recording at a time. Audio stays in memory and is never written to disk."""
 
     level_changed = Signal(float)
+    # 16 kHz mono PCM16, as soon as it is heard.
+    captured = Signal(bytes)
     failed = Signal()
 
     def __init__(self, parent: QObject | None = None, *, choice_path: Path | None = None) -> None:
@@ -47,13 +53,12 @@ class MicrophoneRecorder(QObject):
         self._source: QAudioSource | None = None
         self._format: QAudioFormat | None = None
         self._stream: QIODevice | None = None
-        self._raw = bytearray()
+        self._resampler = Resampler(SAMPLE_RATE)
+        self._pcm = bytearray()
 
     @property
     def seconds(self) -> float:
-        if self._format is None:
-            return 0.0
-        return len(self._raw) / max(1, self._format.sampleRate() * self._format.bytesPerFrame())
+        return len(self._pcm) / BYTES_PER_SECOND
 
     def start(self) -> bool:
         # Loading the media backend is slow, so wait until the user first records.
@@ -69,7 +74,8 @@ class MicrophoneRecorder(QObject):
         wanted.setChannelCount(1)
         wanted.setSampleFormat(QAudioFormat.SampleFormat.Int16)
         self._format = wanted if device.isFormatSupported(wanted) else device.preferredFormat()
-        self._raw.clear()
+        self._resampler = Resampler(self._format.sampleRate())
+        self._pcm.clear()
         self._source = QAudioSource(device, self._format, self)
         self._stream = self._source.start()
         if self._stream is None or self._source.error().value != 0:
@@ -84,24 +90,28 @@ class MicrophoneRecorder(QObject):
         source, self._source = self._source, None
         if source is None:
             return b""
-        self._drain()
+        self._keep(self._resampler.feed(self._heard()) + self._resampler.flush())
         self._stream = None
         source.stop()
         source.deleteLater()
-        raw = bytes(self._raw)
-        self._raw.clear()
-        return _resampled(self._mono(raw), self._format.sampleRate()) if self._format is not None else b""
+        pcm = bytes(self._pcm)
+        self._pcm.clear()
+        return pcm
 
-    def _drain(self) -> bytes:
-        chunk = bytes(self._stream.readAll().data()) if self._stream is not None else b""
-        self._raw.extend(chunk)
-        return chunk
+    def _heard(self) -> np.ndarray:
+        return self._mono(bytes(self._stream.readAll().data()) if self._stream is not None else b"")
+
+    def _keep(self, pcm: bytes) -> None:
+        if pcm:
+            self._pcm.extend(pcm)
+            self.captured.emit(pcm)
 
     def _read(self) -> None:
         if self._source is None:
             return
-        mono = self._mono(self._drain())
+        mono = self._heard()
         if mono.size:
+            self._keep(self._resampler.feed(mono))
             self.level_changed.emit(float(np.sqrt(np.mean(np.square(mono)))))
 
     def _check_state(self) -> None:
@@ -125,12 +135,34 @@ class MicrophoneRecorder(QObject):
         return ((values - offset) / scale).reshape(-1, max(1, self._format.channelCount())).mean(axis=1)
 
 
-def _resampled(samples: np.ndarray, rate: int) -> bytes:
-    if rate != SAMPLE_RATE and samples.size:
-        from math import gcd
+class Resampler:
+    """Convert a stream to 16 kHz PCM16 without audible seams between its pieces."""
 
+    def __init__(self, rate: int) -> None:
+        factor = gcd(rate, SAMPLE_RATE)
+        self._up, self._down = SAMPLE_RATE // factor, rate // factor
+        # Whole conversion periods, wide enough to cover the filter on either side of a piece.
+        self._margin = self._down * -(-_FILTER_SAMPLES // self._down) if rate != SAMPLE_RATE else 0
+        self._samples = np.zeros(self._margin, dtype=np.float32)
+
+    def feed(self, samples: np.ndarray) -> bytes:
+        if not self._margin:
+            return _pcm16(samples)
+        self._samples = np.concatenate((self._samples, samples))
+        usable = self._samples.size - 2 * self._margin
+        usable -= usable % self._down
+        if usable <= 0:
+            return b""
         from scipy.signal import resample_poly
 
-        factor = gcd(rate, SAMPLE_RATE)
-        samples = resample_poly(samples, SAMPLE_RATE // factor, rate // factor)
+        piece = resample_poly(self._samples[:usable + 2 * self._margin], self._up, self._down)
+        self._samples = self._samples[usable:]
+        edge = self._margin * self._up // self._down
+        return _pcm16(piece[edge:edge + usable * self._up // self._down])
+
+    def flush(self) -> bytes:
+        return self.feed(np.zeros(self._margin + self._down, dtype=np.float32)) if self._margin else b""
+
+
+def _pcm16(samples: np.ndarray) -> bytes:
     return (np.clip(samples, -1.0, 1.0) * 32_767).astype("<i2").tobytes()

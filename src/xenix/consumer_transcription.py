@@ -1,31 +1,18 @@
-"""Voice transcription through the hosted Xenix AI gateway."""
+"""Realtime speech recognition through the hosted Xenix AI gateway."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import cast
 from uuid import uuid4
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtNetwork import QNetworkRequest
 
 from .consumer import ConsumerSession
-from .consumer_api import inputs, models
-from .consumer_api._request import Request, request
 from .consumer_gateway import gateway_message
-from .services.transcription import transcription_request
+from .services.transcription import realtime_url
+from .ui.voice.realtime import SpeechStream
 from .ui.voice.transcribers import VoiceAvailability
-
-# Uploads and recognition outlast the session's default for small JSON calls.
-_TIMEOUT_MS = 90_000
-
-
-def transcription_operation(wav: bytes, context: str) -> Request[models.TranscriptionResponse]:
-    """Transcription shares the Chat Completions endpoint and is selected by its model alias."""
-    body = cast(inputs.TranscriptionRequest, transcription_request("transcription", wav, context))
-    return request(
-        "POST", "/v1/chat/completions", {200: models.TranscriptionResponse},
-        headers={"x-request-id": uuid4().hex}, body=body,
-    )
 
 
 class ConsumerTranscriber(QObject):
@@ -42,13 +29,20 @@ class ConsumerTranscriber(QObject):
             return VoiceAvailability.READY
         return VoiceAvailability.HIDDEN
 
-    def transcribe(
-        self, wav: bytes, context: str, success: Callable[[str], None], failure: Callable[[str], None],
-    ) -> Callable[[], None]:
-        reply = self._session.send(
-            transcription_operation(wav, context),
-            lambda result: success(result.choices[0].message.content),
-            lambda code: failure(gateway_message(code)),
-            timeout_ms=_TIMEOUT_MS,
-        )
-        return reply.abort
+    def open(self, context: Callable[[], str]) -> SpeechStream:
+        active = self._session.active
+        assert active is not None
+        request = QNetworkRequest(QUrl(realtime_url(self._session.api_url, "transcription")))
+        request.setRawHeader(b"Authorization", f"Bearer {active.token}".encode())
+        request.setRawHeader(b"X-Request-ID", uuid4().hex.encode())
+        stream = SpeechStream(request, context, self)
+
+        def failed(code: str) -> None:
+            if code in {"unauthorized", "session_invalid"}:
+                self._session.invalidate(active.token)
+
+        stream.failed.connect(failed)
+        return stream
+
+    def explain(self, code: str) -> str:
+        return gateway_message("session_invalid" if code == "unauthorized" else code)
