@@ -69,6 +69,8 @@ class ConversationVoice(QObject):
 
     def sync(self) -> None:
         """Another conversation's recording stays out of sight, but the microphone remains taken until it ends."""
+        if self.session.state is VoiceState.RECORDING:
+            self._key.recording_started()
         if self.session.state is VoiceState.IDLE:
             self._owner = None
         composer = self._view.composer

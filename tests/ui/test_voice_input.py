@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from array import array
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -275,10 +276,27 @@ def test_shortcut_tap_locks_and_hold_finishes_on_release(harness: Harness, qtbot
     harness.transcriber.succeed("tap")
 
     QTest.keyPress(editor, Qt.Key.Key_M, modifier)
+    harness.wait_started()
     qtbot.wait(HOLD_MS + 60)
     assert harness.state is VoiceState.RECORDING
     QTest.keyRelease(editor, Qt.Key.Key_M, modifier)
     assert harness.state is VoiceState.TRANSCRIBING
+
+
+def test_tap_stays_a_tap_while_a_cold_microphone_blocks(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    start = harness.recorder.start
+
+    def slow_start() -> bool:
+        time.sleep((HOLD_MS + 60) / 1000)
+        return start()
+
+    monkeypatch.setattr(harness.recorder, "start", slow_start)
+    combination = ConversationShortcuts().voice
+    modifier = Qt.KeyboardModifier.MetaModifier if combination.startswith("Meta") else Qt.KeyboardModifier.ControlModifier
+    QTest.keyPress(harness.composer.editor, Qt.Key.Key_M, modifier)
+    harness.wait_started()
+    QTest.keyRelease(harness.composer.editor, Qt.Key.Key_M, modifier)
+    assert harness.state is VoiceState.RECORDING
 
 
 def test_setup_and_hidden_states(harness: Harness) -> None:

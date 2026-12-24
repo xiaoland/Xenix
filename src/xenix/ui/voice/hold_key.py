@@ -27,12 +27,17 @@ class HoldKey(QObject):
     def _activated(self) -> None:
         self._stop_watching()
         self._key = self._shortcut.key()[0].key()
-        self._elapsed.start()
+        self._elapsed.invalidate()
         # Watch every key only while this one is down. QShortcut doesn't report releases.
         app = QCoreApplication.instance()
         if app is not None:
             app.installEventFilter(self)
         self.pressed.emit()
+
+    def recording_started(self) -> None:
+        """Count the hold from here. Opening a cold microphone can block long enough to make a tap look held."""
+        if self._key is not None and not self._elapsed.isValid():
+            self._elapsed.start()
 
     def _stop_watching(self) -> None:
         if self._key is not None:
@@ -47,7 +52,7 @@ class HoldKey(QObject):
             self._stop_watching()
         elif event.type() == QEvent.Type.KeyRelease and isinstance(event, QKeyEvent):
             if event.key() == self._key and not event.isAutoRepeat():
-                held = self._elapsed.elapsed() >= HOLD_MS
+                held = self._elapsed.isValid() and self._elapsed.elapsed() >= HOLD_MS
                 self._stop_watching()
                 if held:
                     self.released_after_hold.emit()
