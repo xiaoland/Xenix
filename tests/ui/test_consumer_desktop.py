@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton, QTabWidget, QWidget
 
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from tests.support.ui_queries import find_control, find_controls
@@ -17,6 +17,7 @@ from xenix.consumer import AccountSession, ConsumerSession
 from xenix.consumer_api import models
 from xenix.consumer_credentials import Credential
 from xenix.consumer_gateway import LocalWorkers
+from xenix.edition import AUTOMATIC_TITLES_OFF_FILE
 from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.transcription import VOCABULARY_FILE, VoiceVocabulary
@@ -400,6 +401,12 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     assert all(path.read_text() == "invalid settings" for path in (ai.settings_path, workers.settings_path))
     assert find_control(dialog, "settings.general.language").isVisible()
     assert find_control(dialog, "settings.about.open").isVisible()
+    titles = find_control(dialog, "settings.general.automatic-titles", QCheckBox)
+    assert titles.isVisible() and titles.isChecked()
+    titles.click()
+    assert (app_paths.config / AUTOMATIC_TITLES_OFF_FILE).exists()
+    titles.click()
+    assert not (app_paths.config / AUTOMATIC_TITLES_OFF_FILE).exists()
     capture(dialog, "settings")
     dialog.shutdown()
 
@@ -486,10 +493,36 @@ def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtb
     capture(dialog, "refunded")
 
 
+def test_account_entry_keeps_the_balance_current_without_overlapping_requests(qtbot, desktop):
+    backend, session, dialog, _store = desktop
+    opened = []
+    entry = ConsumerAccountButton(session, opened.append)
+    qtbot.addWidget(entry)
+    entry.show()
+    balance = find_control(entry, "workbench.account.balance", QLabel)
+    assert not balance.isVisible()
+    backend.get("/v1/wallet", available=1200)
+    sign_in(qtbot, backend, dialog)
+    qtbot.waitUntil(lambda: balance.text() == "1,200 积分")
+    assert balance.isVisible() and balance.geometry().right() < entry.width()
+    backend.get("/v1/wallet", available=1100)
+    backend.get("/v1/wallet", available=1050)
+    entry.refresh_balance()
+    entry.refresh_balance()
+    entry.refresh_balance()
+    qtbot.waitUntil(lambda: balance.text() == "1,050 积分")
+    backend.get("/v1/wallet", available=900)
+    entry.click()
+    assert opened == [entry.window()]
+    qtbot.waitUntil(lambda: balance.text() == "900 积分")
+    assert [call.path for call in backend.calls].count("/v1/wallet") == 5
+
+
 def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
     backend, session, dialog, store = desktop
     entry = ConsumerAccountButton(session, lambda _: None)
     qtbot.addWidget(entry)
+    balance = find_control(entry, "workbench.account.balance", QLabel)
     assert entry.text() == "登录"
     credential = Credential(sample("GET /v1/me")["id"], "c" * 43)
     for retry in (False, True):
@@ -504,12 +537,15 @@ def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
         if retry:
             backend.get("/v1/me")
             backend.balance()
+            backend.get("/v1/wallet")
             dialog.auth.retry.click()
             qtbot.waitUntil(lambda: dialog.loaded == WALLET)
             assert session.active.account.id == credential.account_id
             assert entry.text() == "我的账号"
+            qtbot.waitUntil(lambda: not balance.isHidden())
+            assert balance.text() == f"{sample('GET /v1/wallet')['available']:,} 积分"
             session.clear()
-            assert entry.text() == "登录"
+            assert entry.text() == "登录" and balance.isHidden()
         else:
             dialog.auth.forget.click()
             assert not store.read() and session.notice == "signout_offline"

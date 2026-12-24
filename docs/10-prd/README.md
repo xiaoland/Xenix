@@ -21,6 +21,8 @@ supports, and what uncertainty remains.
 
 三种形态复用同一套分析运行时。桌面版共用工作台。下面的完整功能范围以自部署版为基线。构建和部署入口见 [Product Editions](../40-deployment/product-editions.md)。
 
+启动页用一句话说明产品定位：懂生意的数据智能体（The data agent for your business）。
+
 ## Claims and Evaluation
 
 | Product claim | Rationale | Observable success | Expected evidence |
@@ -101,6 +103,8 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
 - 邮箱、手机号和微信都可用于登录。同一账号可绑定多种已验证身份。钱包、订单和套餐权益随账号在不同设备的客户端间同步，工作区留在当前设备。
 - 托管 AI 功能需要登录、网络和可用积分。Xenix AI 是唯一的用户可见模型。服务统一管理模型和连接，用户无需选择提供商、填写密钥或调整模型参数。用于调用的对话内容经网关实时转发，Xenix 托管网关不留存内容。
 - 积分按免费、购买和订阅来源发放，可设到期时间。余额反映当前可用额度，扣减优先使用最先到期的积分。用户可查看积分来源、到期和实际使用记录。
+- 侧栏底部账号项的右侧显示当前可用积分。登录、关闭账号窗口和每轮回答结束时刷新，读取失败时保留上次的数字。
+- 新对话默认由 Xenix AI 起一个简短的名字。用户可在设置的「通用」页关闭，之后新对话以第一条消息命名。
 - 用户可在客户端购买积分包和定期套餐，首发使用微信支付扫码。购买页显示价格、积分和有效期。支付由后端确认后履约，订单页反映支付、发放与退款进度。定期套餐到期手动续购，首发无自动扣款。套餐权益可扩展，首发的模型入口仍为 Xenix AI。
 - 离线或退出后仍可打开本地工作区，也可运行无需托管 AI 的功能。系统在需要 OCR 时自动准备组件，通过后台任务呈现进度和失败，准备完成后可在本机离线运行 OCR。
 
@@ -116,6 +120,7 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
   SSH workers provide execution and cache capacity only.
 - External LLM-provider APIs are adapters, not a Xenix-owned remote backend.
 - AI settings manage provider connections and their chat, embedding, and speech recognition model lists. Conversation settings select chat models for the default response, title, and turn guard. Knowledge settings select an embedding model for text vectors.
+- 自部署版对外称「企业版」。启动页、「关于」和新建分析页的产品名旁显示一个低调的「企业版」标识，消费版不显示。
 - While a conversation runs, the composer accepts queued follow-ups and steering messages. The message queue sits above the composer. Keyboard shortcuts configure both actions, with Enter and Ctrl+Enter as their defaults.
 - Voice input turns speech into draft text in the composer and never sends it. Clicking the microphone or tapping its shortcut starts a recording that a second tap finishes, and holding the shortcut records until release. The default shortcut is Ctrl+M, using the Control key on macOS as well. Escape discards the recording. Settings lets users of both desktop editions choose a microphone. It follows the system default until they do, and whenever the chosen one is disconnected. A failed request keeps the recording in memory until the user retries or discards it. Text returns to the conversation where it was spoken, even after the user moves to another one.
 - The voice dictionary holds names and terms the user wants written exactly. It accompanies each recording together with names of attachments, the project, datasets, and columns, and corrects the case and spacing of Latin terms in the result. Users edit it in Settings or add selected composer text from the context menu.

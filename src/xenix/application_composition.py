@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QWidget
 from .application_lifetime import ApplicationLifetime
 from .application_services import ApplicationServices, RuntimeServices
 from .config import AppPaths
+from .edition import AUTOMATIC_TITLES_OFF_FILE
 from .i18n import TranslationManager
 from .observability import LLM_USAGE_JOURNAL_FILE_NAME, LocalLLMUsageObservability
 from .runtime_composition import ManagedRuntime, build_runtime_services
@@ -148,7 +149,7 @@ def _managed_workbench(
     lifetime.add_cleanup("consumer account", consumer_session.shutdown)
     embedding_settings = ConsumerEmbeddingSettings(consumer_session)
     managed = ManagedRuntime(
-        llm=ConsumerLLMService(consumer_session),
+        llm=ConsumerLLMService(consumer_session, paths.config / AUTOMATIC_TITLES_OFF_FILE),
         embedding=ConsumerEmbeddingService(embedding_settings),
         embedding_settings=embedding_settings,
         workers=LocalWorkers(paths),
@@ -160,8 +161,9 @@ def _managed_workbench(
         dialog.exec()
         dialog.deleteLater()
 
+    button = ConsumerAccountButton(consumer_session, show_account)
     return managed, WorkbenchAccount(
-        ConsumerAccountButton(consumer_session, show_account), lambda owner: require_chat(consumer_session, owner),
+        button, lambda owner: require_chat(consumer_session, owner), turn_finished=button.refresh_balance,
     )
 
 

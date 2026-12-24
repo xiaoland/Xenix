@@ -49,6 +49,7 @@ class WorkbenchWindows:
 class WorkbenchAccount:
     button: QPushButton
     admit_chat: Callable[[QWidget], bool]
+    turn_finished: Callable[[], None] | None = None
 
 
 class MainWindow(QMainWindow):
@@ -83,6 +84,7 @@ class MainWindow(QMainWindow):
         self._auxiliary_windows.settings_saved.connect(self._reload_agent_provider)
 
         self._account_button = account.button if account is not None else None
+        self._balance_refresh = account.turn_finished if account is not None else None
         self._find_button = QPushButton(parent=self)
         self._find_button.setIcon(icon("ph.magnifying-glass"))
         self._find_button.clicked.connect(self._find_analysis)
@@ -125,6 +127,8 @@ class MainWindow(QMainWindow):
         self._chat_workspace.conversation_changed.connect(self._sync_inspector_thread)
         self._chat_workspace.conversation_selected.connect(self._show_conversation)
         self._chat_workspace.artifact_preview_requested.connect(self._inspect_artifact)
+        if self._balance_refresh is not None:
+            self._chat_workspace.turn_finished.connect(self._balance_refresh)
         self._history_panel.projects_requested.connect(self._show_projects)
         self._history_panel.create_project_requested.connect(self._project_page.create_project)
         self._history_panel.create_project_for_thread_requested.connect(self._create_project_for_thread)

@@ -13,6 +13,7 @@ Rectangle {
     property string productName: "Xenix"
     property string latinName: ""
     property string tagline: ""
+    property string editionText: ""
     property string versionText: ""
     property string displayFamily: Qt.application.font.family
     property string textFamily: Qt.application.font.family
@@ -69,6 +70,28 @@ Rectangle {
             font.weight: Font.Normal
             font.letterSpacing: 0.6
             renderType: Text.QtRendering
+        }
+
+        Rectangle {
+            visible: splash.editionText.length > 0
+            anchors.verticalCenter: nameText.verticalCenter
+            width: editionLabel.implicitWidth + 14
+            height: editionLabel.implicitHeight + 6
+            radius: 4
+            color: "transparent"
+            border.width: 1
+            border.color: "#4a4c52"
+
+            Text {
+                id: editionLabel
+                anchors.centerIn: parent
+                text: splash.editionText
+                color: "#c3c5ca"
+                font.family: splash.textFamily
+                font.pixelSize: 12
+                font.letterSpacing: 0.4
+                renderType: Text.QtRendering
+            }
         }
     }
 

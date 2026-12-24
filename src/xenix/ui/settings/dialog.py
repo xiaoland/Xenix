@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...config import AppPaths
+from ...edition import AUTOMATIC_TITLES_OFF_FILE
 from ...exceptions import report_exception
 from ...i18n import LANGUAGE_NAMES, TranslationManager
 from ...services import answer_ui
@@ -107,6 +108,14 @@ class SettingsDialog(QDialog):
         self._answer_hint = QLabel()
         self._answer_hint.setWordWrap(True)
         style_text(self._answer_hint, "caption")
+        self._titles_preference = environment.paths.config / AUTOMATIC_TITLES_OFF_FILE
+        self._automatic_titles = QCheckBox()
+        self._automatic_titles.setChecked(not self._titles_preference.exists())
+        identify(self._automatic_titles, "settings.general.automatic-titles")
+        self._automatic_titles.clicked.connect(self._change_automatic_titles)
+        self._titles_hint = QLabel()
+        self._titles_hint.setWordWrap(True)
+        style_text(self._titles_hint, "caption")
         self._language_label = QLabel()
         self._language_selector = Picker()
         self._about_button = QPushButton()
@@ -180,6 +189,10 @@ class SettingsDialog(QDialog):
         preferences.addLayout(language)
         preferences.addWidget(self._interactive)
         preferences.addWidget(self._answer_hint)
+        if self._managed_models:
+            # The enterprise edition chooses a title model on the Conversation page instead.
+            preferences.addWidget(self._automatic_titles)
+            preferences.addWidget(self._titles_hint)
         divider = QFrame()
         divider.setFixedHeight(1)
         divider.setStyleSheet(f"background: {COLORS.line}")
@@ -273,6 +286,10 @@ class SettingsDialog(QDialog):
         self.setWindowTitle(self.tr("Settings"))
         self._language_label.setText(self.tr("Interface language"))
         self._interactive.setText(self.tr("Enable interactive answers"))
+        self._automatic_titles.setText(self.tr("Name new conversations automatically"))
+        self._titles_hint.setText(self.tr(
+            "Xenix AI gives each new conversation a short name. Turn off to name it after your first message."
+        ))
         self._answer_hint.setText(self.tr(
             "Run AI-generated controls locally to compare options and try different values. "
             "Figures may be inaccurate. Turn off to show text only."
@@ -361,6 +378,17 @@ class SettingsDialog(QDialog):
         if index >= 0:
             self._language_selector.setCurrentIndex(index)
         self._language_selector.blockSignals(False)
+
+    def _change_automatic_titles(self, checked: bool) -> None:
+        try:
+            if checked:
+                self._titles_preference.unlink(missing_ok=True)
+            else:
+                self._titles_preference.parent.mkdir(parents=True, exist_ok=True)
+                self._titles_preference.touch()
+        except OSError as exc:
+            self._automatic_titles.setChecked(not checked)
+            show_message("error", self, self.tr("Unable to save the conversation naming preference"), str(exc))
 
     def _change_interactive_answers(self, checked: bool) -> None:
         try:

@@ -26,7 +26,7 @@ from .consumer_account_ledger import render_entries, render_usage, render_wallet
 from .consumer_account_security import render_devices, render_methods, render_security
 from .consumer_account_shop import order_status, quote_terms, render_orders, render_payment_code, render_store
 from .consumer_auth import ConsumerAuth, ReauthScope, account_error
-from .design import COLORS, apply_theme, style_scrollbar
+from .design import COLORS, apply_theme, style_scrollbar, style_text
 from .dialogs import confirm_action
 from .icons import icon, wechat_icon
 from .motion import reveal
@@ -39,18 +39,71 @@ class ConsumerAccountButton(QPushButton):
         super().__init__()
         identify(self, "workbench.account")
         self._session = session
-        self.clicked.connect(lambda: open_account(self.window()))
+        self._account_id: str | None = None
+        self._available: int | None = None
+        self._wallet_reply: QNetworkReply | None = None
+        self._wallet_stale = False
+        self._balance = QLabel(self)
+        identify(self._balance, "workbench.account.balance")
+        style_text(self._balance, "caption")
+        self._balance.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 10, 0)
+        row.addStretch()
+        row.addWidget(self._balance)
+        self.clicked.connect(lambda: self._open(open_account))
         session.changed.connect(self._refresh)
         self._refresh()
 
+    def refresh_balance(self) -> None:
+        """Read the wallet again; a request already on its way is followed by one more."""
+        if self._session.active is None:
+            return
+        if self._wallet_reply is not None:
+            self._wallet_stale = True
+            return
+        self._wallet_stale = False
+        self._wallet_reply = self._session.send(api.get_wallet(), self._wallet_received, self._wallet_failed)
+
+    def _open(self, open_account: Callable[[QWidget], None]) -> None:
+        open_account(self.window())
+        self.refresh_balance()
+
+    def _wallet_received(self, wallet: models.WalletResponse) -> None:
+        self._wallet_reply = None
+        if self._session.active is not None:
+            self._available = wallet.available
+            self._render_balance()
+        if self._wallet_stale:
+            self.refresh_balance()
+
+    def _wallet_failed(self, _message: str) -> None:
+        # The account window reports wallet problems; the sidebar keeps the last known balance.
+        self._wallet_reply = None
+        if self._wallet_stale:
+            self.refresh_balance()
+
+    def _render_balance(self) -> None:
+        shown = self._session.active is not None and self._available is not None
+        self._balance.setVisible(shown)
+        if shown:
+            self._balance.setText(self.tr("{credits} credits").format(credits=f"{self._available:,}"))
+
     def _refresh(self) -> None:
-        self.setIcon(icon("ph.user-circle-fill" if self._session.active else "ph.user-circle"))
+        active = self._session.active
+        self.setIcon(icon("ph.user-circle-fill" if active else "ph.user-circle"))
         if self._session.restoring:
             self.setText(self.tr("Signing in…"))
-        elif self._session.active:
+        elif active:
             self.setText(self.tr("My account"))
         else:
             self.setText(self.tr("Sign in"))
+        account_id = active.account.id if active else None
+        if account_id != self._account_id:
+            self._account_id = account_id
+            self._available = None
+            self.refresh_balance()
+        self._render_balance()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:

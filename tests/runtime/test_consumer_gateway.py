@@ -9,6 +9,7 @@ from tests.support.consumer_http import CHAT, EMBED, loopback, sample
 from xenix.consumer import AccountSession, ConsumerSession
 from xenix.consumer_api import models, operations
 from xenix.consumer_gateway import ConsumerEmbeddingService, ConsumerEmbeddingSettings, ConsumerLLMService
+from xenix.edition import AUTOMATIC_TITLES_OFF_FILE
 from xenix.exceptions import ValidationError
 from xenix.services.llm import ProviderMessage
 
@@ -32,6 +33,14 @@ def stream(events):
 
 def ask(service):
     return list(service.stream(messages=[ProviderMessage(role="user", content="private-text")], tools=[]))
+
+
+def test_xenix_ai_names_new_conversations_until_the_user_turns_it_off(tmp_path):
+    off = tmp_path / AUTOMATIC_TITLES_OFF_FILE
+    chat = ConsumerLLMService(logged_in("http://127.0.0.1:9"), off)
+    assert chat.thread_title_fq_model_key() == "xenix-cloud/chat"
+    off.touch()
+    assert chat.thread_title_fq_model_key() is None
 
 
 def test_chat_request_mode_must_match_its_response_reader():

@@ -24,6 +24,7 @@ from ..build_info import BUILD_COMMIT, BUILD_COMMIT_DISPLAY
 from ..config import AppPaths
 from ..resources import package_resource_path
 from .design import COLORS, apply_theme, style_button, style_panel, style_text
+from .edition_badge import EditionBadge
 from .icons import icon
 from .motion import reveal
 
@@ -62,7 +63,12 @@ class AboutDialog(QDialog):
         self._name = QLabel()
         style_text(self._name, "title")
         self._name.setTextFormat(Qt.TextFormat.RichText)
-        product.addWidget(self._name)
+        name_row = QHBoxLayout()
+        name_row.setSpacing(8)
+        name_row.addWidget(self._name)
+        name_row.addWidget(EditionBadge(self), 0, Qt.AlignmentFlag.AlignVCenter)
+        name_row.addStretch()
+        product.addLayout(name_row)
         self._version = QLabel()
         style_text(self._version, "caption")
         self._version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
