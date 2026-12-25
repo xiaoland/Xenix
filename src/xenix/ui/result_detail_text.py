@@ -6,6 +6,7 @@ import html
 import json
 
 from PySide6.QtCore import QCoreApplication
+from PySide6.QtGui import QFontDatabase
 
 from ..services.audit_contracts import AuditDetail, AuditReference
 from .design import COLORS, GEOMETRY
@@ -91,7 +92,8 @@ def result_record(detail: AuditDetail) -> str:
         body += _section(QCoreApplication.translate("ResultsView", "Earlier and other-conversation interpretations"), history)
     if detail.evidence:
         payload = _text(json.dumps(detail.evidence, ensure_ascii=False, indent=2, default=str))
-        body += f"<p style='font-family: monospace; white-space: pre-wrap'>{payload}</p>"
+        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+        body += f"<p style='font-family: \"{mono}\"; white-space: pre-wrap'>{payload}</p>"
     return body
 
 

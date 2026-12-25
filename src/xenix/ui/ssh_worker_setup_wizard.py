@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from ..services.ml.ssh_worker_setup import SshWorkerSetupInput, SshWorkerSetupResult, SshWorkerSetupService
 from ..services.ml.worker_settings import MLWorkerSettingsService
-from .design import apply_theme, style_button, style_checkbox, style_input, style_panel, style_scrollbar
+from .design import apply_theme, style_button, style_checkbox, style_form, style_input, style_panel, style_scrollbar
 
 
 class SshWorkerSetupWizard(QWizard):
@@ -97,6 +97,7 @@ class SshWorkerSetupWizard(QWizard):
         self.setOption(QWizard.NoBackButtonOnLastPage, False)
 
         form = QFormLayout(self._connection_page)
+        style_form(form)
         form.setContentsMargins(12, 12, 12, 12)
         form.setSpacing(10)
         form.addRow(self._name_label, self._name_input)

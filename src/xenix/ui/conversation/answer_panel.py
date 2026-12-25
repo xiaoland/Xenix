@@ -7,12 +7,13 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
+    QApplication, QBoxLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
     QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget,
 )
 
 from ...services.answer_ui import InteractiveAnswer
-from ..design import COLORS, GEOMETRY, style_button, style_combo, style_input, style_panel, style_slider, style_text
+from ..design import COLORS, GEOMETRY, style_button, style_input, style_panel, style_slider, style_text
+from ..picker import Picker
 from ..semantic_identity import identify
 from .answer_runtime import (
     AnswerWorker, Bar, Broken, Button, Choice, Delta, Disclosure, Document, Draft, Group, Markdown, Metric, Node,
@@ -359,8 +360,7 @@ class _AnswerBody(QFrame):
         label = plain(node.label)
         stack.addWidget(label)
         if isinstance(node, Select):
-            control = identify(QComboBox(), "chat.answer.select")
-            style_combo(control)
+            control = identify(Picker(), "chat.answer.select")
             control.addItems(node.options)
             control.setCurrentText(node.value)
             control.textActivated.connect(lambda value: self.activated.emit(node.action, value))

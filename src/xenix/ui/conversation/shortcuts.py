@@ -15,7 +15,10 @@ from PySide6.QtGui import QKeySequence
 SHORTCUT_SETTINGS_FILE = "shortcuts.json"
 PORTABLE = QKeySequence.SequenceFormat.PortableText
 # Portable "Meta" is the Control key on macOS, where Command+M minimizes the window.
-DEFAULT_VOICE_SHORTCUT = "Meta+M" if sys.platform == "darwin" else "Ctrl+M"
+_VOICE_MODIFIER = "Meta" if sys.platform == "darwin" else "Ctrl"
+DEFAULT_VOICE_SHORTCUT = f"{_VOICE_MODIFIER}+M"
+# Fallbacks keep the same modifier, so macOS never lands on Command+Option+M (minimize all).
+_VOICE_FALLBACKS = (f"{_VOICE_MODIFIER}+Shift+M", f"{_VOICE_MODIFIER}+Alt+M")
 
 
 def normalized_key(combination: QKeyCombination) -> QKeyCombination:
@@ -59,7 +62,7 @@ class ConversationShortcuts:
             return cls()
         voice = payload.get("voice")
         # Files from earlier versions have no voice key, and their other keys may already use its default.
-        for candidate in (voice if isinstance(voice, str) else DEFAULT_VOICE_SHORTCUT, "Ctrl+Shift+M", "Ctrl+Alt+M"):
+        for candidate in (voice if isinstance(voice, str) else DEFAULT_VOICE_SHORTCUT, *_VOICE_FALLBACKS):
             try:
                 return cls(send=payload["send"], steer=payload["steer"], voice=candidate)
             except ValueError:

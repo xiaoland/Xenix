@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QFormLayout, QLabel, QSpinBox, QWidget
 from ...services.ai_providers import AIModelOption
 from ...services.llm.service import ConversationSettings
 from ..picker import Picker
-from ..design import style_input
+from ..design import style_form, style_input
 from ..semantic_identity import identify
 from .model_selection import replace_model_options
 
@@ -26,7 +26,7 @@ class ConversationSettingsEditor(QWidget):
         self._thread_title_model_label = QLabel()
         self._retry_attempts_label = QLabel()
         layout = QFormLayout(self)
-        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        style_form(layout)
         layout.setContentsMargins(0, 0, 0, 0)
         for label, widget, semantic_id in (
             (self._default_model_label, self._default_model_selector, "settings.llm.default-model"),

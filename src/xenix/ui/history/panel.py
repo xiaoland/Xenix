@@ -82,7 +82,8 @@ class _HistoryList(QListWidget):
         if row is not None:
             pixmap = row.grab()
             drag.setPixmap(pixmap)
-            drag.setHotSpot(QPoint(pixmap.width() // 6, pixmap.height() // 2))
+            size = pixmap.deviceIndependentSize()
+            drag.setHotSpot(QPoint(int(size.width()) // 6, int(size.height()) // 2))
         drag.exec(Qt.DropAction.MoveAction)
         self._indicator.hide()
 

@@ -7,7 +7,7 @@ from ...services.ai_providers import AIModelOption
 from ...services.ai_settings import KnowledgeEmbeddingSettings
 from ...services.embedding_service import MAX_EMBEDDING_DIMENSIONS
 from ..picker import Picker
-from ..design import style_checkbox, style_input, style_text
+from ..design import style_checkbox, style_form, style_input, style_text
 from ..semantic_identity import identify
 from .model_selection import replace_model_options
 
@@ -33,7 +33,7 @@ class EmbeddingSettings(QWidget):
         style_input(self._batch_size_input)
 
         layout = QFormLayout(self)
-        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        style_form(layout)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addRow(self._title_label)
         for label, widget, semantic_id in (

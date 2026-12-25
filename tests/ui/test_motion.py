@@ -239,3 +239,26 @@ def test_composer_picker_wheel_focus_long_names_and_reduced_motion(qtbot):
     assert composer.rect().contains(composer.send_button.mapTo(composer, composer.send_button.rect().bottomRight()))
     composer._project_picker.setCurrentIndex(1)
     assert composer._project_picker.toolTip() == "Quarterly sales"
+
+
+def test_picker_list_opens_below_the_field_at_least_as_wide(qtbot, monkeypatch):
+    from xenix.ui import picker
+
+    monkeypatch.setattr(motion, "duration", lambda _widget, _limit: 0)
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    owner.resize(400, 300)
+    box = picker.Picker(owner)
+    box.addItems(["简体中文", "English", "日本語"])
+    box.setGeometry(40, 20, 260, 32)
+    with qtbot.waitExposed(owner):
+        owner.show()
+    box.showPopup()
+    popup = box.view().window()
+    qtbot.waitUntil(popup.isVisible)
+    # The macOS style starts the list over the field and narrower; Picker corrects it.
+    popup.setGeometry(popup.x() - 7, popup.y() - 31, 242, popup.height())
+    box._align_popup()
+    origin = box.mapToGlobal(QPoint(0, 0))
+    assert (popup.x(), popup.y(), popup.width()) == (origin.x(), origin.y() + box.height(), box.width())
+    box.hidePopup()

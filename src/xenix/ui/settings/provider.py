@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from ...services.ai_providers import AIProtocol, AIProviderConfig
 from ..dialogs import show_message
 from ..picker import Picker
-from ..design import style_button, style_checkbox, style_input, style_text
+from ..design import style_button, style_checkbox, style_form, style_input, style_text
 from ..semantic_identity import identify
 from ._card import Card
 
@@ -113,7 +113,7 @@ class ProviderSettingsEditor(QWidget):
 
         provider_content = QWidget()
         provider_layout = QFormLayout(provider_content)
-        provider_layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        style_form(provider_layout)
         provider_layout.setContentsMargins(0, 0, 0, 0)
         selector_row = QHBoxLayout()
         selector_row.setSpacing(8)
