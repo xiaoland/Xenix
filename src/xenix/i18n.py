@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import ClassVar
 
@@ -35,6 +36,22 @@ def load_qt_translation(app: QApplication, locale_code: str) -> QTranslator:
         translator.deleteLater()
         raise RuntimeError(f"Unable to load Qt widgets translation for '{locale_code}' from '{directory}'.")
     return translator
+
+
+class _MacAppMenuText(QTranslator):
+    """Names the app menu's settings item the way current macOS does; Qt's own string still says Preferences."""
+
+    def __init__(self, settings: str, parent: QApplication) -> None:
+        super().__init__(parent)
+        self._settings = settings
+
+    def translate(self, context: str, source_text: str, disambiguation: str | None = None, n: int = -1) -> str | None:
+        if context == "MAC_APPLICATION_MENU" and source_text == "Preferences...":
+            return self._settings
+        return None
+
+    def isEmpty(self) -> bool:  # noqa: N802 - Qt override
+        return False
 
 
 def normalize_locale(locale_name: str | None) -> str | None:
@@ -119,7 +136,8 @@ class TranslationManager:
 
         app_key = id(self._app)
         active_locale, active_translators = self._active_translators.get(app_key, (DEFAULT_LOCALE, ()))
-        if resolved_locale == active_locale:
+        mac_menu = sys.platform == "darwin"
+        if resolved_locale == active_locale and (app_key in self._active_translators or not mac_menu):
             if persist:
                 write_saved_locale(self._paths, resolved_locale)
             return False
@@ -135,6 +153,10 @@ class TranslationManager:
             qt_translator = load_qt_translation(self._app, resolved_locale)
             next_translator.setParent(self._app)
             next_translators = (qt_translator, next_translator)
+        if mac_menu:
+            # Installed last so it wins over Qt's own app menu translation.
+            settings = next_translators[-1].translate("AppCommands", "Settings…") if next_translators else ""
+            next_translators += (_MacAppMenuText(settings or "Settings…", self._app),)
 
         for translator in active_translators:
             self._app.removeTranslator(translator)
