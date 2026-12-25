@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QStyle,
     QStyleFactory,
+    QStyledItemDelegate,
     QStyleOptionComboBox,
     QStylePainter,
     QTabWidget,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..resources import package_resource_path
 from .design_tokens import COLORS as COLORS
 from .design_tokens import GEOMETRY as GEOMETRY
 from .motion import reveal
@@ -146,6 +148,9 @@ def configure_application_theme(app: QApplication) -> None:
     if sys.platform == "win32":
         # Keep Windows fallback families available to style sheets and text documents.
         app.setFont(_text_font(app.font(), "body"))
+    # One Qt style on every platform: the palette and the few style sheets below then look the same
+    # on Windows and macOS, instead of mixing each platform's controls with Xenix's flat ones.
+    app.setStyle(QStyleFactory.create("Fusion"))
     # Native menus and title bars must not turn dark around the light palette.
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     palette = app.palette()
@@ -169,6 +174,76 @@ def configure_application_theme(app: QApplication) -> None:
     for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
         palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(COLORS.muted))
     app.setPalette(palette)
+    app.setStyleSheet(_application_style_sheet())
+
+
+def _application_style_sheet() -> str:
+    """Stock dialogs, menus, indicators and scroll bars; product widgets refine this through `design.py` helpers."""
+    check = package_resource_path("check-mark.svg").as_posix()
+    chevron = package_resource_path("chevron-right.svg").as_posix()
+    plain, primary = _BUTTONS["secondary"], _BUTTONS["primary"]
+    return f"""
+        QPushButton {{
+            background-color: {plain.background};
+            color: {plain.text};
+            border: 1px solid {plain.border};
+            border-radius: {GEOMETRY.control_radius}px;
+            padding: 1px {GEOMETRY.content_gap}px;
+            min-height: {GEOMETRY.control_height - 4}px;
+        }}
+        QPushButton:hover {{ background-color: {plain.hover}; }}
+        QPushButton:pressed {{ background-color: {plain.pressed}; }}
+        QPushButton:default {{
+            background-color: {primary.background};
+            color: {primary.text};
+            border-color: {primary.border};
+        }}
+        QPushButton:default:hover {{ background-color: {primary.hover}; }}
+        QPushButton:default:pressed {{ background-color: {primary.pressed}; }}
+        QPushButton:focus {{ border: 2px solid {plain.focus}; padding: 0 {GEOMETRY.content_gap - 1}px; }}
+        QPushButton:disabled {{ background-color: {COLORS.canvas}; color: {COLORS.button_disabled_text}; }}
+        QMenu {{
+            background: {COLORS.surface};
+            color: {COLORS.ink};
+            border: 1px solid {COLORS.line};
+            padding: {GEOMETRY.micro_gap}px;
+        }}
+        QMenu::item {{
+            padding: {GEOMETRY.micro_gap}px {GEOMETRY.content_gap + GEOMETRY.control_gap}px
+                {GEOMETRY.micro_gap}px {GEOMETRY.content_gap}px;
+            border-radius: {GEOMETRY.control_radius}px;
+        }}
+        QMenu::item:selected {{ background: {COLORS.selected}; }}
+        QMenu::item:disabled {{ color: {COLORS.button_disabled_text}; }}
+        QMenu::separator {{ height: 1px; background: {COLORS.line}; margin: {GEOMETRY.micro_gap}px {GEOMETRY.control_gap}px; }}
+        QMenu::right-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; margin-right: {GEOMETRY.micro_gap}px; }}
+        QCheckBox {{ spacing: {GEOMETRY.control_gap}px; }}
+        QCheckBox::indicator {{
+            width: 14px; height: 14px;
+            background: {COLORS.surface};
+            border: 1px solid {COLORS.control_border};
+            border-radius: 4px;
+        }}
+        QCheckBox::indicator:hover, QCheckBox::indicator:focus {{ border-color: {COLORS.focus}; }}
+        QCheckBox::indicator:checked {{ background: {COLORS.action}; border-color: {COLORS.action}; image: url("{check}"); }}
+        QCheckBox::indicator:disabled {{ background: {COLORS.canvas}; border-color: {COLORS.line}; }}
+        QCheckBox::indicator:checked:disabled {{ background: {COLORS.control_border}; }}
+        QSlider::groove:horizontal {{ height: 4px; background: {COLORS.line}; border-radius: 2px; }}
+        QSlider::sub-page:horizontal {{ background: {COLORS.ink}; border-radius: 2px; }}
+        QSlider::handle:horizontal {{
+            width: 14px; margin: -6px 0; border-radius: 8px;
+            background: {COLORS.surface}; border: 1px solid {COLORS.control_border};
+        }}
+        QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus {{ border: 2px solid {COLORS.focus}; }}
+        QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+        QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+        QScrollBar::handle {{ background: {COLORS.control_stroke}; border-radius: 3px; margin: 2px; }}
+        QScrollBar::handle:vertical {{ min-height: 32px; }}
+        QScrollBar::handle:horizontal {{ min-width: 32px; }}
+        QScrollBar::handle:hover, QScrollBar::handle:pressed {{ background: {COLORS.control_border}; }}
+        QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: 0; }}
+        QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
+    """
 
 
 def apply_theme(root: QWidget, *, background: str = COLORS.canvas) -> None:
@@ -245,17 +320,15 @@ def style_button(
 
 
 def style_form(form: QFormLayout) -> None:
-    """Lay forms out as the Windows styles do; the macOS style centres them and pins fields to their hints."""
+    """Left-aligned forms with growing fields and room between rows."""
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
     form.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+    form.setVerticalSpacing(GEOMETRY.content_gap)
 
 
 def style_progress_bar(bar: QProgressBar) -> None:
-    """Fusion paints busy and determinate bars at any height from the palette; native macOS bars do not shrink."""
-    style = QStyleFactory.create("Fusion")
-    style.setParent(bar)
-    bar.setStyle(style)
+    """Fill bars with the action ink rather than the palette's light selection grey."""
     palette = bar.palette()
     palette.setColor(QPalette.ColorRole.Highlight, QColor(COLORS.action))
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor(COLORS.on_action))
@@ -278,9 +351,47 @@ class _ElidingCombo(QComboBox):
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
-def new_combo(parent: QWidget | None = None) -> QComboBox:
+def new_combo(parent: QWidget | None = None, *, compact: bool = False) -> QComboBox:
     """A stock combo box that leaves the wheel to its scrolling page until it has focus."""
     combo = _ElidingCombo(parent)
+    combo.setMinimumHeight(GEOMETRY.control_height)
+    background = COLORS.subtle if compact else COLORS.surface
+    border = "transparent" if compact else COLORS.control_stroke
+    baseline = "transparent" if compact else COLORS.control_border
+    chevron = package_resource_path("chevron-down.svg").as_posix()
+    combo.setStyleSheet(f"""
+        QComboBox {{
+            background-color: {background};
+            color: {COLORS.ink};
+            border: 1px solid {border};
+            border-bottom-color: {baseline};
+            border-radius: {GEOMETRY.control_radius}px;
+            padding: 3px 0 3px {GEOMETRY.control_gap}px;
+        }}
+        QComboBox::drop-down {{
+            subcontrol-origin: padding; subcontrol-position: right center;
+            width: 26px; border: 0; background: transparent;
+        }}
+        QComboBox::down-arrow {{ image: url("{chevron}"); width: 10px; height: 10px; }}
+        QComboBox:hover {{
+            background-color: {COLORS.button_neutral_hover if compact else COLORS.subtle};
+            border-bottom-color: {COLORS.control_border};
+        }}
+        QComboBox:focus {{ border-color: {COLORS.focus}; }}
+        QComboBox:on {{ background-color: {COLORS.button_neutral_pressed}; }}
+        QComboBox:disabled {{
+            background-color: {COLORS.canvas}; color: {COLORS.button_disabled_text}; border-color: {COLORS.line};
+        }}
+        QComboBoxPrivateContainer {{ background: {COLORS.surface}; border: 1px solid {COLORS.line}; }}
+        QComboBox QAbstractItemView {{
+            background: {COLORS.surface}; color: {COLORS.ink};
+            border: 0; padding: {GEOMETRY.micro_gap}px; outline: 0;
+        }}
+        QComboBox QAbstractItemView::item {{ min-height: 26px; padding: 0 {GEOMETRY.micro_gap}px; border-radius: {GEOMETRY.control_radius}px; }}
+        QComboBox QAbstractItemView::item:selected {{ background: {COLORS.selected}; color: {COLORS.ink}; border: 0; }}
+    """)
+    # The stock item delegate follows the item rules above; the combo's default one draws a focus frame instead.
+    combo.setItemDelegate(QStyledItemDelegate(combo))
     combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     combo.installEventFilter(_WheelNeedsFocus(combo))
     return combo
@@ -352,16 +463,28 @@ def style_table(table: QTableWidget) -> None:
 
 def style_tabs(tabs: QTabWidget) -> None:
     tabs.setDocumentMode(True)
-    # macOS stretches document-mode tabs evenly and elides the longer labels.
     tabs.tabBar().setExpanding(False)
     tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
+    tabs.setStyleSheet(f"""
+        QTabWidget::pane {{ border: 0; background: {COLORS.canvas}; }}
+        QTabWidget::tab-bar {{ alignment: left; }}
+        QTabBar {{ qproperty-drawBase: 0; }}
+        QTabBar::tab {{
+            color: {COLORS.muted};
+            background: transparent;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            padding: {GEOMETRY.control_gap - 2}px {GEOMETRY.content_gap}px {GEOMETRY.control_gap}px;
+        }}
+        QTabBar::tab:hover {{ background: {COLORS.subtle}; }}
+        QTabBar::tab:selected {{ color: {COLORS.ink}; border-bottom-color: {COLORS.action}; }}
+    """)
     tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
 
 
 def style_input(
     editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit, *, invalid: bool = False,
 ) -> None:
-    """Keep the native field; only its height and the error edge differ."""
     if not isinstance(editor, QPlainTextEdit):
         editor.setMinimumHeight(max(editor.minimumHeight(), GEOMETRY.control_height))
     if isinstance(editor, QKeySequenceEdit):
@@ -370,7 +493,50 @@ def style_input(
         selector = "QPlainTextEdit" if isinstance(editor, QPlainTextEdit) else (
             "QSpinBox" if isinstance(editor, QSpinBox) else "QLineEdit"
         )
-    editor.setStyleSheet(f"{selector} {{ border: 1px solid {COLORS.error}; }}" if invalid else "")
+    style = _field_style(selector, invalid=invalid)
+    if isinstance(editor, QSpinBox):
+        up = package_resource_path("chevron-up.svg").as_posix()
+        down = package_resource_path("chevron-down.svg").as_posix()
+        style += f"""
+            QSpinBox {{ padding-right: 24px; }}
+            QSpinBox::up-button, QSpinBox::down-button {{
+                subcontrol-origin: border; width: 24px; border: 0; background: transparent;
+            }}
+            QSpinBox::up-button {{ subcontrol-position: top right; }}
+            QSpinBox::down-button {{ subcontrol-position: bottom right; }}
+            QSpinBox::up-arrow {{ image: url("{up}"); width: 10px; height: 10px; }}
+            QSpinBox::down-arrow {{ image: url("{down}"); width: 10px; height: 10px; }}
+            QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {COLORS.subtle}; }}
+        """
+    editor.setStyleSheet(style)
+
+
+def _field_style(selector: str, *, invalid: bool = False) -> str:
+    # Light sides keep the page calm; the darker baseline keeps a 3:1 boundary.
+    border = COLORS.error if invalid else COLORS.control_stroke
+    baseline = COLORS.error if invalid else COLORS.control_border
+    focus = COLORS.error if invalid else COLORS.focus
+    return f"""
+        {selector} {{
+            background-color: {COLORS.surface};
+            color: {COLORS.ink};
+            selection-background-color: {COLORS.selected};
+            selection-color: {COLORS.ink};
+            border: 1px solid {border};
+            border-bottom-color: {baseline};
+            border-radius: {GEOMETRY.control_radius}px;
+            padding: {GEOMETRY.micro_gap + 1}px {GEOMETRY.control_gap + 1}px;
+        }}
+        {selector}:focus {{
+            border: 2px solid {focus};
+            padding: {GEOMETRY.micro_gap}px {GEOMETRY.control_gap}px;
+        }}
+        {selector}:disabled {{
+            background-color: {COLORS.disabled};
+            color: {COLORS.muted};
+            border-color: {COLORS.disabled};
+        }}
+    """
 
 
 def separator() -> QFrame:

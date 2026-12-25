@@ -18,7 +18,7 @@ class ComposerModels(QObject):
             self.widget = QLabel(fixed_model)
             style_text(self.widget, "caption")
         else:
-            self.widget = new_combo()
+            self.widget = new_combo(compact=True)
             self.widget.setObjectName("modelPicker")
             self.widget.setFixedHeight(34)
             self.widget.currentIndexChanged.connect(self._emit_selection)

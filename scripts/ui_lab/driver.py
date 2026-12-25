@@ -10,13 +10,14 @@ from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QRawFont
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
-from xenix.ui.design import WINDOWS_CJK_FAMILY, WINDOWS_UI_FAMILY
+from xenix.ui.design import WINDOWS_CJK_FAMILY, WINDOWS_UI_FAMILY, configure_application_theme
 
 from .contracts import ScenarioSpec
 
 
 def configure_scenario_application(app: QApplication, scenario: ScenarioSpec) -> None:
     """Apply the render identity declared by a scenario before construction."""
+    configure_application_theme(app)
     app.setStyle(scenario.style_name)
     _ensure_scenario_font(scenario.font_family)
     font = QFont(scenario.font_family, scenario.font_point_size)

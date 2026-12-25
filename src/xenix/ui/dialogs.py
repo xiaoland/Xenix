@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .design import style_progress_bar
+from .design import style_input, style_progress_bar
 
 MessageTone = Literal["info", "warning", "error"]
 
@@ -71,6 +71,9 @@ def prompt_text(
     dialog.setInputMode(QInputDialog.InputMode.TextInput)
     dialog.setTextEchoMode(echo)
     dialog.setTextValue(text)
+    # QInputDialog builds its editor on first sizing; give it the same field look as the rest of the app.
+    dialog.sizeHint()
+    style_input(dialog.findChild(QLineEdit))
     if dialog.exec() == QDialog.DialogCode.Accepted:
         return dialog.textValue(), True
     return "", False
