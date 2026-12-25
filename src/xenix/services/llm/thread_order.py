@@ -1,4 +1,4 @@
-"""Sidebar order for conversations: pinned first, then a manual or recency rank."""
+"""Sidebar order for conversations: pinned first, then a manual or creation-time rank."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any, Protocol, TypeVar
 
 class OrderedThread(Protocol):
     id: int
-    updated_at: datetime
+    created_at: datetime
 
 
 _Thread = TypeVar("_Thread")
@@ -24,9 +24,9 @@ def _epoch(value: datetime | None) -> float:
 
 
 def order_key(thread: Any) -> float:
-    """A dragged conversation keeps its manual rank; others follow their last activity."""
+    """A dragged conversation keeps its manual rank; others follow their creation time."""
     rank = getattr(thread, "display_rank", None)
-    return float(rank) if rank is not None else _epoch(getattr(thread, "updated_at", None))
+    return float(rank) if rank is not None else _epoch(getattr(thread, "created_at", None))
 
 
 def is_pinned(thread: Any) -> bool:

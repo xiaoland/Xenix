@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable
 
 from PySide6.QtCore import (
-    QEasingCurve, QEvent, QModelIndex, QObject, QPersistentModelIndex, Qt, QTimer, QVariantAnimation,
+    QEasingCurve, QEvent, QModelIndex, QObject, QPersistentModelIndex, QSize, Qt, QTimer, QVariantAnimation,
 )
 from PySide6.QtGui import QHideEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import (
@@ -217,6 +217,17 @@ class CatalogRows(FilteredRows):
 
 
 class PageStack(QStackedWidget):
+    """Sized by the page on screen: a hidden page's minimum must not widen the window or crowd a side pane."""
+
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.currentChanged.connect(lambda: reveal(self.currentWidget()))
+        self.currentChanged.connect(self.updateGeometry)
+
+    def minimumSizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
+
+    def sizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return page.sizeHint() if page is not None else super().sizeHint()

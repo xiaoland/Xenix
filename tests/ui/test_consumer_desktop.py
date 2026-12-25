@@ -388,9 +388,9 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
                    "settings.ml-workers.add-ssh", "settings.llm.default-model", "settings.voice.model",
                    "settings.ai.provider.transcription-models"):
         assert not find_controls(dialog, hidden)
-    qtbot.keyClick(dialog._shortcut_settings.steer_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
+    qtbot.keyClick(dialog._shortcut_settings.alternate_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
     dialog._save_button.click()
-    assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).steer == "Alt+Return"
+    assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).alternate == "Alt+Return"
     dialog.show_tab(SettingsTab.VOICE)
     dialog._voice_settings.terms_editor.setPlainText("Xenix\n复购率")
     assert dialog._save_button.isVisible() and dialog._save_button.isEnabled()

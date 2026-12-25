@@ -54,6 +54,8 @@ Register each acquired resource with `ApplicationLifetime` immediately. Release 
 
 MainWindow owns navigation, grouped project history, and the scope of the in-window inspector. ChatWorkspace keeps unsent input with its conversation or its new-analysis project during a window session. It binds the draft to a durable conversation on first submission. Registered dataset selections enter the existing turn input as dataset IDs. A submitted input belongs to its original turn and can be recovered in that conversation's queue if preparation fails after the user leaves it.
 
+ChatWorkspace decides each settled turn's sidebar marks because only it knows whether that conversation is on screen; HistoryPanel renders them from `HistoryThreadSummary` and writes them through `HistoryPort`.
+
 ## Desktop Rendering Seams
 
 The bootstrap path performs process-global Python and C-extension imports on the application thread because importing them concurrently with PySide has caused native aborts. Keep the splash as a top-level `QQuickView` and keep its continuous motion in Qt Quick `Animator` types so the scene-graph render thread can present frames while the application thread is blocked. Do not replace it with a `QWidget` timer, a regular QML animation, or `QQuickWidget`; those all depend on the application thread. Stage text may continue to update at bootstrap boundaries.

@@ -24,6 +24,7 @@ class Submission:
     steering: bool = False
     holding_draft: bool = False
     failure: str = ""
+    stopped: bool = False
     turn: ConsumerTurn | None = None
 
     @property

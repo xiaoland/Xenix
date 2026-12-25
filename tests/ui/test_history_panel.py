@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QEnterEvent
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QListWidgetItem, QPushButton
 from pytestqt.qtbot import QtBot
 from shiboken6 import isValid
 
@@ -44,6 +44,13 @@ class _Port:
         if index is None:
             index = next((i for i, thread in enumerate(rest) if thread.id == below_id), len(rest))
         self.threads = [*rest[:index], moved, *rest[index:]]
+    def mark_thread_read(self, thread_id: int) -> None:
+        self.threads = [replace(thread, unread=False) if thread.id == thread_id else thread for thread in self.threads]
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        self.threads = [
+            replace(thread, failed=failed, unread=thread.unread or unread) if thread.id == thread_id else thread
+            for thread in self.threads
+        ]
     def delete_thread(self, thread_id: str) -> None:
         self.deleted.append(thread_id)
         self.threads = [thread for thread in self.threads if thread.id != thread_id]
@@ -321,3 +328,47 @@ def test_move_to_project_is_offered_without_projects_and_can_create_one(qtbot: Q
         handlers[submenu.actions()[0]]()
     assert signal.args == [102]
     menu.deleteLater()
+
+
+def test_rows_show_one_mark_at_the_right_end_and_failure_outranks_unread(qtbot: QtBot) -> None:
+    port = _Port()
+    long_title = "A very long conversation title " * 6
+    port.threads = [
+        HistoryThreadSummary(103, long_title, unread=True, failed=True),
+        HistoryThreadSummary(102, long_title, unread=True),
+        HistoryThreadSummary(101, long_title),
+    ]
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False)
+    qtbot.addWidget(panel)
+    panel.resize(260, 500)
+    panel.refresh()
+    panel.show()
+    qtbot.waitExposed(panel)
+
+    def parts(thread_id: int) -> tuple[QListWidgetItem, QLabel, QLabel]:
+        item = next(
+            panel._list.item(index) for index in range(panel._list.count())
+            if panel._list.item(index).data(Qt.ItemDataRole.UserRole) == thread_id
+        )
+        title, mark = panel._list.itemWidget(item).findChildren(QLabel)
+        return item, title, mark
+
+    failed_item, _, failed_mark = parts(103)
+    unread_item, unread_title, unread_mark = parts(102)
+    _, read_title, read_mark = parts(101)
+    assert failed_mark.width() == 14 and not failed_mark.pixmap().isNull()
+    assert "failed" in failed_item.toolTip()
+    assert unread_mark.width() == 6 and unread_mark.isVisible()
+    assert unread_item.toolTip() == long_title
+    assert read_mark.isHidden()
+    row = unread_mark.parentWidget()
+    assert unread_mark.geometry().right() == row.contentsRect().right()
+    assert abs(unread_mark.geometry().center().y() - row.rect().center().y()) <= 1
+    assert unread_title.width() < read_title.width()
+    assert unread_title.geometry().right() < unread_mark.geometry().left()
+
+    panel.mark_read(102)
+    assert unread_mark.isHidden()
+    assert not port.threads[1].unread
+    panel.record_turn_outcome(103, failed=False, unread=False)
+    assert parts(103)[2].width() == 6

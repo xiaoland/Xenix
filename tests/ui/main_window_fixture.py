@@ -60,6 +60,14 @@ class _Harness:
         self.project_chatbot_events = Mock(side_effect=lambda snapshot: list(snapshot.events))
         self.set_thread_model = Mock(side_effect=self._apply_thread_model)
 
+    def mark_thread_read(self, thread_id: int) -> None:
+        next(thread for thread in self.threads if thread.id == thread_id).unread = False
+
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        thread = next((thread for thread in self.threads if thread.id == thread_id), None)
+        if thread is not None:
+            thread.last_turn_failed, thread.unread = failed, thread.unread or unread
+
     def _apply_thread_model(self, thread_id: int, fq_model_key: str):
         snapshot = self.snapshots[thread_id]
         snapshot.thread.selected_fq_model_key = fq_model_key
@@ -70,7 +78,9 @@ class _Harness:
 
 
 def _thread(thread_id: int, title: str) -> SimpleNamespace:
-    return SimpleNamespace(id=thread_id, title=title, project_id=None, selected_fq_model_key=None)
+    return SimpleNamespace(
+        id=thread_id, title=title, project_id=None, selected_fq_model_key=None, unread=False, last_turn_failed=False,
+    )
 
 
 def _snapshot(thread_id: int, title: str, events: list[ChatbotEvent] | None = None) -> SimpleNamespace:

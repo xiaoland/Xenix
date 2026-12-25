@@ -128,8 +128,8 @@ def test_running_scenario_exposes_stop_contract(qapp: QApplication, qtbot: QtBot
     QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
     assert view.composer.send_button.accessibleIdentifier() == "chat.composer.send-or-stop"
-    assert view.composer.stop_button.accessibleName() == view.tr("Stop")
-    assert view.composer.stop_button.isEnabled()
+    # The scenario's draft holds attachments, so the one button queues rather than stops.
+    assert view.composer.send_button.accessibleName() in {view.tr("Queue message"), view.tr("Preparing attachments")}
     assert view.composer.editor.isEnabled()
 
     remove_buttons = _widgets_with_role(view, "chat.composer.attachment.remove")

@@ -342,9 +342,12 @@ class ConversationThreadRow(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
     # Sidebar arrangement only: pinned conversations lead the list, and a
-    # dragged conversation keeps display_rank instead of following updated_at.
+    # dragged conversation keeps display_rank instead of following created_at.
     pinned_at: datetime | None = Field(default=None)
     display_rank: float | None = Field(default=None)
+    # Sidebar marks: a turn finished out of view, and the latest turn failed.
+    unread: bool = Field(default=False)
+    last_turn_failed: bool = Field(default=False)
 
 
 class ConversationMessageRow(SQLModel, table=True):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 
 from PySide6.QtCore import QByteArray, QCoreApplication, QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
@@ -49,6 +50,9 @@ _THREAD_MIME = "application/x-xenix-conversation"
 _ROW_INSET = 10
 _NESTED_INSET = 28
 _PROJECT_INSET = 3
+_MARK_SPACING = 6
+_UNREAD_DOT = 6
+_FAILED_ICON = 14
 
 
 class _HistoryList(QListWidget):
@@ -157,17 +161,39 @@ class _HistoryThreadRow(QWidget):
         self.setContentsMargins(_NESTED_INSET if nested else _ROW_INSET, 0, 8, 0)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(_MARK_SPACING)
         layout.addWidget(self._label)
+        self._mark = QLabel(self)
+        self._mark.hide()
+        layout.addWidget(self._mark, 0, Qt.AlignmentFlag.AlignVCenter)
         identify_repeated_item(
             self,
             role="main.history.thread-item",
             item_reference=str(thread_id),
         )
 
+    def set_mark(self, *, failed: bool, unread: bool) -> None:
+        """Show at most one mark at the right end; a failure outranks unread."""
+        self._mark.clear()
+        self._mark.setStyleSheet("")
+        if failed:
+            self._mark.setFixedSize(_FAILED_ICON, _FAILED_ICON)
+            self._mark.setPixmap(icon("ph.warning-circle", color=COLORS.error).pixmap(_FAILED_ICON, _FAILED_ICON))
+        elif unread:
+            self._mark.setFixedSize(_UNREAD_DOT, _UNREAD_DOT)
+            self._mark.setStyleSheet(f"background: {COLORS.ink}; border-radius: {_UNREAD_DOT // 2}px;")
+        self._mark.setVisible(failed or unread)
+        self._elide()
+
     def resizeEvent(self, event: QResizeEvent) -> None:
-        width = self.contentsRect().width()
-        self._label.setText(self._label.fontMetrics().elidedText(self._title, Qt.TextElideMode.ElideRight, width))
+        self._elide()
         super().resizeEvent(event)
+
+    def _elide(self) -> None:
+        width = self.contentsRect().width()
+        if not self._mark.isHidden():
+            width -= self._mark.width() + _MARK_SPACING
+        self._label.setText(self._label.fontMetrics().elidedText(self._title, Qt.TextElideMode.ElideRight, width))
 
 
 class _ProjectTitleButton(QPushButton):
@@ -487,11 +513,50 @@ class HistoryPanel(QFrame):
         item.setData(Qt.ItemDataRole.UserRole, summary.id)
         item.setData(_SECTION_ROLE, section)
         item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
-        item.setToolTip(title)
         self._list.addItem(item)
         row = _HistoryThreadRow(summary.id, title, self._list, nested=nested)
         item.setSizeHint(QSize(0, 32))
         self._list.setItemWidget(item, row)
+        self._apply_mark(item, row, summary)
+
+    def _apply_mark(self, item: QListWidgetItem, row: _HistoryThreadRow, summary: HistoryThreadSummary) -> None:
+        title = summary.title or QCoreApplication.translate("MainWindow", "Untitled conversation")
+        state = ""
+        if summary.failed:
+            state = self.tr("The last reply failed")
+        elif summary.unread:
+            state = self.tr("Unread")
+        row.set_mark(failed=summary.failed, unread=summary.unread)
+        # The row is transparent to the mouse, so the list item carries the tooltip.
+        item.setToolTip(f"{title}\n{state}" if summary.failed else title)
+        item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, state)
+
+    def mark_read(self, thread_id: int) -> None:
+        """Clear the unread mark in place; this can run inside the list's own click signal."""
+        summary = self._threads.get(thread_id)
+        if self._shutdown or summary is None or not summary.unread:
+            return
+        try:
+            self._port.mark_thread_read(thread_id)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
+            return
+        self._threads[thread_id] = summary = replace(summary, unread=False)
+        for index in range(self._list.count()):
+            item = self._list.item(index)
+            row = self._list.itemWidget(item)
+            if self._thread_id(item) == thread_id and isinstance(row, _HistoryThreadRow):
+                self._apply_mark(item, row, summary)
+
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        if self._shutdown:
+            return
+        try:
+            self._port.record_turn_outcome(thread_id, failed=failed, unread=unread)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("UI operation failed: %s", exc)
+            return
+        self.refresh()
 
     def _drop_thread(self, thread_id: int, row: int) -> None:
         """Place a dragged conversation where it was dropped, changing pin or project to match the section."""

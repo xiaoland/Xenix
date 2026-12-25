@@ -236,7 +236,8 @@ class SettingsDialog(QDialog):
         self._save_button.clicked.connect(self._save_agent_settings)
         self._tabs.currentChanged.connect(self._sync_footer)
         self._shortcut_settings.send_editor.keySequenceChanged.connect(self._sync_footer)
-        self._shortcut_settings.steer_editor.keySequenceChanged.connect(self._sync_footer)
+        self._shortcut_settings.alternate_editor.keySequenceChanged.connect(self._sync_footer)
+        self._shortcut_settings.working_send.currentIndexChanged.connect(self._sync_footer)
         self._shortcut_settings.voice_editor.keySequenceChanged.connect(self._sync_footer)
         self._voice_settings.changed.connect(self._sync_footer)
         if not self._managed_models:
@@ -454,7 +455,7 @@ class SettingsDialog(QDialog):
         except ValueError:
             self.show_tab(SettingsTab.SHORTCUTS)
             self._sync_footer()
-            self._shortcut_settings.steer_editor.setFocus()
+            self._shortcut_settings.alternate_editor.setFocus()
             return
         if self._managed_models:
             self._save_managed_settings(shortcuts)

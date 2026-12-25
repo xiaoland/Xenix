@@ -42,6 +42,10 @@ supports, and what uncertainty remains.
 
 The desktop opens to the new-analysis page; while there are no analyses yet, that page is 「开始使用」 (Getting Started). The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
 
+- Pinned analyses lead the sidebar, analyses the user dragged keep their place, and the rest follow creation time, newest first. Replies and renames never move an analysis.
+- An analysis whose reply finishes or fails while it is not open shows an unread dot until the user opens it; the mark survives a restart.
+- An analysis whose latest reply failed shows an error icon, which outranks the unread dot, until a later reply succeeds. A reply the user stopped is not a failure.
+
 1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the
    registered data.
@@ -121,7 +125,9 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
 - External LLM-provider APIs are adapters, not a Xenix-owned remote backend.
 - AI settings manage provider connections and their chat, embedding, and speech recognition model lists. Conversation settings select chat models for the default response, title, and turn guard. Knowledge settings select an embedding model for text vectors.
 - 自部署版对外称「企业版」。启动页、「关于」和新建分析页的产品名旁显示一个低调的「企业版」标识，消费版不显示。
-- While a conversation runs, the composer accepts queued follow-ups and steering messages. The message queue sits above the composer. Keyboard shortcuts configure both actions, with Enter and Ctrl+Enter as their defaults.
+- While a conversation runs, the composer accepts queued follow-ups and steering messages. The message queue sits above the composer.
+- The composer has one action button: Send when idle; while a conversation runs, Stop when the draft is empty, otherwise the user's chosen way to send (queue by default, or steer).
+- Settings choose that way; Send (Enter) follows it, and a second shortcut (Ctrl+Enter) sends the other way.
 - Voice input writes words into the composer while the user is still talking and never sends them. Words that may still change appear in grey, and the draft is locked until the recording ends. Clicking the microphone or tapping its shortcut starts a recording that a second tap finishes, and holding the shortcut records until release. The default shortcut is Ctrl+M, using the Control key on macOS as well. Escape discards the recording and restores the draft. Settings lets users of both desktop editions choose a microphone. It follows the system default until they do, and whenever the chosen one is disconnected. A connection lost mid-sentence does not interrupt the user, and the whole recording is recognized again when they finish. If that fails too, the recording stays in memory until the user retries or discards it. Text returns to the conversation where it was spoken, even after the user moves to another one.
 - The voice dictionary holds names and terms the user wants written exactly. It accompanies each recording together with names of attachments, the project, datasets, and columns, and corrects the case and spacing of Latin terms in the result. Users edit it in Settings or add selected composer text from the context menu.
 - 语音输入属于桌面界面，headless 运行时不提供。自部署版在设置中选择提供商和语音识别模型。消费版固定使用 Xenix 托管的识别服务，不显示模型和提供商选项，词典始终可以编辑。

@@ -86,7 +86,7 @@ class AutoHeightTextBrowser(QTextBrowser):
 class AutoGrowingTextEdit(QPlainTextEdit):
     multiline_changed = Signal(bool)
     submit_requested = Signal()
-    steer_requested = Signal()
+    alternate_requested = Signal()
     attachment_paths_pasted = Signal(list)
     focus_changed = Signal(bool)
 
@@ -140,16 +140,16 @@ class AutoGrowingTextEdit(QPlainTextEdit):
             if not event.isAutoRepeat():
                 self.submit_requested.emit()
             return
-        if pressed == self._steer_key:
+        if pressed == self._alternate_key:
             event.accept()
             if not event.isAutoRepeat():
-                self.steer_requested.emit()
+                self.alternate_requested.emit()
             return
         super().keyPressEvent(event)
 
     def set_conversation_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
         self._send_key = shortcut_key(shortcuts.send)
-        self._steer_key = shortcut_key(shortcuts.steer)
+        self._alternate_key = shortcut_key(shortcuts.alternate)
 
     def canInsertFromMimeData(self, source) -> bool:  # type: ignore[override]
         return source.hasFormat(MIME_TYPE) or super().canInsertFromMimeData(source)
