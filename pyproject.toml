@@ -395,7 +395,6 @@ files = [
     "src/xenix/ui/ocr_deployment_tasks.py",
     "src/xenix/ui/result_detail_page.py",
     "src/xenix/ui/result_detail_text.py",
-    "src/xenix/ui/scrollbar_style.py",
     "src/xenix/ui/semantic_identity.py",
     "src/xenix/ui/settings/__init__.py",
     "src/xenix/ui/settings/_card.py",

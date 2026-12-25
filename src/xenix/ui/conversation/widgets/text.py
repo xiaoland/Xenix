@@ -88,6 +88,7 @@ class AutoGrowingTextEdit(QPlainTextEdit):
     submit_requested = Signal()
     steer_requested = Signal()
     attachment_paths_pasted = Signal(list)
+    focus_changed = Signal(bool)
 
     def __init__(
         self,
@@ -123,6 +124,14 @@ class AutoGrowingTextEdit(QPlainTextEdit):
     def resizeEvent(self, event) -> None:  # type: ignore[override]
         super().resizeEvent(event)
         self._sync_height()
+
+    def focusInEvent(self, event) -> None:  # type: ignore[override]
+        super().focusInEvent(event)
+        self.focus_changed.emit(True)
+
+    def focusOutEvent(self, event) -> None:  # type: ignore[override]
+        super().focusOutEvent(event)
+        self.focus_changed.emit(False)
 
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
         pressed = normalized_key(event.keyCombination())

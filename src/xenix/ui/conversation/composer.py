@@ -117,6 +117,9 @@ class ChatComposer(QWidget):
         self._composer.setObjectName("chatComposer")
         self._composer.setFrameShape(QFrame.StyledPanel)
         style_panel(self._composer)
+        self._composer.setStyleSheet(self._composer.styleSheet() + f"""
+            QFrame#chatComposer[editorFocused="true"] {{ border-color: {COLORS.control_border}; }}
+        """)
         composer_layout = QVBoxLayout(self._composer)
         composer_layout.setObjectName("chatComposerLayout")
         composer_layout.setContentsMargins(
@@ -151,13 +154,22 @@ class ChatComposer(QWidget):
         identify(self._editor, "chat.composer.editor")
         self._editor.setObjectName("chatComposerEditor")
         self._editor.setFrameShape(QFrame.Shape.NoFrame)
+        # The editor sits inside the composer panel: no field chrome, only the field's text inset.
+        self._editor.setStyleSheet(f"""
+            QPlainTextEdit {{
+                background: transparent;
+                border: 1px solid transparent;
+                padding: 1px {GEOMETRY.control_gap + 1}px {GEOMETRY.micro_gap + 1}px;
+            }}
+        """)
+        self._editor.focus_changed.connect(self._show_editor_focus)
         self._editor.submit_requested.connect(self._handle_button_clicked)
         self._editor.steer_requested.connect(self._handle_steer_clicked)
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
         self._editor.textChanged.connect(self._sync_composer_controls_enabled)
         self._editor.textChanged.connect(self._keep_edited_reply)
 
-        self._project_picker = new_combo()
+        self._project_picker = new_combo(compact=True)
         self._project_picker.setFixedHeight(34)
         self._project_picker.setIconSize(QSize(15, 15))
         self._project_picker.currentTextChanged.connect(self._project_picker.setToolTip)
@@ -234,6 +246,12 @@ class ChatComposer(QWidget):
         composer_layout.addWidget(self._confirmation)
         composer_layout.addWidget(self._editor)
         composer_layout.addLayout(self._composer_controls_row)
+
+    def _show_editor_focus(self, focused: bool) -> None:
+        # The whole composer reads as the field, so its outline darkens while the editor has focus.
+        self._composer.setProperty("editorFocused", focused)
+        self._composer.style().unpolish(self._composer)
+        self._composer.style().polish(self._composer)
 
     def retranslate_ui(self) -> None:
         self._editor.setPlaceholderText(self.tr("Message Xenix"))
