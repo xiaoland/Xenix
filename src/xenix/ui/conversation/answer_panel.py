@@ -83,6 +83,17 @@ class AnswerPanel(QWidget):
                 self._translate()
         super().changeEvent(event)
 
+    @property
+    def live(self) -> bool:
+        """A running answer document is on screen and shows the message text itself."""
+        return self._body is not None and bool(self.answer.document)
+
+    def rehost(self, markdown: Callable[[str], QWidget]) -> None:
+        """Move into a rebuilt message: its text views now come from that message."""
+        self._markdown = markdown
+        if self._root is not None and self.status == "ready":
+            self._render(self._root)
+
     def start(self) -> None:
         self.status = "loading"
         self._translate()

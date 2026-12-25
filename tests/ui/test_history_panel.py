@@ -372,3 +372,17 @@ def test_rows_show_one_mark_at_the_right_end_and_failure_outranks_unread(qtbot: 
     assert not port.threads[1].unread
     panel.record_turn_outcome(103, failed=False, unread=False)
     assert parts(103)[2].width() == 6
+
+
+def test_working_mark_follows_the_answer_and_outranks_other_marks(qtbot: QtBot) -> None:
+    port = _Port()
+    port.threads = [replace(port.threads[0], unread=True, failed=True), port.threads[1]]
+    running: set[int] = {102}
+    panel = HistoryPanel(port, is_thread_running=lambda thread_id: thread_id in running)
+    qtbot.addWidget(panel)
+    panel.refresh()
+    item = next(panel._list.item(i) for i in range(panel._list.count()) if panel._thread_id(panel._list.item(i)) == 102)
+    assert item.data(Qt.ItemDataRole.AccessibleDescriptionRole) == "Working"
+    running.clear()
+    panel.sync_running()
+    assert item.data(Qt.ItemDataRole.AccessibleDescriptionRole) == "The last reply failed"

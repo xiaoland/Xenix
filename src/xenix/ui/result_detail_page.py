@@ -236,12 +236,9 @@ class ResultDetailPage(QScrollArea):
         summary = detail.summary
         if summary.status in {"pending", "running"}:
             state = QCoreApplication.translate("ResultsView", "Waiting for task results; no interpretation yet.")
-        elif detail.explanations:
-            state = ""
-        elif summary.rationale:
-            state = QCoreApplication.translate("ResultsView", "Output available; the Agent has not interpreted it yet.")
         else:
-            state = QCoreApplication.translate("ResultsView", "No Agent explanation was saved for this output.")
+            # An output without an explanation simply shows no explanation section.
+            state = ""
         statuses = {
             "pending": QCoreApplication.translate("ResultsView", "Queued"),
             "running": QCoreApplication.translate("ResultsView", "Running"),

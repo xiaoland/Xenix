@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
 
-from PySide6.QtCore import QByteArray, QCoreApplication, QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QCoreApplication, QEvent, QMimeData, QObject, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QFocusEvent,
     QIcon,
     QResizeEvent,
+    QTransform,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -35,7 +36,8 @@ from PySide6.QtWidgets import (
 
 from ..design import COLORS, GEOMETRY, apply_theme, style_button, style_list, style_text
 from ..dialogs import confirm_action, prompt_text, show_message
-from ..icons import EDIT_OUTLINE_ICON, icon, plus_icon
+from .. import motion
+from ..icons import EDIT_OUTLINE_ICON, icon, plus_icon, spinner_icon
 from ..semantic_identity import identify, identify_repeated_item
 from .contracts import HistoryPort, HistoryThreadSummary
 from .title_generation import TitleExecutor, TitleGeneration
@@ -53,6 +55,7 @@ _PROJECT_INSET = 3
 _MARK_SPACING = 6
 _UNREAD_DOT = 6
 _FAILED_ICON = 14
+_SPIN_STEP_MS = 90
 
 
 class _HistoryList(QListWidget):
@@ -166,24 +169,43 @@ class _HistoryThreadRow(QWidget):
         self._mark = QLabel(self)
         self._mark.hide()
         layout.addWidget(self._mark, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._spinner = spinner_icon().pixmap(_FAILED_ICON, _FAILED_ICON)
+        self._angle = 0
+        self._spin = QTimer(self)
+        self._spin.setInterval(_SPIN_STEP_MS)
+        self._spin.timeout.connect(self._turn)
         identify_repeated_item(
             self,
             role="main.history.thread-item",
             item_reference=str(thread_id),
         )
 
-    def set_mark(self, *, failed: bool, unread: bool) -> None:
-        """Show at most one mark at the right end; a failure outranks unread."""
+    def set_mark(self, *, failed: bool, unread: bool, running: bool = False) -> None:
+        """Show at most one mark at the right end: working, then a failure, then unread."""
         self._mark.clear()
         self._mark.setStyleSheet("")
-        if failed:
+        self._spin.stop()
+        if running:
+            self._mark.setFixedSize(_FAILED_ICON, _FAILED_ICON)
+            self._angle = 0
+            self._mark.setPixmap(self._spinner)
+            if motion.duration(self, _SPIN_STEP_MS):
+                self._spin.start()
+        elif failed:
             self._mark.setFixedSize(_FAILED_ICON, _FAILED_ICON)
             self._mark.setPixmap(icon("ph.warning-circle", color=COLORS.error).pixmap(_FAILED_ICON, _FAILED_ICON))
         elif unread:
             self._mark.setFixedSize(_UNREAD_DOT, _UNREAD_DOT)
             self._mark.setStyleSheet(f"background: {COLORS.ink}; border-radius: {_UNREAD_DOT // 2}px;")
-        self._mark.setVisible(failed or unread)
+        self._mark.setVisible(running or failed or unread)
         self._elide()
+
+    def _turn(self) -> None:
+        self._angle = (self._angle + 30) % 360
+        turned = self._spinner.transformed(QTransform().rotate(self._angle), Qt.TransformationMode.SmoothTransformation)
+        # Rotation grows the pixmap; keep its centre so the mark does not wobble.
+        size = self._spinner.size()
+        self._mark.setPixmap(turned.copy((turned.width() - size.width()) // 2, (turned.height() - size.height()) // 2, size.width(), size.height()))
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         self._elide()
@@ -521,15 +543,28 @@ class HistoryPanel(QFrame):
 
     def _apply_mark(self, item: QListWidgetItem, row: _HistoryThreadRow, summary: HistoryThreadSummary) -> None:
         title = summary.title or QCoreApplication.translate("MainWindow", "Untitled conversation")
+        running = self._is_thread_running(summary.id)
         state = ""
-        if summary.failed:
+        if running:
+            state = self.tr("Working")
+        elif summary.failed:
             state = self.tr("The last reply failed")
         elif summary.unread:
             state = self.tr("Unread")
-        row.set_mark(failed=summary.failed, unread=summary.unread)
+        row.set_mark(failed=summary.failed, unread=summary.unread, running=running)
         # The row is transparent to the mouse, so the list item carries the tooltip.
-        item.setToolTip(f"{title}\n{state}" if summary.failed else title)
+        item.setToolTip(f"{title}\n{state}" if running or summary.failed else title)
         item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, state)
+
+    def sync_running(self) -> None:
+        """Show or clear the working mark after a conversation starts or settles an answer."""
+        for index in range(self._list.count()):
+            item = self._list.item(index)
+            row = self._list.itemWidget(item)
+            thread_id = self._thread_id(item)
+            summary = self._threads.get(thread_id) if thread_id is not None else None
+            if isinstance(row, _HistoryThreadRow) and summary is not None:
+                self._apply_mark(item, row, summary)
 
     def mark_read(self, thread_id: int) -> None:
         """Clear the unread mark in place; this can run inside the list's own click signal."""

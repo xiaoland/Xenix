@@ -259,12 +259,12 @@
         <translation>操作画面を利用できません。下の入力欄から引き続き質問できます。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="133"/>
+        <location filename="../ui/conversation/answer_panel.py" line="144"/>
         <source>Add to follow-up</source>
         <translation>追加の質問に挿入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="134"/>
+        <location filename="../ui/conversation/answer_panel.py" line="145"/>
         <source>This part of the answer could not be shown.</source>
         <translation>この部分は表示できません。</translation>
     </message>
@@ -572,14 +572,14 @@
         <translation>このメッセージを置き換えますか？</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="293"/>
+        <location filename="../ui/chat_workspace.py" line="295"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation>
             <numerusform>保存すると、この後の会話履歴が %n 件削除され、編集したメッセージが送信されます。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="530"/>
+        <location filename="../ui/chat_workspace.py" line="533"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>リクエスト {id} は「アカウント」の「使用量」で確認できます。</translation>
     </message>
@@ -1512,69 +1512,74 @@
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="474"/>
+        <location filename="../ui/history/panel.py" line="496"/>
         <source>New analysis in %1</source>
         <translation>%1 で分析を新規作成</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="452"/>
+        <location filename="../ui/history/panel.py" line="474"/>
         <source>Pinned</source>
         <translation>ピン留め</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="487"/>
+        <location filename="../ui/history/panel.py" line="509"/>
         <source>No project</source>
         <translation>プロジェクトなし</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="487"/>
+        <location filename="../ui/history/panel.py" line="509"/>
         <source>Conversations</source>
         <translation>会話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="526"/>
+        <location filename="../ui/history/panel.py" line="549"/>
+        <source>Working</source>
+        <translation>回答中</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="551"/>
         <source>The last reply failed</source>
         <translation>前回の回答は失敗しました</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="528"/>
+        <location filename="../ui/history/panel.py" line="553"/>
         <source>Unread</source>
         <translation>新しい回答</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="608"/>
+        <location filename="../ui/history/panel.py" line="642"/>
         <source>Open project</source>
         <translation>プロジェクトを開く</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="674"/>
+        <location filename="../ui/history/panel.py" line="708"/>
         <source>Unpin</source>
         <translation>ピン留めを外す</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="674"/>
-        <location filename="../ui/history/panel.py" line="715"/>
+        <location filename="../ui/history/panel.py" line="708"/>
+        <location filename="../ui/history/panel.py" line="749"/>
         <source>Pin</source>
         <translation>ピン留め</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="685"/>
+        <location filename="../ui/history/panel.py" line="719"/>
         <source>Move to project</source>
         <translation>プロジェクトに移動</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="692"/>
+        <location filename="../ui/history/panel.py" line="726"/>
         <source>Create project...</source>
         <translation>プロジェクトを作成...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="695"/>
+        <location filename="../ui/history/panel.py" line="729"/>
         <source>Remove from project</source>
         <translation>プロジェクトから外す</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="592"/>
-        <location filename="../ui/history/panel.py" line="726"/>
+        <location filename="../ui/history/panel.py" line="626"/>
+        <location filename="../ui/history/panel.py" line="760"/>
         <source>Move conversation</source>
         <translation>会話を移動</translation>
     </message>
@@ -2371,76 +2376,76 @@ Trigger: %2</source>
         <translation>リンクを開く</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="503"/>
+        <location filename="../ui/chat_workspace.py" line="506"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>送信したメッセージは準備中のため、停止できません。</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="528"/>
+        <location filename="../ui/chat_workspace.py" line="531"/>
         <source>Stopped.</source>
         <translation>停止しました。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="511"/>
-        <location filename="../ui/history/panel.py" line="523"/>
-        <location filename="../ui/history/panel.py" line="740"/>
-        <location filename="../ui/history/panel.py" line="769"/>
+        <location filename="../ui/history/panel.py" line="533"/>
+        <location filename="../ui/history/panel.py" line="545"/>
+        <location filename="../ui/history/panel.py" line="774"/>
+        <location filename="../ui/history/panel.py" line="803"/>
         <location filename="../ui/main_window.py" line="378"/>
         <location filename="../ui/main_window.py" line="483"/>
         <source>Untitled conversation</source>
         <translation>無題の会話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="326"/>
+        <location filename="../ui/history/panel.py" line="348"/>
         <source>Projects</source>
         <translation>プロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="677"/>
+        <location filename="../ui/history/panel.py" line="711"/>
         <source>Rename</source>
         <translation>名前を変更</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="679"/>
+        <location filename="../ui/history/panel.py" line="713"/>
         <source>Generate title...</source>
         <translation>タイトルを生成...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="698"/>
+        <location filename="../ui/history/panel.py" line="732"/>
         <source>Copy thread ID</source>
         <translation>スレッド ID をコピー</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="701"/>
+        <location filename="../ui/history/panel.py" line="735"/>
         <source>Delete</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="738"/>
-        <location filename="../ui/history/panel.py" line="751"/>
+        <location filename="../ui/history/panel.py" line="772"/>
+        <location filename="../ui/history/panel.py" line="785"/>
         <source>Rename Thread</source>
         <translation>スレッド名を変更</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="739"/>
+        <location filename="../ui/history/panel.py" line="773"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>スレッド名</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="765"/>
-        <location filename="../ui/history/panel.py" line="773"/>
-        <location filename="../ui/history/panel.py" line="787"/>
+        <location filename="../ui/history/panel.py" line="799"/>
+        <location filename="../ui/history/panel.py" line="807"/>
+        <location filename="../ui/history/panel.py" line="821"/>
         <source>Delete Thread</source>
         <translation>スレッドを削除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="766"/>
+        <location filename="../ui/history/panel.py" line="800"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>このスレッドを削除する前に、実行中の処理を停止してください。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="774"/>
+        <location filename="../ui/history/panel.py" line="808"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>「{title}」を削除しますか？ この操作は取り消せません。</translation>
     </message>
@@ -2649,13 +2654,13 @@ Trigger: %2</source>
 <context>
     <name>ProjectWorkspacePage</name>
     <message>
-        <location filename="../ui/history/panel.py" line="635"/>
+        <location filename="../ui/history/panel.py" line="669"/>
         <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>新規分析</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="342"/>
+        <location filename="../ui/history/panel.py" line="364"/>
         <location filename="../ui/project_workspace.py" line="210"/>
         <location filename="../ui/project_workspace.py" line="216"/>
         <location filename="../ui/project_workspace.py" line="230"/>
@@ -2721,6 +2726,54 @@ Trigger: %2</source>
         <location filename="../ui/project_workspace.py" line="239"/>
         <source>Data imported in project conversations will appear here.</source>
         <translation>プロジェクト内の会話でインポートしたデータがここに表示されます。</translation>
+    </message>
+</context>
+<context>
+    <name>ProviderFailure</name>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="16"/>
+        <source>Xenix could not reach the AI service. Check the network connection, then send again.</source>
+        <translation>Xenix が AI サービスに接続できません。ネットワークを確認してから、もう一度送信してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="19"/>
+        <source>The AI service did not accept the API key. Check the key in Settings &gt; AI.</source>
+        <translation>AI サービスが API キーを受け付けませんでした。「設定 &gt; AI」でキーを確認してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="22"/>
+        <source>The AI service account has run out of usage. Top it up or raise its limit with the provider, then send again.</source>
+        <translation>AI サービスのアカウントの利用枠を使い切りました。プロバイダーでチャージするか上限を引き上げてから、もう一度送信してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="26"/>
+        <source>The AI service refused the request. The API key may have been revoked or lack access to this model. Check it in Settings &gt; AI.</source>
+        <translation>AI サービスがリクエストを拒否しました。API キーが失効しているか、このモデルを使う権限がない可能性があります。「設定 &gt; AI」で確認してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="31"/>
+        <source>The AI service is busy with too many requests. Wait a minute, then send again.</source>
+        <translation>AI サービスにリクエストが集中しています。1 分ほど待ってから、もう一度送信してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="34"/>
+        <source>The AI service does not offer this model. Choose another model, or check Settings &gt; AI.</source>
+        <translation>AI サービスはこのモデルを提供していません。別のモデルを選ぶか、「設定 &gt; AI」を確認してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="37"/>
+        <source>This conversation has grown too long for the model. Start a new analysis to continue.</source>
+        <translation>この会話はモデルが扱える長さを超えました。新しい分析で続けてください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="40"/>
+        <source>The AI service took too long to answer. Send again in a moment.</source>
+        <translation>AI サービスの応答に時間がかかりすぎました。少し待ってから、もう一度送信してください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="41"/>
+        <source>The AI service is having trouble right now. Send again in a moment.</source>
+        <translation>AI サービスで問題が起きています。少し待ってから、もう一度送信してください。</translation>
     </message>
 </context>
 <context>
@@ -2930,37 +2983,35 @@ Trigger: %2</source>
         <translation>タスクの結果を待っています。解釈はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="242"/>
         <source>Output available; the Agent has not interpreted it yet.</source>
-        <translation>出力はありますが、エージェントはまだ結果を解釈していません。</translation>
+        <translation type="vanished">出力はありますが、エージェントはまだ結果を解釈していません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="244"/>
         <source>No Agent explanation was saved for this output.</source>
-        <translation>この出力に対するエージェントの説明は保存されていません。</translation>
+        <translation type="vanished">この出力に対するエージェントの説明は保存されていません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="246"/>
+        <location filename="../ui/result_detail_page.py" line="243"/>
         <source>Queued</source>
         <translation>順番待ち</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="247"/>
+        <location filename="../ui/result_detail_page.py" line="244"/>
         <source>Running</source>
         <translation>実行中</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="248"/>
+        <location filename="../ui/result_detail_page.py" line="245"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="249"/>
+        <location filename="../ui/result_detail_page.py" line="246"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="250"/>
+        <location filename="../ui/result_detail_page.py" line="247"/>
         <source>Cancelled</source>
         <translation>キャンセル済み</translation>
     </message>
@@ -3050,17 +3101,17 @@ Trigger: %2</source>
         <translation>過去の解釈と他の会話での解釈</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="332"/>
+        <location filename="../ui/result_detail_page.py" line="329"/>
         <source>File unavailable</source>
         <translation>ファイルを利用できません</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="333"/>
+        <location filename="../ui/result_detail_page.py" line="330"/>
         <source>Open original</source>
         <translation>元のファイルを開く</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="347"/>
+        <location filename="../ui/result_detail_page.py" line="344"/>
         <source>Source conversation unavailable</source>
         <translation>元の会話を開けません</translation>
     </message>
