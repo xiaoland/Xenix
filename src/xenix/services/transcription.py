@@ -1,33 +1,34 @@
-"""Speech-to-text protocol, custom vocabulary, and audio framing shared by both desktop editions.
+"""Realtime speech protocol, custom vocabulary, and loudness checks shared by both desktop editions.
 
-The wire format is the OpenAI-compatible Chat Completions request that Qwen3-ASR already accepts:
-a system message carries recognition context and one user message carries the audio.
+The wire format is the Realtime event stream that Qwen3-ASR already speaks: 16 kHz PCM goes up while the
+user talks, and every reply carries confirmed words plus a tentative tail that later replies may rewrite.
 """
 
 from __future__ import annotations
 
 import base64
-import io
-import json
 import math
 import re
 import sys
-import wave
 from array import array
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError as InvalidPayload, field_validator
-
-from ..exceptions import ValidationError
 
 SAMPLE_RATE = 16_000
 SAMPLE_WIDTH = 2
 BYTES_PER_SECOND = SAMPLE_RATE * SAMPLE_WIDTH
-# Qwen3-ASR accepts five minutes and 10 MB. Three minutes stays well inside both limits after Base64.
 MAX_SECONDS = 180
+AUDIO_CHUNK_BYTES = BYTES_PER_SECOND // 10
+# Recognizing minutes of speech in one piece repeats sentences.
+_SEGMENT_SECONDS = 30
+_SEGMENT_SEARCH_SECONDS = 10
+# Shorter pauses split a sentence at every comma. Longer ones delay the moment its words settle.
+_PAUSE_MS = 800
 
 VOCABULARY_FILE = "voice_vocabulary.json"
 MAX_TERMS = 500
@@ -39,10 +40,6 @@ _SILENCE_PEAK_RMS = 90.0
 _FRAME_SAMPLES = SAMPLE_RATE // 50
 
 
-class TranscriptionError(ValidationError):
-    """A recognition failure safe to show beside the retained recording."""
-
-
 class TranscriptionSettings(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
@@ -52,7 +49,12 @@ class TranscriptionSettings(BaseModel):
 
     @property
     def endpoint(self) -> str:
-        return f"{self.base_url.strip().rstrip('/').removesuffix('/v1')}/v1/chat/completions"
+        base = self.base_url.strip().rstrip("/")
+        parts = urlsplit(base)
+        if (parts.hostname or "").endswith(".aliyuncs.com"):
+            # Model Studio serves realtime models beside its OpenAI-compatible path, on the same host.
+            base = f"{parts.scheme}://{parts.netloc}/api-ws"
+        return realtime_url(base, self.model)
 
 
 class VoiceVocabulary(BaseModel):
@@ -119,24 +121,98 @@ def recognition_context(terms: Iterable[str], hints: Iterable[str]) -> str:
     return "\n".join(selected)
 
 
-def transcription_request(model: str, wav: bytes, context: str) -> dict[str, Any]:
-    """Omit language: naming one language degrades mixed Chinese and English speech."""
-    messages: list[dict[str, Any]] = []
-    if context:
-        messages.append({"role": "system", "content": [{"type": "text", "text": context}]})
-    audio = "data:audio/wav;base64," + base64.b64encode(wav).decode("ascii")
-    messages.append({"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio}}]})
-    return {"model": model, "messages": messages, "stream": False, "asr_options": {"enable_itn": True}}
+def realtime_url(base_url: str, model: str) -> str:
+    base = base_url.rstrip("/").removesuffix("/v1")
+    # http becomes ws and https becomes wss.
+    return f"ws{base.removeprefix('http')}/v1/realtime?model={quote(model, safe='')}"
 
 
-def transcript_from_response(data: bytes) -> str:
-    try:
-        content = json.loads(data)["choices"][0]["message"]["content"]
-    except (ValueError, LookupError, TypeError):
-        content = None
-    if not isinstance(content, str):
-        raise TranscriptionError("Speech recognition returned an invalid response.", error_code="invalid_response")
-    return content
+def session_update(context: str, *, live: bool) -> dict[str, Any]:
+    """Omit language: naming one language degrades mixed Chinese and English speech.
+
+    Live speech settles at each pause. A finished recording arrives faster than speech, and pause detection
+    then drops its ending, so the client marks where each segment ends.
+    """
+    return {
+        "type": "session.update",
+        "session": {
+            "modalities": ["text"],
+            "input_audio_format": "pcm",
+            "sample_rate": SAMPLE_RATE,
+            "input_audio_transcription": {"corpus": {"text": context}} if context else {},
+            "turn_detection": {
+                "type": "server_vad", "threshold": 0.0, "silence_duration_ms": _PAUSE_MS,
+            } if live else None,
+        },
+    }
+
+
+def audio_event(pcm: bytes) -> dict[str, Any]:
+    return {"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm).decode("ascii")}
+
+
+def recording_events(pcm: bytes) -> Iterator[dict[str, Any]]:
+    """Everything to send for a finished recording, cut into segments where it is quietest."""
+    while pcm:
+        end = _segment_end(pcm)
+        for start in range(0, end, AUDIO_CHUNK_BYTES):
+            yield audio_event(pcm[start:min(end, start + AUDIO_CHUNK_BYTES)])
+        yield {"type": "input_audio_buffer.commit"}
+        pcm = pcm[end:]
+    yield {"type": "session.finish"}
+
+
+def _segment_end(pcm: bytes) -> int:
+    longest = _SEGMENT_SECONDS * BYTES_PER_SECOND
+    if len(pcm) <= longest:
+        return len(pcm)
+    frame = BYTES_PER_SECOND // 10
+    starts = range(longest - _SEGMENT_SEARCH_SECONDS * BYTES_PER_SECOND, longest, frame)
+    return min(starts, key=lambda start: loudness(pcm[start:start + frame])) + frame // 2
+
+
+class Transcript:
+    """Text of one recording, assembled from recognition events."""
+
+    def __init__(self) -> None:
+        self._sentences: dict[str, tuple[str, str]] = {}
+        self._completed = 0
+
+    def update(self, event: dict[str, Any]) -> bool:
+        """Return whether the event changed the text."""
+        # Sentences the client marks itself arrive without an id, one after another.
+        key = str(event.get("item_id") or self._completed)
+        match event.get("type"):
+            case "conversation.item.input_audio_transcription.text":
+                sentence = str(event.get("text") or ""), str(event.get("stash") or "")
+            case "conversation.item.input_audio_transcription.completed":
+                sentence = str(event.get("transcript") or ""), ""
+                self._completed += 1
+            case _:
+                return False
+        self._sentences[key] = sentence
+        return True
+
+    @property
+    def confirmed(self) -> str:
+        *earlier, last = self._sentences.values() or [("", "")]
+        text = ""
+        for sentence in (*("".join(parts) for parts in earlier), last[0]):
+            text += joining_space(text, sentence) + sentence
+        return text
+
+    @property
+    def tentative(self) -> str:
+        """Every guess ends with a full stop until more speech arrives, which would flicker while speaking."""
+        *_, last = self._sentences.values() or [("", "")]
+        draft = last[1].rstrip("。. ")
+        return joining_space(self.confirmed, draft) + draft if not last[0] else draft
+
+
+def joining_space(before: str, text: str) -> str:
+    """Separate adjacent Latin words. Chinese and Japanese text joins without a space."""
+    latin = before[-1:].isascii() and (before[-1:].isalnum() or before[-1:] in ".,!?;:")
+    return " " if before and latin and text[:1].isascii() and text[:1].isalnum() else ""
 
 
 def clean_transcript(text: str, context: str, vocabulary: VoiceVocabulary) -> str:
@@ -149,16 +225,6 @@ def clean_transcript(text: str, context: str, vocabulary: VoiceVocabulary) -> st
 
 def _letters(text: str) -> str:
     return "".join(character for character in text.casefold() if character.isalnum())
-
-
-def wav_from_pcm(pcm: bytes) -> bytes:
-    stream = io.BytesIO()
-    with wave.open(stream, "wb") as output:
-        output.setnchannels(1)
-        output.setsampwidth(SAMPLE_WIDTH)
-        output.setframerate(SAMPLE_RATE)
-        output.writeframes(pcm)
-    return stream.getvalue()
 
 
 def _samples(pcm: bytes) -> array[int]:

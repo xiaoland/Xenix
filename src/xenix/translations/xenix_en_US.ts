@@ -321,26 +321,26 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="245"/>
-        <location filename="../ui/conversation/composer.py" line="246"/>
+        <location filename="../ui/conversation/composer.py" line="243"/>
+        <location filename="../ui/conversation/composer.py" line="244"/>
         <source>Message Xenix</source>
         <translation>Message Xenix</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="248"/>
+        <location filename="../ui/conversation/composer.py" line="246"/>
         <source>Add files…</source>
         <translation>Add files…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="249"/>
+        <location filename="../ui/conversation/composer.py" line="247"/>
         <location filename="../ui/workbench_inspector.py" line="171"/>
         <source>Select registered data</source>
         <translation>Select registered data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="143"/>
-        <location filename="../ui/conversation/composer.py" line="293"/>
-        <location filename="../ui/conversation/composer.py" line="534"/>
+        <location filename="../ui/conversation/composer.py" line="141"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
+        <location filename="../ui/conversation/composer.py" line="549"/>
         <source>Attach files</source>
         <translation>Attach files</translation>
     </message>
@@ -349,7 +349,7 @@
         <translation type="vanished">Select data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="250"/>
+        <location filename="../ui/conversation/composer.py" line="248"/>
         <source>Project for this analysis</source>
         <translation>Project for this analysis</translation>
     </message>
@@ -359,75 +359,75 @@
         <translation>Model for the next turn</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="252"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <source>Continue</source>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="251"/>
+        <location filename="../ui/conversation/composer.py" line="252"/>
         <location filename="../ui/conversation/composer.py" line="254"/>
-        <location filename="../ui/conversation/composer.py" line="256"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
+        <location filename="../ui/conversation/composer.py" line="253"/>
         <location filename="../ui/conversation/composer.py" line="255"/>
-        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Steer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="259"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Drop files to attach</source>
         <translation>Drop files to attach</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="259"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Release here to add them to the next message</source>
         <translation>Release here to add them to the next message</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="270"/>
+        <location filename="../ui/conversation/composer.py" line="268"/>
         <source>No project</source>
         <translation>No project</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="293"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
         <source>Attachments</source>
         <translation>Attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="328"/>
+        <location filename="../ui/conversation/composer.py" line="326"/>
         <source>Voice input</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="330"/>
+        <location filename="../ui/conversation/composer.py" line="328"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>Speak instead of typing. Press {shortcut}, or hold it while you talk.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="380"/>
+        <location filename="../ui/conversation/composer.py" line="395"/>
         <source>Add to voice dictionary</source>
         <translation>Add to voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="430"/>
+        <location filename="../ui/conversation/composer.py" line="445"/>
         <source>Send</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="430"/>
+        <location filename="../ui/conversation/composer.py" line="445"/>
         <source>Queue message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="438"/>
+        <location filename="../ui/conversation/composer.py" line="453"/>
         <source>Preparing attachments</source>
         <translation>Preparing attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="536"/>
+        <location filename="../ui/conversation/composer.py" line="551"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>Data files (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -581,37 +581,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="110"/>
+        <location filename="../consumer_gateway.py" line="109"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>Sign in from Account to use Xenix AI.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="111"/>
+        <location filename="../consumer_gateway.py" line="110"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>Not enough credits. Open Account to check your balance or buy credits.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="114"/>
+        <location filename="../consumer_gateway.py" line="113"/>
         <source>Check your connection and try again.</source>
         <translation>Check your connection and try again.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="115"/>
+        <location filename="../consumer_gateway.py" line="114"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>Too many requests. Try again shortly.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="115"/>
         <source>The request is too large. Try less content.</source>
         <translation>The request is too large. Try less content.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="117"/>
+        <location filename="../consumer_gateway.py" line="116"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI was interrupted. Check Usage in Account before trying again.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="120"/>
+        <location filename="../consumer_gateway.py" line="119"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>Xenix AI is unavailable. Try again later.</translation>
     </message>
@@ -1519,7 +1519,7 @@
 <context>
     <name>ConversationVoice</name>
     <message>
-        <location filename="../ui/conversation_voice.py" line="175"/>
+        <location filename="../ui/conversation_voice.py" line="227"/>
         <source>“{term}” was added to your voice dictionary.</source>
         <translation>“{term}” was added to your voice dictionary.</translation>
     </message>
@@ -3201,7 +3201,7 @@ Trigger: %2</translation>
         <translation type="vanished">New analysis</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="549"/>
+        <location filename="../ui/main_window.py" line="550"/>
         <source>Find analyses</source>
         <translation>Find analyses</translation>
     </message>
@@ -3214,7 +3214,7 @@ Trigger: %2</translation>
         <translation type="vanished">Xenix Native</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="546"/>
+        <location filename="../ui/main_window.py" line="547"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
@@ -3223,22 +3223,22 @@ Trigger: %2</translation>
         <translation type="vanished">Account</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="550"/>
+        <location filename="../ui/main_window.py" line="551"/>
         <source>Data and results</source>
         <translation>Data and results</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="551"/>
+        <location filename="../ui/main_window.py" line="552"/>
         <source>Resize sidebar</source>
         <translation>Resize sidebar</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="553"/>
+        <location filename="../ui/main_window.py" line="554"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="555"/>
+        <location filename="../ui/main_window.py" line="556"/>
         <source>Knowledge</source>
         <translation>Knowledge</translation>
     </message>
@@ -3370,8 +3370,8 @@ Trigger: %2</translation>
         <location filename="../ui/history/panel.py" line="483"/>
         <location filename="../ui/history/panel.py" line="676"/>
         <location filename="../ui/history/panel.py" line="705"/>
-        <location filename="../ui/main_window.py" line="379"/>
-        <location filename="../ui/main_window.py" line="472"/>
+        <location filename="../ui/main_window.py" line="380"/>
+        <location filename="../ui/main_window.py" line="473"/>
         <source>Untitled conversation</source>
         <translation>Untitled conversation</translation>
     </message>
@@ -3402,7 +3402,7 @@ Trigger: %2</translation>
         <translation type="vanished">Recent conversations</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="377"/>
+        <location filename="../ui/main_window.py" line="378"/>
         <source>Back to project %1</source>
         <translation>Back to project %1</translation>
     </message>
@@ -3612,39 +3612,45 @@ Trigger: %2</translation>
 <context>
     <name>ProviderTranscriber</name>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="56"/>
         <source>Choose a speech recognition model in Settings.</source>
-        <translation>Choose a speech recognition model in Settings.</translation>
+        <translation type="vanished">Choose a speech recognition model in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="82"/>
         <source>Speech recognition returned an unexpected response. Check the model in Settings.</source>
-        <translation>Speech recognition returned an unexpected response. Check the model in Settings.</translation>
+        <translation type="vanished">Speech recognition returned an unexpected response. Check the model in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="91"/>
+        <location filename="../ui/voice/transcribers.py" line="62"/>
         <source>Couldn&apos;t reach speech recognition. Check your connection and try again.</source>
         <translation>Couldn&apos;t reach speech recognition. Check your connection and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="93"/>
+        <location filename="../ui/voice/transcribers.py" line="64"/>
         <source>Speech recognition rejected the API key. Check it in Settings.</source>
         <translation>Speech recognition rejected the API key. Check it in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="95"/>
-        <source>The speech recognition model wasn&apos;t found. Check it in Settings.</source>
-        <translation>The speech recognition model wasn&apos;t found. Check it in Settings.</translation>
+        <location filename="../ui/voice/transcribers.py" line="66"/>
+        <source>The realtime speech model wasn&apos;t found. Check it in Settings.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="97"/>
+        <location filename="../ui/voice/transcribers.py" line="69"/>
+        <source>Speech recognition failed. Try again, or check the speech model in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The speech recognition model wasn&apos;t found. Check it in Settings.</source>
+        <translation type="vanished">The speech recognition model wasn&apos;t found. Check it in Settings.</translation>
+    </message>
+    <message>
+        <location filename="../ui/voice/transcribers.py" line="68"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>Too many requests. Try again shortly.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="98"/>
         <source>Speech recognition failed (HTTP {status}). Try again.</source>
-        <translation>Speech recognition failed (HTTP {status}). Try again.</translation>
+        <translation type="vanished">Speech recognition failed (HTTP {status}). Try again.</translation>
     </message>
 </context>
 <context>
@@ -5445,37 +5451,37 @@ Text vectors: %2</translation>
 <context>
     <name>VoiceBar</name>
     <message>
-        <location filename="../ui/voice/bar.py" line="142"/>
+        <location filename="../ui/voice/bar.py" line="151"/>
         <source>Turning on the microphone…</source>
         <translation>Turning on the microphone…</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="143"/>
+        <location filename="../ui/voice/bar.py" line="152"/>
         <source>Turning speech into text…</source>
         <translation>Turning speech into text…</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="150"/>
+        <location filename="../ui/voice/bar.py" line="160"/>
         <source>Done</source>
         <translation>Done</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="150"/>
+        <location filename="../ui/voice/bar.py" line="160"/>
         <source>Try again</source>
         <translation>Try again</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="150"/>
+        <location filename="../ui/voice/bar.py" line="160"/>
         <source>Record again</source>
         <translation>Record again</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="152"/>
+        <location filename="../ui/voice/bar.py" line="162"/>
         <source>Discard this recording (Esc)</source>
         <translation>Discard this recording (Esc)</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="164"/>
+        <location filename="../ui/voice/bar.py" line="174"/>
         <source>{seconds} s left</source>
         <translation>{seconds} s left</translation>
     </message>
@@ -5483,12 +5489,12 @@ Text vectors: %2</translation>
 <context>
     <name>VoiceSession</name>
     <message>
-        <location filename="../ui/voice/session.py" line="83"/>
+        <location filename="../ui/voice/session.py" line="91"/>
         <source>Xenix can&apos;t use the microphone. Allow it in System Settings, then try again.</source>
         <translation>Xenix can&apos;t use the microphone. Allow it in System Settings, then try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="91"/>
+        <location filename="../ui/voice/session.py" line="100"/>
         <source>No microphone was found. Connect one and try again.</source>
         <translation>No microphone was found. Connect one and try again.</translation>
     </message>
@@ -5497,22 +5503,22 @@ Text vectors: %2</translation>
         <translation type="vanished">The microphone is muted or blocked. Check its settings, then try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="101"/>
+        <location filename="../ui/voice/session.py" line="111"/>
         <source>No sound came from the microphone. Check it, or choose another in Settings.</source>
         <translation>No sound came from the microphone. Check it, or choose another in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="175"/>
+        <location filename="../ui/voice/session.py" line="208"/>
         <source>Speech recognition took too long. Try again.</source>
         <translation>Speech recognition took too long. Try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="181"/>
+        <location filename="../ui/voice/session.py" line="215"/>
         <source>Speech recognition is no longer available. Try again after signing in.</source>
         <translation>Speech recognition is no longer available. Try again after signing in.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="185"/>
+        <location filename="../ui/voice/session.py" line="218"/>
         <source>Nothing was heard. Move closer to the microphone and try again.</source>
         <translation>Nothing was heard. Move closer to the microphone and try again.</translation>
     </message>
@@ -5520,48 +5526,57 @@ Text vectors: %2</translation>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="145"/>
+        <source>Voice input can&apos;t show words as you speak with {model}. Use a realtime model it supports, such as qwen3-asr-flash-realtime.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default ({name})</source>
         <translation>System default ({name})</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default</source>
         <translation>System default</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="116"/>
+        <location filename="../ui/settings/voice.py" line="177"/>
         <source>{name} (not connected)</source>
         <translation>{name} (not connected)</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="159"/>
+        <location filename="../ui/settings/voice.py" line="221"/>
         <source>Automatic</source>
         <translation>Automatic</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="164"/>
+        <location filename="../ui/settings/voice.py" line="226"/>
         <source>Microphone</source>
         <translation>Microphone</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="166"/>
+        <location filename="../ui/settings/voice.py" line="228"/>
         <source>Speech recognition model</source>
         <translation>Speech recognition model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="168"/>
-        <source>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</source>
-        <translation>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</translation>
+        <location filename="../ui/settings/voice.py" line="141"/>
+        <source>Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="170"/>
-        <location filename="../ui/settings/voice.py" line="176"/>
+        <source>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</source>
+        <translation type="vanished">Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="229"/>
+        <location filename="../ui/settings/voice.py" line="235"/>
         <source>Voice dictionary</source>
         <translation>Voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="172"/>
+        <location filename="../ui/settings/voice.py" line="231"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</translation>
     </message>
@@ -5583,13 +5598,13 @@ Text vectors: %2</translation>
         <translation type="vanished">Audit</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="556"/>
+        <location filename="../ui/main_window.py" line="557"/>
         <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Tasks</source>
         <translation>Tasks</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="557"/>
+        <location filename="../ui/main_window.py" line="558"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <location filename="../ui/workbench_inspector.py" line="173"/>
         <source>Background tasks</source>

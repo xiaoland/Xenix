@@ -180,25 +180,6 @@ class FunctionCall1(BaseModel):
     arguments: str | None = None
 
 
-class Message1(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    role: Literal['assistant']
-    content: str
-
-
-class Choice2(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    index: Literal[0]
-    finish_reason: Literal[
-        'stop', 'length', 'tool_calls', 'content_filter', 'function_call'
-    ]
-    message: Message1
-
-
 type RequestId = Annotated[
     str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
 ]
@@ -482,18 +463,6 @@ class ChatChunk(BaseModel):
     model: Literal['chat']
     choices: Annotated[list[Choice1], Field(max_length=1)]
     usage: ModelUsage | None = None
-
-
-class TranscriptionResponse(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    id: Annotated[str, Field(min_length=1)]
-    object: Literal['chat.completion']
-    created: Units
-    model: Literal['transcription']
-    choices: Annotated[list[Choice2], Field(max_length=1, min_length=1)]
-    usage: ModelUsage
 
 
 class WalletEntry(BaseModel):

@@ -8,7 +8,7 @@
 | --- | --- |
 | `GET /v1/me` | 已登录账号的最小摘要及托管能力，包括对话可用性、嵌入维数与不透明兼容标识。只有向量语义或维数兼容时该标识才可复用。 |
 | `POST /v1/chat/completions` | Bearer 会话。固定协议别名 `chat`，兼容消息、工具调用与流式输出。启用流时使用 SSE，`[DONE]` 只在账务已终结的成功路径发送。 |
-| `POST /v1/chat/completions`，`model` 为 `transcription` | 语音转写，契约见 [语音转写](#语音转写)。网关尚未实现。 |
+| `GET /v1/realtime?model=transcription`，升级为 WebSocket | 边说边出字的语音转写，契约见 [语音转写](#语音转写)。网关尚未实现。 |
 | `POST /v1/embeddings` | Bearer 会话。固定协议别名 `embedding`，请求传待嵌入文本，返回与公布的嵌入兼容标识和维数一致的向量。 |
 | `GET /v1/ai/requests/{requestId}` | 同一账号查询预占、已结算或释放状态，已结算返回实际扣减。请求标识未知时返回 404，查询不返回模型内容。 |
 
@@ -18,14 +18,18 @@
 
 ## 语音转写
 
-客户端已按此契约实现，网关待落地。请求与响应的形状由 `backend/contract/index.ts` 的 `transcriptionRequest` 和 `transcriptionResponse` 定义，直接采用 Qwen3-ASR 的 Chat Completions 形状，网关替换模型名后即可转发。
+客户端已按此契约实现，网关待落地。事件形状由 `backend/contract/index.ts` 的 `transcriptionClientEvent` 和 `transcriptionServerEvent` 定义，直接采用 Qwen3-ASR 的 Realtime 事件，网关替换模型名后即可双向转发。
 
-- `GET /v1/me` 返回 `transcription: true` 后，桌面才显示语音输入并发送请求。字段缺失等同于不可用，旧后端无需改动。
-- 用户消息只含一段 `input_audio`，内容为 Base64 编码的 16 kHz 单声道 16 位 WAV。桌面单次最多录 180 秒，编码后约 7.7 MB，网关的请求体上限需要为这条路由单独放宽。
-- 可选的系统消息是识别上下文，每行一个词，用户词典在前，其后是附件、项目、数据集和列的名称。它只用来提高专有名词的识别率，不作为指令。
-- 桌面不传 `language`，因为指定单一语言会损害中英混说。没有检测到人声的录音不会发送。
-- 非流式返回，识别文本在 `choices[0].message.content`，用量沿用 `usage`。上游另按音频秒数计量，计费口径待产品确认。
-- 每次发送使用新的 `X-Request-ID`。失败后录音只留在桌面内存中，由用户决定是否重试。录音和识别上下文适用下文的隐私约束，网关不得持久化。
+- `GET /v1/me` 返回 `transcription: true` 后，桌面才显示语音输入并建立连接。字段缺失等同于不可用，旧后端无需改动。
+- 握手携带 Bearer 会话和新的 `X-Request-ID`。服务端先发 `session.created`，桌面回 `session.update`，收到 `session.updated` 后开始传音频。
+- 音频为 16 kHz 单声道 16 位 PCM，每 100 毫秒一个 `input_audio_buffer.append`，单次最多 180 秒。
+- `.text` 事件的 `text` 已经确定，`stash` 是还会改写的草稿。`.completed` 给出这句话的最终文本。桌面把两部分都写进输入框，草稿用灰色显示。
+- 边说边传时用 `server_vad`，停顿 800 毫秒算一句。说话中途断线时录音继续，说完后用新连接补传整段，此时 `turn_detection` 为 `null`，桌面在安静处把录音切成不超过 30 秒的段，每段发一次 `input_audio_buffer.commit`，等到这段的 `.completed` 再传下一段。补传快于说话速度，由服务端断句会丢掉结尾，几分钟的录音不分段则会重复句子。
+- 桌面发送 `session.finish` 后等待 `session.finished` 再断开。用户放弃录音时直接断开。
+- `corpus.text` 是识别上下文，每行一个词，用户词典在前，其后是附件、项目、数据集和列的名称。它只用来提高专有名词的识别率，不作为指令。
+- 桌面不传 `language`，因为指定单一语言会损害中英混说。
+- 握手失败用 HTTP 状态码表示，连接后的失败用 `error` 事件和稳定错误代码表示。上游按音频秒数计量，计费口径待产品确认，补传会让同一段录音计量两次。
+- 录音只留在桌面内存中，识别成功或用户放弃后丢弃。录音和识别上下文适用下文的隐私约束，网关不得持久化。
 
 ## 响应完成与中断
 

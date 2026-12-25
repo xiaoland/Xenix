@@ -282,24 +282,24 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="245"/>
-        <location filename="../ui/conversation/composer.py" line="246"/>
+        <location filename="../ui/conversation/composer.py" line="243"/>
+        <location filename="../ui/conversation/composer.py" line="244"/>
         <source>Message Xenix</source>
         <translation>傳送訊息給擇析</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="248"/>
+        <location filename="../ui/conversation/composer.py" line="246"/>
         <source>Add files…</source>
         <translation>新增檔案…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="249"/>
+        <location filename="../ui/conversation/composer.py" line="247"/>
         <location filename="../ui/workbench_inspector.py" line="171"/>
         <source>Select registered data</source>
         <translation>選取現有資料</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="250"/>
+        <location filename="../ui/conversation/composer.py" line="248"/>
         <source>Project for this analysis</source>
         <translation>這項分析所屬的專案</translation>
     </message>
@@ -309,82 +309,82 @@
         <translation>下一輪使用的模型</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="252"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <source>Continue</source>
         <translation>繼續</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="251"/>
+        <location filename="../ui/conversation/composer.py" line="252"/>
         <location filename="../ui/conversation/composer.py" line="254"/>
-        <location filename="../ui/conversation/composer.py" line="256"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
+        <location filename="../ui/conversation/composer.py" line="253"/>
         <location filename="../ui/conversation/composer.py" line="255"/>
-        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Steer</source>
         <translation>插話</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="259"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Drop files to attach</source>
         <translation>拖放檔案以新增附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="259"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Release here to add them to the next message</source>
         <translation>在這裡放開滑鼠，將檔案附加到下一則訊息</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="270"/>
+        <location filename="../ui/conversation/composer.py" line="268"/>
         <source>No project</source>
         <translation>無專案</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="293"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="143"/>
-        <location filename="../ui/conversation/composer.py" line="293"/>
-        <location filename="../ui/conversation/composer.py" line="534"/>
+        <location filename="../ui/conversation/composer.py" line="141"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
+        <location filename="../ui/conversation/composer.py" line="549"/>
         <source>Attach files</source>
         <translation>附加檔案</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="328"/>
+        <location filename="../ui/conversation/composer.py" line="326"/>
         <source>Voice input</source>
         <translation>語音輸入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="330"/>
+        <location filename="../ui/conversation/composer.py" line="328"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>不用打字，直接說。按一下 {shortcut} 開始，或按住說話</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="380"/>
+        <location filename="../ui/conversation/composer.py" line="395"/>
         <source>Add to voice dictionary</source>
         <translation>加入語音詞典</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="430"/>
+        <location filename="../ui/conversation/composer.py" line="445"/>
         <source>Queue message</source>
         <translation>加入佇列</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="430"/>
+        <location filename="../ui/conversation/composer.py" line="445"/>
         <source>Send</source>
         <translation>傳送</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="438"/>
+        <location filename="../ui/conversation/composer.py" line="453"/>
         <source>Preparing attachments</source>
         <translation>正在準備附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="536"/>
+        <location filename="../ui/conversation/composer.py" line="551"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>資料檔 (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -537,37 +537,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="110"/>
+        <location filename="../consumer_gateway.py" line="109"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>請先到「帳號」登入，再使用 Xenix AI。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="111"/>
+        <location filename="../consumer_gateway.py" line="110"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>點數不足，請到「帳號」查看餘額或購買點數。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="114"/>
+        <location filename="../consumer_gateway.py" line="113"/>
         <source>Check your connection and try again.</source>
         <translation>請檢查網路連線後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="115"/>
+        <location filename="../consumer_gateway.py" line="114"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>要求過於頻繁，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="115"/>
         <source>The request is too large. Try less content.</source>
         <translation>要求的內容過多，請減少內容後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="117"/>
+        <location filename="../consumer_gateway.py" line="116"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI 回應中斷，請先到「帳號」查看「用量」，再決定是否重試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="120"/>
+        <location filename="../consumer_gateway.py" line="119"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>暫時無法使用 Xenix AI，請稍後再試。</translation>
     </message>
@@ -1215,7 +1215,7 @@
 <context>
     <name>ConversationVoice</name>
     <message>
-        <location filename="../ui/conversation_voice.py" line="175"/>
+        <location filename="../ui/conversation_voice.py" line="227"/>
         <source>“{term}” was added to your voice dictionary.</source>
         <translation>已將「{term}」加入語音詞典。</translation>
     </message>
@@ -2245,8 +2245,8 @@ Trigger: %2</source>
         <location filename="../ui/history/panel.py" line="483"/>
         <location filename="../ui/history/panel.py" line="676"/>
         <location filename="../ui/history/panel.py" line="705"/>
-        <location filename="../ui/main_window.py" line="379"/>
-        <location filename="../ui/main_window.py" line="472"/>
+        <location filename="../ui/main_window.py" line="380"/>
+        <location filename="../ui/main_window.py" line="473"/>
         <source>Untitled conversation</source>
         <translation>未命名的對話</translation>
     </message>
@@ -2329,12 +2329,12 @@ Trigger: %2</source>
         <translation>正在產生對話標題…</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="377"/>
+        <location filename="../ui/main_window.py" line="378"/>
         <source>Back to project %1</source>
         <translation>返回專案 %1</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="546"/>
+        <location filename="../ui/main_window.py" line="547"/>
         <source>Xenix</source>
         <translation>擇析</translation>
     </message>
@@ -2347,27 +2347,27 @@ Trigger: %2</source>
         <translation type="vanished">Xenix 原生版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="549"/>
+        <location filename="../ui/main_window.py" line="550"/>
         <source>Find analyses</source>
         <translation>尋找分析</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="550"/>
+        <location filename="../ui/main_window.py" line="551"/>
         <source>Data and results</source>
         <translation>資料與成果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="551"/>
+        <location filename="../ui/main_window.py" line="552"/>
         <source>Resize sidebar</source>
         <translation>調整側邊欄寬度</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="553"/>
+        <location filename="../ui/main_window.py" line="554"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="555"/>
+        <location filename="../ui/main_window.py" line="556"/>
         <source>Knowledge</source>
         <translation>知識庫</translation>
     </message>
@@ -2586,39 +2586,45 @@ Trigger: %2</source>
 <context>
     <name>ProviderTranscriber</name>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="56"/>
         <source>Choose a speech recognition model in Settings.</source>
-        <translation>請在設定中選擇語音辨識模型。</translation>
+        <translation type="vanished">請在設定中選擇語音辨識模型。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="82"/>
         <source>Speech recognition returned an unexpected response. Check the model in Settings.</source>
-        <translation>語音辨識傳回了無法讀取的結果。請在設定中檢查模型。</translation>
+        <translation type="vanished">語音辨識傳回了無法讀取的結果。請在設定中檢查模型。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="91"/>
+        <location filename="../ui/voice/transcribers.py" line="62"/>
         <source>Couldn&apos;t reach speech recognition. Check your connection and try again.</source>
         <translation>連不上語音辨識服務。請檢查網路後重試。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="93"/>
+        <location filename="../ui/voice/transcribers.py" line="64"/>
         <source>Speech recognition rejected the API key. Check it in Settings.</source>
         <translation>語音辨識服務不接受目前的 API 金鑰。請在設定中檢查。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="95"/>
-        <source>The speech recognition model wasn&apos;t found. Check it in Settings.</source>
-        <translation>找不到語音辨識模型。請在設定中檢查。</translation>
+        <location filename="../ui/voice/transcribers.py" line="66"/>
+        <source>The realtime speech model wasn&apos;t found. Check it in Settings.</source>
+        <translation>找不到即時語音辨識模型。請在設定中檢查。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="97"/>
+        <location filename="../ui/voice/transcribers.py" line="69"/>
+        <source>Speech recognition failed. Try again, or check the speech model in Settings.</source>
+        <translation>語音辨識沒有成功。請重試，或在設定中檢查語音辨識模型。</translation>
+    </message>
+    <message>
+        <source>The speech recognition model wasn&apos;t found. Check it in Settings.</source>
+        <translation type="vanished">找不到語音辨識模型。請在設定中檢查。</translation>
+    </message>
+    <message>
+        <location filename="../ui/voice/transcribers.py" line="68"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>請求太頻繁，請稍後重試。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="98"/>
         <source>Speech recognition failed (HTTP {status}). Try again.</source>
-        <translation>語音辨識失敗（HTTP {status}）。請重試。</translation>
+        <translation type="vanished">語音辨識失敗（HTTP {status}）。請重試。</translation>
     </message>
 </context>
 <context>
@@ -4120,37 +4126,37 @@ Text vectors: %2</source>
 <context>
     <name>VoiceBar</name>
     <message>
-        <location filename="../ui/voice/bar.py" line="142"/>
+        <location filename="../ui/voice/bar.py" line="151"/>
         <source>Turning on the microphone…</source>
         <translation>正在開啟麥克風…</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="143"/>
+        <location filename="../ui/voice/bar.py" line="152"/>
         <source>Turning speech into text…</source>
         <translation>正在轉成文字…</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="150"/>
+        <location filename="../ui/voice/bar.py" line="160"/>
         <source>Done</source>
         <translation>說完了</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="150"/>
+        <location filename="../ui/voice/bar.py" line="160"/>
         <source>Try again</source>
         <translation>重試</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="150"/>
+        <location filename="../ui/voice/bar.py" line="160"/>
         <source>Record again</source>
         <translation>重新錄音</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="152"/>
+        <location filename="../ui/voice/bar.py" line="162"/>
         <source>Discard this recording (Esc)</source>
         <translation>放棄這段錄音（Esc）</translation>
     </message>
     <message>
-        <location filename="../ui/voice/bar.py" line="164"/>
+        <location filename="../ui/voice/bar.py" line="174"/>
         <source>{seconds} s left</source>
         <translation>還剩 {seconds} 秒</translation>
     </message>
@@ -4158,12 +4164,12 @@ Text vectors: %2</source>
 <context>
     <name>VoiceSession</name>
     <message>
-        <location filename="../ui/voice/session.py" line="83"/>
+        <location filename="../ui/voice/session.py" line="91"/>
         <source>Xenix can&apos;t use the microphone. Allow it in System Settings, then try again.</source>
         <translation>Xenix 無法使用麥克風。請在系統設定中允許後重試。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="91"/>
+        <location filename="../ui/voice/session.py" line="100"/>
         <source>No microphone was found. Connect one and try again.</source>
         <translation>找不到麥克風。請接上麥克風後重試。</translation>
     </message>
@@ -4172,22 +4178,22 @@ Text vectors: %2</source>
         <translation type="vanished">麥克風被靜音或停用了。請檢查麥克風設定後重試。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="101"/>
+        <location filename="../ui/voice/session.py" line="111"/>
         <source>No sound came from the microphone. Check it, or choose another in Settings.</source>
         <translation>麥克風沒有聲音。請檢查麥克風，或在設定中換一個。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="175"/>
+        <location filename="../ui/voice/session.py" line="208"/>
         <source>Speech recognition took too long. Try again.</source>
         <translation>語音辨識等待太久。請重試。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="181"/>
+        <location filename="../ui/voice/session.py" line="215"/>
         <source>Speech recognition is no longer available. Try again after signing in.</source>
         <translation>語音辨識暫時無法使用。請登入後重試。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/session.py" line="185"/>
+        <location filename="../ui/voice/session.py" line="218"/>
         <source>Nothing was heard. Move closer to the microphone and try again.</source>
         <translation>沒有聽到聲音。請靠近麥克風再說一次。</translation>
     </message>
@@ -4195,48 +4201,57 @@ Text vectors: %2</source>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="145"/>
+        <source>Voice input can&apos;t show words as you speak with {model}. Use a realtime model it supports, such as qwen3-asr-flash-realtime.</source>
+        <translation>語音輸入使用 {model} 時無法邊說邊出字。請換成支援的即時語音模型，例如 qwen3-asr-flash-realtime。</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default ({name})</source>
         <translation>跟隨系統（{name}）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default</source>
         <translation>跟隨系統</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="116"/>
+        <location filename="../ui/settings/voice.py" line="177"/>
         <source>{name} (not connected)</source>
         <translation>{name}（未連接）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="159"/>
+        <location filename="../ui/settings/voice.py" line="221"/>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="164"/>
+        <location filename="../ui/settings/voice.py" line="226"/>
         <source>Microphone</source>
         <translation>麥克風</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="166"/>
+        <location filename="../ui/settings/voice.py" line="228"/>
         <source>Speech recognition model</source>
         <translation>語音辨識模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="168"/>
-        <source>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</source>
-        <translation>要使用語音輸入，請先在「AI」頁的供應商中加入語音模型，例如 qwen3-asr-flash。</translation>
+        <location filename="../ui/settings/voice.py" line="141"/>
+        <source>Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input.</source>
+        <translation>要使用語音輸入，請先在「AI」頁的提供商中加入語音模型，例如 qwen3-asr-flash-realtime。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="170"/>
-        <location filename="../ui/settings/voice.py" line="176"/>
+        <source>Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</source>
+        <translation type="vanished">要使用語音輸入，請先在「AI」頁的供應商中加入語音模型，例如 qwen3-asr-flash。</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="229"/>
+        <location filename="../ui/settings/voice.py" line="235"/>
         <source>Voice dictionary</source>
         <translation>語音詞典</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="172"/>
+        <location filename="../ui/settings/voice.py" line="231"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>把人名、縮寫和專業詞彙按你想要的寫法填在這裡，每行一個。這些詞會和對話中的檔案名稱、專案名稱、欄位名稱一起隨錄音傳送，讓辨識更準確。</translation>
     </message>
@@ -4244,13 +4259,13 @@ Text vectors: %2</source>
 <context>
     <name>WorkbenchInspector</name>
     <message>
-        <location filename="../ui/main_window.py" line="556"/>
+        <location filename="../ui/main_window.py" line="557"/>
         <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Tasks</source>
         <translation>背景工作</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="557"/>
+        <location filename="../ui/main_window.py" line="558"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <location filename="../ui/workbench_inspector.py" line="173"/>
         <source>Background tasks</source>
