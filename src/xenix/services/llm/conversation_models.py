@@ -18,7 +18,13 @@ from sqlmodel import Field, SQLModel
 
 from ...exceptions import NotFoundError, ValidationError
 from ...observability import LLMUsageAggregate
-from ..storage.models import ConversationMessageKind, ConversationMessageRow, ConversationThreadRow, ConversationToolResultStatus
+from ..storage.models import (
+    ConversationCompactionRow,
+    ConversationMessageKind,
+    ConversationMessageRow,
+    ConversationThreadRow,
+    ConversationToolResultStatus,
+)
 from .messages import (
     CanonicalMessageBlock,
     DatasetBlock,
@@ -105,6 +111,8 @@ class AppendUserMessageInput(SQLModel):
 class ConversationSnapshot(SQLModel):
     thread: ConversationThreadRow
     messages: list[ConversationMessageRow] = Field(default_factory=list)
+    # Oldest first. They change what providers receive, never what the user reads.
+    compactions: list[ConversationCompactionRow] = Field(default_factory=list)
 
     def successful_tool_arguments(self, tool_id: str) -> Iterator[dict[str, Any]]:
         """按调用身份匹配成功结果。即使结果分页，原调用仍保留已通过校验的参数。"""
@@ -150,12 +158,14 @@ class PendingSampling:
 
 @dataclass(frozen=True)
 class ConversationLiveEvent:
-    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress", "text_preview"]
+    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress", "text_preview", "compacted"]
     pending_message_id: int
     retry: LLMRetryEvent | None = None
     staged_call_id: int | None = None
     text: str = ""
     document: bool = False
+    compaction_id: int | None = None
+    sequence_index: int = 0
 
 
 class ThreadPausedError(ValidationError):

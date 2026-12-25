@@ -25,6 +25,7 @@ _TOOL_ICON_NAMES: dict[str, str] = {
     "sliders": "ph.sliders-horizontal",
     "prediction": "ph.trend-up",
     "connection": "ph.link",
+    "history": "ph.clock-counter-clockwise",
     "tool": "ph.wrench",
 }
 

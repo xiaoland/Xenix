@@ -15,6 +15,7 @@ from ..storage.models import (
     ConversationMessageRow,
     ConversationToolResultStatus,
 )
+from .compaction import compacted_history
 from .conversation_models import ConversationSnapshot, _PendingExchange, _utc_now
 from .messages import AssistantOutputItem, blocks_from_payload
 from .providers import ProviderMessage
@@ -125,7 +126,13 @@ def build_provider_messages(
         # They are derived from finalized Messages only and never mutate
         # the canonical conversation or introduce a Harness dependency.
         rows.extend(context_messages_provider(snapshot))
-    messages = deque(row for row in snapshot.messages if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING)
+    history = compacted_history(
+        [row for row in snapshot.messages if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING],
+        snapshot.compactions,
+    )
+    if history.summary is not None:
+        rows.append(history.summary)
+    messages = deque(history.rows)
     calls_by_id = {row.id: row for row in messages if row.kind is ConversationMessageKind.TOOL_CALL}
     while messages:
         row = messages.popleft()

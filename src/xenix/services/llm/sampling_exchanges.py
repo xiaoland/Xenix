@@ -293,10 +293,7 @@ class SamplingExchanges:
                         thread.updated_at = _utc_now()
                         session.add(thread)
                         session.commit()
-                        snapshot = ConversationSnapshot(
-                            thread=thread,
-                            messages=self._runtime.repository.list_messages(session, exchange.thread_id),
-                        )
+                        snapshot = self._runtime.read_snapshot(session, exchange.thread_id)
                     self._pending.pop(pending_message_id, None)
                     return snapshot
         except Exception:

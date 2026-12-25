@@ -48,6 +48,7 @@ The desktop opens to the new-analysis page; while there are no analyses yet, tha
 - An analysis that is still answering or has queued messages shows a working mark, which outranks both.
 - A failed reply caused by a common provider condition (key rejected or revoked, usage exhausted, rate limit, missing model, unreachable or failing service, conversation too long) is explained in plain words with the next step; the raw provider text goes only to the log.
 - An output without an Agent explanation shows no explanation section rather than a note about its absence.
+- A long analysis keeps going in both editions: Xenix has the conversation's own model summarise the older part and sends that summary with the recent turns, while the timeline keeps every message and marks the point with one quiet line.
 
 1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the

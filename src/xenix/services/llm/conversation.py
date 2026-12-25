@@ -13,20 +13,33 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Generator, Iterator
+from typing import Any
 
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
 
 from ...exceptions import NotFoundError, ValidationError
 from ...observability import (
+    LLMTokenUsage,
     LLMUsageObservability,
+    LLMUsageObservation,
     NullLLMUsageObservability,
 )
 from ..storage.models import (
+    ConversationCompactionRow,
+    ConversationMessageKind,
     ConversationThreadRow,
     default_agent_thread_system_prompt,
 )
 from ..storage.repositories import ProjectRepository
+from . import openai_codec
+from .compaction import (
+    CompactionPolicy,
+    bounded_summary,
+    estimate_request_tokens,
+    is_context_length_error,
+    plan_compaction,
+)
 from .conversation_messages import build_provider_messages
 from .conversation_models import (
     AppendUserMessageInput,
@@ -49,9 +62,11 @@ from .providers import (
     ProviderResponse,
     ProviderStreamEvent,
 )
+from .messages import AssistantOutputItem
 from .sampling_exchanges import SamplingExchanges
 from .service import LLMModelOption, LLMService
 from .tool_protocol import (
+    AgentToolSpec,
     ToolScope,
 )
 from .tool_registry import (
@@ -78,7 +93,9 @@ class LLMConversationService:
         tool_registry: AgentToolRegistry | None = None,
         context_messages_provider: Callable[[ConversationSnapshot], list[ProviderMessage]] | None = None,
         usage_observability: LLMUsageObservability | None = None,
+        compaction_policy: CompactionPolicy | None = None,
     ) -> None:
+        self._compaction_policy = compaction_policy or CompactionPolicy()
         self._runtime = ConversationRuntime(
             session_factory, llm_service, usage_observability or NullLLMUsageObservability()
         )
@@ -380,19 +397,10 @@ class LLMConversationService:
             yield ConversationLiveEvent(kind="sampling_started", pending_message_id=pending.pending_message_id)
             snapshot = self._runtime.snapshot(thread_id)
             selected_model_key = fq_model_key or snapshot.thread.selected_fq_model_key
-            messages = self._provider_messages(snapshot)
             tools = self._tool_registry.list_specs(effective_scope)
-            if provider is not None:
-                self._exchanges.require_active(pending.pending_message_id)
-                final_response = provider.complete(messages, tools)
-            else:
-                events = self._runtime.require_llm_service().stream(
-                    fq_model_key=selected_model_key,
-                    messages=messages,
-                    tools=tools,
-                    before_provider_request=lambda: self._exchanges.require_active(pending.pending_message_id),
-                )
-                final_response = yield from _forward_progress(events, pending.pending_message_id)
+            final_response = yield from self._sample_within_budget(
+                snapshot, tools, pending.pending_message_id, fq_model_key=selected_model_key, provider=provider
+            )
             staged = self._exchanges.stage_response(
                 pending.pending_message_id,
                 final_response,
@@ -427,6 +435,129 @@ class LLMConversationService:
     def discard_stale_pending_messages(self) -> int:
         """Main-writer startup barrier only. Workers must never call this."""
         return self._exchanges.discard_stale_pending_messages()
+
+    def _sample_within_budget(
+        self,
+        snapshot: ConversationSnapshot,
+        tools: list[AgentToolSpec],
+        pending_message_id: int,
+        *,
+        fq_model_key: str | None,
+        provider: AgentProvider | None,
+    ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
+        """Summarise older history ahead of a large request, or once after the provider rejects its length."""
+        policy = self._compaction_policy
+        messages = self._provider_messages(snapshot)
+        size = estimate_request_tokens(openai_codec.build_messages(messages), tools)
+        if size > policy.threshold_tokens and (
+            yield from self._compact(
+                snapshot.thread.id, pending_message_id, fq_model_key=fq_model_key, provider=provider,
+                keep_tokens=policy.keep_recent_tokens, minimum_tokens=policy.keep_recent_tokens // 4,
+                transcript_tokens=policy.threshold_tokens,
+            )
+        ):
+            messages = self._provider_messages(self._runtime.snapshot(snapshot.thread.id))
+            size = estimate_request_tokens(openai_codec.build_messages(messages), tools)
+        try:
+            return (yield from self._request_model(messages, tools, pending_message_id, fq_model_key, provider))
+        except Exception as exc:
+            # The real window is smaller than assumed: keep less and give the summary request less too.
+            if not is_context_length_error(exc) or not (
+                yield from self._compact(
+                    snapshot.thread.id, pending_message_id, fq_model_key=fq_model_key, provider=provider,
+                    keep_tokens=min(policy.keep_recent_tokens, size) // 4, minimum_tokens=0,
+                    transcript_tokens=min(policy.threshold_tokens, size // 2),
+                )
+            ):
+                raise
+        messages = self._provider_messages(self._runtime.snapshot(snapshot.thread.id))
+        return (yield from self._request_model(messages, tools, pending_message_id, fq_model_key, provider))
+
+    def _request_model(
+        self,
+        messages: list[ProviderMessage],
+        tools: list[AgentToolSpec],
+        pending_message_id: int,
+        fq_model_key: str | None,
+        provider: AgentProvider | None,
+    ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
+        if provider is not None:
+            self._exchanges.require_active(pending_message_id)
+            return provider.complete(messages, tools)
+        events = self._runtime.require_llm_service().stream(
+            fq_model_key=fq_model_key,
+            messages=messages,
+            tools=tools,
+            before_provider_request=lambda: self._exchanges.require_active(pending_message_id),
+        )
+        return (yield from _forward_progress(events, pending_message_id))
+
+    def _compact(
+        self,
+        thread_id: int,
+        pending_message_id: int,
+        *,
+        fq_model_key: str | None,
+        provider: AgentProvider | None,
+        **limits: Any,
+    ) -> Generator[ConversationLiveEvent, None, bool]:
+        """Persist one new summary, made by the turn's own model. False leaves the history as it was."""
+        snapshot = self._runtime.snapshot(thread_id)
+        rows = [row for row in snapshot.messages if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING]
+        plan = plan_compaction(rows, snapshot.compactions, **limits)
+        if plan is None:
+            return False
+        try:
+            # The summary text is internal: only connection retries are reported, never its previews.
+            request = self._request_model(plan.request, [], pending_message_id, fq_model_key, provider)
+            while True:
+                try:
+                    event = next(request)
+                except StopIteration as finished:
+                    response = finished.value
+                    break
+                if event.kind == "retry":
+                    yield event
+            self._record_compaction_usage(thread_id, response, fq_model_key)
+            summary = bounded_summary("\n".join(
+                item.text or "" for item in response.output_items if isinstance(item, AssistantOutputItem)
+            ))
+            if not summary:
+                return False
+        except ThreadPausedError:
+            raise
+        except Exception as exc:
+            # A stopped exchange raises here; any other failure leaves the turn to try the full history.
+            self._exchanges.require_active(pending_message_id)
+            LOGGER.warning("Conversation summary failed: %s", exc.__class__.__name__)
+            return False
+        record = ConversationCompactionRow(
+            thread_id=thread_id,
+            first_kept_message_id=plan.first_kept_message_id,
+            marker_message_id=plan.marker_message_id,
+            summary=summary,
+            created_at=_utc_now(),
+        )
+        with self._runtime.pending_lock, self._runtime.gate(thread_id):
+            self._exchanges.require_active(pending_message_id)
+            with self._runtime.sessions() as session:
+                self._runtime.repository.add_compaction(session, record)
+                session.commit()
+        marker = next(row for row in rows if row.id == record.marker_message_id)
+        yield ConversationLiveEvent(
+            kind="compacted", pending_message_id=pending_message_id,
+            compaction_id=record.id, sequence_index=marker.sequence_index,
+        )
+        return True
+
+    def _record_compaction_usage(
+        self, thread_id: int, response: ProviderResponse, fq_model_key: str | None
+    ) -> None:
+        usage = LLMTokenUsage.from_payload(response.usage_payload)
+        if usage is not None:
+            self._runtime.record_usage(LLMUsageObservation(
+                operation="compaction", usage=usage, thread_id=thread_id, fq_model_key=fq_model_key,
+            ))
 
     def _provider_messages(self, snapshot: ConversationSnapshot) -> list[ProviderMessage]:
         return build_provider_messages(

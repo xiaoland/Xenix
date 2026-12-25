@@ -86,7 +86,7 @@ class AttachmentImportEvent:
 class LiveChatEvent:
     """采样期间的临时反馈。下一份快照覆盖这次反馈。"""
 
-    kind: Literal["thinking", "activity", "connection"]
+    kind: Literal["thinking", "activity", "connection", "notice"]
     is_final: ClassVar[Literal[False]] = False
     client_submission_id: str
     thread_id: int

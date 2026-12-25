@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import JSON, Column, Index, UniqueConstraint, text
+from sqlalchemy import JSON, Column, ForeignKey, Index, Integer, UniqueConstraint, text
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlmodel import Field, SQLModel
 
@@ -428,6 +428,28 @@ class ConversationMessageRow(SQLModel, table=True):
         sa_column=Column(JSON, nullable=True),
     )
     error_summary: str | None = None
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class ConversationCompactionRow(SQLModel, table=True):
+    """A summary standing in for older Messages in provider requests.
+
+    Messages from ``first_kept_message_id`` on are still sent verbatim;
+    ``marker_message_id`` is where the timeline notes that it happened. Removing
+    either Message, by editing history or deleting the Thread, removes the record.
+    """
+
+    __tablename__ = "conversation_compaction"
+
+    id: int = Field(sa_column=identity_column(primary_key=True))
+    thread_id: int = Field(foreign_key="conversation_thread.id", index=True)
+    first_kept_message_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("conversation_message.id", ondelete="CASCADE"), nullable=False)
+    )
+    marker_message_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("conversation_message.id", ondelete="CASCADE"), nullable=False)
+    )
+    summary: str
     created_at: datetime = Field(default_factory=utc_now)
 
 
