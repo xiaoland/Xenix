@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.macos_native import ROOT, sparkle_distribution  # noqa: E402
+from scripts.macos_native import MINIMUM_MACOS, ROOT, sparkle_distribution  # noqa: E402
 from scripts.macos_release import ARCHITECTURES, EDITIONS, channel, sparkle_settings  # noqa: E402
 from scripts.oss_release_store import OssReleaseStore  # noqa: E402
 from scripts.release_urls import public_url  # noqa: E402
@@ -66,6 +66,7 @@ def verify_image(
             info = plistlib.loads((contents / "Info.plist").read_bytes())
             actual = subprocess.check_output(["lipo", "-archs", contents / "MacOS" / executable], text=True).strip()
             if (actual != arch or info["CFBundleShortVersionString"] != version
+                    or info["LSMinimumSystemVersion"] != MINIMUM_MACOS[arch]
                     or info["CFBundleIdentifier"] != application["pack_id"]
                     or info["CFBundleVersion"] != version or info["CFBundleExecutable"] != executable
                     or any(info.get(k) != value for k, value in settings.items())
@@ -82,7 +83,7 @@ def verify_feed(tool: Path, private_key: str, xml: Path) -> None:
 
 
 def signed_download(
-    image: Path, *, relative: str, origin: str, version: str, application: dict[str, str],
+    image: Path, *, edition: str, arch: str, origin: str, version: str, application: dict[str, str],
     tool: Path, private_key: str, public_key: str, preview: bool = False,
 ) -> Download:
     def sign(path: Path) -> str:
@@ -90,6 +91,7 @@ def signed_download(
             [tool, "--ed-key-file", "-", "-p", path], input=private_key.strip() + "\n", text=True,
         ).strip()
 
+    relative = channel(edition, arch)
     signature = sign(image)
     verifier = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True))
     data = image.read_bytes()
@@ -106,7 +108,7 @@ def signed_download(
     ET.SubElement(item, "title").text = f"{application['title']} {version}"
     ET.SubElement(item, SPARKLE + "version").text = version
     ET.SubElement(item, SPARKLE + "shortVersionString").text = version
-    ET.SubElement(item, SPARKLE + "minimumSystemVersion").text = "15.0"
+    ET.SubElement(item, SPARKLE + "minimumSystemVersion").text = MINIMUM_MACOS[arch]
     ET.SubElement(item, "enclosure", {
         "url": f"{origin}/{relative}/{image.name}", "length": str(image.stat().st_size),
         "type": "application/octet-stream", SPARKLE + "edSignature": signature,
@@ -177,7 +179,7 @@ def main() -> None:
                     "spctl", "--assess", "--type", "open", "--context", "context:primary-signature", image,
                 ], check=True)
             downloads.append(signed_download(
-                image, relative=channel(edition, arch), origin=origin, version=version, application=application,
+                image, edition=edition, arch=arch, origin=origin, version=version, application=application,
                 tool=tool, private_key=private_key, public_key=public_key, preview=preview,
             ))
     store = OssReleaseStore.from_environment(checkpoint_root=ROOT / "build/macos-upload")

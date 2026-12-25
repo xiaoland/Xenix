@@ -182,6 +182,11 @@ if not macos:
     catalog = write_vector_bundle(vector_files, Path(DISTPATH) / "knowledge-vector")
     a.datas.append(("xenix/resources/vector_catalog.json", str(catalog), "DATA"))
 else:
+    from macos_native import MINIMUM_MACOS, stage_arm64_bindings
+
+    if platform.machine() == "arm64":
+        stage_arm64_bindings(a.binaries, Path(workpath) / "bindings")
+
     # PyInstaller rewrites all OpenMP references to @rpath/libomp.dylib.
     # The copy from sklearn alone lacks symbols required by Intel XGBoost.
     runtime = Path(sys.prefix) / "share" / "xenix"
@@ -218,7 +223,7 @@ if macos:
         version=version,
         info_plist={
             "CFBundleVersion": version.split("+")[0].split("-")[0],
-            "LSMinimumSystemVersion": "15.0",
+            "LSMinimumSystemVersion": MINIMUM_MACOS[platform.machine()],
             "LSApplicationCategoryType": "public.app-category.productivity",
             "CFBundleLocalizations": ["en", "zh-Hans", "zh-Hant", "ja"],
             "NSMicrophoneUsageDescription": "Xenix listens only while you record a voice message, and turns it into text.",

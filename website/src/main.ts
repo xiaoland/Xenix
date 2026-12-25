@@ -214,7 +214,7 @@ function updateDownload(): void {
   submitButton.disabled = !edition;
   submitButton.textContent = preview ? "下载预览版" : "下载";
   if (!edition || edition.includes("-macos-")) {
-    instructions.textContent = "需要 macOS 15 或更高版本。在苹果菜单 →「关于本机」中查看芯片，M 系列请选择 Apple 芯片。";
+    instructions.textContent = "Apple 芯片版需要 macOS 14 或更高版本，Intel 版需要 macOS 15 或更高版本。在苹果菜单 →「关于本机」中查看芯片，M 系列请选择 Apple 芯片。";
     if (edition && !preview) instructions.textContent += " 下载后将 Xenix Consumer 拖入「应用程序」。";
   } else {
     instructions.textContent = "Windows 版 · 下载后双击安装程序，按提示完成安装。";

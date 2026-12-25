@@ -13,14 +13,37 @@ from tempfile import TemporaryDirectory
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+MINIMUM_MACOS = {"arm64": "14.0", "x86_64": "15.0"}
 SPARKLE_URL = "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz"
 SPARKLE_SHA256 = "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e"
+
+
+def stage_arm64_bindings(binaries: list[tuple[str, str, str]], stage: Path) -> None:
+    """Retarget only the audited PySide bindings before PyInstaller signs them."""
+    from importlib.metadata import version
+
+    # Qt itself targets 13. The 6.11.1 universal wheels stamp the Python
+    # bindings with 15 even though their system imports are available on 14.
+    for package in ("PySide6-Essentials", "PySide6-Addons", "shiboken6"):
+        if version(package) != "6.11.1":
+            raise RuntimeError(f"Recheck macOS deployment target and system imports for {package}")
+    for index, (name, source, kind) in enumerate(binaries):
+        path = Path(name)
+        if path.parent.name not in {"PySide6", "shiboken6"} or ".abi3." not in path.name:
+            continue
+        output = stage / path
+        output.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([
+            "xcrun", "vtool", "-arch", "arm64", "-set-build-version", "macos", MINIMUM_MACOS["arm64"],
+            "15.0", "-replace", "-output", output, source,
+        ], check=True)
+        binaries[index] = (name, str(output), kind)
 
 
 def compile_helper(source: str, output: Path, *flags: str) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([
-        "xcrun", "clang", "-arch", platform.machine(), "-mmacosx-version-min=15.0",
+        "xcrun", "clang", "-arch", platform.machine(), f"-mmacosx-version-min={MINIMUM_MACOS[platform.machine()]}",
         "-O2", "-fobjc-arc", "-Wall", "-Werror", ROOT / "native/macos" / source,
         "-framework", "Foundation", *flags, "-o", output,
     ], check=True)

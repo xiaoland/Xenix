@@ -78,6 +78,22 @@ def test_publication_verifies_all_images_aliases_and_appcasts():
         store.verify_public.assert_any_call(download.prefix + "/appcast.xml", hashlib.sha256(download.feed).hexdigest())
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="Requires Apple's vtool and universal PySide wheels")
+def test_arm64_binding_deployment_target(tmp_path):
+    import shiboken6
+
+    from scripts.macos_native import stage_arm64_bindings
+    from scripts.package_dmg import verify_deployment_target
+
+    source = next(Path(shiboken6.__file__).parent.glob("Shiboken.abi3.so"))
+    binaries = [("shiboken6/Shiboken.abi3.so", str(source), "EXTENSION")]
+    stage_arm64_bindings(binaries, tmp_path)
+    verify_deployment_target(tmp_path, "arm64", "14.0")
+    with pytest.raises(ValueError, match="requires macOS 15"):
+        verify_deployment_target(tmp_path, "x86_64", "14.0")
+    verify_deployment_target(tmp_path, "x86_64", "15.0")
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="Apple notarization CLI")
 def test_rejected_notarization_never_staples(tmp_path, monkeypatch):
     from scripts import package_dmg
@@ -92,7 +108,8 @@ def test_rejected_notarization_never_staples(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Sparkle tools run on macOS")
-def test_sparkle_signatures_with_disposable_key(tmp_path):
+@pytest.mark.parametrize(("arch", "minimum"), [("arm64", "14.0"), ("x86_64", "15.0")])
+def test_sparkle_signatures_with_disposable_key(tmp_path, arch, minimum):
     import os
     from xml.etree import ElementTree as ET
 
@@ -109,7 +126,8 @@ def test_sparkle_signatures_with_disposable_key(tmp_path):
     image = tmp_path / "test.dmg"
     image.write_bytes(b"test payload")
     options = {
-        "relative": channel("consumer", "arm64"),
+        "edition": "consumer",
+        "arch": arch,
         "origin": "https://fixture.invalid",
         "version": "1.6.4",
         "application": {"title": "Fixture", "pack_id": "dev.example.fixture"},
@@ -123,9 +141,10 @@ def test_sparkle_signatures_with_disposable_key(tmp_path):
     )
     feed = ET.fromstring(signed.feed)
     assert feed.findtext(f"channel/{SPARKLE}bundleIdentifier") == "dev.example.fixture"
+    assert feed.findtext(f"channel/item/{SPARKLE}minimumSystemVersion") == minimum
     enclosure = feed.find("channel/item/enclosure")
     assert enclosure is not None
-    assert enclosure.get("url") == "https://fixture.invalid/macos/consumer/arm64/test.dmg"
+    assert enclosure.get("url") == f"https://fixture.invalid/macos/consumer/{arch}/test.dmg"
     signature = base64.b64decode(enclosure.attrib[SPARKLE + "edSignature"])
     with pytest.raises(InvalidSignature):
         key.public_key().verify(signature, b"tampered")

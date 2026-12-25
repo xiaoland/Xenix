@@ -26,6 +26,34 @@ def notarize(submission: Path, target: Path) -> None:
     subprocess.run(["xcrun", "stapler", "validate", target], check=True)
 
 
+def verify_deployment_target(app: Path, arch: str, minimum: str) -> None:
+    """Check the shipped architecture, including universal frameworks such as Sparkle."""
+    from macholib.mach_o import CPU_TYPE_NAMES, LC_BUILD_VERSION, LC_VERSION_MIN_MACOSX
+    from macholib.MachO import MachO
+    from macholib.util import iter_platform_files
+
+    major, minor = map(int, minimum.split("."))
+    target = (major << 16) | (minor << 8)
+    for filename in iter_platform_files(app):
+        for header in MachO(filename).headers:
+            if CPU_TYPE_NAMES[header.header.cputype].lower() != arch:
+                continue
+            for command, data, _ in header.commands:
+                if command.cmd == LC_BUILD_VERSION:
+                    required = data.minos
+                elif command.cmd == LC_VERSION_MIN_MACOSX:
+                    required = data.version
+                else:
+                    continue
+                if required > target:
+                    version = f"{required >> 16}.{required >> 8 & 255}.{required & 255}"
+                    raise ValueError(f"{filename} requires macOS {version}, above declared {minimum}")
+                break
+            break
+        else:
+            raise ValueError(f"Missing {arch} slice in {filename}")
+
+
 def build_image(app: Path) -> Path:
     public = os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1"
     if public and (not os.environ.get("XENIX_MAC_SIGN_IDENTITY", "").startswith("Developer ID Application: ")
@@ -37,6 +65,7 @@ def build_image(app: Path) -> Path:
     arch = subprocess.check_output(["lipo", "-archs", executable], text=True).strip()
     if arch not in ("arm64", "x86_64"):
         raise ValueError(f"Expected a native Apple silicon or Intel build, got {arch}")
+    verify_deployment_target(app, arch, info["LSMinimumSystemVersion"])
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     subprocess.run(
         [

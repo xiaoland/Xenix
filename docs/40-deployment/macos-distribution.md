@@ -1,6 +1,6 @@
 # macOS 桌面版
 
-在 Mac 上为 Apple 芯片（`arm64`）和 Intel（`x86_64`）分别构建。当前锁定的原生依赖要求 macOS 15 或更高版本。构建架构由运行打包脚本的 Python 决定。Apple 芯片的 Mac 可以通过 Rosetta 构建和运行 Intel 包，交付前还应在实体 Intel Mac 复核启动和训练。
+在 Mac 上为 Apple 芯片（`arm64`）和 Intel（`x86_64`）分别构建。Apple 芯片版的部署目标为 macOS 14，Intel 版因 pikepdf 的 x86_64 wheel 要求 macOS 15。构建架构由运行打包脚本的 Python 决定。Apple 芯片的 Mac 可以通过 Rosetta 构建和运行 Intel 包，交付前还应在实体 Intel Mac 复核启动和训练。
 
 ## 准备环境
 
@@ -15,6 +15,8 @@ uv venv --python cpython-3.14.2-macos-x86_64-none .venv-intel
 ```
 
 准备脚本校验 PDM 锁，按哈希安装桌面依赖，生成技能目录与翻译。Intel 通过 [macos-intel.txt](../../scripts/macos-intel.txt) 覆盖缺少对应 wheel 的 LanceDB 与 cryptography 版本。Intel 的 NumPy 和 SciPy 使用锁文件内同版本的 OpenBLAS 构建，以保持 Holt-Winters 的预测可复现。更新依赖后需在两种架构上验证实际的向量写入和检索，并在原生 Intel 运行器复核预测和区间摘要。仅构建时可以去掉 `--dev`。
+
+PySide6 和 shiboken6 6.11.1 的 Python 绑定标记为 macOS 15。Apple 芯片版在 PyInstaller 签名前用 vtool 将绑定副本的最低版本调整到 14，保留 SDK 版本和虚拟环境原件。升级绑定时，先核对 arm64 的 Mach-O 最低版本和系统导入符号，再决定是否保留这一步。交付前在最低版本系统上复核启动、OCR、检索和训练。
 
 XGBoost、LightGBM 和 scikit-learn 共用随虚拟环境安装的 LLVM OpenMP。直接从源码运行时，将对应环境的库目录交给动态链接器。打包时脚本会自动设置该路径，安装后的应用不依赖 Homebrew 或环境变量。
 
