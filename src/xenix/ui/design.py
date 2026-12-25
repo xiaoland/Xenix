@@ -43,7 +43,7 @@ WINDOWS_UI_FAMILY = "Segoe UI"
 WINDOWS_CJK_FAMILY = "Microsoft YaHei UI"
 
 TextRole = Literal["title", "heading", "body", "caption"]
-ButtonRole = Literal["primary", "secondary", "quiet", "destructive", "navigation", "field", "row"]
+ButtonRole = Literal["primary", "secondary", "tonal", "quiet", "destructive", "navigation", "field", "row"]
 StatusTone = Literal["neutral", "info", "success", "warning", "error"]
 PanelTone = Literal["surface", "subtle", "info", "warning", "error"]
 
@@ -72,12 +72,17 @@ class _ButtonColors:
     pressed: str
     focus: str
     border: str = "transparent"
+    disabled: str = COLORS.canvas
 
 
 _BUTTONS = {
     "primary": _ButtonColors(
         COLORS.action, COLORS.on_action, COLORS.action_hover,
-        COLORS.action_pressed, COLORS.control_border,
+        COLORS.action_pressed, COLORS.control_border, disabled=COLORS.subtle,
+    ),
+    # The resting fill of compact pickers, for actions that sit in a row with them.
+    "tonal": _ButtonColors(
+        COLORS.subtle, COLORS.ink, COLORS.button_neutral_hover, COLORS.button_neutral_pressed, COLORS.focus,
     ),
     "secondary": _ButtonColors(
         COLORS.button_neutral, COLORS.ink, COLORS.button_neutral_hover,
@@ -313,7 +318,7 @@ def style_button(
         {selector}:pressed, {selector}:checked {{ background-color: {pressed}; }}
         {selector}:focus {{ border: 2px solid {colors.focus}; padding: 0 {padding - 1}px; }}
         {selector}:disabled {{
-            background-color: {COLORS.canvas};
+            background-color: {colors.disabled};
             color: {COLORS.button_disabled_text};
         }}
     """)
