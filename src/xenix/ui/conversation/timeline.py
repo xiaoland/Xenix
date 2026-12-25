@@ -311,15 +311,27 @@ class ChatTimeline(QWidget):
         if panel is None:
             panel = AnswerPanel(answer, bubble, markdown=bubble.markdown_view)
             self._answers[event.id] = panel
-            panel.live_changed.connect(lambda live, bubble=bubble: bubble.show_static_text(not live))
+            # Resolved on each change: a timeline rebuild moves a running answer into a new message.
+            panel.live_changed.connect(lambda live, panel=panel: self._show_static_text(panel, live))
             panel.draft_requested.connect(self.draft_requested.emit)
             panel.reply_requested.connect(self.reply_requested.emit)
             panel.activation_requested.connect(self._activate_answer)
         bubble.attach_answer(panel)
+        if not created:
+            panel.rehost(bubble.markdown_view)
+            bubble.show_static_text(not panel.live)
         if created and answer.auto_start and answer.source:
             self._activate_answer(panel)
         if answer.document and panel.status == "loading":
             self._awaiting = panel
+
+    @staticmethod
+    def _show_static_text(panel: AnswerPanel, live: bool) -> None:
+        host = panel.parentWidget()
+        while host is not None and not isinstance(host, ChatMessageBubble):
+            host = host.parentWidget()
+        if host is not None:
+            host.show_static_text(not live)
 
     def _activate_answer(self, panel: AnswerPanel) -> None:
         # The user may have disabled interaction while this snapshot was in flight.

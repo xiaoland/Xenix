@@ -45,6 +45,9 @@ The desktop opens to the new-analysis page; while there are no analyses yet, tha
 - Pinned analyses lead the sidebar, analyses the user dragged keep their place, and the rest follow creation time, newest first. Replies and renames never move an analysis.
 - An analysis whose reply finishes or fails while it is not open shows an unread dot until the user opens it; the mark survives a restart.
 - An analysis whose latest reply failed shows an error icon, which outranks the unread dot, until a later reply succeeds. A reply the user stopped is not a failure.
+- An analysis that is still answering or has queued messages shows a working mark, which outranks both.
+- A failed reply caused by a common provider condition (key rejected or revoked, usage exhausted, rate limit, missing model, unreachable or failing service, conversation too long) is explained in plain words with the next step; the raw provider text goes only to the log.
+- An output without an Agent explanation shows no explanation section rather than a note about its absence.
 
 1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the

@@ -287,12 +287,12 @@
         <translation>Interaction unavailable. You can still ask a follow-up below.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="133"/>
+        <location filename="../ui/conversation/answer_panel.py" line="144"/>
         <source>Add to follow-up</source>
         <translation>Add to follow-up</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="134"/>
+        <location filename="../ui/conversation/answer_panel.py" line="145"/>
         <source>This part of the answer could not be shown.</source>
         <translation>This part of the answer could not be shown.</translation>
     </message>
@@ -615,7 +615,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="293"/>
+        <location filename="../ui/chat_workspace.py" line="295"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -623,7 +623,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="530"/>
+        <location filename="../ui/chat_workspace.py" line="533"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>Check Usage in Account for request {id}.</translation>
     </message>
@@ -1910,48 +1910,53 @@
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="474"/>
+        <location filename="../ui/history/panel.py" line="496"/>
         <source>New analysis in %1</source>
         <translation>New analysis in %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="452"/>
+        <location filename="../ui/history/panel.py" line="474"/>
         <source>Pinned</source>
         <translation>Pinned</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="487"/>
+        <location filename="../ui/history/panel.py" line="509"/>
         <source>Conversations</source>
         <translation>Conversations</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="526"/>
+        <location filename="../ui/history/panel.py" line="549"/>
+        <source>Working</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="551"/>
         <source>The last reply failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="528"/>
+        <location filename="../ui/history/panel.py" line="553"/>
         <source>Unread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="608"/>
+        <location filename="../ui/history/panel.py" line="642"/>
         <source>Open project</source>
         <translation>Open project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="674"/>
+        <location filename="../ui/history/panel.py" line="708"/>
         <source>Unpin</source>
         <translation>Unpin</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="674"/>
-        <location filename="../ui/history/panel.py" line="715"/>
+        <location filename="../ui/history/panel.py" line="708"/>
+        <location filename="../ui/history/panel.py" line="749"/>
         <source>Pin</source>
         <translation>Pin</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="487"/>
+        <location filename="../ui/history/panel.py" line="509"/>
         <source>No project</source>
         <translation>No project</translation>
     </message>
@@ -1964,23 +1969,23 @@
         <translation type="vanished">Expand %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="685"/>
+        <location filename="../ui/history/panel.py" line="719"/>
         <source>Move to project</source>
         <translation>Move to project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="692"/>
+        <location filename="../ui/history/panel.py" line="726"/>
         <source>Create project...</source>
         <translation>Create project...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="695"/>
+        <location filename="../ui/history/panel.py" line="729"/>
         <source>Remove from project</source>
         <translation>Remove from project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="592"/>
-        <location filename="../ui/history/panel.py" line="726"/>
+        <location filename="../ui/history/panel.py" line="626"/>
+        <location filename="../ui/history/panel.py" line="760"/>
         <source>Move conversation</source>
         <translation>Move conversation</translation>
     </message>
@@ -3440,43 +3445,43 @@ Trigger: %2</translation>
         <translation>Open Link</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="503"/>
+        <location filename="../ui/chat_workspace.py" line="506"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>The submitted message is being prepared and cannot be stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="528"/>
+        <location filename="../ui/chat_workspace.py" line="531"/>
         <source>Stopped.</source>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="677"/>
+        <location filename="../ui/history/panel.py" line="711"/>
         <source>Rename</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="679"/>
+        <location filename="../ui/history/panel.py" line="713"/>
         <source>Generate title...</source>
         <translation>Generate title...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="698"/>
+        <location filename="../ui/history/panel.py" line="732"/>
         <source>Copy thread ID</source>
         <translation>Copy thread ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="701"/>
+        <location filename="../ui/history/panel.py" line="735"/>
         <source>Delete</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="738"/>
-        <location filename="../ui/history/panel.py" line="751"/>
+        <location filename="../ui/history/panel.py" line="772"/>
+        <location filename="../ui/history/panel.py" line="785"/>
         <source>Rename Thread</source>
         <translation>Rename Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="739"/>
+        <location filename="../ui/history/panel.py" line="773"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>Thread name</translation>
@@ -3506,34 +3511,34 @@ Trigger: %2</translation>
         <translation>Apply Generated Title</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="511"/>
-        <location filename="../ui/history/panel.py" line="523"/>
-        <location filename="../ui/history/panel.py" line="740"/>
-        <location filename="../ui/history/panel.py" line="769"/>
+        <location filename="../ui/history/panel.py" line="533"/>
+        <location filename="../ui/history/panel.py" line="545"/>
+        <location filename="../ui/history/panel.py" line="774"/>
+        <location filename="../ui/history/panel.py" line="803"/>
         <location filename="../ui/main_window.py" line="378"/>
         <location filename="../ui/main_window.py" line="483"/>
         <source>Untitled conversation</source>
         <translation>Untitled conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="765"/>
-        <location filename="../ui/history/panel.py" line="773"/>
-        <location filename="../ui/history/panel.py" line="787"/>
+        <location filename="../ui/history/panel.py" line="799"/>
+        <location filename="../ui/history/panel.py" line="807"/>
+        <location filename="../ui/history/panel.py" line="821"/>
         <source>Delete Thread</source>
         <translation>Delete Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="766"/>
+        <location filename="../ui/history/panel.py" line="800"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>Stop the current run before deleting this thread.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="774"/>
+        <location filename="../ui/history/panel.py" line="808"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>Delete &quot;{title}&quot;? This action cannot be undone.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="326"/>
+        <location filename="../ui/history/panel.py" line="348"/>
         <source>Projects</source>
         <translation>Projects</translation>
     </message>
@@ -3680,7 +3685,7 @@ Trigger: %2</translation>
         <translation>Untitled conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="342"/>
+        <location filename="../ui/history/panel.py" line="364"/>
         <location filename="../ui/project_workspace.py" line="210"/>
         <location filename="../ui/project_workspace.py" line="216"/>
         <location filename="../ui/project_workspace.py" line="230"/>
@@ -3708,7 +3713,7 @@ Trigger: %2</translation>
         <translation>All projects</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="635"/>
+        <location filename="../ui/history/panel.py" line="669"/>
         <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>New analysis</translation>
@@ -3747,6 +3752,54 @@ Trigger: %2</translation>
         <location filename="../ui/project_workspace.py" line="239"/>
         <source>Data imported in project conversations will appear here.</source>
         <translation>Data imported in project conversations will appear here.</translation>
+    </message>
+</context>
+<context>
+    <name>ProviderFailure</name>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="16"/>
+        <source>Xenix could not reach the AI service. Check the network connection, then send again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="19"/>
+        <source>The AI service did not accept the API key. Check the key in Settings &gt; AI.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="22"/>
+        <source>The AI service account has run out of usage. Top it up or raise its limit with the provider, then send again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="26"/>
+        <source>The AI service refused the request. The API key may have been revoked or lack access to this model. Check it in Settings &gt; AI.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="31"/>
+        <source>The AI service is busy with too many requests. Wait a minute, then send again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="34"/>
+        <source>The AI service does not offer this model. Choose another model, or check Settings &gt; AI.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="37"/>
+        <source>This conversation has grown too long for the model. Start a new analysis to continue.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="40"/>
+        <source>The AI service took too long to answer. Send again in a moment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/failure_text.py" line="41"/>
+        <source>The AI service is having trouble right now. Send again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -3952,7 +4005,7 @@ Trigger: %2</translation>
         <translation type="vanished">Current conversation</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="347"/>
+        <location filename="../ui/result_detail_page.py" line="344"/>
         <source>Source conversation unavailable</source>
         <translation>Source conversation unavailable</translation>
     </message>
@@ -4040,37 +4093,35 @@ Trigger: %2</translation>
         <translation>Waiting for task results; no interpretation yet.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="242"/>
         <source>Output available; the Agent has not interpreted it yet.</source>
-        <translation>Output available; the Agent has not interpreted it yet.</translation>
+        <translation type="vanished">Output available; the Agent has not interpreted it yet.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="244"/>
         <source>No Agent explanation was saved for this output.</source>
-        <translation>No Agent explanation was saved for this output.</translation>
+        <translation type="vanished">No Agent explanation was saved for this output.</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="246"/>
+        <location filename="../ui/result_detail_page.py" line="243"/>
         <source>Queued</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="247"/>
+        <location filename="../ui/result_detail_page.py" line="244"/>
         <source>Running</source>
         <translation>Running</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="248"/>
+        <location filename="../ui/result_detail_page.py" line="245"/>
         <source>Succeeded</source>
         <translation>Succeeded</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="249"/>
+        <location filename="../ui/result_detail_page.py" line="246"/>
         <source>Failed</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="250"/>
+        <location filename="../ui/result_detail_page.py" line="247"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
@@ -4130,12 +4181,12 @@ Trigger: %2</translation>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="332"/>
+        <location filename="../ui/result_detail_page.py" line="329"/>
         <source>File unavailable</source>
         <translation>File unavailable</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="333"/>
+        <location filename="../ui/result_detail_page.py" line="330"/>
         <source>Open original</source>
         <translation>Open original</translation>
     </message>

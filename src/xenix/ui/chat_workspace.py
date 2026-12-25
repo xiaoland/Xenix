@@ -36,6 +36,7 @@ from ..services.artifact_service import ArtifactReader
 from ..services.link_router import LinkRouter
 from .chatbot import ComposerAttachmentStatus, ThreadDetailView
 from .conversation.execution import SubmissionExecutor, ThreadedSubmissionExecutor
+from .conversation.failure_text import failure_text
 from .conversation.inputs import ConversationInputs, DraftAttachment, Submission, ThreadInput
 from .conversation.queue_panel import QueuedMessage
 from .conversation.turn_controller import (
@@ -246,6 +247,7 @@ class ChatWorkspace(QObject):
         assert submission_id is not None
         if not self._inputs.begin(lane, entry):
             return
+        self._history_panel.sync_running()
         if self._admit_chat and entry.input.thread_id is not None:
             from ..consumer_gateway import ConsumerTurn
 
@@ -423,7 +425,7 @@ class ChatWorkspace(QObject):
         lane = self._inputs.owner(submission_id)
         if lane is None or lane.active is None:
             return
-        recovery = lane.fail(submission_id, str(failure), hosted=self._admit_chat is not None)
+        recovery = lane.fail(submission_id, failure_text(failure), hosted=self._admit_chat is not None)
         if recovery is FailureRecovery.IGNORE:
             return
         self._record_turn_outcome(lane, lane.active, failed=True)
@@ -432,7 +434,7 @@ class ChatWorkspace(QObject):
             if recovery is FailureRecovery.RESTORE_SNAPSHOT:
                 self._restore_stable_message_view()
             self._thread_detail_view.abort_composer_submission()
-            self._thread_detail_view.show_submission_error(str(failure))
+            self._thread_detail_view.show_submission_error(failure_text(failure))
             self._thread_detail_view.set_running(False)
             self.harness_failed.emit(failure)
         if isinstance(failure, Exception) and not isinstance(failure, XenixError):
@@ -455,6 +457,7 @@ class ChatWorkspace(QObject):
         self._inputs.finish(submission_id)
         self._render_queue()
         self._drain_queue(lane)
+        self._history_panel.sync_running()
         self.turn_finished.emit()
 
     def _restore_stable_message_view(self) -> None:

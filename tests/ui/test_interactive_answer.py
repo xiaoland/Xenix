@@ -668,6 +668,36 @@ def test_document_preview_renders_finished_parts_and_hands_over_on_commit(qtbot,
     timeline.stop_answers()
 
 
+def test_rebuilt_timeline_moves_a_running_answer_without_losing_its_text(qtbot, runtime):
+    """Choosing a reply sends a message, and the harness then rebuilds every message of the timeline."""
+    from dataclasses import replace
+
+    from shiboken6 import isValid
+
+    text = (Path(__file__).parent / "fixtures" / "answers" / "document.md").read_text(encoding="utf-8")
+    timeline = ChatTimeline()
+    qtbot.addWidget(timeline)
+    timeline.resize(760, 900)
+    timeline.show()
+    user = ChatbotEvent(id="1", kind="text", author="user", text="算一下")
+    reply = ChatbotEvent(id="2", kind="text", author="assistant", text=text)
+    reply.interactive_answer = replace(answer_ui.split_document(text), auto_start=True)
+    timeline.render_events([user, reply])
+    panel = timeline._answers["2"]
+    qtbot.waitUntil(lambda: panel.live and panel.status == "ready", timeout=10000)
+    first = timeline._event_widgets_by_id["2"]
+
+    timeline.render_events([user, reply, ChatbotEvent(id="3", kind="text", author="user", text="做成套餐")])
+    bubble = timeline._event_widgets_by_id["2"]
+    qtbot.waitUntil(lambda: not isValid(first))
+    assert bubble.isAncestorOf(panel) and bubble._browser.isHidden()
+    views = [view for view in find_controls(panel, "chat.answer.markdown", QWidget) if view.isVisible()]
+    assert views and all(view.height() > 1 for view in views)
+    with qtbot.waitSignal(panel.live_changed):
+        timeline.stop_answers()
+    assert not bubble._browser.isHidden()
+
+
 def test_pending_link_click_is_ignored_and_shimmers(qtbot):
     from types import SimpleNamespace
 
