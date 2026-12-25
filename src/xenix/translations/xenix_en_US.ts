@@ -3620,22 +3620,22 @@ Trigger: %2</translation>
         <translation type="vanished">Speech recognition returned an unexpected response. Check the model in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="58"/>
+        <location filename="../ui/voice/transcribers.py" line="62"/>
         <source>Couldn&apos;t reach speech recognition. Check your connection and try again.</source>
         <translation>Couldn&apos;t reach speech recognition. Check your connection and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="60"/>
+        <location filename="../ui/voice/transcribers.py" line="64"/>
         <source>Speech recognition rejected the API key. Check it in Settings.</source>
         <translation>Speech recognition rejected the API key. Check it in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="62"/>
+        <location filename="../ui/voice/transcribers.py" line="66"/>
         <source>The realtime speech model wasn&apos;t found. Check it in Settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="65"/>
+        <location filename="../ui/voice/transcribers.py" line="69"/>
         <source>Speech recognition failed. Try again, or check the speech model in Settings.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3644,7 +3644,7 @@ Trigger: %2</translation>
         <translation type="vanished">The speech recognition model wasn&apos;t found. Check it in Settings.</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="64"/>
+        <location filename="../ui/voice/transcribers.py" line="68"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>Too many requests. Try again shortly.</translation>
     </message>
@@ -5526,37 +5526,42 @@ Text vectors: %2</translation>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="145"/>
+        <source>Voice input can&apos;t show words as you speak with {model}. Use a realtime model it supports, such as qwen3-asr-flash-realtime.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default ({name})</source>
         <translation>System default ({name})</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default</source>
         <translation>System default</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="116"/>
+        <location filename="../ui/settings/voice.py" line="177"/>
         <source>{name} (not connected)</source>
         <translation>{name} (not connected)</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="159"/>
+        <location filename="../ui/settings/voice.py" line="221"/>
         <source>Automatic</source>
         <translation>Automatic</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="164"/>
+        <location filename="../ui/settings/voice.py" line="226"/>
         <source>Microphone</source>
         <translation>Microphone</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="166"/>
+        <location filename="../ui/settings/voice.py" line="228"/>
         <source>Speech recognition model</source>
         <translation>Speech recognition model</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="168"/>
+        <location filename="../ui/settings/voice.py" line="141"/>
         <source>Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5565,13 +5570,13 @@ Text vectors: %2</translation>
         <translation type="vanished">Add a speech recognition model such as qwen3-asr-flash to a provider on the AI page to use voice input.</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="170"/>
-        <location filename="../ui/settings/voice.py" line="176"/>
+        <location filename="../ui/settings/voice.py" line="229"/>
+        <location filename="../ui/settings/voice.py" line="235"/>
         <source>Voice dictionary</source>
         <translation>Voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="172"/>
+        <location filename="../ui/settings/voice.py" line="231"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</translation>
     </message>

@@ -449,7 +449,7 @@ class SettingsDialog(QDialog):
     def _refresh_model_choices(self, providers: list[AIProviderConfig]) -> None:
         self._conversation_settings.set_model_options(model_options(providers, AIModelKind.CHAT))
         self._embedding_settings.set_model_options(model_options(providers, AIModelKind.EMBEDDING))
-        self._voice_settings.set_model_options(model_options(providers, AIModelKind.TRANSCRIPTION))
+        self._voice_settings.set_providers(providers)
 
     def _save_agent_settings(self) -> None:
         self._clear_feedback()

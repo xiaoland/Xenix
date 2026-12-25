@@ -2594,22 +2594,22 @@ Trigger: %2</source>
         <translation type="vanished">音声認識から想定外の応答がありました。設定でモデルを確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="58"/>
+        <location filename="../ui/voice/transcribers.py" line="62"/>
         <source>Couldn&apos;t reach speech recognition. Check your connection and try again.</source>
         <translation>音声認識に接続できません。接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="60"/>
+        <location filename="../ui/voice/transcribers.py" line="64"/>
         <source>Speech recognition rejected the API key. Check it in Settings.</source>
         <translation>音声認識で API キーが拒否されました。設定で確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="62"/>
+        <location filename="../ui/voice/transcribers.py" line="66"/>
         <source>The realtime speech model wasn&apos;t found. Check it in Settings.</source>
         <translation>リアルタイム音声モデルが見つかりません。設定で確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="65"/>
+        <location filename="../ui/voice/transcribers.py" line="69"/>
         <source>Speech recognition failed. Try again, or check the speech model in Settings.</source>
         <translation>音声を認識できませんでした。もう一度試すか、設定で音声モデルを確認してください。</translation>
     </message>
@@ -2618,7 +2618,7 @@ Trigger: %2</source>
         <translation type="vanished">音声認識モデルが見つかりません。設定で確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/voice/transcribers.py" line="64"/>
+        <location filename="../ui/voice/transcribers.py" line="68"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>リクエストが多すぎます。しばらくしてからお試しください。</translation>
     </message>
@@ -4201,37 +4201,42 @@ Text vectors: %2</source>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="145"/>
+        <source>Voice input can&apos;t show words as you speak with {model}. Use a realtime model it supports, such as qwen3-asr-flash-realtime.</source>
+        <translation>{model} では、音声入力で話しながら文字を表示できません。qwen3-asr-flash-realtime など、対応しているリアルタイム音声モデルを選んでください。</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default ({name})</source>
         <translation>システムの既定（{name}）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="103"/>
+        <location filename="../ui/settings/voice.py" line="164"/>
         <source>System default</source>
         <translation>システムの既定</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="116"/>
+        <location filename="../ui/settings/voice.py" line="177"/>
         <source>{name} (not connected)</source>
         <translation>{name}（未接続）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="159"/>
+        <location filename="../ui/settings/voice.py" line="221"/>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="164"/>
+        <location filename="../ui/settings/voice.py" line="226"/>
         <source>Microphone</source>
         <translation>マイク</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="166"/>
+        <location filename="../ui/settings/voice.py" line="228"/>
         <source>Speech recognition model</source>
         <translation>音声認識モデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="168"/>
+        <location filename="../ui/settings/voice.py" line="141"/>
         <source>Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input.</source>
         <translation>音声入力を使うには、「AI」ページのプロバイダーに qwen3-asr-flash-realtime などの音声認識モデルを追加してください。</translation>
     </message>
@@ -4240,13 +4245,13 @@ Text vectors: %2</source>
         <translation type="vanished">音声入力を使うには、「AI」ページのプロバイダーに qwen3-asr-flash などの音声モデルを追加してください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="170"/>
-        <location filename="../ui/settings/voice.py" line="176"/>
+        <location filename="../ui/settings/voice.py" line="229"/>
+        <location filename="../ui/settings/voice.py" line="235"/>
         <source>Voice dictionary</source>
         <translation>音声辞書</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="172"/>
+        <location filename="../ui/settings/voice.py" line="231"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>人名、略語、専門用語を、表記したいとおりに 1 行に 1 つずつ入力してください。これらの語句は、会話中のファイル名、プロジェクト名、列名とともに録音と一緒に送信され、認識精度の向上に使われます。</translation>
     </message>

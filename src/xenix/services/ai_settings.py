@@ -33,6 +33,16 @@ class VoiceSettings(BaseModel):
     fq_model_key: str = ""
 
 
+def transcription_settings(providers: list[AIProviderConfig], voice: VoiceSettings) -> TranscriptionSettings | None:
+    """未选择或所选模型已移除时使用第一个语音识别模型，没有可用模型时返回 None。"""
+    options = model_options(providers, AIModelKind.TRANSCRIPTION)
+    if not options:
+        return None
+    option = next((item for item in options if item.fq_model_key == voice.fq_model_key), options[0])
+    provider = next(item for item in providers if item.key == option.provider_key)
+    return TranscriptionSettings(base_url=provider.base_url, api_key=provider.api_key, model=option.model_key)
+
+
 class AISettings(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
@@ -76,17 +86,7 @@ class AISettings(BaseModel):
         )
 
     def transcription_settings(self) -> TranscriptionSettings | None:
-        """未选择或所选模型已移除时使用第一个语音识别模型，没有可用模型时返回 None。"""
-        options = model_options(self.providers, AIModelKind.TRANSCRIPTION)
-        if not options:
-            return None
-        option = next((item for item in options if item.fq_model_key == self.voice.fq_model_key), options[0])
-        provider = next(item for item in self.providers if item.key == option.provider_key)
-        return TranscriptionSettings(
-            base_url=provider.base_url,
-            api_key=provider.api_key,
-            model=option.model_key,
-        )
+        return transcription_settings(self.providers, self.voice)
 
 
 @dataclass(frozen=True)

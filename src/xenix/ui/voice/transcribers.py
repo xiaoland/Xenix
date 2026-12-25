@@ -34,6 +34,13 @@ class Transcriber(Protocol):
         """Describe a stream failure to the user."""
 
 
+def open_stream(settings: TranscriptionSettings, context: Callable[[], str], parent: QObject) -> SpeechStream:
+    request = QNetworkRequest(QUrl(settings.endpoint))
+    if settings.api_key:
+        request.setRawHeader(b"Authorization", f"Bearer {settings.api_key}".encode())
+    return SpeechStream(request, context, parent)
+
+
 class ProviderTranscriber(QObject):
     changed = Signal()
 
@@ -47,10 +54,7 @@ class ProviderTranscriber(QObject):
     def open(self, context: Callable[[], str]) -> SpeechStream:
         settings = self._settings()
         assert settings is not None
-        request = QNetworkRequest(QUrl(settings.endpoint))
-        if settings.api_key:
-            request.setRawHeader(b"Authorization", f"Bearer {settings.api_key}".encode())
-        return SpeechStream(request, context, self)
+        return open_stream(settings, context, self)
 
     def explain(self, code: str) -> str:
         match code:

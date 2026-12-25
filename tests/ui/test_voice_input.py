@@ -18,6 +18,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWebSockets import QWebSocket, QWebSocketServer
 from PySide6.QtWidgets import QWidget
 
+from xenix.services.ai_providers import AIProviderConfig
 from xenix.services.transcription import TranscriptionSettings, VoiceVocabulary
 from xenix.ui.chatbot import ThreadDetailView
 from xenix.ui.conversation.inputs import ThreadInput
@@ -578,6 +579,46 @@ def test_finished_recording_is_sent_in_committed_segments(qtbot: Any) -> None:
     assert server.audio == SPEECH
     assert server.types == ["session.update", "input_audio_buffer.commit", "session.finish"]
     assert server.events[0]["session"]["turn_detection"] is None
+
+
+def test_settings_warn_about_a_model_without_live_transcription(qtbot: Any, tmp_path: Path) -> None:
+    live, silent = SpeechServer(), SpeechServer(create=False)
+    editor = VoiceSettingsEditor(tmp_path / "voice.json", tmp_path / "microphone.json", choose_model=True)
+    qtbot.addWidget(editor)
+    editor.set_providers([
+        AIProviderConfig(key="live", base_url=live.url, models=[], transcription_models=["asr-realtime"]),
+        AIProviderConfig(key="silent", base_url=silent.url, models=[], transcription_models=["asr-file"]),
+        AIProviderConfig(key="gone", base_url="http://127.0.0.1:1/v1", models=[], transcription_models=["asr-gone"]),
+    ])
+    hint, selector = editor._model_hint, editor._model_selector
+
+    def choose(key: str) -> None:
+        selector.setCurrentIndex(selector.findData(key))
+        selector.activated.emit(selector.currentIndex())
+
+    assert not live.requests
+    editor.show()
+    qtbot.waitUntil(lambda: live.types == ["session.update"] and editor._check is None)
+    assert hint.isHidden()
+
+    choose("silent/asr-file")
+    qtbot.waitUntil(lambda: bool(silent.requests))
+    assert hint.isHidden()
+    silent.client.close()
+    qtbot.waitUntil(hint.isVisible)
+    assert "as you speak with asr-file" in hint.text()
+
+    # The answer is kept while the page is closed and reopened.
+    editor.hide()
+    editor.show()
+    assert hint.isVisible() and editor._check is None
+
+    # An unreachable service says nothing about the model.
+    choose("gone/asr-gone")
+    assert hint.isHidden()
+    qtbot.waitUntil(lambda: editor._check is None)
+    assert hint.isHidden()
+    assert not live.audio
 
 
 def test_stream_failures(qtbot: Any) -> None:

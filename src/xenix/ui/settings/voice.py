@@ -3,17 +3,22 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Signal
-from PySide6.QtGui import QShowEvent
+from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
-from ...services.ai_providers import AIModelOption
-from ...services.ai_settings import VoiceSettings
-from ...services.transcription import VoiceVocabulary
+from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
+from ...services.ai_settings import VoiceSettings, transcription_settings
+from ...services.transcription import TranscriptionSettings, VoiceVocabulary
 from ..design import style_input, style_text
 from ..picker import Picker
 from ..semantic_identity import identify
 from ..voice.microphones import Microphone, connected_microphones, watch_microphones
+from ..voice.realtime import SpeechStream
+from ..voice.transcribers import open_stream
 from .model_selection import replace_model_options
+
+# Other failures, such as a rejected key or no network, say nothing about the model.
+_NOT_REALTIME = frozenset({"unavailable", "model_not_found", "InvalidParameter"})
 
 
 class VoiceSettingsEditor(QWidget):
@@ -24,7 +29,11 @@ class VoiceSettingsEditor(QWidget):
     def __init__(self, vocabulary_path: Path, microphone_path: Path, *, choose_model: bool) -> None:
         super().__init__()
         self._path = vocabulary_path
-        self._options: list[AIModelOption] = []
+        self._choose_model = choose_model
+        self._providers: list[AIProviderConfig] = []
+        self._check: SpeechStream | None = None
+        self._checked: TranscriptionSettings | None = None
+        self._realtime = True
         self._saved = VoiceVocabulary.load(vocabulary_path)
         self._microphone_path = microphone_path
         self._saved_microphone = Microphone.load(microphone_path)
@@ -65,6 +74,7 @@ class VoiceSettingsEditor(QWidget):
         self.terms_editor.textChanged.connect(self.changed)
         self._show_microphones(self._saved_microphone)
         self.microphone_selector.currentIndexChanged.connect(self.changed)
+        self._model_selector.activated.connect(self._check_model)
         self.retranslate_ui()
 
     @property
@@ -85,6 +95,57 @@ class VoiceSettingsEditor(QWidget):
             watch_microphones(self, self._refresh_microphones)
         self._refresh_microphones()
         super().showEvent(event)
+        self._check_model()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._stop_check()
+        super().hideEvent(event)
+
+    def _selected_model(self) -> TranscriptionSettings | None:
+        return transcription_settings(self._providers, self.current_settings())
+
+    def _check_model(self) -> None:
+        """Open a session without sending audio. Published capabilities don't tell which realtime protocol a model speaks."""
+        selected = self._selected_model()
+        if not self._choose_model or not self.isVisible() or (selected is not None and selected == self._checked):
+            return
+        self._stop_check()
+        self._checked = selected
+        self._realtime = True
+        self._show_model_hint()
+        if selected is not None:
+            self._check = open_stream(selected, str, self)
+            self._check.opened.connect(self._stop_check)
+            self._check.failed.connect(self._check_failed)
+
+    def _stop_check(self) -> None:
+        if self._check is None:
+            return
+        check, self._check = self._check, None
+        if not check.ready:
+            self._checked = None
+        check.abort()
+
+    def _check_failed(self, code: str) -> None:
+        self._check = None
+        if code in _NOT_REALTIME:
+            self._realtime = False
+            self._show_model_hint()
+        else:
+            self._checked = None
+
+    def _show_model_hint(self) -> None:
+        selected = self._selected_model()
+        if selected is None:
+            self._model_hint.setText(self.tr(
+                "Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input."
+            ))
+        else:
+            self._model_hint.setText(self.tr(
+                "Voice input can't show words as you speak with {model}. "
+                "Use a realtime model it supports, such as qwen3-asr-flash-realtime."
+            ).format(model=selected.model))
+        self._model_hint.setHidden(selected is not None and self._realtime)
 
     def _refresh_microphones(self) -> None:
         self._default_microphone, self._microphones = connected_microphones()
@@ -125,9 +186,9 @@ class VoiceSettingsEditor(QWidget):
     def current_settings(self) -> VoiceSettings:
         return VoiceSettings(fq_model_key=self._model_selector.currentData() or "")
 
-    def set_model_options(self, options: list[AIModelOption]) -> None:
+    def set_providers(self, providers: list[AIProviderConfig]) -> None:
         selected = self.current_settings().fq_model_key
-        self._options = options
+        self._providers = providers
         self._replace_choices(selected)
 
     @property
@@ -156,17 +217,15 @@ class VoiceSettingsEditor(QWidget):
             self.terms_editor.setPlainText(text)
 
     def _replace_choices(self, selected: str) -> None:
-        replace_model_options(self._model_selector, self._options, selected, blank_label=self.tr("Automatic"))
-        self._model_selector.setEnabled(bool(self._options))
-        self._model_hint.setHidden(bool(self._options))
+        options = model_options(self._providers, AIModelKind.TRANSCRIPTION)
+        replace_model_options(self._model_selector, options, selected, blank_label=self.tr("Automatic"))
+        self._model_selector.setEnabled(bool(options))
+        self._show_model_hint()
 
     def retranslate_ui(self) -> None:
         self._microphone_label.setText(self.tr("Microphone"))
         self._show_microphones(self._selected_microphone())
         self._model_label.setText(self.tr("Speech recognition model"))
-        self._model_hint.setText(self.tr(
-            "Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input."
-        ))
         self._title.setText(self.tr("Voice dictionary"))
         self._hint.setText(self.tr(
             "Add names, abbreviations, and terms exactly as you want them written, one per line. "

@@ -28,6 +28,7 @@ class SpeechStream(QObject):
     Exactly one of finished and failed is emitted, unless the stream is aborted first.
     """
 
+    opened = Signal()
     heard = Signal(str, str)
     finished = Signal(str)
     failed = Signal(str)
@@ -48,7 +49,7 @@ class SpeechStream(QObject):
         self._typist = QTimer(self)
         self._typist.timeout.connect(self._show_letter)
         self._connecting = QTimer(self, singleShot=True, interval=_CONNECT_TIMEOUT_MS)
-        self._connecting.timeout.connect(lambda: self._fail("offline"))
+        self._connecting.timeout.connect(self._dropped)
         self._connecting.start()
         self._socket = QWebSocket(parent=self)
         self._socket.textMessageReceived.connect(self._received)
@@ -86,7 +87,7 @@ class SpeechStream(QObject):
         self._connected = True
 
     def _dropped(self) -> None:
-        # A service that hangs up before the session starts doesn't serve this model.
+        # A service that hangs up or stays silent before the session starts doesn't serve this model.
         self._fail("interrupted" if self.ready else "unavailable" if self._connected else "offline")
 
     def _socket_failed(self, _error: QAbstractSocket.SocketError) -> None:
@@ -100,7 +101,8 @@ class SpeechStream(QObject):
         if "WWW-Authenticate" in reason:
             self._fail("unauthorized")
         else:
-            self._fail(codes.get(status[0], "unavailable") if status else "offline")
+            unknown = "server_error" if status and status[0].startswith("5") else "unavailable"
+            self._fail(codes.get(status[0], unknown) if status else "offline")
 
     def _received(self, message: str) -> None:
         if self._over:
@@ -122,6 +124,7 @@ class SpeechStream(QObject):
                 self._connecting.stop()
                 self._sender.setInterval(_LIVE_CATCH_UP_MS if self._recording is None else _REPLAY_MS)
                 self._pump()
+                self.opened.emit()
             case "session.finished":
                 self._close()
                 self.finished.emit(self._transcript.confirmed)
