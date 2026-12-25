@@ -33,12 +33,10 @@ from ..storage.models import (
 )
 from ..storage.repositories import ProjectRepository
 from .compaction import (
-    bounded_summary,
-    compaction_trigger,
+    context_occupancy,
     is_context_length_error,
     plan_compaction,
-    reported_occupancy,
-    summary_reserve,
+    should_compact,
 )
 from .conversation_messages import build_provider_messages
 from .conversation_models import (
@@ -446,10 +444,11 @@ class LLMConversationService:
         """Summarise older history when the window is nearly full, or once after the provider rejects its length."""
         thread_id = snapshot.thread.id
         messages = self._provider_messages(snapshot)
-        occupancy = reported_occupancy(snapshot.messages, snapshot.compactions)
-        if occupancy is not None and occupancy >= compaction_trigger(self._context_window(fq_model_key)) and (
+        occupancy = context_occupancy(snapshot.messages, snapshot.compactions)
+        if occupancy is not None and should_compact(occupancy, self._context_window(fq_model_key)) and (
             yield from self._compact(
-                thread_id, pending_message_id, fq_model_key=fq_model_key, provider=provider, window=self._context_window(fq_model_key)
+                thread_id, pending_message_id, fq_model_key=fq_model_key, provider=provider,
+                window=self._context_window(fq_model_key),
             )
         ):
             messages = self._provider_messages(self._runtime.snapshot(thread_id))
@@ -477,7 +476,6 @@ class LLMConversationService:
         pending_message_id: int,
         fq_model_key: str | None,
         provider: AgentProvider | None,
-        max_output_tokens: int | None = None,
     ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
         if provider is not None:
             self._exchanges.require_active(pending_message_id)
@@ -487,7 +485,6 @@ class LLMConversationService:
             messages=messages,
             tools=tools,
             before_provider_request=lambda: self._exchanges.require_active(pending_message_id),
-            max_output_tokens=max_output_tokens,
         )
         return (yield from _forward_progress(events, pending_message_id))
 
@@ -509,9 +506,7 @@ class LLMConversationService:
             return False
         try:
             # The summary text is internal: only connection retries are reported, never its previews.
-            request = self._request_model(
-                plan.request, [], pending_message_id, fq_model_key, provider, summary_reserve(window)
-            )
+            request = self._request_model(plan.request, [], pending_message_id, fq_model_key, provider)
             while True:
                 try:
                     event = next(request)
@@ -521,10 +516,12 @@ class LLMConversationService:
                 if event.kind == "retry":
                     yield event
             self._record_compaction_usage(thread_id, response, fq_model_key)
-            summary = bounded_summary("\n".join(
+            summary = "\n".join(
                 item.text or "" for item in response.output_items if isinstance(item, AssistantOutputItem)
-            ), window)
-            if not summary:
+            ).strip()
+            if not summary or response.truncated:
+                # Half a summary would silently lose history for good; the full history still works.
+                LOGGER.warning("Conversation summary discarded: %s", "truncated" if summary else "empty")
                 return False
         except ThreadPausedError:
             raise

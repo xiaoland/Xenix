@@ -85,9 +85,8 @@ export const meResponse = z.object({
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
   // Absent until the gateway serves realtime transcription. The desktop shows voice input only when true.
   transcription: z.boolean().optional(),
-  // The chat model's context window and the gateway's output limit, in tokens. The desktop assumes 128,000 without a window.
+  // The chat model's context window in tokens. The desktop assumes 128,000 without one.
   chatContextWindow: z.number().int().positive().optional(),
-  chatMaxOutputTokens: z.number().int().positive().optional(),
   planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
 })
 export const walletResponse = z.object({

@@ -219,12 +219,9 @@ class LLMService:
         messages: list[ProviderMessage],
         tools: list[AgentToolSpec],
         before_provider_request: Callable[[], None] | None = None,
-        max_output_tokens: int | None = None,
     ) -> Iterator[ProviderStreamEvent | LLMRetryEvent]:
         settings = self.load_settings()
         provider = self._build_provider_from_settings(settings, fq_model_key)
-        if max_output_tokens is not None:
-            provider.max_output_tokens = max_output_tokens
         max_attempts = self._max_attempts(settings.retry_attempts)
         previous_error: Exception | None = None
         for attempt_number in range(1, max_attempts + 1):
