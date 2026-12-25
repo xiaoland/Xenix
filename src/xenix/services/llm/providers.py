@@ -34,6 +34,8 @@ class ScriptedAgentProvider:
 
 
 class OpenAICompatibleChatProvider:
+    max_output_tokens: int | None = None
+
     def __init__(
         self,
         *,
@@ -121,6 +123,8 @@ class OpenAICompatibleChatProvider:
                 for tool in tools
             ]
             payload["tool_choice"] = "auto"
+        if self.max_output_tokens is not None:
+            payload["max_completion_tokens"] = self.max_output_tokens
         if stream:
             payload["stream"] = True
             payload["stream_options"] = {"include_usage": True}

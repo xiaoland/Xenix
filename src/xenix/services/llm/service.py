@@ -11,6 +11,7 @@ from ...config import AppPaths
 from ...exceptions import NotFoundError, ValidationError
 from .. import answer_ui
 from ..ai_providers import (
+    DEFAULT_CONTEXT_WINDOW,
     DEFAULT_FQ_MODEL_KEY as DEFAULT_FQ_MODEL_KEY,
     DEFAULT_MODEL_KEY as DEFAULT_MODEL_KEY,
     DEFAULT_PROVIDER_KEY as DEFAULT_PROVIDER_KEY,
@@ -218,9 +219,12 @@ class LLMService:
         messages: list[ProviderMessage],
         tools: list[AgentToolSpec],
         before_provider_request: Callable[[], None] | None = None,
+        max_output_tokens: int | None = None,
     ) -> Iterator[ProviderStreamEvent | LLMRetryEvent]:
         settings = self.load_settings()
         provider = self._build_provider_from_settings(settings, fq_model_key)
+        if max_output_tokens is not None:
+            provider.max_output_tokens = max_output_tokens
         max_attempts = self._max_attempts(settings.retry_attempts)
         previous_error: Exception | None = None
         for attempt_number in range(1, max_attempts + 1):
@@ -287,6 +291,10 @@ class LLMService:
 
     def _is_live_tool_call_progress(self, event: ProviderStreamEvent) -> bool:
         return event.is_tool_call_delta and not event.delta_text and event.response is None
+
+    def context_window(self, fq_model_key: str | None = None) -> int:
+        provider, model = self.load_settings().request_model(fq_model_key)
+        return provider.context_windows.get(model, DEFAULT_CONTEXT_WINDOW)
 
     def request_metadata(self, fq_model_key: str | None = None) -> LLMRequestMetadata:
         provider, model = self.load_settings().request_model(fq_model_key)

@@ -52,6 +52,22 @@ def test_provider_editor_round_trips_both_model_types(qtbot: QtBot) -> None:
     assert editor._provider_selector.count() == 2
 
 
+def test_provider_editor_keeps_a_context_window_per_chat_model(qtbot: QtBot) -> None:
+    saved = LLMProviderConfig(key="one", models=["small", "large"], context_windows={"large": 200_000, "gone": 1})
+    editor = ProviderSettingsEditor([saved])
+    qtbot.addWidget(editor)
+    fields = editor._context_window_inputs
+    assert [(field.text(), field.placeholderText()) for field in fields.values()] == [
+        ("", "128,000"), ("200000", "128,000"),
+    ]
+
+    qtbot.keyClicks(fields["small"], "32,000")
+    editor._provider_models_input.setPlainText("small\nthird")
+
+    assert editor.current_providers()[0].context_windows == {"small": 32_000}
+    assert list(editor._context_window_inputs) == ["small", "third"]
+
+
 def test_add_provider_preserves_conversation_model_choices(qtbot: QtBot) -> None:
     editor, conversation = _editors(
         LLMSettings(

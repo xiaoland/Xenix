@@ -200,6 +200,7 @@ class _PendingExchange:
     results: dict[int, TerminalToolResult] = field(default_factory=dict)
     tool_execution_started: bool = False
     cancelled: bool = False
+    context_tokens: int | None = None
 
 
 __all__ = [

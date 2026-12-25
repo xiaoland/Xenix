@@ -395,6 +395,8 @@ class ConversationMessageRow(SQLModel, table=True):
     text: str | None = None
     reasoning: str | None = None
     refusal: str | None = None
+    # Input plus output tokens reported for the model response that wrote this row.
+    context_tokens: int | None = None
     provider_call_id: str | None = Field(default=None, index=True)
     tool_id: str | None = Field(default=None, index=True)
     contract_version: str | None = None

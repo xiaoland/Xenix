@@ -22,6 +22,7 @@ from xenix.services.storage.migrations import (
     migrate_v30_to_v31,
     migrate_v31_to_v32,
     migrate_v32_to_v33,
+    migrate_v33_to_v34,
     run_migrations,
 )
 from xenix.services.storage.identity import reserve_ids
@@ -636,6 +637,21 @@ def test_v33_adds_conversation_summaries_that_follow_their_messages(tmp_path: Pa
         engine.dispose()
 
 
+def test_v34_adds_reported_context_occupancy_to_messages(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v33.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("CREATE TABLE conversation_message (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql("INSERT INTO conversation_message VALUES (8)")
+            connection.exec_driver_sql("PRAGMA user_version=33")
+
+        assert migrate_v33_to_v34(engine) == 34
+        with engine.connect() as connection:
+            assert connection.exec_driver_sql("SELECT context_tokens FROM conversation_message").scalar_one() is None
+    finally:
+        engine.dispose()
+
+
 def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_path: Path) -> None:
     engine = create_engine(f"sqlite:///{tmp_path / 'v29.db'}")
     try:
@@ -649,6 +665,7 @@ def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_p
                 "system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
                 "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
             )
+            connection.exec_driver_sql("CREATE TABLE conversation_message (id INTEGER PRIMARY KEY)")
             connection.exec_driver_sql(
                 "INSERT INTO project VALUES (21, 'Agent Analysis', NULL, ?, ?)", (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
             )

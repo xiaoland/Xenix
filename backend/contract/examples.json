@@ -107,6 +107,8 @@
         },
         "planPeriods": [],
         "chat": true,
+        "chatContextWindow": 128000,
+        "chatMaxOutputTokens": 64,
         "embeddingDimensions": 2,
         "embeddingProfile": "fixture-vectors-v1"
       }
@@ -142,6 +144,8 @@
           }
         ],
         "chat": true,
+        "chatContextWindow": 128000,
+        "chatMaxOutputTokens": 64,
         "embeddingDimensions": 2,
         "embeddingProfile": "fixture-vectors-v1"
       }

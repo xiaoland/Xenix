@@ -23,6 +23,7 @@ const envSchema = z.object({
   MODEL_API_URL: httpUrl.optional(),
   MODEL_API_KEY: z.string().min(1).optional(),
   CHAT_MODEL: z.string().min(1).optional(),
+  CHAT_CONTEXT_WINDOW: integer(1024, 4_194_304).optional(),
   EMBEDDING_MODEL: z.string().min(1).optional(),
   EMBEDDING_DIMENSIONS: integer(1, 65536).optional(),
   EMBEDDING_PROFILE: z.string().min(1).max(128).optional(),
