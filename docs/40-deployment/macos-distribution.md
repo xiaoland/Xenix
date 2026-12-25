@@ -29,6 +29,10 @@ DYLD_LIBRARY_PATH="$PWD/$v/share/xenix" XENIX_APP_HOME="$PWD/.runtime/dev" XENIX
 
 macOS 的 `--smoke-test` 默认使用 Qt 的 offscreen 平台，验证时不会弹出窗口。仅在手动验收时启动可见的开发窗口。
 
+## 应用图标
+
+修改共享标志 `src/xenix/resources/app-icon.svg` 后，在装有 librsvg 的 Mac 上运行 `scripts/build_macos_icon.sh`，同时提交生成的 `Xenix.icns`。常规打包直接使用这套十档图标。开发模式用 Qt 加载同一份 ICNS，安装版由 macOS 从应用包读取，避免启动后用通用 PNG 覆盖 Dock 图标。
+
 ## 生成和验证安装镜像
 
 以下命令在本机构建队列中运行。其他构建机可直接运行对应的 Python 命令。每次打包从当前工作树复制私有快照，版本取自项目配置，提交号取自 Git。向外分发前使用已提交的干净版本。
