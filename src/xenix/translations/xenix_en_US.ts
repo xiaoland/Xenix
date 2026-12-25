@@ -308,97 +308,97 @@
 <context>
     <name>AppCommands</name>
     <message>
-        <location filename="../ui/app_menu.py" line="115"/>
+        <location filename="../ui/app_menu.py" line="118"/>
         <source>Settings…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="116"/>
+        <location filename="../ui/app_menu.py" line="119"/>
         <source>New Analysis</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="117"/>
+        <location filename="../ui/app_menu.py" line="120"/>
         <source>Find Analyses…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="120"/>
+        <location filename="../ui/app_menu.py" line="123"/>
         <source>File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="121"/>
+        <location filename="../ui/app_menu.py" line="124"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="122"/>
+        <location filename="../ui/app_menu.py" line="125"/>
         <source>Window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="123"/>
+        <location filename="../ui/app_menu.py" line="126"/>
         <source>Help</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="124"/>
+        <location filename="../ui/app_menu.py" line="127"/>
         <source>About Xenix</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="125"/>
+        <location filename="../ui/app_menu.py" line="128"/>
         <source>Check for Updates…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="126"/>
+        <location filename="../ui/app_menu.py" line="129"/>
         <source>Close Window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="127"/>
+        <location filename="../ui/app_menu.py" line="130"/>
         <source>Undo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="128"/>
+        <location filename="../ui/app_menu.py" line="131"/>
         <source>Redo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="129"/>
+        <location filename="../ui/app_menu.py" line="132"/>
         <source>Cut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="130"/>
+        <location filename="../ui/app_menu.py" line="133"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="131"/>
+        <location filename="../ui/app_menu.py" line="134"/>
         <source>Paste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="132"/>
+        <location filename="../ui/app_menu.py" line="135"/>
         <source>Select All</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="133"/>
+        <location filename="../ui/app_menu.py" line="136"/>
         <source>Minimize</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="134"/>
+        <location filename="../ui/app_menu.py" line="137"/>
         <source>Zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="135"/>
+        <location filename="../ui/app_menu.py" line="138"/>
         <source>Xenix Website</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3259,6 +3259,14 @@ Trigger: %2</translation>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="355"/>
         <source>Updated</source>
         <translation>Updated</translation>
+    </message>
+</context>
+<context>
+    <name>MAC_APPLICATION_MENU</name>
+    <message>
+        <location filename="../ui/app_menu.py" line="24"/>
+        <source>Preferences...</source>
+        <translation>Settings…</translation>
     </message>
 </context>
 <context>

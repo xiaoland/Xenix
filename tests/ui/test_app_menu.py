@@ -62,7 +62,7 @@ def test_macos_app_menu_calls_its_settings_item_settings_in_every_language(qapp,
     import sys
     from types import SimpleNamespace
 
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtCore import QCoreApplication, QTranslator
 
     from xenix.i18n import TranslationManager
 
@@ -77,6 +77,8 @@ def test_macos_app_menu_calls_its_settings_item_settings_in_every_language(qapp,
             assert QCoreApplication.translate("MAC_APPLICATION_MENU", "Hide %1") != ""
         assert seen == {"en_US": "Settings…", "zh_CN": "设置…", "zh_TW": "設定…", "ja_JP": "設定…"}
         assert QCoreApplication.translate("AppCommands", "Copy") == "コピー"
+        # Compiled translators only; Qt calls them from its QML thread too.
+        assert all(type(t) is QTranslator for t in TranslationManager._active_translators[id(qapp)][1])
     finally:
         for translator in TranslationManager._active_translators.pop(id(qapp), ("", ()))[1]:
             qapp.removeTranslator(translator)

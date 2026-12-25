@@ -38,22 +38,6 @@ def load_qt_translation(app: QApplication, locale_code: str) -> QTranslator:
     return translator
 
 
-class _MacAppMenuText(QTranslator):
-    """Names the app menu's settings item the way current macOS does; Qt's own string still says Preferences."""
-
-    def __init__(self, settings: str, parent: QApplication) -> None:
-        super().__init__(parent)
-        self._settings = settings
-
-    def translate(self, context: str, source_text: str, disambiguation: str | None = None, n: int = -1) -> str | None:
-        if context == "MAC_APPLICATION_MENU" and source_text == "Preferences...":
-            return self._settings
-        return None
-
-    def isEmpty(self) -> bool:  # noqa: N802 - Qt override
-        return False
-
-
 def normalize_locale(locale_name: str | None) -> str | None:
     if not locale_name:
         return None
@@ -129,6 +113,18 @@ class TranslationManager:
     def supported_locales(self) -> tuple[str, ...]:
         return SUPPORTED_LOCALES
 
+    def _load_app_translation(self, locale_code: str) -> QTranslator:
+        # Plain compiled translators only: Qt also translates from its QML loader thread,
+        # where a Python-side override would wait for the GIL the startup thread holds.
+        translation_path = translation_file_path(locale_code)
+        if not translation_path.exists():
+            raise FileNotFoundError(f"Translation file not found: {translation_path}")
+        translator = QTranslator()
+        if not translator.load(str(translation_path)):
+            raise RuntimeError(f"Unable to load translation file '{translation_path}'.")
+        translator.setParent(self._app)
+        return translator
+
     def set_locale(self, locale_code: str, *, persist: bool = True) -> bool:
         resolved_locale = normalize_locale(locale_code)
         if resolved_locale is None:
@@ -136,27 +132,20 @@ class TranslationManager:
 
         app_key = id(self._app)
         active_locale, active_translators = self._active_translators.get(app_key, (DEFAULT_LOCALE, ()))
-        mac_menu = sys.platform == "darwin"
-        if resolved_locale == active_locale and (app_key in self._active_translators or not mac_menu):
+        # macOS English still loads Xenix's own English file: it carries the app menu's current wording.
+        own_english = sys.platform == "darwin"
+        if resolved_locale == active_locale and (app_key in self._active_translators or not own_english):
             if persist:
                 write_saved_locale(self._paths, resolved_locale)
             return False
 
         next_translators: tuple[QTranslator, ...] = ()
         if resolved_locale != DEFAULT_LOCALE:
-            translation_path = translation_file_path(resolved_locale)
-            if not translation_path.exists():
-                raise FileNotFoundError(f"Translation file not found: {translation_path}")
-            next_translator = QTranslator()
-            if not next_translator.load(str(translation_path)):
-                raise RuntimeError(f"Unable to load translation file '{translation_path}'.")
+            next_translator = self._load_app_translation(resolved_locale)
             qt_translator = load_qt_translation(self._app, resolved_locale)
-            next_translator.setParent(self._app)
             next_translators = (qt_translator, next_translator)
-        if mac_menu:
-            # Installed last so it wins over Qt's own app menu translation.
-            settings = next_translators[-1].translate("AppCommands", "Settings…") if next_translators else ""
-            next_translators += (_MacAppMenuText(settings or "Settings…", self._app),)
+        elif own_english:
+            next_translators = (self._load_app_translation(resolved_locale),)
 
         for translator in active_translators:
             self._app.removeTranslator(translator)

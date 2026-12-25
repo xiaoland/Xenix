@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QUrl
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QObject, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu, QMenuBar, QWidget
 
@@ -19,6 +19,9 @@ from ..build_info import WEBSITE_URL
 MACOS = sys.platform == "darwin"
 Key = QKeySequence.StandardKey
 Role = QAction.MenuRole
+
+# Qt names the merged settings item itself from this context; current macOS calls it Settings.
+QT_TRANSLATE_NOOP("MAC_APPLICATION_MENU", "Preferences...")
 
 
 @dataclass(frozen=True)

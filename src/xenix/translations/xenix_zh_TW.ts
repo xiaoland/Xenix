@@ -280,97 +280,97 @@
 <context>
     <name>AppCommands</name>
     <message>
-        <location filename="../ui/app_menu.py" line="115"/>
+        <location filename="../ui/app_menu.py" line="118"/>
         <source>Settings…</source>
         <translation>設定…</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="116"/>
+        <location filename="../ui/app_menu.py" line="119"/>
         <source>New Analysis</source>
         <translation>新增分析</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="117"/>
+        <location filename="../ui/app_menu.py" line="120"/>
         <source>Find Analyses…</source>
         <translation>尋找分析…</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="120"/>
+        <location filename="../ui/app_menu.py" line="123"/>
         <source>File</source>
         <translation>檔案</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="121"/>
+        <location filename="../ui/app_menu.py" line="124"/>
         <source>Edit</source>
         <translation>編輯</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="122"/>
+        <location filename="../ui/app_menu.py" line="125"/>
         <source>Window</source>
         <translation>視窗</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="123"/>
+        <location filename="../ui/app_menu.py" line="126"/>
         <source>Help</source>
         <translation>說明</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="124"/>
+        <location filename="../ui/app_menu.py" line="127"/>
         <source>About Xenix</source>
         <translation>關於擇析</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="125"/>
+        <location filename="../ui/app_menu.py" line="128"/>
         <source>Check for Updates…</source>
         <translation>檢查更新…</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="126"/>
+        <location filename="../ui/app_menu.py" line="129"/>
         <source>Close Window</source>
         <translation>關閉視窗</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="127"/>
+        <location filename="../ui/app_menu.py" line="130"/>
         <source>Undo</source>
         <translation>還原</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="128"/>
+        <location filename="../ui/app_menu.py" line="131"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="129"/>
+        <location filename="../ui/app_menu.py" line="132"/>
         <source>Cut</source>
         <translation>剪下</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="130"/>
+        <location filename="../ui/app_menu.py" line="133"/>
         <source>Copy</source>
         <translation>拷貝</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="131"/>
+        <location filename="../ui/app_menu.py" line="134"/>
         <source>Paste</source>
         <translation>貼上</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="132"/>
+        <location filename="../ui/app_menu.py" line="135"/>
         <source>Select All</source>
         <translation>全選</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="133"/>
+        <location filename="../ui/app_menu.py" line="136"/>
         <source>Minimize</source>
         <translation>縮到最小</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="134"/>
+        <location filename="../ui/app_menu.py" line="137"/>
         <source>Zoom</source>
         <translation>縮放</translation>
     </message>
     <message>
-        <location filename="../ui/app_menu.py" line="135"/>
+        <location filename="../ui/app_menu.py" line="138"/>
         <source>Xenix Website</source>
         <translation>擇析官網</translation>
     </message>
@@ -2314,6 +2314,14 @@ Trigger: %2</source>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="355"/>
         <source>Updated</source>
         <translation>更新時間</translation>
+    </message>
+</context>
+<context>
+    <name>MAC_APPLICATION_MENU</name>
+    <message>
+        <location filename="../ui/app_menu.py" line="24"/>
+        <source>Preferences...</source>
+        <translation>設定…</translation>
     </message>
 </context>
 <context>
