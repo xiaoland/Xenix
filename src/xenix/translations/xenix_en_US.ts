@@ -1940,18 +1940,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="642"/>
+        <location filename="../ui/history/panel.py" line="643"/>
         <source>Open project</source>
         <translation>Open project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="708"/>
+        <location filename="../ui/history/panel.py" line="709"/>
         <source>Unpin</source>
         <translation>Unpin</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="708"/>
-        <location filename="../ui/history/panel.py" line="749"/>
+        <location filename="../ui/history/panel.py" line="709"/>
+        <location filename="../ui/history/panel.py" line="750"/>
         <source>Pin</source>
         <translation>Pin</translation>
     </message>
@@ -1969,23 +1969,23 @@
         <translation type="vanished">Expand %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="719"/>
+        <location filename="../ui/history/panel.py" line="720"/>
         <source>Move to project</source>
         <translation>Move to project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="726"/>
+        <location filename="../ui/history/panel.py" line="727"/>
         <source>Create project...</source>
         <translation>Create project...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="729"/>
+        <location filename="../ui/history/panel.py" line="730"/>
         <source>Remove from project</source>
         <translation>Remove from project</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="626"/>
-        <location filename="../ui/history/panel.py" line="760"/>
+        <location filename="../ui/history/panel.py" line="627"/>
+        <location filename="../ui/history/panel.py" line="761"/>
         <source>Move conversation</source>
         <translation>Move conversation</translation>
     </message>
@@ -3455,33 +3455,33 @@ Trigger: %2</translation>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="711"/>
+        <location filename="../ui/history/panel.py" line="712"/>
         <source>Rename</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="713"/>
+        <location filename="../ui/history/panel.py" line="714"/>
         <source>Generate title...</source>
         <translation>Generate title...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="732"/>
+        <location filename="../ui/history/panel.py" line="733"/>
         <source>Copy thread ID</source>
         <translation>Copy thread ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="735"/>
+        <location filename="../ui/history/panel.py" line="736"/>
         <source>Delete</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="772"/>
-        <location filename="../ui/history/panel.py" line="785"/>
+        <location filename="../ui/history/panel.py" line="773"/>
+        <location filename="../ui/history/panel.py" line="786"/>
         <source>Rename Thread</source>
         <translation>Rename Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="773"/>
+        <location filename="../ui/history/panel.py" line="774"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>Thread name</translation>
@@ -3513,27 +3513,27 @@ Trigger: %2</translation>
     <message>
         <location filename="../ui/history/panel.py" line="533"/>
         <location filename="../ui/history/panel.py" line="545"/>
-        <location filename="../ui/history/panel.py" line="774"/>
-        <location filename="../ui/history/panel.py" line="803"/>
+        <location filename="../ui/history/panel.py" line="775"/>
+        <location filename="../ui/history/panel.py" line="804"/>
         <location filename="../ui/main_window.py" line="378"/>
         <location filename="../ui/main_window.py" line="483"/>
         <source>Untitled conversation</source>
         <translation>Untitled conversation</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="799"/>
-        <location filename="../ui/history/panel.py" line="807"/>
-        <location filename="../ui/history/panel.py" line="821"/>
+        <location filename="../ui/history/panel.py" line="800"/>
+        <location filename="../ui/history/panel.py" line="808"/>
+        <location filename="../ui/history/panel.py" line="822"/>
         <source>Delete Thread</source>
         <translation>Delete Thread</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="800"/>
+        <location filename="../ui/history/panel.py" line="801"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>Stop the current run before deleting this thread.</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="808"/>
+        <location filename="../ui/history/panel.py" line="809"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>Delete &quot;{title}&quot;? This action cannot be undone.</translation>
     </message>
@@ -3713,7 +3713,7 @@ Trigger: %2</translation>
         <translation>All projects</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="669"/>
+        <location filename="../ui/history/panel.py" line="670"/>
         <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>New analysis</translation>
@@ -5347,251 +5347,256 @@ Text vectors: %2</translation>
     </message>
     <message>
         <location filename="../ui/conversation/presentation.py" line="356"/>
+        <source>Earlier messages were summarized to keep this analysis going</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="359"/>
         <source>Cancelled tool run</source>
         <translation>Cancelled tool run</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="357"/>
+        <location filename="../ui/conversation/presentation.py" line="360"/>
         <source>Searching knowledge...</source>
         <translation>Searching knowledge...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="358"/>
+        <location filename="../ui/conversation/presentation.py" line="361"/>
         <source>Searched knowledge</source>
         <translation>Searched knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="359"/>
+        <location filename="../ui/conversation/presentation.py" line="362"/>
         <source>Failed to search knowledge</source>
         <translation>Failed to search knowledge</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="360"/>
+        <location filename="../ui/conversation/presentation.py" line="363"/>
         <source>Cancelled knowledge search</source>
         <translation>Cancelled knowledge search</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="361"/>
+        <location filename="../ui/conversation/presentation.py" line="364"/>
         <source>Inspecting dataset...</source>
         <translation>Inspecting dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="362"/>
+        <location filename="../ui/conversation/presentation.py" line="365"/>
         <source>Inspected dataset</source>
         <translation>Inspected dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="363"/>
+        <location filename="../ui/conversation/presentation.py" line="366"/>
         <source>Cancelled dataset inspection</source>
         <translation>Cancelled dataset inspection</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="364"/>
+        <location filename="../ui/conversation/presentation.py" line="367"/>
         <source>Integrating data...</source>
         <translation>Integrating data...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="365"/>
+        <location filename="../ui/conversation/presentation.py" line="368"/>
         <source>Integrated data</source>
         <translation>Integrated data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="366"/>
+        <location filename="../ui/conversation/presentation.py" line="369"/>
         <source>Cancelled data integration</source>
         <translation>Cancelled data integration</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="367"/>
+        <location filename="../ui/conversation/presentation.py" line="370"/>
         <source>Profiling dataset...</source>
         <translation>Profiling dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="368"/>
+        <location filename="../ui/conversation/presentation.py" line="371"/>
         <source>Profiled dataset</source>
         <translation>Profiled dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="369"/>
+        <location filename="../ui/conversation/presentation.py" line="372"/>
         <source>Cancelled dataset profile</source>
         <translation>Cancelled dataset profile</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="370"/>
+        <location filename="../ui/conversation/presentation.py" line="373"/>
         <source>Drawing graph...</source>
         <translation>Drawing graph...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="371"/>
+        <location filename="../ui/conversation/presentation.py" line="374"/>
         <source>Drew graph</source>
         <translation>Drew graph</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="372"/>
+        <location filename="../ui/conversation/presentation.py" line="375"/>
         <source>Cancelled graph drawing</source>
         <translation>Cancelled graph drawing</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="373"/>
+        <location filename="../ui/conversation/presentation.py" line="376"/>
         <source>Cleaning dataset...</source>
         <translation>Cleaning dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="374"/>
+        <location filename="../ui/conversation/presentation.py" line="377"/>
         <source>Cleaned dataset</source>
         <translation>Cleaned dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="375"/>
+        <location filename="../ui/conversation/presentation.py" line="378"/>
         <source>Cancelled dataset cleaning</source>
         <translation>Cancelled dataset cleaning</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="376"/>
+        <location filename="../ui/conversation/presentation.py" line="379"/>
         <source>Querying dataset...</source>
         <translation>Querying dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="377"/>
+        <location filename="../ui/conversation/presentation.py" line="380"/>
         <source>Queried dataset</source>
         <translation>Queried dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="378"/>
+        <location filename="../ui/conversation/presentation.py" line="381"/>
         <source>Cancelled dataset query</source>
         <translation>Cancelled dataset query</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="379"/>
+        <location filename="../ui/conversation/presentation.py" line="382"/>
         <source>Transforming dataset...</source>
         <translation>Transforming dataset...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="380"/>
+        <location filename="../ui/conversation/presentation.py" line="383"/>
         <source>Transformed dataset</source>
         <translation>Transformed dataset</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="381"/>
+        <location filename="../ui/conversation/presentation.py" line="384"/>
         <source>Cancelled dataset transformation</source>
         <translation>Cancelled dataset transformation</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="382"/>
+        <location filename="../ui/conversation/presentation.py" line="385"/>
         <source>Generating sample data...</source>
         <translation>Generating sample data...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <location filename="../ui/conversation/presentation.py" line="386"/>
         <source>Generated sample data</source>
         <translation>Generated sample data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <location filename="../ui/conversation/presentation.py" line="387"/>
         <source>Cancelled sample data generation</source>
         <translation>Cancelled sample data generation</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="387"/>
+        <location filename="../ui/conversation/presentation.py" line="390"/>
         <source>Selecting features...</source>
         <translation>Selecting features...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="388"/>
+        <location filename="../ui/conversation/presentation.py" line="391"/>
         <source>Selected features</source>
         <translation>Selected features</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="389"/>
+        <location filename="../ui/conversation/presentation.py" line="392"/>
         <source>Cancelled feature selection</source>
         <translation>Cancelled feature selection</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="390"/>
+        <location filename="../ui/conversation/presentation.py" line="393"/>
         <source>Loading model metadata...</source>
         <translation>Loading model metadata...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="391"/>
+        <location filename="../ui/conversation/presentation.py" line="394"/>
         <source>Loaded model metadata</source>
         <translation>Loaded model metadata</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="392"/>
+        <location filename="../ui/conversation/presentation.py" line="395"/>
         <source>Cancelled model metadata lookup</source>
         <translation>Cancelled model metadata lookup</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="393"/>
+        <location filename="../ui/conversation/presentation.py" line="396"/>
         <source>Training model...</source>
         <translation>Training model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="394"/>
+        <location filename="../ui/conversation/presentation.py" line="397"/>
         <source>Trained model</source>
         <translation>Trained model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="395"/>
+        <location filename="../ui/conversation/presentation.py" line="398"/>
         <source>Cancelled model training</source>
         <translation>Cancelled model training</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="396"/>
+        <location filename="../ui/conversation/presentation.py" line="399"/>
         <source>Tuning model...</source>
         <translation>Tuning model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="397"/>
+        <location filename="../ui/conversation/presentation.py" line="400"/>
         <source>Tuned model</source>
         <translation>Tuned model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="398"/>
+        <location filename="../ui/conversation/presentation.py" line="401"/>
         <source>Model tuning running in background</source>
         <translation>Model tuning running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="399"/>
+        <location filename="../ui/conversation/presentation.py" line="402"/>
         <source>Cancelled model tuning</source>
         <translation>Cancelled model tuning</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="400"/>
+        <location filename="../ui/conversation/presentation.py" line="403"/>
         <source>Applying model...</source>
         <translation>Applying model...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="401"/>
+        <location filename="../ui/conversation/presentation.py" line="404"/>
         <source>Applied model</source>
         <translation>Applied model</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="402"/>
+        <location filename="../ui/conversation/presentation.py" line="405"/>
         <source>Model training running in background</source>
         <translation>Model training running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="403"/>
+        <location filename="../ui/conversation/presentation.py" line="406"/>
         <source>Model apply running in background</source>
         <translation>Model apply running in background</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="404"/>
+        <location filename="../ui/conversation/presentation.py" line="407"/>
         <source>Checking model task...</source>
         <translation>Checking model task...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="405"/>
+        <location filename="../ui/conversation/presentation.py" line="408"/>
         <source>Checked model task</source>
         <translation>Checked model task</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="406"/>
+        <location filename="../ui/conversation/presentation.py" line="409"/>
         <source>Cancelled model task check</source>
         <translation>Cancelled model task check</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="407"/>
+        <location filename="../ui/conversation/presentation.py" line="410"/>
         <source>Cancelled model apply</source>
         <translation>Cancelled model apply</translation>
     </message>
@@ -5617,12 +5622,12 @@ Text vectors: %2</translation>
 <context>
     <name>UsageOverviewItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="427"/>
+        <location filename="../ui/conversation/presentation.py" line="430"/>
         <source> ({cached} cached)</source>
         <translation> ({cached} cached)</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="431"/>
+        <location filename="../ui/conversation/presentation.py" line="434"/>
         <source>↑ {input}    ↓ {output}</source>
         <translation>↑ {input}    ↓ {output}</translation>
     </message>

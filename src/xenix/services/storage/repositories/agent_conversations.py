@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, update
 from sqlmodel import Session, col, select
 
 from ....exceptions import ValidationError
-from ..models import ConversationMessageRow, ConversationThreadRow
+from ..models import ConversationCompactionRow, ConversationMessageRow, ConversationThreadRow
 
 
 class ConversationRepository:
@@ -118,6 +118,18 @@ class ConversationRepository:
                 ConversationMessageRow.kind == "pending_llm_sampling",
             )
             .order_by(ConversationMessageRow.sequence_index)
+        )
+        return list(session.exec(statement))
+
+    def add_compaction(self, session: Session, row: ConversationCompactionRow) -> None:
+        session.add(row)
+        session.flush()
+
+    def list_compactions(self, session: Session, thread_id: int) -> list[ConversationCompactionRow]:
+        statement = (
+            select(ConversationCompactionRow)
+            .where(ConversationCompactionRow.thread_id == thread_id)
+            .order_by(col(ConversationCompactionRow.id))
         )
         return list(session.exec(statement))
 

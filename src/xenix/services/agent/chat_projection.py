@@ -26,6 +26,7 @@ from .chatbot_events import (
     ChatbotEventKind,
     ChatbotEventStatus,
     build_activity_chatbot_event,
+    build_compaction_chatbot_event,
     build_llm_connection_chatbot_event,
     build_thinking_chatbot_event,
     enrich_chatbot_events_with_source_attachments,
@@ -210,6 +211,20 @@ class ChatProjection:
                 thread_id,
                 event.pending_message_id,
                 client_submission_id=client_submission_id,
+            )
+        elif event.kind == "compacted" and event.compaction_id is not None:
+            yield LiveChatEvent(
+                kind="notice",
+                thread_id=thread_id,
+                pending_message_id=event.pending_message_id,
+                client_submission_id=client_submission_id,
+                chatbot_event=build_compaction_chatbot_event(
+                    compaction_id=event.compaction_id, sequence_index=event.sequence_index
+                ),
+            )
+            # Placing the note withdraws the working indicator; the turn is still running.
+            yield self._thinking_event(
+                thread_id, event.pending_message_id, client_submission_id=client_submission_id
             )
         elif event.kind == "retry" and event.retry is not None:
             yield LiveChatEvent(

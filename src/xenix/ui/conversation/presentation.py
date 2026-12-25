@@ -353,6 +353,9 @@ def translate_tool_status(status: str) -> str:
 _TOOL_SUMMARIES = {
     "Running tool...": lambda: QCoreApplication.translate("ToolCallItem", "Running tool..."),
     "Ran tool": lambda: QCoreApplication.translate("ToolCallItem", "Ran tool"),
+    "Earlier messages were summarized to keep this analysis going": lambda: QCoreApplication.translate(
+        "ToolCallItem", "Earlier messages were summarized to keep this analysis going"
+    ),
     "Cancelled tool run": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled tool run"),
     "Searching knowledge...": lambda: QCoreApplication.translate("ToolCallItem", "Searching knowledge..."),
     "Searched knowledge": lambda: QCoreApplication.translate("ToolCallItem", "Searched knowledge"),

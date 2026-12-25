@@ -21,6 +21,7 @@ from xenix.services.storage.migrations import (
     migrate_v26_to_v27,
     migrate_v30_to_v31,
     migrate_v31_to_v32,
+    migrate_v32_to_v33,
     run_migrations,
 )
 from xenix.services.storage.identity import reserve_ids
@@ -609,6 +610,28 @@ def test_v32_starts_existing_threads_as_read_and_not_failed(tmp_path: Path) -> N
             thread = session.get(ConversationThreadRow, 7)
             assert thread is not None and thread.display_rank == 2.5
             assert thread.unread is False and thread.last_turn_failed is False
+    finally:
+        engine.dispose()
+
+
+def test_v33_adds_conversation_summaries_that_follow_their_messages(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v32.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql("CREATE TABLE conversation_message (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql("PRAGMA user_version=32")
+
+        assert migrate_v32_to_v33(engine) == 33
+        with engine.begin() as connection:
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.exec_driver_sql("INSERT INTO conversation_thread VALUES (7)")
+            connection.exec_driver_sql("INSERT INTO conversation_message VALUES (8), (9)")
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_compaction VALUES (1, 7, 8, 9, 'Kept', ?)", (FIXTURE_TIMESTAMP,),
+            )
+            connection.exec_driver_sql("DELETE FROM conversation_message WHERE id = 9")
+            assert connection.exec_driver_sql("SELECT COUNT(*) FROM conversation_compaction").scalar_one() == 0
     finally:
         engine.dispose()
 

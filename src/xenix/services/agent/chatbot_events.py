@@ -125,6 +125,18 @@ def build_thinking_chatbot_event(
     )
 
 
+def build_compaction_chatbot_event(*, compaction_id: int, sequence_index: int) -> ChatbotEvent:
+    """One quiet line without detail; it renders like a finished step."""
+    return ChatbotEvent(
+        id=f"compaction:{compaction_id}",
+        kind=ChatbotEventKind.TOOL,
+        sequence_index=sequence_index,
+        author=ChatbotEventAuthor.ASSISTANT,
+        icon_key="history",
+        summary="Earlier messages were summarized to keep this analysis going",
+    )
+
+
 def build_llm_connection_chatbot_event(
     *, sampling_id: int, retry_events: list[dict[str, Any]],
     status: ChatbotEventStatus = ChatbotEventStatus.IN_PROGRESS,
@@ -164,6 +176,12 @@ def project_chatbot_events(
                     message, result_message=result,
                     tool_presentation_lookup=tool_presentation_lookup,
                 ))
+    rows = {message.id: message.sequence_index for message in messages}
+    for record in getattr(snapshot, "compactions", []):
+        if (sequence := rows.get(record.marker_message_id)) is None:
+            continue
+        position = sum(1 for event in events if event.sequence_index <= sequence)
+        events.insert(position, build_compaction_chatbot_event(compaction_id=record.id, sequence_index=sequence))
     return events
 
 
