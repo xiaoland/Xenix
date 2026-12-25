@@ -7,6 +7,7 @@ and re-emits link activations; it never reaches into the composer.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from types import SimpleNamespace
 
 from PySide6.QtCore import QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
@@ -73,9 +74,7 @@ class ChatTimeline(QWidget):
         self._event_widgets_by_id: dict[int | str, QWidget] = {}
         self._message_bubbles_by_id: dict[int | str, ChatMessageBubble] = {}
         self._answers: dict[str, AnswerPanel] = {}
-        # A committed answer document stays hidden behind its preview until it has rendered.
-        self._awaiting: AnswerPanel | None = None
-        self._handoff: tuple[ChatMessageBubble, AnswerPanel] | None = None
+        self._answer_events: dict[str, ChatbotEvent] = {}
         self._artifact_resolver: ArtifactResolver | None = None
         self._auto_follow_latest = True
         self._scroll_to_latest_token = 0
@@ -163,16 +162,26 @@ class ChatTimeline(QWidget):
         return self._message_bubbles_by_id
 
     def render_events(self, events: list[ChatbotEvent]) -> None:
-        preview = self._take_preview()
         self.hide_thinking_indicator()
         retained = {event.id: event.interactive_answer for event in events if event.interactive_answer}
         for key, panel in list(self._answers.items()):
             if retained.get(key) != panel.answer:
                 self._answers.pop(key).stop()
-        self._clear_widgets()
+        # An unchanged answer stays on screen as it is, with whatever is open or typed in it.
+        kept: dict[str, ChatMessageBubble] = {}
         for event in events:
-            self.add_event(event, auto_scroll=False)
-        self._hand_over(preview)
+            bubble = self._event_widgets_by_id.get(event.id)
+            if event.id in self._answers and self._answer_events.get(event.id) == event and isinstance(bubble, ChatMessageBubble):
+                bubble.clear_footer_note()
+                kept[event.id] = bubble
+        self._clear_widgets(keep=list(kept.values()))
+        for event in events:
+            if (bubble := kept.get(event.id)) is None:
+                self.add_event(event, auto_scroll=False)
+                continue
+            if event.source_message_ids:
+                self._message_bubbles_by_id[event.source_message_ids[0]] = bubble
+            self._insert_item(bubble, event.id, False)
         self._auto_follow_latest = True
         self._scroll_to_latest(force=True)
 
@@ -184,22 +193,22 @@ class ChatTimeline(QWidget):
 
     def refresh_answer_preference(self) -> None:
         enabled = answer_ui.enabled()
-        for panel in self._answers.values():
-            if not enabled and panel.worker is not None:
+        for event_id, panel in self._answers.items():
+            if enabled:
+                panel.start()
+            else:
                 panel.stop()
             panel.setVisible(enabled or not panel.answer.prose)
-
-    def stop_answers(self) -> None:
-        for panel in self._answers.values():
-            if panel.worker is not None:
-                panel.stop()
+            bubble = self._event_widgets_by_id.get(event_id)
+            if isinstance(bubble, ChatMessageBubble):
+                bubble.show_static_text(not panel.live)
 
     def clear_messages(self) -> None:
-        self.stop_answers()
         self._answers.clear()
+        self._answer_events.clear()
         self._clear_widgets()
 
-    def _clear_widgets(self) -> None:
+    def _clear_widgets(self, keep: Sequence[QWidget] = ()) -> None:
         self._jump.stop()
         self._thinking_bubble = None
         self._event_widgets_by_id.clear()
@@ -207,7 +216,7 @@ class ChatTimeline(QWidget):
         while self._message_layout.count() > 1:
             item = self._message_layout.takeAt(0)
             widget = item.widget()
-            if widget is not None:
+            if widget is not None and widget not in keep:
                 self._discard(widget)
 
     def add_message(
@@ -307,40 +316,17 @@ class ChatTimeline(QWidget):
             bubble.show_static_text(True)
         if answer is None or (answer.disabled and answer.prose):
             return
+        self._answer_events[event.id] = event
         created = panel is None
         if panel is None:
             panel = AnswerPanel(answer, bubble, markdown=bubble.markdown_view)
             self._answers[event.id] = panel
-            # Resolved on each change: a timeline rebuild moves a running answer into a new message.
-            panel.live_changed.connect(lambda live, panel=panel: self._show_static_text(panel, live))
             panel.draft_requested.connect(self.draft_requested.emit)
             panel.reply_requested.connect(self.reply_requested.emit)
-            panel.activation_requested.connect(self._activate_answer)
         bubble.attach_answer(panel)
         if not created:
             panel.rehost(bubble.markdown_view)
-            bubble.show_static_text(not panel.live)
-        if created and answer.auto_start and answer.source:
-            self._activate_answer(panel)
-        if answer.document and panel.status == "loading":
-            self._awaiting = panel
-
-    @staticmethod
-    def _show_static_text(panel: AnswerPanel, live: bool) -> None:
-        host = panel.parentWidget()
-        while host is not None and not isinstance(host, ChatMessageBubble):
-            host = host.parentWidget()
-        if host is not None:
-            host.show_static_text(not live)
-
-    def _activate_answer(self, panel: AnswerPanel) -> None:
-        # The user may have disabled interaction while this snapshot was in flight.
-        if not answer_ui.enabled():
-            panel.hide()
-            return
-        # Only one answer owns an active guest in this timeline.
-        self.stop_answers()
-        panel.start()
+        bubble.show_static_text(not panel.live)
 
     def _activity_blocks(self, event: ChatbotEvent) -> list[ChatbotBlock]:
         if event.content_blocks:
@@ -373,12 +359,8 @@ class ChatTimeline(QWidget):
         if event.kind is ChatbotEventKind.CONNECTION and event.status is ChatbotEventStatus.COMPLETED:
             self._remove_event_widget(event.id)
             return
-        preview = self._take_preview()
         self.hide_thinking_indicator()
-        try:
-            self._apply_committed_event(event, auto_scroll=auto_scroll)
-        finally:
-            self._hand_over(preview)
+        self._apply_committed_event(event, auto_scroll=auto_scroll)
 
     def _apply_committed_event(self, event: ChatbotEvent, *, auto_scroll: bool) -> None:
         display_blocks = event_display_blocks(event)
@@ -444,52 +426,6 @@ class ChatTimeline(QWidget):
             bubble.set_blocks(self._activity_blocks(event))
         if auto_scroll:
             self._scroll_to_latest()
-
-    def _take_preview(self) -> ChatMessageBubble | None:
-        """Detach the bubble showing a preview so the committed answer can replace it without a jump."""
-        if self._handoff is not None:
-            preview, _ = self._handoff
-            self._handoff = None
-        elif self._thinking_bubble is not None and self._thinking_bubble.has_preview:
-            preview = self._thinking_bubble
-            self._thinking_bubble = None
-        else:
-            return None
-        for event_id, widget in list(self._event_widgets_by_id.items()):
-            if widget is preview:
-                self._event_widgets_by_id.pop(event_id, None)
-        self._message_layout.removeWidget(preview)
-        return preview
-
-    def _hand_over(self, preview: ChatMessageBubble | None) -> None:
-        panel, self._awaiting = self._awaiting, None
-        if preview is None:
-            return
-        bubble = panel.parentWidget() if panel is not None and isValid(panel) and panel.status == "loading" else None
-        while bubble is not None and not isinstance(bubble, ChatMessageBubble):
-            bubble = bubble.parentWidget()
-        index = self._message_layout.indexOf(bubble) if bubble is not None else -1
-        if panel is None or bubble is None or index < 0:
-            self._discard(preview)
-            return
-        self._message_layout.insertWidget(index, preview)
-        bubble.hide()
-        self._handoff = (preview, panel)
-
-        def finish(*_args: object) -> None:
-            if self._handoff is None or self._handoff[0] is not preview:
-                return
-            self._handoff = None
-            if isValid(bubble):
-                bubble.show()
-            if isValid(preview):
-                self._message_layout.removeWidget(preview)
-                self._discard(preview)
-
-        panel.live_changed.connect(finish)
-        if panel.worker is not None:
-            panel.worker.failed.connect(finish)
-        QTimer.singleShot(5000, finish)
 
     def _discard(self, widget: QWidget) -> None:
         if isinstance(widget, ChatMessageBubble):

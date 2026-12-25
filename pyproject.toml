@@ -73,10 +73,9 @@ release = [
 distribution = false
 
 [tool.pdm.scripts]
-prepare-answer-ui = "python scripts/prepare_answer_ui.py"
 agent-skills-check = "python scripts/agent_skills.py check"
 agent-skills-generate = "python scripts/agent_skills.py generate"
-prepare = { composite = ["agent-skills-generate", "i18n-compile", "prepare-answer-ui"] }
+prepare = { composite = ["agent-skills-generate", "i18n-compile"] }
 build-edition = "python scripts/build_edition.py"
 headless = { composite = ["agent-skills-generate", "python scripts/run_headless.py {args}"] }
 knowledge-ocr-lock-check = "python scripts/build_knowledge_ocr_runtime.py --check-lock"

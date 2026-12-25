@@ -313,6 +313,14 @@ class ChatMessageBubble(QFrame):
         note.destroyed.connect(self._forget_footer_note)
         return True
 
+    def clear_footer_note(self) -> None:
+        note = self._footer_note
+        if note is not None:
+            note.destroyed.disconnect(self._forget_footer_note)
+            self._footer_note = None
+            note.hide()
+            note.deleteLater()
+
     def _forget_footer_note(self) -> None:
         self._footer_note = None
 
@@ -456,7 +464,6 @@ class ChatMessageBubble(QFrame):
     def clear_preview(self) -> None:
         self._preview = False
         if self._stream is not None:
-            self._stream.stop()
             self._stream.hide()
             self._stream.deleteLater()
             self._stream = None

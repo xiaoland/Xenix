@@ -215,7 +215,8 @@ class AnswerTable(QTableWidget):
         height = self.horizontalHeader().height() + self.verticalHeader().length() + 2 * self.frameWidth()
         if available < required:
             height += self.horizontalScrollBar().sizeHint().height()
-        self.setFixedHeight(min(320, height))
+        # Scroll inside the table only when that hides more than a row.
+        self.setFixedHeight(height if height <= 320 + self.verticalHeader().defaultSectionSize() else 320)
 
 
 class TrendPlot(QWidget):

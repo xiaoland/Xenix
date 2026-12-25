@@ -5,11 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 import os
-from pathlib import Path
 import re
-import sys
 
-from ..config import get_app_paths, package_root
+from ..config import get_app_paths
 
 MARKER = "Xenix interactive answers v1"
 RICH_MARKER = "Xenix interactive answers v1.1"
@@ -60,12 +58,6 @@ Write the figures a script needs into it as constants, as in the example, taken 
 _FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})([^\n]*)$", re.MULTILINE)
 
 
-def runtime_directory() -> Path:
-    if getattr(sys, "frozen", False):
-        return package_root() / "answer-ui"
-    return package_root().parents[1] / ".runtime" / "answer-ui"
-
-
 DISABLED_FILE = "interactive-answers.off"
 
 
@@ -73,15 +65,6 @@ def enabled() -> bool:
     return (
         os.environ.get("XENIX_GENERATIVE_UI") != "0"
         and not (get_app_paths().config / DISABLED_FILE).exists()
-        and runtime_available()
-    )
-
-
-def runtime_available() -> bool:
-    return (
-        sys.platform == "win32"
-        and (runtime_directory() / "node_modules/node-win-x64/bin/node.exe").is_file()
-        and (runtime_directory() / "worker.cjs").is_file()
     )
 
 
@@ -95,7 +78,6 @@ class InteractiveAnswer:
     load_rows: Callable[[], str | None] | None = field(default=None, compare=False, repr=False)
     row_count: int | None = None
     disabled: bool = False
-    auto_start: bool = field(default=False, compare=False)
     parts: tuple[tuple[str, str], ...] = ()
 
     @property
@@ -195,6 +177,9 @@ def split_answer(text: str, *, allow_postscript: bool = False) -> InteractiveAns
 
 _FENCE_LINE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})")
 _COMPONENT_START = re.compile(r"^ {0,3}<([A-Z][A-Za-z0-9]*)[\s/>]")
+# A line of its own such as {done && <Table .../>} shows a component on a condition or once per item.
+_EXPRESSION_START = re.compile(r"^ {0,3}\{")
+_COMPONENT_TAG = re.compile(r"<[A-Z]")
 _SCRIPT_START = re.compile(r"^ {0,3}<script(?=[\s>])([^>]*)>", re.IGNORECASE)
 _SCRIPT_DATA = re.compile(r"""^\s*data\s*=\s*(?:"([1-9][0-9]{0,17})"|'([1-9][0-9]{0,17})'|\{([1-9][0-9]{0,17})\})\s*$""")
 _JSX_BEFORE = "(,=?:&|{[}>;"
@@ -267,9 +252,13 @@ def _split_document(text: str, *, partial: bool) -> tuple[list[tuple[str, str]],
             parts.append(("script", text[index + script.end():close]))
             index = close + len("</script>")
             continue
-        if _COMPONENT_START.match(line):
-            start = index + line.index("<")
-            end = _element_end(text, start)
+        start = index + len(line) - len(line.lstrip(" "))
+        component = bool(_COMPONENT_START.match(line))
+        end = _element_end(text, start) if component else None
+        if not component and _EXPRESSION_START.match(line):
+            end = _brace_end(text, start)
+            component = bool(_COMPONENT_TAG.search(text, start, len(text) if end is None else end)) and (partial or end is not None)
+        if component:
             flush()
             if end is None and partial:
                 parts.append(("pending", text[start:]))
