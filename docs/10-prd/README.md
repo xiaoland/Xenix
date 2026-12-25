@@ -40,7 +40,7 @@ supports, and what uncertainty remains.
 
 ## Capabilities and Workflows
 
-The desktop opens to the new-analysis composer, or to 「开始使用」 (Getting Started) while there are no analyses yet. The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
+The desktop opens to the new-analysis page; while there are no analyses yet, that page is 「开始使用」 (Getting Started). The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
 
 1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the
@@ -62,13 +62,13 @@ The desktop opens to the new-analysis composer, or to 「开始使用」 (Gettin
 
 ## 开始使用
 
-我们的用户大多没有数据分析经验，也不该被假设会主动探索。第一次打开、还没有任何分析时，桌面进入「开始使用」：页面上没有欢迎语和选项，只有输入框，里面预填一句示范提问，例如「我开了家餐馆，帮我看看哪些菜经常被一起点，适合做成套餐？」，每隔几秒以打字机效果换成下一句。
-用户直接发送就能出发。一旦打字、点击输入框或发送，轮换立即停止，发出去的总是完整的一句；直接打字或用输入法输入会替换掉示范提问。
+我们的用户大多没有数据分析经验，也不该被假设会主动探索。是否进入「开始使用」只看这是不是第一个会话：还没有任何分析时，新建分析页照常显示欢迎语和推荐操作，输入框里预填一句示范提问，例如「我开了家餐馆，帮我看看哪些菜经常被一起点，适合做成套餐？」，每隔几秒以打字机效果换成下一句。
+用户直接发送就能出发，这一条会话按引导方式进行；之后的新建分析都是普通会话，输入框为空。一旦打字、点击输入框、选推荐操作或发送，轮换立即停止，发出去的总是完整的一句；直接打字或用输入法输入会替换掉示范提问。
 首发覆盖餐饮、零售电商和跨境电商。引导通过对话教会用户直接说出想要的成果，例如一份菜品套餐推荐或一份月度销售报表，而不是填写资料或点击功能导览。
 引导会话列出成果需要的数据、每份数据的关键字段，并只针对用户在用的系统说明一般从哪里导出。用户手上没有数据时，Agent 现场生成明确标注为样例的数据来演示，样例不属于用户的业务记录。
 Agent 先做再问：从用户的话里推断行业、目标和时间范围，一句话说明假设后直接给出成果，由用户事后纠正。只有任何合理假设都做不下去时才反问，而且一次只问一个短问题，并给出可点击的答案，不连环追问，不摆表单。
 每轮回答都给出可直接点击的下一步，用户不必打字也能继续。引导会话和普通分析一样消耗积分，因此每轮都要产出用户看得到的东西，只提问或确认的一轮是浪费。
-未登录也能打开「开始使用」和修改预填的提问。消费版在第一次发送时要求登录，登录成功后自动发出这条消息，继续同一段对话。新建分析页保留「不知道从哪开始？」入口，随时回到引导。
+未登录也能打开「开始使用」和修改预填的提问。消费版在第一次发送时要求登录，登录成功后自动发出这条消息，继续同一段对话。
 
 ## 回答的说法与详略
 

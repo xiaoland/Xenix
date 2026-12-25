@@ -312,11 +312,8 @@ class MainWindow(QMainWindow):
         self._search.entry_selected.connect(self._open_search_entry)
         self._refresh_projects()
         self._chat_workspace.refresh_history()
-        if self._history_panel.threads:
-            self._chat_workspace.start_analysis()
-        else:
-            # A first launch opens Getting Started; signing in can wait until the first message.
-            self._chat_workspace.start_onboarding()
+        # With no conversations yet this draft is Getting Started; signing in can wait until the first message.
+        self._chat_workspace.start_analysis()
         dump_layout_if_enabled(root, reason="main-window-setup")
 
     def _show_projects(self) -> None:

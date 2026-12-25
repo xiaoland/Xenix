@@ -19,8 +19,6 @@ class DraftWelcome(QWidget):
     The Getting Started draft shows no welcome; it only lends its rotating example questions to the composer.
     """
 
-    onboarding_requested = Signal()
-
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         identify(self, "chat.draft.welcome")
@@ -39,13 +37,9 @@ class DraftWelcome(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, GEOMETRY.content_gap)
         layout.setSpacing(GEOMETRY.control_gap)
-        self._guide = identify(QPushButton(self), "chat.draft.onboarding")
-        style_button(self._guide, "quiet", compact=True)
-        self._guide.clicked.connect(self.onboarding_requested.emit)
         layout.addWidget(EditionBadge(self), 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addWidget(self._title)
         layout.addWidget(self._subtitle)
-        layout.addWidget(self._guide, 0, Qt.AlignmentFlag.AlignHCenter)
         self.retranslate_ui()
 
     def onboarding_questions(self) -> tuple[str, ...]:
@@ -60,7 +54,6 @@ class DraftWelcome(QWidget):
         )
 
     def retranslate_ui(self) -> None:
-        self._guide.setText(self.tr("Not sure where to start?"))
         self._title.setText(self.tr("What would you like to analyze today?"))
         self._subtitle.setText(self.tr(
             "Add a spreadsheet or document and ask in plain words. "
