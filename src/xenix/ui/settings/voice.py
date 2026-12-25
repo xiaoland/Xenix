@@ -9,8 +9,7 @@ from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 from ...services.ai_providers import AIModelKind, AIProviderConfig, model_options
 from ...services.ai_settings import VoiceSettings, transcription_settings
 from ...services.transcription import TranscriptionSettings, VoiceVocabulary
-from ..design import style_input, style_text
-from ..picker import Picker
+from ..design import style_input, style_text, new_combo
 from ..semantic_identity import identify
 from ..voice.microphones import Microphone, connected_microphones, watch_microphones
 from ..voice.realtime import SpeechStream
@@ -40,10 +39,10 @@ class VoiceSettingsEditor(QWidget):
         self._default_microphone = Microphone()
         self._microphones: list[Microphone] | None = None
         self._microphone_label = QLabel()
-        self.microphone_selector = identify(Picker(), "settings.voice.microphone")
+        self.microphone_selector = identify(new_combo(), "settings.voice.microphone")
         self._microphone_label.setBuddy(self.microphone_selector)
         self._model_label = QLabel()
-        self._model_selector = identify(Picker(), "settings.voice.model")
+        self._model_selector = identify(new_combo(), "settings.voice.model")
         self._model_label.setBuddy(self._model_selector)
         self._model_hint = QLabel()
         self._title = QLabel()

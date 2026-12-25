@@ -26,6 +26,7 @@ def test_text_prompt_preserves_selection_and_password_mode(qtbot, monkeypatch):
     qtbot.addWidget(parent)
 
     def accept(dialog: QInputDialog) -> int:
+        dialog.show()
         editor = dialog.findChild(QLineEdit)
         assert editor.echoMode() == QLineEdit.EchoMode.Password
         assert editor.selectedText() == "preset"

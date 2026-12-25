@@ -22,7 +22,7 @@ class JobCatalogTable(QTableWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(0, 1, parent)
         identify(self, "jobs.list")
-        style_table(self, transient_scrollbar=True)
+        style_table(self)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)

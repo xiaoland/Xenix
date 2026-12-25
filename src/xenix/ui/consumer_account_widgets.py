@@ -7,11 +7,11 @@ from datetime import datetime
 
 from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+    QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
 )
 
 from ..consumer_api import models
-from .design import COLORS, ButtonRole, TextRole, style_button, style_text
+from .design import ButtonRole, TextRole, style_button, style_text
 from .icons import icon
 from .motion import reveal
 
@@ -87,13 +87,6 @@ def _row(title: str, value: str, action: Callable[[], None] | None, caption: str
         label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
     button.setMinimumHeight(max(48, line.sizeHint().height()))
     return button
-
-
-def _separator() -> QFrame:
-    line = QFrame()
-    line.setFixedHeight(1)
-    line.setStyleSheet(f"background: {COLORS.line}")
-    return line
 
 
 def _details(layout: QVBoxLayout, button: QPushButton, text: str) -> None:

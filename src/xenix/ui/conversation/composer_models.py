@@ -1,10 +1,9 @@
 """Model control for explicit and managed conversation model choices."""
 
 from PySide6.QtCore import QCoreApplication, QObject, QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QWidget
 
-from ..design import style_text
-from ..picker import Picker
+from ..design import fit_combo, new_combo, style_text
 from ..semantic_identity import identify
 
 
@@ -14,19 +13,19 @@ class ComposerModels(QObject):
     def __init__(self, parent: QWidget, fixed_model: str | None) -> None:
         super().__init__(parent)
         self._options: list[tuple[str, str]] = []
-        self.widget: Picker | QLabel
+        self.widget: QComboBox | QLabel
         if fixed_model:
             self.widget = QLabel(fixed_model)
             style_text(self.widget, "caption")
         else:
-            self.widget = Picker(compact=True)
+            self.widget = new_combo()
             self.widget.setObjectName("modelPicker")
             self.widget.setFixedHeight(34)
             self.widget.currentIndexChanged.connect(self._emit_selection)
             identify(self.widget, "chat.composer.model-picker")
 
     def retranslate(self) -> None:
-        if isinstance(self.widget, Picker):
+        if isinstance(self.widget, QComboBox):
             description = QCoreApplication.translate("ChatComposer", "Model for the next turn")
             self.widget.setToolTip(description)
             self.widget.setAccessibleName(description)
@@ -43,7 +42,7 @@ class ComposerModels(QObject):
                 self.widget.setItemData(index, label, Qt.ItemDataRole.ToolTipRole)
             if current:
                 self.select(current)
-        self.widget.fit_choices(130, 220)
+        fit_combo(self.widget, 130, 220)
         return True
 
     def select(self, key: str | None) -> bool:

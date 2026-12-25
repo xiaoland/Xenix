@@ -6,11 +6,10 @@ import sys
 from dataclasses import dataclass
 from typing import Literal
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPaintEvent, QPalette
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QComboBox,
     QFormLayout,
     QFrame,
@@ -18,26 +17,24 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
-    QMenu,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
-    QSlider,
     QSpinBox,
+    QStyle,
     QStyleFactory,
-    QStyledItemDelegate,
-    QTableWidget,
+    QStyleOptionComboBox,
+    QStylePainter,
     QTabWidget,
+    QTableWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ..resources import package_resource_path
 from .design_tokens import COLORS as COLORS
 from .design_tokens import GEOMETRY as GEOMETRY
-from .motion import ButtonFill, TabIndicator, reveal
-from .scrollbar_style import style_scrollbar as style_scrollbar
+from .motion import reveal
 
 
 WINDOWS_UI_FAMILY = "Segoe UI"
@@ -105,6 +102,14 @@ _BUTTONS = {
 }
 
 
+class _WheelNeedsFocus(QObject):
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.Wheel or not isinstance(watched, QWidget) or watched.hasFocus():
+            return False
+        event.ignore()
+        return True
+
+
 def _text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = None) -> QFont:
     if sys.platform == "win32":
         font.setFamilies([WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY])
@@ -136,32 +141,41 @@ th {{ background-color: {COLORS.subtle}; font-weight: 600; }}
 """.strip()
 
 
-def configure_application_font(app: QApplication) -> None:
-    """Keep Windows fallback families available to style sheets and text documents."""
+def configure_application_theme(app: QApplication) -> None:
+    """Theme every window once, so popups, menus and dialogs share it."""
     if sys.platform == "win32":
+        # Keep Windows fallback families available to style sheets and text documents.
         app.setFont(_text_font(app.font(), "body"))
-
-
-def apply_theme(root: QWidget, *, background: str = COLORS.canvas) -> None:
-    """Apply surface colors and body typography to a widget subtree."""
-    root.setFont(_text_font(root.font(), "body"))
-    palette = root.palette()
+    # Native menus and title bars must not turn dark around the light palette.
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    palette = app.palette()
     for role, value in (
-        (QPalette.ColorRole.Window, background),
+        (QPalette.ColorRole.Window, COLORS.canvas),
         (QPalette.ColorRole.Base, COLORS.surface),
         (QPalette.ColorRole.AlternateBase, COLORS.canvas),
         (QPalette.ColorRole.WindowText, COLORS.ink),
         (QPalette.ColorRole.Text, COLORS.ink),
         (QPalette.ColorRole.Button, COLORS.surface),
         (QPalette.ColorRole.ButtonText, COLORS.ink),
+        (QPalette.ColorRole.ToolTipBase, COLORS.surface),
+        (QPalette.ColorRole.ToolTipText, COLORS.ink),
         (QPalette.ColorRole.PlaceholderText, COLORS.muted),
         (QPalette.ColorRole.Highlight, COLORS.selected),
         (QPalette.ColorRole.HighlightedText, COLORS.ink),
+        (QPalette.ColorRole.Accent, COLORS.action),
         (QPalette.ColorRole.Link, COLORS.link),
     ):
         palette.setColor(role, QColor(value))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor(COLORS.muted))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor(COLORS.muted))
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(COLORS.muted))
+    app.setPalette(palette)
+
+
+def apply_theme(root: QWidget, *, background: str = COLORS.canvas) -> None:
+    """Apply a surface color and body typography to a widget subtree."""
+    root.setFont(_text_font(root.font(), "body"))
+    palette = root.palette()
+    palette.setColor(QPalette.ColorRole.Window, QColor(background))
     root.setPalette(palette)
     root.setAutoFillBackground(True)
 
@@ -200,31 +214,29 @@ def style_button(
     align_left: bool = False, interaction_fill: bool = True,
 ) -> None:
     colors = _BUTTONS[role]
-    fill = button.findChild(ButtonFill, options=Qt.FindChildOption.FindDirectChildrenOnly)
-    if fill is None:
-        fill = ButtonFill(button)
-    fill.configure(
-        colors.background,
-        colors.hover if interaction_fill else colors.background,
-        colors.pressed if interaction_fill else colors.background,
-        colors.focus, GEOMETRY.control_radius,
-    )
+    hover = colors.hover if interaction_fill else colors.background
+    pressed = colors.pressed if interaction_fill else colors.background
     padding = GEOMETRY.micro_gap if compact else GEOMETRY.content_gap
     button.setFont(_text_font(button.font(), "body", weight=QFont.Weight.Normal))
     if not compact:
         button.setMinimumHeight(max(button.minimumHeight(), GEOMETRY.control_height))
         button.setIconSize(QSize(GEOMETRY.icon_size, GEOMETRY.icon_size))
+    # Clicking leaves focus where it was, as native macOS buttons do, so :focus marks keyboard focus only.
+    button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     selector = "QToolButton" if isinstance(button, QToolButton) else "QPushButton"
     alignment = "text-align: left;" if align_left or role == "navigation" else ""
     button.setStyleSheet(f"""
         {selector} {{
-            background-color: transparent;
+            background-color: {colors.background};
             color: {colors.text};
             border: 1px solid {colors.border};
             border-radius: {GEOMETRY.control_radius}px;
             padding: 1px {padding}px;
             {alignment}
         }}
+        {selector}:hover {{ background-color: {hover}; }}
+        {selector}:pressed, {selector}:checked {{ background-color: {pressed}; }}
+        {selector}:focus {{ border: 2px solid {colors.focus}; padding: 0 {padding - 1}px; }}
         {selector}:disabled {{
             background-color: {COLORS.canvas};
             color: {COLORS.button_disabled_text};
@@ -250,69 +262,38 @@ def style_progress_bar(bar: QProgressBar) -> None:
     bar.setPalette(palette)
 
 
-def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
-    background = COLORS.subtle if compact else COLORS.surface
-    border = "transparent" if compact else COLORS.control_stroke
-    baseline = "transparent" if compact else COLORS.control_border
-    combo.setMinimumHeight(max(combo.minimumHeight(), GEOMETRY.control_height))
-    combo.setStyleSheet(f"""
-        QComboBox {{
-            background-color: {background};
-            color: {COLORS.ink};
-            border: 1px solid {border};
-            border-bottom-color: {baseline};
-            border-radius: {GEOMETRY.control_radius}px;
-            padding: 3px 0 3px {GEOMETRY.control_gap}px;        }}
-        QComboBox::drop-down {{
-            subcontrol-origin: padding;
-            subcontrol-position: right center;
-            width: 24px;
-            border: 0;
-            background: transparent;
-        }}
-        QComboBox::down-arrow {{
-            image: none;
-            width: 0px;
-            height: 0px;
-        }}
-        QComboBox:hover {{
-            background-color: {COLORS.button_neutral_hover if compact else COLORS.subtle};
-            border-color: {COLORS.control_border if compact else COLORS.control_stroke};
-            border-bottom-color: {COLORS.control_border};
-        }}
-        QComboBox:focus {{ border-color: {COLORS.focus}; }}
-        QComboBox:on {{ background-color: {COLORS.button_neutral_pressed}; border-color: {COLORS.focus}; }}
-        QComboBox:disabled {{
-            background-color: {COLORS.canvas};
-            color: {COLORS.button_disabled_text};
-            border-color: {COLORS.line};
-        }}
-    """)
-    combo.setItemDelegate(QStyledItemDelegate(combo))
-    if compact:
-        combo.setLabelDrawingMode(QComboBox.LabelDrawingMode.UseDelegate)
-    combo.view().setStyleSheet(f"""
-        QListView {{
-            background: {COLORS.surface};
-            color: {COLORS.ink};
-            border: 1px solid {COLORS.line};
-            padding: {GEOMETRY.micro_gap}px;
-            outline: none;
-        }}
-        QListView::item {{
-            min-height: 26px;
-            padding: 0 {GEOMETRY.micro_gap}px;
-            border-radius: {GEOMETRY.control_radius}px;
-        }}
-        QListView::item:selected {{
-            background: {COLORS.selected};
-            color: {COLORS.ink};
-        }}
-    """)
+class _ElidingCombo(QComboBox):
+    """Stock painting; only the current text is elided, where styles would clip it under the arrow."""
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QStylePainter(self)
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        field = self.style().subControlRect(
+            QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, self,
+        )
+        room = field.width() - (option.iconSize.width() + 4 if not option.currentIcon.isNull() else 0)
+        option.currentText = self.fontMetrics().elidedText(option.currentText, Qt.TextElideMode.ElideRight, room)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
-def style_list(view: QListWidget, *, transient_scrollbar: bool = False, focus_item: bool = False) -> None:
-    style_scrollbar(view.verticalScrollBar(), transient=transient_scrollbar)
+def new_combo(parent: QWidget | None = None) -> QComboBox:
+    """A stock combo box that leaves the wheel to its scrolling page until it has focus."""
+    combo = _ElidingCombo(parent)
+    combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    combo.installEventFilter(_WheelNeedsFocus(combo))
+    return combo
+
+
+def fit_combo(combo: QComboBox, minimum: int, maximum: int) -> None:
+    """Bound the field to its longest choice without widening the composer."""
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+    combo.setFixedWidth(max(minimum, min(maximum, combo.sizeHint().width())))
+    combo.view().setMinimumWidth(min(360, combo.view().sizeHintForColumn(0)))
+
+
+def style_list(view: QListWidget, *, focus_item: bool = False) -> None:
     focus_outline = (
         f"QListWidget::item:focus {{ border: 1px solid {COLORS.focus}; padding: 1px {GEOMETRY.micro_gap - 1}px; }}"
         if focus_item else f"QListWidget:focus {{ border-color: {COLORS.focus}; }}"
@@ -334,27 +315,6 @@ def style_list(view: QListWidget, *, transient_scrollbar: bool = False, focus_it
     """)
 
 
-def style_menu(menu: QMenu, *, submenu_space: bool = False) -> None:
-    right_padding = GEOMETRY.content_gap + (GEOMETRY.control_gap if submenu_space else 0)
-    chevron = package_resource_path("chevron-right.svg").as_posix()
-    menu.setStyleSheet(f"""
-        QMenu {{
-            background: {COLORS.surface};
-            color: {COLORS.ink};
-            border: 1px solid {COLORS.line};
-            padding: {GEOMETRY.micro_gap}px;
-        }}
-        QMenu::item {{
-            padding: {GEOMETRY.micro_gap}px {right_padding}px {GEOMETRY.micro_gap}px {GEOMETRY.content_gap}px;
-            border-radius: {GEOMETRY.control_radius}px;
-        }}
-        QMenu::item:selected {{ background: {COLORS.selected}; }}
-        QMenu::item:disabled {{ color: {COLORS.button_disabled_text}; }}
-        QMenu::separator {{ height: 1px; background: {COLORS.line}; margin: {GEOMETRY.micro_gap}px {GEOMETRY.control_gap}px; }}
-        QMenu::right-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; margin-right: {GEOMETRY.micro_gap}px; }}
-    """)
-
-
 def inspector_page_layout(widget: QWidget, *, inset: bool = False) -> QVBoxLayout:
     layout = QVBoxLayout(widget)
     padding = GEOMETRY.content_gap if inset else 0
@@ -363,12 +323,9 @@ def inspector_page_layout(widget: QWidget, *, inset: bool = False) -> QVBoxLayou
     return layout
 
 
-def style_table(table: QTableWidget, *, transient_scrollbar: bool = False) -> None:
+def style_table(table: QTableWidget) -> None:
     table.setShowGrid(False)
     table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-    style_scrollbar(table.verticalScrollBar(), transient=transient_scrollbar)
-    if transient_scrollbar:
-        style_scrollbar(table.horizontalScrollBar(), transient=True)
     table.setStyleSheet(f"""
         QTableWidget {{
             background: {COLORS.surface};
@@ -394,127 +351,36 @@ def style_table(table: QTableWidget, *, transient_scrollbar: bool = False) -> No
 
 
 def style_tabs(tabs: QTabWidget) -> None:
-    TabIndicator(tabs.tabBar(), COLORS.action)
+    tabs.setDocumentMode(True)
+    # macOS stretches document-mode tabs evenly and elides the longer labels.
+    tabs.tabBar().setExpanding(False)
+    tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
     tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
-    tabs.setStyleSheet(f"""
-        QTabWidget::pane {{ border: 0; background: {COLORS.canvas}; }}
-        QTabWidget::tab-bar {{ alignment: left; }}
-        QTabBar::tab {{
-            color: {COLORS.muted};
-            background: {COLORS.canvas};
-            border-top: 2px solid transparent;
-            border-bottom: 2px solid transparent;
-            padding: {GEOMETRY.control_gap - 2}px {GEOMETRY.content_gap}px {GEOMETRY.control_gap}px;
-        }}
-        QTabBar::tab:hover {{ background: {COLORS.subtle}; }}
-        QTabBar::tab:selected {{ color: {COLORS.ink}; }}
-        QTabBar::tab:focus {{ background: {COLORS.button_neutral}; }}
-    """)
-
-
-def style_slider(slider: QSlider) -> None:
-    """Ink track and a plain handle, so the platform accent colour never shows."""
-    slider.setStyleSheet(f"""
-        QSlider::groove:horizontal {{ height: 4px; background: {COLORS.line}; border-radius: 2px; }}
-        QSlider::sub-page:horizontal {{ background: {COLORS.ink}; border-radius: 2px; }}
-        QSlider::handle:horizontal {{
-            width: 14px; margin: -6px 0; border-radius: 8px;
-            background: {COLORS.surface}; border: 1px solid {COLORS.control_border};
-        }}
-        QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus {{ border: 2px solid {COLORS.focus}; }}
-        QSlider::sub-page:horizontal:disabled {{ background: {COLORS.control_stroke}; }}
-    """)
 
 
 def style_input(
-    editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit,
-    *,
-    invalid: bool = False,
-    embedded: bool = False,
+    editor: QLineEdit | QPlainTextEdit | QSpinBox | QKeySequenceEdit, *, invalid: bool = False,
 ) -> None:
-    if isinstance(editor, QPlainTextEdit):
-        selector = "QPlainTextEdit"
-    else:
+    """Keep the native field; only its height and the error edge differ."""
+    if not isinstance(editor, QPlainTextEdit):
         editor.setMinimumHeight(max(editor.minimumHeight(), GEOMETRY.control_height))
-        if isinstance(editor, QSpinBox):
-            selector = "QSpinBox"
-        elif isinstance(editor, QKeySequenceEdit):
-            selector = "QKeySequenceEdit QLineEdit"
-        else:
-            selector = "QLineEdit"
-    border = COLORS.error if invalid else ("transparent" if embedded else COLORS.control_stroke)
-    # Fluent-style edge: light sides keep the page calm, the darker baseline keeps the 3:1 boundary.
-    baseline = COLORS.error if invalid else ("transparent" if embedded else COLORS.control_border)
-    focus = COLORS.error if invalid else COLORS.focus
-    background = "transparent" if embedded else COLORS.surface
-    top_padding = 1 if embedded else GEOMETRY.micro_gap + 1
-    focus_top_padding = 0 if embedded else GEOMETRY.micro_gap
-    style = f"""
-        {selector} {{
-            background-color: {background};
-            color: {COLORS.ink};
-            selection-background-color: {COLORS.selected};
-            selection-color: {COLORS.ink};
-            border: 1px solid {border};
-            border-bottom-color: {baseline};
-            border-radius: {GEOMETRY.control_radius}px;
-            padding: {top_padding}px {GEOMETRY.control_gap + 1}px {GEOMETRY.micro_gap + 1}px;
-        }}
-        {selector}:focus {{
-            border: 2px solid {focus};
-            padding: {focus_top_padding}px {GEOMETRY.control_gap}px {GEOMETRY.micro_gap}px;
-        }}
-        {selector}:disabled {{
-            background-color: {COLORS.disabled};
-            color: {COLORS.muted};
-            border-color: {COLORS.disabled};
-        }}
-    """
-    if isinstance(editor, QSpinBox):
-        up = package_resource_path("chevron-up.svg").as_posix()
-        down = package_resource_path("chevron-down.svg").as_posix()
-        style += f"""
-            QSpinBox {{ padding-right: 24px; }}
-            QSpinBox::up-button, QSpinBox::down-button {{
-                subcontrol-origin: border;
-                width: 24px;
-                border: 0;
-                background: transparent;
-            }}
-            QSpinBox::up-button {{ subcontrol-position: top right; }}
-            QSpinBox::down-button {{ subcontrol-position: bottom right; }}
-            QSpinBox::up-arrow {{ image: url("{up}"); width: 10px; height: 10px; }}
-            QSpinBox::down-arrow {{ image: url("{down}"); width: 10px; height: 10px; }}
-            QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {COLORS.subtle}; }}
-        """
-    editor.setStyleSheet(style)
+    if isinstance(editor, QKeySequenceEdit):
+        selector = "QKeySequenceEdit QLineEdit"
+    else:
+        selector = "QPlainTextEdit" if isinstance(editor, QPlainTextEdit) else (
+            "QSpinBox" if isinstance(editor, QSpinBox) else "QLineEdit"
+        )
+    editor.setStyleSheet(f"{selector} {{ border: 1px solid {COLORS.error}; }}" if invalid else "")
 
 
-def style_checkbox(checkbox: QCheckBox) -> None:
-    check = package_resource_path("check-mark.svg").as_posix()
-    checkbox.setStyleSheet(f"""
-        QCheckBox {{
-            color: {COLORS.ink};
-            spacing: {GEOMETRY.control_gap}px;
-            border: 1px solid transparent;
-            border-radius: {GEOMETRY.control_radius}px;
-        }}
-        QCheckBox:focus {{ border-color: {COLORS.focus}; }}
-        QCheckBox::indicator {{
-            width: 14px;
-            height: 14px;
-            background: {COLORS.surface};
-            border: 1px solid {COLORS.control_border};
-            border-radius: 4px;
-        }}
-        QCheckBox::indicator:checked {{
-            background: {COLORS.action};
-            border-color: {COLORS.action};
-            image: url("{check}");
-        }}
-        QCheckBox::indicator:disabled {{ background: {COLORS.canvas}; border-color: {COLORS.line}; }}
-        QCheckBox::indicator:checked:disabled {{ background: {COLORS.control_border}; }}
-    """)
+def separator() -> QFrame:
+    line = QFrame()
+    line.setFrameShape(QFrame.Shape.HLine)
+    line.setFrameShadow(QFrame.Shadow.Plain)
+    palette = line.palette()
+    palette.setColor(QPalette.ColorRole.WindowText, QColor(COLORS.line))
+    line.setPalette(palette)
+    return line
 
 
 def style_status(label: QLabel, tone: StatusTone) -> None:

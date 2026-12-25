@@ -24,7 +24,6 @@ from ..services.artifact_service import ResolvedArtifact, build_artifact_uri
 from ..services.audit_contracts import (
     AuditDetail, AuditFile, AuditReference,
 )
-from .picker import Picker
 from .design import (
     COLORS,
     GEOMETRY,
@@ -32,9 +31,10 @@ from .design import (
     apply_theme,
     inspector_page_layout,
     style_button,
-    style_scrollbar,
     style_status,
     style_text,
+    new_combo,
+    separator,
 )
 from .icons import chevron_icon, icon
 from .result_detail_text import result_evidence, result_explanation, result_record
@@ -106,7 +106,7 @@ class ResultDetailPage(QScrollArea):
         self._evidence = identify(self._detail_text(), "results.evidence")
         self._record = self._detail_text()
         self._record.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._files = Picker(self)
+        self._files = new_combo(self)
         self._open = identify(QPushButton(self), "workbench.inspector.open-original")
         self._open.setIcon(icon("ph.arrow-square-out"))
         self._open.clicked.connect(self._open_file)
@@ -131,7 +131,6 @@ class ResultDetailPage(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        style_scrollbar(self.verticalScrollBar(), transient=True)
         detail_body = QWidget()
         apply_theme(detail_body, background=COLORS.subtle)
         detail = inspector_page_layout(detail_body)
@@ -157,9 +156,7 @@ class ResultDetailPage(QScrollArea):
         detail.addLayout(files)
         detail.addWidget(self._state)
         detail.addWidget(self._explanation)
-        self._divider = QFrame(self)
-        self._divider.setFixedHeight(1)
-        self._divider.setStyleSheet(f"background: {COLORS.line}; border: 0;")
+        self._divider = separator()
         detail.addSpacing(GEOMETRY.micro_gap)
         detail.addWidget(self._divider)
         links = QVBoxLayout()

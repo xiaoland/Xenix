@@ -6,8 +6,7 @@ from PySide6.QtCore import QCoreApplication, QPoint, Qt
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu, QMessageBox, QTableWidget, QTableWidgetItem, QWidget
 
 from ...services.knowledge_service import KnowledgeDocumentSummary
-from ..design import style_menu, style_table
-from ..dialogs import style_message_box
+from ..design import style_table
 
 
 class KnowledgeDocumentTable(QTableWidget):
@@ -71,7 +70,6 @@ class KnowledgeDocumentTable(QTableWidget):
             return None
         self.selectRow(item.row())
         menu = QMenu(self)
-        style_menu(menu)
         delete = menu.addAction(QCoreApplication.translate("KnowledgeWorkspaceDialog", "Delete"))
         delete.setEnabled(can_delete)
         return document if menu.exec(self.viewport().mapToGlobal(position)) is delete else None
@@ -105,6 +103,5 @@ def confirm_document_removal(parent: QWidget, title: str) -> bool:
     )
     cancel_button = message.addButton(QMessageBox.StandardButton.Cancel)
     message.setDefaultButton(cancel_button)
-    style_message_box(message)
     message.exec()
     return message.clickedButton() is delete_button

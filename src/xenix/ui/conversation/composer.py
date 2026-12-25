@@ -25,10 +25,8 @@ from PySide6.QtWidgets import (
 )
 
 from ...services.transcription import MAX_TERM_LENGTH
-from ..picker import Picker
-from ..design import COLORS, GEOMETRY, style_button, style_input, style_menu, style_panel
+from ..design import COLORS, GEOMETRY, style_button, style_panel, new_combo, fit_combo
 from ..icons import attach_file_icon, icon, spinner_icon
-from ..motion import FocusOutline
 from ..semantic_identity import identify
 from ..voice.bar import VoiceBar
 from .presentation import (
@@ -142,7 +140,6 @@ class ChatComposer(QWidget):
         style_button(self._attach_button, "quiet", compact=True)
         self._attach_button.clicked.connect(self._choose_attachment)
         self._attachments_menu = QMenu(self._attach_button)
-        style_menu(self._attachments_menu)
         self._add_files_action = self._attachments_menu.addAction("")
         self._add_files_action.triggered.connect(self._choose_files)
         self._choose_data_action = self._attachments_menu.addAction("")
@@ -153,14 +150,14 @@ class ChatComposer(QWidget):
         self._editor = AutoGrowingTextEdit(max_lines=6)
         identify(self._editor, "chat.composer.editor")
         self._editor.setObjectName("chatComposerEditor")
-        style_input(self._editor, embedded=True)
+        self._editor.setFrameShape(QFrame.Shape.NoFrame)
         self._editor.submit_requested.connect(self._handle_button_clicked)
         self._editor.steer_requested.connect(self._handle_steer_clicked)
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
         self._editor.textChanged.connect(self._sync_composer_controls_enabled)
         self._editor.textChanged.connect(self._keep_edited_reply)
 
-        self._project_picker = Picker(compact=True)
+        self._project_picker = new_combo()
         self._project_picker.setFixedHeight(34)
         self._project_picker.setIconSize(QSize(15, 15))
         self._project_picker.currentTextChanged.connect(self._project_picker.setToolTip)
@@ -237,7 +234,6 @@ class ChatComposer(QWidget):
         composer_layout.addWidget(self._confirmation)
         composer_layout.addWidget(self._editor)
         composer_layout.addLayout(self._composer_controls_row)
-        FocusOutline(self._composer, self._editor, COLORS.control_border, GEOMETRY.panel_radius)
 
     def retranslate_ui(self) -> None:
         self._editor.setPlaceholderText(self.tr("Message Xenix"))
@@ -276,7 +272,7 @@ class ChatComposer(QWidget):
                 )
             if selected is not None:
                 self._project_picker.setCurrentIndex(max(0, self._project_picker.findData(selected)))
-        self._project_picker.fit_choices(132, 176)
+        fit_combo(self._project_picker, 132, 176)
         self._project_picker.setToolTip(self._project_picker.currentText())
         self._project_picker.setVisible(draft and bool(projects))
         self._layout_draft_controls()

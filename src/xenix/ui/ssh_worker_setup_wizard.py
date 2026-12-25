@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from ..services.ml.ssh_worker_setup import SshWorkerSetupInput, SshWorkerSetupResult, SshWorkerSetupService
 from ..services.ml.worker_settings import MLWorkerSettingsService
-from .design import apply_theme, style_button, style_checkbox, style_form, style_input, style_panel, style_scrollbar
+from .design import apply_theme, style_button, style_form, style_input, style_panel
 
 
 class SshWorkerSetupWizard(QWizard):
@@ -77,15 +77,12 @@ class SshWorkerSetupWizard(QWizard):
         self._status_output.setReadOnly(True)
         self._status_output.setMinimumHeight(220)
         style_panel(self._status_output)
-        style_scrollbar(self._status_output.verticalScrollBar())
         style_button(self._run_setup_button, "primary")
         for editor in (
             self._name_input, self._alias_input, self._host_input, self._user_input,
             self._port_input, self._identity_input, self._remote_root_input, self._python_input,
         ):
             style_input(editor)
-        for checkbox in (self._write_config_checkbox, self._install_deps_checkbox):
-            style_checkbox(checkbox)
 
         self._build_ui()
         self._wire_events()

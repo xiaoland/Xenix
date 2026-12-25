@@ -22,7 +22,6 @@ from ..services.audit_contracts import CatalogScope, OutputFilter, ThreadScope
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
-from .picker import Picker
 from .design import (
     COLORS,
     GEOMETRY,
@@ -31,8 +30,8 @@ from .design import (
     style_button,
     style_input,
     style_panel,
-    style_scrollbar,
     style_text,
+    new_combo,
 )
 from .icons import icon
 from .semantic_identity import identify
@@ -102,9 +101,8 @@ class JobCenterView(QWidget):
         self._detail = QTextBrowser(self)
         self._default_detail_height = self._detail.maximumHeight()
         style_panel(self._detail)
-        style_scrollbar(self._detail.verticalScrollBar(), transient=True)
         self._detail.setMaximumHeight(240)
-        self._logs = TaskLogView(self, transient_scrollbar=True)
+        self._logs = TaskLogView(self)
         self._source = QLabel(self)
         self._source.setTextFormat(Qt.TextFormat.RichText)
         self._source.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -161,9 +159,9 @@ class JobCenterView(QWidget):
         self.retranslate_ui()
 
     def _build_catalog(self) -> None:
-        self._domain_filter = Picker(self)
+        self._domain_filter = new_combo(self)
         self._domain_filter.currentIndexChanged.connect(self._filters_changed)
-        self._status_filter = Picker(self)
+        self._status_filter = new_combo(self)
         self._status_filter.currentIndexChanged.connect(self._filters_changed)
         for combo in (self._domain_filter, self._status_filter):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)

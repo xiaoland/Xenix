@@ -73,137 +73,137 @@
 <context>
     <name>Account</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="32"/>
+        <location filename="../ui/consumer_auth.py" line="31"/>
         <source>Check the information you entered.</source>
         <translation>入力内容を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="33"/>
+        <location filename="../ui/consumer_auth.py" line="32"/>
         <source>Verification failed. Check your code and try again.</source>
         <translation>認証に失敗しました。認証コードを確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="34"/>
+        <location filename="../ui/consumer_auth.py" line="33"/>
         <source>Verification expired. Request a new code or authorization.</source>
         <translation>認証の有効期限が切れました。認証コードを再取得するか、もう一度アクセスを許可してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="35"/>
+        <location filename="../ui/consumer_auth.py" line="34"/>
         <source>Your session has expired. Sign in again.</source>
         <translation>ログインの有効期限が切れました。もう一度ログインしてください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="36"/>
+        <location filename="../ui/consumer_auth.py" line="35"/>
         <source>A valid invitation code is required. Start again with your invitation.</source>
         <translation>登録には有効な招待コードが必要です。前の画面に戻って招待コードを入力してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="37"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>このログイン情報は別のアカウントに登録されています。お困りの場合はサポートにお問い合わせください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="38"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>Keep at least one sign-in method.</source>
         <translation>ログイン方法を少なくとも1つ残してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>操作を完了するには、もう一度本人確認を行ってください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>WeChat authorization was denied.</source>
         <translation>WeChat でアクセスが拒否されました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="41"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>WeChat での認証がキャンセルされました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="42"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>リクエストが多すぎます。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="43"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>Could not send a code. Try again later.</source>
         <translation>認証コードを送信できませんでした。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="44"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>現在 WeChat を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="45"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>接続に失敗しました。ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="46"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>The account service returned an invalid response.</source>
         <translation>アカウントサービスからの応答に誤りがあります。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="47"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>記録が見つかりません。表示を更新して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="48"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>一覧が変更されました。表示を更新して最新の記録を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="49"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>価格または利用条件が変更されました。表示を更新し、新しい内容を確認してから購入してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="50"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>WeChat Pay is unavailable. Try again later.</source>
         <translation>現在 WeChat Pay を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>注文に変更がありました。表示を更新して注文状況を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="52"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>注文が競合しています。再度購入する前に「注文」で現在の注文状況を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="53"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>Could not keep you signed in on this device. Sign in again next time.</source>
         <translation>このデバイスでログイン状態を維持できませんでした。次回はもう一度ログインしてください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="54"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
         <translation>保存したログイン情報を削除できませんでした。別のデバイスからこのログインを取り消してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="55"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>保存したログイン情報を確認できませんでした。ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="56"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>このパソコンからログアウトしました。サーバー上では有効期限までログイン状態が続く場合があります。ログイン済みの別のデバイスからこのログインを取り消せます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="57"/>
+        <location filename="../ui/consumer_auth.py" line="56"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>現在アカウントサービスを利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="69"/>
+        <location filename="../ui/consumer_auth.py" line="68"/>
         <source>WeChat</source>
         <translation>WeChat</translation>
     </message>
@@ -211,17 +211,17 @@
 <context>
     <name>AnalysisSearch</name>
     <message>
-        <location filename="../ui/analysis_search.py" line="167"/>
+        <location filename="../ui/analysis_search.py" line="99"/>
         <source>Search project or analysis title</source>
         <translation>プロジェクト名や分析タイトルで検索</translation>
     </message>
     <message>
-        <location filename="../ui/analysis_search.py" line="170"/>
+        <location filename="../ui/analysis_search.py" line="102"/>
         <source>Search results</source>
         <translation>検索結果</translation>
     </message>
     <message>
-        <location filename="../ui/analysis_search.py" line="171"/>
+        <location filename="../ui/analysis_search.py" line="103"/>
         <source>No matching analyses or projects.</source>
         <translation>一致する分析やプロジェクトはありません。</translation>
     </message>
@@ -229,42 +229,42 @@
 <context>
     <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="67"/>
+        <location filename="../ui/conversation/answer_panel.py" line="66"/>
         <source>Draft a request for a text answer</source>
         <translation>文章での説明を求める下書きを作成</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="66"/>
+        <location filename="../ui/conversation/answer_panel.py" line="65"/>
         <source>This answer has no readable explanation.</source>
         <translation>この回答には文章での説明がありません。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="60"/>
+        <location filename="../ui/conversation/answer_panel.py" line="59"/>
         <source>Please explain the result in plain text, including the key figures.</source>
         <translation>結果を文章で説明し、主な数値を示してください。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="69"/>
+        <location filename="../ui/conversation/answer_panel.py" line="68"/>
         <source>Explore this answer</source>
         <translation>回答を操作する</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="72"/>
+        <location filename="../ui/conversation/answer_panel.py" line="71"/>
         <source>Preparing interactive answer…</source>
         <translation>操作画面を準備中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="74"/>
+        <location filename="../ui/conversation/answer_panel.py" line="73"/>
         <source>Interaction unavailable. You can still ask a follow-up below.</source>
         <translation>操作画面を利用できません。下の入力欄から引き続き質問できます。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="134"/>
+        <location filename="../ui/conversation/answer_panel.py" line="133"/>
         <source>Add to follow-up</source>
         <translation>追加の質問に挿入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="135"/>
+        <location filename="../ui/conversation/answer_panel.py" line="134"/>
         <source>This part of the answer could not be shown.</source>
         <translation>この部分は表示できません。</translation>
     </message>
@@ -378,7 +378,7 @@
 <context>
     <name>CatalogRows</name>
     <message>
-        <location filename="../ui/motion.py" line="321"/>
+        <location filename="../ui/motion.py" line="189"/>
         <source>Filtering…</source>
         <translation>絞り込み中…</translation>
     </message>
@@ -386,109 +386,109 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="243"/>
-        <location filename="../ui/conversation/composer.py" line="244"/>
+        <location filename="../ui/conversation/composer.py" line="239"/>
+        <location filename="../ui/conversation/composer.py" line="240"/>
         <source>Message Xenix</source>
         <translation>Xenix にメッセージを送信</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="246"/>
+        <location filename="../ui/conversation/composer.py" line="242"/>
         <source>Add files…</source>
         <translation>ファイルを追加…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="247"/>
-        <location filename="../ui/workbench_inspector.py" line="172"/>
+        <location filename="../ui/conversation/composer.py" line="243"/>
+        <location filename="../ui/workbench_inspector.py" line="161"/>
         <source>Select registered data</source>
         <translation>登録済みデータを選択</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="248"/>
+        <location filename="../ui/conversation/composer.py" line="244"/>
         <source>Project for this analysis</source>
         <translation>この分析の所属プロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer_models.py" line="30"/>
+        <location filename="../ui/conversation/composer_models.py" line="29"/>
         <source>Model for the next turn</source>
         <translation>次の応答に使うモデル</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="250"/>
+        <location filename="../ui/conversation/composer.py" line="246"/>
         <source>Continue</source>
         <translation>続ける</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="251"/>
-        <location filename="../ui/conversation/composer.py" line="252"/>
-        <location filename="../ui/conversation/composer.py" line="254"/>
+        <location filename="../ui/conversation/composer.py" line="247"/>
+        <location filename="../ui/conversation/composer.py" line="248"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
-        <location filename="../ui/conversation/composer.py" line="255"/>
+        <location filename="../ui/conversation/composer.py" line="249"/>
+        <location filename="../ui/conversation/composer.py" line="251"/>
         <source>Steer</source>
         <translation>指示を追加</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="257"/>
+        <location filename="../ui/conversation/composer.py" line="253"/>
         <source>Drop files to attach</source>
         <translation>ファイルをドロップして添付</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="257"/>
+        <location filename="../ui/conversation/composer.py" line="253"/>
         <source>Release here to add them to the next message</source>
         <translation>ここで離すと次のメッセージに添付されます</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="268"/>
+        <location filename="../ui/conversation/composer.py" line="264"/>
         <source>No project</source>
         <translation>プロジェクトなし</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="291"/>
+        <location filename="../ui/conversation/composer.py" line="287"/>
         <source>Attachments</source>
         <translation>添付ファイル</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="141"/>
-        <location filename="../ui/conversation/composer.py" line="291"/>
-        <location filename="../ui/conversation/composer.py" line="552"/>
+        <location filename="../ui/conversation/composer.py" line="139"/>
+        <location filename="../ui/conversation/composer.py" line="287"/>
+        <location filename="../ui/conversation/composer.py" line="548"/>
         <source>Attach files</source>
         <translation>ファイルを添付</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="329"/>
+        <location filename="../ui/conversation/composer.py" line="325"/>
         <source>Voice input</source>
         <translation>音声入力</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="331"/>
+        <location filename="../ui/conversation/composer.py" line="327"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>話すだけで入力できます。{shortcut} を押すか、押したまま話してください</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="398"/>
+        <location filename="../ui/conversation/composer.py" line="394"/>
         <source>Add to voice dictionary</source>
         <translation>音声辞書に追加</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="448"/>
+        <location filename="../ui/conversation/composer.py" line="444"/>
         <source>Queue message</source>
         <translation>キューに追加</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="448"/>
+        <location filename="../ui/conversation/composer.py" line="444"/>
         <source>Send</source>
         <translation>送信</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="456"/>
+        <location filename="../ui/conversation/composer.py" line="452"/>
         <source>Preparing attachments</source>
         <translation>添付ファイルを準備中</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="554"/>
+        <location filename="../ui/conversation/composer.py" line="550"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>データファイル (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -535,8 +535,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="148"/>
-        <location filename="../ui/conversation/timeline.py" line="149"/>
+        <location filename="../ui/conversation/timeline.py" line="140"/>
+        <location filename="../ui/conversation/timeline.py" line="141"/>
         <source>Scroll to bottom</source>
         <translation>一番下へスクロール</translation>
     </message>
@@ -603,37 +603,37 @@
 <context>
     <name>ConnectionRetryItem</name>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="260"/>
+        <location filename="../ui/conversation/widgets/items.py" line="227"/>
         <source>Connecting ({attempt}/{max})</source>
         <translation>接続中（{attempt}/{max}）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="271"/>
+        <location filename="../ui/conversation/widgets/items.py" line="238"/>
         <source>Hide details</source>
         <translation>詳細を隠す</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="271"/>
+        <location filename="../ui/conversation/widgets/items.py" line="238"/>
         <source>Show details</source>
         <translation>詳細を表示</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="300"/>
+        <location filename="../ui/conversation/widgets/items.py" line="267"/>
         <source>LLM connection retry</source>
         <translation>LLM への再接続</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="307"/>
+        <location filename="../ui/conversation/widgets/items.py" line="274"/>
         <source>Attempt {attempt}/{max}</source>
         <translation>試行 {attempt}/{max}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="313"/>
+        <location filename="../ui/conversation/widgets/items.py" line="280"/>
         <source>Attempt</source>
         <translation>試行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="317"/>
+        <location filename="../ui/conversation/widgets/items.py" line="284"/>
         <source>Error code: `{code}`</source>
         <translation>エラーコード：`{code}`</translation>
     </message>
@@ -702,222 +702,222 @@
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="226"/>
-        <location filename="../ui/consumer_account.py" line="383"/>
+        <location filename="../ui/consumer_account.py" line="225"/>
+        <location filename="../ui/consumer_account.py" line="382"/>
         <source>Xenix account</source>
         <translation>Xenix アカウント</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="227"/>
+        <location filename="../ui/consumer_account.py" line="226"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="228"/>
+        <location filename="../ui/consumer_account.py" line="227"/>
         <source>Back</source>
         <translation>戻る</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="229"/>
-        <location filename="../ui/consumer_account.py" line="385"/>
-        <location filename="../ui/consumer_account.py" line="388"/>
+        <location filename="../ui/consumer_account.py" line="228"/>
+        <location filename="../ui/consumer_account.py" line="384"/>
+        <location filename="../ui/consumer_account.py" line="387"/>
         <source>Account and security</source>
         <translation>アカウントとセキュリティ</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="269"/>
+        <location filename="../ui/consumer_account.py" line="268"/>
         <source>Loading…</source>
         <translation>読み込み中…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="387"/>
-        <location filename="../ui/consumer_account_ledger.py" line="40"/>
+        <location filename="../ui/consumer_account.py" line="386"/>
+        <location filename="../ui/consumer_account_ledger.py" line="41"/>
         <source>Buy credits</source>
         <translation>クレジットを購入</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="387"/>
-        <location filename="../ui/consumer_account_ledger.py" line="48"/>
+        <location filename="../ui/consumer_account.py" line="386"/>
+        <location filename="../ui/consumer_account_ledger.py" line="49"/>
         <source>Orders</source>
         <translation>注文</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="387"/>
-        <location filename="../ui/consumer_account_ledger.py" line="47"/>
+        <location filename="../ui/consumer_account.py" line="386"/>
+        <location filename="../ui/consumer_account_ledger.py" line="48"/>
         <source>Usage</source>
         <translation>使用量</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_security.py" line="25"/>
+        <location filename="../ui/consumer_account.py" line="387"/>
+        <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>ログイン方法</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="389"/>
-        <location filename="../ui/consumer_account_security.py" line="26"/>
+        <location filename="../ui/consumer_account.py" line="388"/>
+        <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>ログイン中のデバイス</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="389"/>
-        <location filename="../ui/consumer_account.py" line="404"/>
+        <location filename="../ui/consumer_account.py" line="388"/>
+        <location filename="../ui/consumer_account.py" line="403"/>
         <source>Credit history</source>
         <translation>クレジット履歴</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="401"/>
+        <location filename="../ui/consumer_account.py" line="400"/>
         <source>Load more</source>
         <translation>さらに読み込む</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="28"/>
+        <location filename="../ui/consumer_account_ledger.py" line="29"/>
         <source>Available credits</source>
         <translation>利用可能なクレジット</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="35"/>
+        <location filename="../ui/consumer_account_ledger.py" line="36"/>
         <source>Next expiry {date}</source>
         <translation>次の有効期限 {date}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="38"/>
+        <location filename="../ui/consumer_account_ledger.py" line="39"/>
         <source>Xenix AI is unavailable.</source>
         <translation>現在 Xenix AI を利用できません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="62"/>
+        <location filename="../ui/consumer_account_ledger.py" line="63"/>
         <source>Free {n}</source>
         <translation>無料分 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="63"/>
+        <location filename="../ui/consumer_account_ledger.py" line="64"/>
         <source>Purchased {n}</source>
         <translation>購入分 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="64"/>
+        <location filename="../ui/consumer_account_ledger.py" line="65"/>
         <source>Plan {n}</source>
         <translation>プラン分 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="65"/>
+        <location filename="../ui/consumer_account_ledger.py" line="66"/>
         <source>Opening balance {n}</source>
         <translation>期首残高 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="72"/>
+        <location filename="../ui/consumer_account_ledger.py" line="73"/>
         <source>Granted</source>
         <translation>付与</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="72"/>
+        <location filename="../ui/consumer_account_ledger.py" line="73"/>
         <source>Reserved</source>
         <translation>一時確保</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="72"/>
+        <location filename="../ui/consumer_account_ledger.py" line="73"/>
         <source>Charged</source>
         <translation>消費</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="73"/>
+        <location filename="../ui/consumer_account_ledger.py" line="74"/>
         <source>Released</source>
         <translation>確保解除</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="73"/>
+        <location filename="../ui/consumer_account_ledger.py" line="74"/>
         <source>Expired</source>
         <translation>失効</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="73"/>
+        <location filename="../ui/consumer_account_ledger.py" line="74"/>
         <source>Opening balance</source>
         <translation>期首残高</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="75"/>
         <source>Previous record</source>
         <translation>過去の記録</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="75"/>
         <source>Held for refund</source>
         <translation>返金のため保留</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="76"/>
         <source>Refund hold released</source>
         <translation>返金保留の解除</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="76"/>
         <location filename="../ui/consumer_account_shop.py" line="65"/>
         <source>Refunded</source>
         <translation>返金済み</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <location filename="../ui/consumer_account_ledger.py" line="77"/>
         <source>Removed on merge</source>
         <translation>統合時に回収</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="79"/>
+        <location filename="../ui/consumer_account_ledger.py" line="80"/>
         <source>No credit history yet.</source>
         <translation>クレジット履歴はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="89"/>
+        <location filename="../ui/consumer_account_ledger.py" line="90"/>
         <source>Reference</source>
         <translation>参照番号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="91"/>
+        <location filename="../ui/consumer_account_ledger.py" line="92"/>
         <source>Temporary holds</source>
         <translation>一時確保と保留の履歴</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="92"/>
+        <location filename="../ui/consumer_account_ledger.py" line="93"/>
         <source>Holds and releases only affect available credits. See Usage for actual AI charges.</source>
         <translation>一時確保や保留、その解除で変わるのは利用可能なクレジット数だけです。AI の利用で実際に消費したクレジットは「使用量」で確認できます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="102"/>
+        <location filename="../ui/consumer_account_ledger.py" line="103"/>
         <source>No charges on this page.</source>
         <translation>このページにはクレジットの消費記録がありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="108"/>
+        <location filename="../ui/consumer_account_ledger.py" line="109"/>
         <source>Partial day</source>
         <translation>この日にはさらに古い記録があります</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="109"/>
+        <location filename="../ui/consumer_account_ledger.py" line="110"/>
         <source>Chat</source>
         <translation>チャット</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="109"/>
+        <location filename="../ui/consumer_account_ledger.py" line="110"/>
         <source>Embedding</source>
         <translation>テキストベクトル</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="111"/>
+        <location filename="../ui/consumer_account_ledger.py" line="112"/>
         <source>{name} × {n}</source>
         <translation>{name} × {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="115"/>
+        <location filename="../ui/consumer_account_ledger.py" line="116"/>
         <source>Interrupted</source>
         <translation>中断</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="117"/>
+        <location filename="../ui/consumer_account_ledger.py" line="118"/>
         <source>Tokens in / out</source>
         <translation>入力 / 出力トークン数</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="118"/>
+        <location filename="../ui/consumer_account_ledger.py" line="119"/>
         <source>Request ID   {id}</source>
         <translation>リクエスト ID   {id}</translation>
     </message>
@@ -947,7 +947,7 @@
         <translation>WeChat で支払う</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="497"/>
+        <location filename="../ui/consumer_account.py" line="496"/>
         <location filename="../ui/consumer_account_shop.py" line="49"/>
         <source>{credits} credits</source>
         <translation>{credits} クレジット</translation>
@@ -1003,22 +1003,22 @@
         <translation>注文はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="484"/>
+        <location filename="../ui/consumer_account.py" line="483"/>
         <source>Cancel this order?</source>
         <translation>この注文をキャンセルしますか？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="485"/>
+        <location filename="../ui/consumer_account.py" line="484"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>お支払い済みの場合は、決済結果が最終的な注文状況に反映されます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="496"/>
+        <location filename="../ui/consumer_account.py" line="495"/>
         <source>WeChat Pay</source>
         <translation>WeChat Pay</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="496"/>
+        <location filename="../ui/consumer_account.py" line="495"/>
         <source>Order details</source>
         <translation>注文の詳細</translation>
     </message>
@@ -1043,52 +1043,52 @@
         <translation>{time} までに WeChat でスキャンしてください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="516"/>
+        <location filename="../ui/consumer_account.py" line="515"/>
         <source>Cancel order</source>
         <translation>注文をキャンセル</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="519"/>
+        <location filename="../ui/consumer_account.py" line="518"/>
         <source>Pay later</source>
         <translation>後で支払う</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="526"/>
+        <location filename="../ui/consumer_account.py" line="525"/>
         <source>{n} credits available</source>
         <translation>{n} クレジット利用可能</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="530"/>
+        <location filename="../ui/consumer_account.py" line="529"/>
         <source>Order ID</source>
         <translation>注文番号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="536"/>
+        <location filename="../ui/consumer_account.py" line="535"/>
         <source>Done</source>
         <translation>完了</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="555"/>
+        <location filename="../ui/consumer_account.py" line="554"/>
         <source>Sign out?</source>
         <translation>ログアウトしますか？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="555"/>
+        <location filename="../ui/consumer_account.py" line="554"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>ローカルのワークスペースと履歴はこのパソコンに残ります。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="31"/>
+        <location filename="../ui/consumer_account_security.py" line="32"/>
         <source>Sign out</source>
         <translation>ログアウト</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="48"/>
+        <location filename="../ui/consumer_account_security.py" line="49"/>
         <source>Email</source>
         <translation>メールアドレス</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="48"/>
+        <location filename="../ui/consumer_account_security.py" line="49"/>
         <source>Phone</source>
         <translation>携帯電話番号</translation>
     </message>
@@ -1097,57 +1097,57 @@
         <translation type="vanished">WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="55"/>
+        <location filename="../ui/consumer_account_security.py" line="56"/>
         <source>Unlink</source>
         <translation>連携を解除</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="53"/>
+        <location filename="../ui/consumer_account_security.py" line="54"/>
         <source>Verify to unlink {identity}.</source>
         <translation>本人確認が完了すると、{identity} との連携が解除されます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="63"/>
+        <location filename="../ui/consumer_account_security.py" line="64"/>
         <source>Link method</source>
         <translation>ログイン方法を追加</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="64"/>
+        <location filename="../ui/consumer_account_security.py" line="65"/>
         <source>Account ID</source>
         <translation>アカウント ID</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="73"/>
+        <location filename="../ui/consumer_account_security.py" line="74"/>
         <source>This computer</source>
         <translation>このパソコン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="74"/>
+        <location filename="../ui/consumer_account_security.py" line="75"/>
         <source>Expires {time}</source>
         <translation>有効期限 {time}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="78"/>
+        <location filename="../ui/consumer_account_security.py" line="79"/>
         <source>Signed in {time}</source>
         <translation>ログイン日時 {time}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="83"/>
+        <location filename="../ui/consumer_account_security.py" line="84"/>
         <source>Revoke</source>
         <translation>ログインを取り消す</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="81"/>
+        <location filename="../ui/consumer_account_security.py" line="82"/>
         <source>Verify to revoke the session started {time}.</source>
         <translation>本人確認が完了すると、{time} に開始したログインセッションが終了します。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="90"/>
+        <location filename="../ui/consumer_account_security.py" line="91"/>
         <source>Sign out everywhere</source>
         <translation>すべてのデバイスからログアウト</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_security.py" line="91"/>
+        <location filename="../ui/consumer_account_security.py" line="92"/>
         <source>Verify to end all sessions, including this one.</source>
         <translation>本人確認が完了すると、このパソコンを含むすべてのデバイスからログアウトします。</translation>
     </message>
@@ -1165,153 +1165,153 @@
 <context>
     <name>ConsumerAuth</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="234"/>
+        <location filename="../ui/consumer_auth.py" line="232"/>
         <source>Verify with</source>
         <translation>認証方法</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="236"/>
+        <location filename="../ui/consumer_auth.py" line="234"/>
         <source>Phone number or email</source>
         <translation>携帯電話番号またはメールアドレス</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="237"/>
+        <location filename="../ui/consumer_auth.py" line="235"/>
         <source>Invitation code</source>
         <translation>招待コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="238"/>
+        <location filename="../ui/consumer_auth.py" line="236"/>
         <source>6-digit code</source>
         <translation>6桁の認証コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="239"/>
+        <location filename="../ui/consumer_auth.py" line="237"/>
         <source>Old password</source>
         <translation>以前のパスワード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="243"/>
+        <location filename="../ui/consumer_auth.py" line="241"/>
         <source>Stay signed in</source>
         <translation>ログイン状態を維持</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="244"/>
+        <location filename="../ui/consumer_auth.py" line="242"/>
         <source>Retry saved login</source>
         <translation>自動ログインを再試行</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="245"/>
+        <location filename="../ui/consumer_auth.py" line="243"/>
         <source>Remove saved login</source>
         <translation>保存したログイン情報を削除</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="262"/>
+        <location filename="../ui/consumer_auth.py" line="260"/>
         <source>WeChat authorization will open in your browser.</source>
         <translation>ブラウザーで WeChat の認証画面が開きます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="270"/>
+        <location filename="../ui/consumer_auth.py" line="268"/>
         <source>Code sent to {recipient}</source>
         <translation>{recipient} に認証コードを送信しました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="281"/>
+        <location filename="../ui/consumer_auth.py" line="279"/>
         <source>Sign in with WeChat</source>
         <translation>WeChat でログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="281"/>
+        <location filename="../ui/consumer_auth.py" line="279"/>
         <source>Link WeChat</source>
         <translation>WeChat と連携</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="283"/>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Signing in…</source>
         <translation>ログイン中…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="285"/>
+        <location filename="../ui/consumer_auth.py" line="283"/>
         <source>Enter your invitation code</source>
         <translation>招待コードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="287"/>
+        <location filename="../ui/consumer_auth.py" line="285"/>
         <source>Enter your old password</source>
         <translation>以前のアカウントのパスワードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="289"/>
+        <location filename="../ui/consumer_auth.py" line="287"/>
         <source>Verify your identity</source>
         <translation>本人確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="293"/>
+        <location filename="../ui/consumer_auth.py" line="291"/>
         <source>Enter verification code</source>
         <translation>認証コードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="295"/>
+        <location filename="../ui/consumer_auth.py" line="293"/>
         <source>Sign in to Xenix</source>
         <translation>Xenix にログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="297"/>
+        <location filename="../ui/consumer_auth.py" line="295"/>
         <source>Link a sign-in method</source>
         <translation>ログイン方法を追加</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="318"/>
-        <location filename="../ui/consumer_auth.py" line="323"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Sign in</source>
         <translation>ログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="318"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
         <source>Back</source>
         <translation>戻る</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="321"/>
+        <location filename="../ui/consumer_auth.py" line="319"/>
         <source>Check authorization</source>
         <translation>認証状況を確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="323"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Verify</source>
         <translation>認証</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="325"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Open WeChat authorization</source>
         <translation>WeChat の認証画面を開く</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="325"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Send code</source>
         <translation>認証コードを送信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="341"/>
+        <location filename="../ui/consumer_auth.py" line="339"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>リクエストが多すぎます。{n} 秒後にもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="346"/>
+        <location filename="../ui/consumer_auth.py" line="344"/>
         <source>Code or password is incorrect.</source>
         <translation>認証コードまたはパスワードが正しくありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="348"/>
+        <location filename="../ui/consumer_auth.py" line="346"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>ブラウザーで WeChat の認証を完了してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="354"/>
+        <location filename="../ui/consumer_auth.py" line="352"/>
         <source>Resend in {n}s</source>
         <translation>{n} 秒後に再送信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="354"/>
+        <location filename="../ui/consumer_auth.py" line="352"/>
         <source>Resend</source>
         <translation>再送信</translation>
     </message>
@@ -1494,22 +1494,22 @@
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="447"/>
+        <location filename="../ui/history/panel.py" line="448"/>
         <source>New analysis in %1</source>
         <translation>%1 で分析を新規作成</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="425"/>
+        <location filename="../ui/history/panel.py" line="426"/>
         <source>Pinned</source>
         <translation>ピン留め</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="460"/>
+        <location filename="../ui/history/panel.py" line="461"/>
         <source>No project</source>
         <translation>プロジェクトなし</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="460"/>
+        <location filename="../ui/history/panel.py" line="461"/>
         <source>Conversations</source>
         <translation>会話</translation>
     </message>
@@ -1519,34 +1519,34 @@
         <translation>プロジェクトを開く</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="610"/>
+        <location filename="../ui/history/panel.py" line="609"/>
         <source>Unpin</source>
         <translation>ピン留めを外す</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="610"/>
-        <location filename="../ui/history/panel.py" line="652"/>
+        <location filename="../ui/history/panel.py" line="609"/>
+        <location filename="../ui/history/panel.py" line="650"/>
         <source>Pin</source>
         <translation>ピン留め</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="621"/>
+        <location filename="../ui/history/panel.py" line="620"/>
         <source>Move to project</source>
         <translation>プロジェクトに移動</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="629"/>
+        <location filename="../ui/history/panel.py" line="627"/>
         <source>Create project...</source>
         <translation>プロジェクトを作成...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="632"/>
+        <location filename="../ui/history/panel.py" line="630"/>
         <source>Remove from project</source>
         <translation>プロジェクトから外す</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="526"/>
-        <location filename="../ui/history/panel.py" line="663"/>
+        <location filename="../ui/history/panel.py" line="527"/>
+        <location filename="../ui/history/panel.py" line="661"/>
         <source>Move conversation</source>
         <translation>会話を移動</translation>
     </message>
@@ -1554,43 +1554,43 @@
 <context>
     <name>JobCenterView</name>
     <message>
-        <location filename="../ui/job_center.py" line="236"/>
+        <location filename="../ui/job_center.py" line="234"/>
         <source>Jobs could not be loaded.</source>
         <translation>ジョブを読み込めませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="268"/>
+        <location filename="../ui/job_center.py" line="266"/>
         <source>%1 jobs, %2 active, %3 failed</source>
         <translation>ジョブ %1 件、進行中 %2 件、失敗 %3 件</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="275"/>
+        <location filename="../ui/job_center.py" line="273"/>
         <source>No matching tasks.</source>
         <translation>条件に一致するタスクはありません。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="275"/>
+        <location filename="../ui/job_center.py" line="273"/>
         <source>No background tasks yet.</source>
         <translation>バックグラウンドタスクはまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="301"/>
+        <location filename="../ui/job_center.py" line="299"/>
         <source>Retry OCR preparation</source>
         <translation>OCR の準備を再試行</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="301"/>
+        <location filename="../ui/job_center.py" line="299"/>
         <source>Retry</source>
         <translation>再試行</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="304"/>
+        <location filename="../ui/job_center.py" line="302"/>
         <source>Cancel OCR preparation</source>
         <translation>OCR の準備をキャンセル</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="304"/>
-        <location filename="../ui/job_center.py" line="459"/>
+        <location filename="../ui/job_center.py" line="302"/>
+        <location filename="../ui/job_center.py" line="457"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
@@ -1633,18 +1633,18 @@ Finished: {time}</source>
 終了日時：{time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="415"/>
+        <location filename="../ui/job_center.py" line="413"/>
         <source>Task logs could not be loaded.</source>
         <translation>タスクのログを読み込めませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="447"/>
+        <location filename="../ui/job_center.py" line="445"/>
         <location filename="../ui/job_presentation.py" line="41"/>
         <source>Knowledge</source>
         <translation>ナレッジベース</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="448"/>
+        <location filename="../ui/job_center.py" line="446"/>
         <location filename="../ui/job_presentation.py" line="42"/>
         <source>Machine learning</source>
         <translation>機械学習</translation>
@@ -1715,42 +1715,42 @@ Finished: {time}</source>
         <translation>モデルを適用</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="446"/>
+        <location filename="../ui/job_center.py" line="444"/>
         <source>All services</source>
         <translation>すべてのサービス</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="450"/>
+        <location filename="../ui/job_center.py" line="448"/>
         <source>All statuses</source>
         <translation>すべての状態</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="457"/>
+        <location filename="../ui/job_center.py" line="455"/>
         <source>Search background tasks</source>
         <translation>バックグラウンドタスクを検索</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="458"/>
+        <location filename="../ui/job_center.py" line="456"/>
         <source>View results</source>
         <translation>結果を表示</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="460"/>
+        <location filename="../ui/job_center.py" line="458"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="461"/>
+        <location filename="../ui/job_center.py" line="459"/>
         <source>Task list</source>
         <translation>タスク一覧に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="462"/>
+        <location filename="../ui/job_center.py" line="460"/>
         <source>Load more</source>
         <translation>さらに読み込む</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="467"/>
+        <location filename="../ui/job_center.py" line="465"/>
         <source>Application tasks</source>
         <translation>アプリのバックグラウンドタスク</translation>
     </message>
@@ -1758,77 +1758,77 @@ Finished: {time}</source>
 <context>
     <name>KnowledgeImportLogDialog</name>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="72"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="71"/>
         <source>The import log could not be read.</source>
         <translation>インポートログを読み取れませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="80"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="79"/>
         <source>No import events have been recorded yet.</source>
         <translation>インポートの記録はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="85"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="84"/>
         <source>Queued</source>
         <translation>順番待ち</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="86"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="85"/>
         <source>Source snapshot</source>
         <translation>元ファイルのスナップショット</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="87"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="86"/>
         <source>File probe</source>
         <translation>ファイルの調査</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="88"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="87"/>
         <source>Normalization</source>
         <translation>形式の統一</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="89"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="88"/>
         <source>Parser routing</source>
         <translation>解析方法の選択</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="90"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="89"/>
         <source>Document parsing</source>
         <translation>ドキュメントの解析</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="91"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="90"/>
         <source>Canonical publication</source>
         <translation>標準化した内容の反映</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="92"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="91"/>
         <source>Completed</source>
         <translation>完了</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="93"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="92"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="94"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="93"/>
         <source>Cancelled</source>
         <translation>キャンセル済み</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="99"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="98"/>
         <source>Knowledge Import Log</source>
         <translation>ナレッジのインポートログ</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="101"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="100"/>
         <source>Knowledge Import Log — %1</source>
         <translation>ナレッジのインポートログ — %1</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="103"/>
+        <location filename="../ui/knowledge_workspace/import_log_dialog.py" line="102"/>
         <source>Close</source>
         <translation>閉じる</translation>
     </message>
@@ -1836,47 +1836,47 @@ Finished: {time}</source>
 <context>
     <name>KnowledgeIndexRebuildDialog</name>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="100"/>
+        <location filename="../ui/knowledge_index_ui.py" line="98"/>
         <source>Knowledge index status is unavailable.</source>
         <translation>ナレッジベースのインデックスの状態を取得できません。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="112"/>
+        <location filename="../ui/knowledge_index_ui.py" line="110"/>
         <source>%1 searchable unit(s). Rebuilding text vectors sends text to Xenix AI in about %2 requests and uses credits.</source>
         <translation>検索対象は %1 件です。テキストベクトルを再構築すると、約 %2 回のリクエストに分けてテキストが Xenix AI に送信され、クレジットが消費されます。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="114"/>
+        <location filename="../ui/knowledge_index_ui.py" line="112"/>
         <source>%1 searchable unit(s). Rebuild the keyword index offline. Text vectors require sign-in and an available Xenix AI service.</source>
         <translation>検索対象は %1 件です。キーワードインデックスはオフラインで再構築できます。テキストベクトルの再構築には、ログインと Xenix AI への接続が必要です。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="118"/>
+        <location filename="../ui/knowledge_index_ui.py" line="116"/>
         <source>%1 searchable unit(s). A text vector rebuild is estimated to use %2 provider request(s).</source>
         <translation>検索対象は %1 件です。テキストベクトルの再構築には、サービスへのリクエストが %2 回必要になる見込みです。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="160"/>
+        <location filename="../ui/knowledge_index_ui.py" line="158"/>
         <source>Rebuild Knowledge Indexes</source>
         <translation>ナレッジベースのインデックスを再構築</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="161"/>
+        <location filename="../ui/knowledge_index_ui.py" line="159"/>
         <source>Keyword index</source>
         <translation>キーワードインデックス</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="162"/>
+        <location filename="../ui/knowledge_index_ui.py" line="160"/>
         <source>Text semantic vector index</source>
         <translation>テキストベクトルインデックス（意味検索）</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="163"/>
+        <location filename="../ui/knowledge_index_ui.py" line="161"/>
         <source>Rebuild</source>
         <translation>再構築</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="164"/>
+        <location filename="../ui/knowledge_index_ui.py" line="162"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
@@ -2122,7 +2122,7 @@ Trigger: %2</source>
         <translation>%1 件のファイルをインポートキューに追加できませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="35"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="34"/>
         <source>Removing…</source>
         <translation>削除中…</translation>
     </message>
@@ -2170,24 +2170,24 @@ Trigger: %2</source>
         <translation>OCR：%1、キーワード：%2、テキストベクトル：%3</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="75"/>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="104"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="73"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="102"/>
         <source>Delete</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="91"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="89"/>
         <location filename="../ui/knowledge_workspace/workspace_dialog.py" line="336"/>
         <source>Delete document</source>
         <translation>ドキュメントを削除</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="93"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="91"/>
         <source>Delete “%1” from the Knowledge Library?</source>
         <translation>ナレッジベースから「%1」を削除しますか？</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="96"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="94"/>
         <source>Xenix will remove its imported copy, search data, and related task entries. The original file will remain unchanged. This action cannot be undone.</source>
         <translation>Xenix に取り込んだコピー、検索用データ、関連するタスクの記録が削除されます。元のファイルは変更されません。この操作は取り消せません。</translation>
     </message>
@@ -2233,7 +2233,7 @@ Trigger: %2</source>
         <translation>インストール中</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="84"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="82"/>
         <location filename="../ui/knowledge_workspace/workspace_status.py" line="28"/>
         <location filename="../ui/knowledge_workspace/workspace_status.py" line="37"/>
         <source>Needs attention</source>
@@ -2250,23 +2250,23 @@ Trigger: %2</source>
         <translation>再構築が必要</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="85"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="83"/>
         <location filename="../ui/knowledge_workspace/workspace_status.py" line="38"/>
         <source>Unknown status</source>
         <translation>状態不明</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="81"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="79"/>
         <source>Searchable</source>
         <translation>検索可能</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="82"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="80"/>
         <source>Preparing search content</source>
         <translation>検索用コンテンツを準備中</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_workspace/document_table.py" line="83"/>
+        <location filename="../ui/knowledge_workspace/document_table.py" line="81"/>
         <source>No searchable text</source>
         <translation>検索可能なテキストなし</translation>
     </message>
@@ -2353,11 +2353,11 @@ Trigger: %2</source>
         <translation>停止しました。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="484"/>
-        <location filename="../ui/history/panel.py" line="677"/>
-        <location filename="../ui/history/panel.py" line="706"/>
-        <location filename="../ui/main_window.py" line="383"/>
-        <location filename="../ui/main_window.py" line="476"/>
+        <location filename="../ui/history/panel.py" line="485"/>
+        <location filename="../ui/history/panel.py" line="675"/>
+        <location filename="../ui/history/panel.py" line="704"/>
+        <location filename="../ui/main_window.py" line="378"/>
+        <location filename="../ui/main_window.py" line="483"/>
         <source>Untitled conversation</source>
         <translation>無題の会話</translation>
     </message>
@@ -2367,51 +2367,51 @@ Trigger: %2</source>
         <translation>プロジェクト</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="613"/>
+        <location filename="../ui/history/panel.py" line="612"/>
         <source>Rename</source>
         <translation>名前を変更</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="615"/>
+        <location filename="../ui/history/panel.py" line="614"/>
         <source>Generate title...</source>
         <translation>タイトルを生成...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="635"/>
+        <location filename="../ui/history/panel.py" line="633"/>
         <source>Copy thread ID</source>
         <translation>スレッド ID をコピー</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="638"/>
+        <location filename="../ui/history/panel.py" line="636"/>
         <source>Delete</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="675"/>
-        <location filename="../ui/history/panel.py" line="688"/>
+        <location filename="../ui/history/panel.py" line="673"/>
+        <location filename="../ui/history/panel.py" line="686"/>
         <source>Rename Thread</source>
         <translation>スレッド名を変更</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="676"/>
+        <location filename="../ui/history/panel.py" line="674"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>スレッド名</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="702"/>
-        <location filename="../ui/history/panel.py" line="710"/>
-        <location filename="../ui/history/panel.py" line="724"/>
+        <location filename="../ui/history/panel.py" line="700"/>
+        <location filename="../ui/history/panel.py" line="708"/>
+        <location filename="../ui/history/panel.py" line="722"/>
         <source>Delete Thread</source>
         <translation>スレッドを削除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="703"/>
+        <location filename="../ui/history/panel.py" line="701"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>このスレッドを削除する前に、実行中の処理を停止してください。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="711"/>
+        <location filename="../ui/history/panel.py" line="709"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>「{title}」を削除しますか？ この操作は取り消せません。</translation>
     </message>
@@ -2440,12 +2440,12 @@ Trigger: %2</source>
         <translation>スレッドのタイトルを生成中...</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="381"/>
+        <location filename="../ui/main_window.py" line="376"/>
         <source>Back to project %1</source>
         <translation>プロジェクト「%1」に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="551"/>
+        <location filename="../ui/main_window.py" line="558"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
@@ -2458,27 +2458,27 @@ Trigger: %2</source>
         <translation type="vanished">Xenix ネイティブ版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="555"/>
+        <location filename="../ui/main_window.py" line="562"/>
         <source>Find analyses</source>
         <translation>分析を検索</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="556"/>
+        <location filename="../ui/main_window.py" line="563"/>
         <source>Data and results</source>
         <translation>データと結果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="557"/>
+        <location filename="../ui/main_window.py" line="564"/>
         <source>Resize sidebar</source>
         <translation>サイドバーの幅を調整</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="559"/>
+        <location filename="../ui/main_window.py" line="566"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="560"/>
+        <location filename="../ui/main_window.py" line="567"/>
         <source>Knowledge</source>
         <translation>ナレッジ</translation>
     </message>
@@ -2896,42 +2896,42 @@ Trigger: %2</source>
         <translation>なし</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="241"/>
+        <location filename="../ui/result_detail_page.py" line="238"/>
         <source>Waiting for task results; no interpretation yet.</source>
         <translation>タスクの結果を待っています。解釈はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="245"/>
+        <location filename="../ui/result_detail_page.py" line="242"/>
         <source>Output available; the Agent has not interpreted it yet.</source>
         <translation>出力はありますが、エージェントはまだ結果を解釈していません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="247"/>
+        <location filename="../ui/result_detail_page.py" line="244"/>
         <source>No Agent explanation was saved for this output.</source>
         <translation>この出力に対するエージェントの説明は保存されていません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="249"/>
+        <location filename="../ui/result_detail_page.py" line="246"/>
         <source>Queued</source>
         <translation>順番待ち</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="250"/>
+        <location filename="../ui/result_detail_page.py" line="247"/>
         <source>Running</source>
         <translation>実行中</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="251"/>
+        <location filename="../ui/result_detail_page.py" line="248"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="252"/>
+        <location filename="../ui/result_detail_page.py" line="249"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="253"/>
+        <location filename="../ui/result_detail_page.py" line="250"/>
         <source>Cancelled</source>
         <translation>キャンセル済み</translation>
     </message>
@@ -3021,17 +3021,17 @@ Trigger: %2</source>
         <translation>過去の解釈と他の会話での解釈</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="335"/>
+        <location filename="../ui/result_detail_page.py" line="332"/>
         <source>File unavailable</source>
         <translation>ファイルを利用できません</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="336"/>
+        <location filename="../ui/result_detail_page.py" line="333"/>
         <source>Open original</source>
         <translation>元のファイルを開く</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="350"/>
+        <location filename="../ui/result_detail_page.py" line="347"/>
         <source>Source conversation unavailable</source>
         <translation>元の会話を開けません</translation>
     </message>
@@ -3096,22 +3096,22 @@ Trigger: %2</source>
         <translation>タスクの絞り込みを解除</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="198"/>
+        <location filename="../ui/result_detail_page.py" line="195"/>
         <source>Sources and evidence</source>
         <translation>出典と根拠</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="199"/>
+        <location filename="../ui/result_detail_page.py" line="196"/>
         <source>Original records and history</source>
         <translation>元の記録と解釈の履歴</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="200"/>
+        <location filename="../ui/result_detail_page.py" line="197"/>
         <source>View in Data</source>
         <translation>「データ」で表示</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="201"/>
+        <location filename="../ui/result_detail_page.py" line="198"/>
         <source>View background task</source>
         <translation>バックグラウンドタスクを表示</translation>
     </message>
@@ -3119,65 +3119,65 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="400"/>
+        <location filename="../ui/settings/dialog.py" line="395"/>
         <source>Unable to save the interactive answer preference</source>
         <translation>対話型の回答の設定を保存できませんでした</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="292"/>
+        <location filename="../ui/settings/dialog.py" line="287"/>
         <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
         <translation>AI が生成した操作画面を端末上で実行し、選択肢の比較や試算ができます。数値に誤りが含まれる場合があります。オフにすると文章のみを表示します。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="274"/>
+        <location filename="../ui/settings/dialog.py" line="269"/>
         <source>Choose a different key for each shortcut.</source>
         <translation>ショートカットごとに異なるキーを設定してください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="286"/>
+        <location filename="../ui/settings/dialog.py" line="281"/>
         <source>Enable interactive answers</source>
         <translation>対話型の回答を有効にする</translation>
     </message>
     <message>
-        <location filename="../ui/knowledge_index_ui.py" line="102"/>
+        <location filename="../ui/knowledge_index_ui.py" line="100"/>
         <location filename="../ui/settings/index_status.py" line="192"/>
         <source>Checking Knowledge index status</source>
         <translation>ナレッジベースのインデックスの状態を確認中</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="59"/>
-        <location filename="../ui/settings/embedding.py" line="71"/>
+        <location filename="../ui/settings/conversation.py" line="58"/>
+        <location filename="../ui/settings/embedding.py" line="69"/>
         <source>None</source>
         <translation>なし</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="71"/>
+        <location filename="../ui/settings/conversation.py" line="70"/>
         <source>Default model</source>
         <translation>既定のモデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="72"/>
+        <location filename="../ui/settings/conversation.py" line="71"/>
         <source>Turn guard model</source>
         <translation>ターン判定モデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="73"/>
+        <location filename="../ui/settings/conversation.py" line="72"/>
         <source>Thread title model</source>
         <translation>スレッドタイトル生成モデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/conversation.py" line="74"/>
+        <location filename="../ui/settings/conversation.py" line="73"/>
         <source>LLM retry attempts</source>
         <translation>LLM の再試行回数</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="284"/>
-        <location filename="../ui/settings/dialog.py" line="489"/>
-        <location filename="../ui/settings/dialog.py" line="498"/>
-        <location filename="../ui/settings/dialog.py" line="510"/>
-        <location filename="../ui/settings/dialog.py" line="540"/>
-        <location filename="../ui/settings/provider.py" line="197"/>
-        <location filename="../ui/settings/provider.py" line="221"/>
+        <location filename="../ui/settings/dialog.py" line="279"/>
+        <location filename="../ui/settings/dialog.py" line="484"/>
+        <location filename="../ui/settings/dialog.py" line="493"/>
+        <location filename="../ui/settings/dialog.py" line="505"/>
+        <location filename="../ui/settings/dialog.py" line="535"/>
+        <location filename="../ui/settings/provider.py" line="195"/>
+        <location filename="../ui/settings/provider.py" line="219"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
@@ -3191,42 +3191,42 @@ Trigger: %2</source>
         <translation>ショートカット</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="297"/>
+        <location filename="../ui/settings/dialog.py" line="292"/>
         <source>Knowledge Base</source>
         <translation>ナレッジベース</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="302"/>
+        <location filename="../ui/settings/dialog.py" line="297"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="303"/>
+        <location filename="../ui/settings/dialog.py" line="298"/>
         <source>Conversation</source>
         <translation>会話</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="304"/>
+        <location filename="../ui/settings/dialog.py" line="299"/>
         <source>ML Workers</source>
         <translation>ML ワーカー</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="310"/>
+        <location filename="../ui/settings/dialog.py" line="305"/>
         <source>About</source>
         <translation>Xenix について</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="311"/>
+        <location filename="../ui/settings/dialog.py" line="306"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="419"/>
+        <location filename="../ui/settings/dialog.py" line="414"/>
         <source>Language Switch Failed</source>
         <translation>言語の切り替えに失敗</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="420"/>
+        <location filename="../ui/settings/dialog.py" line="415"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -3239,92 +3239,92 @@ Trigger: %2</source>
         <translation type="vanished">異なるショートカットキーを 2 つ選択してください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="280"/>
+        <location filename="../ui/settings/dialog.py" line="275"/>
         <source>Saved</source>
         <translation>保存しました</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="285"/>
+        <location filename="../ui/settings/dialog.py" line="280"/>
         <source>Interface language</source>
         <translation>表示言語</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="287"/>
+        <location filename="../ui/settings/dialog.py" line="282"/>
         <source>Name new conversations automatically</source>
         <translation>新しい会話に自動で名前を付ける</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="289"/>
+        <location filename="../ui/settings/dialog.py" line="284"/>
         <source>Xenix AI gives each new conversation a short name. Turn off to name it after your first message.</source>
         <translation>Xenix AI が新しい会話ごとに短い名前を付けます。オフにすると、最初に送ったメッセージが名前になります。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="295"/>
+        <location filename="../ui/settings/dialog.py" line="290"/>
         <source>General</source>
         <translation>一般</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="296"/>
+        <location filename="../ui/settings/dialog.py" line="291"/>
         <source>Voice</source>
         <translation>音声</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="389"/>
+        <location filename="../ui/settings/dialog.py" line="384"/>
         <source>Unable to save the conversation naming preference</source>
         <translation>会話の名前付け設定を保存できません</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="498"/>
+        <location filename="../ui/settings/dialog.py" line="493"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>テキストベクトルを有効にするには、先にモデルを選択してください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="549"/>
+        <location filename="../ui/settings/dialog.py" line="544"/>
         <source>Rebuild text vectors?</source>
         <translation>テキストベクトルを再構築しますか？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="552"/>
+        <location filename="../ui/settings/dialog.py" line="547"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>意味に基づく検索には、現在の設定に合ったテキストベクトルが必要です。ナレッジベースの内容から今すぐベクトルを再構築しますか？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="557"/>
+        <location filename="../ui/settings/dialog.py" line="552"/>
         <source>Save and rebuild now</source>
         <translation>保存して今すぐ再構築</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="561"/>
+        <location filename="../ui/settings/dialog.py" line="556"/>
         <source>Save; rebuild later</source>
         <translation>保存して後で再構築</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="75"/>
+        <location filename="../ui/settings/embedding.py" line="73"/>
         <source>Text vectors</source>
         <translation>テキストベクトル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="76"/>
+        <location filename="../ui/settings/embedding.py" line="74"/>
         <source>Enabled</source>
         <translation>有効</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="77"/>
+        <location filename="../ui/settings/embedding.py" line="75"/>
         <source>Embedding model</source>
         <translation>テキストベクトルモデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="78"/>
+        <location filename="../ui/settings/embedding.py" line="76"/>
         <source>Dimensions</source>
         <translation>ベクトルの次元数</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="80"/>
+        <location filename="../ui/settings/embedding.py" line="78"/>
         <source>Provider default (0)</source>
         <translation>プロバイダーの既定値（0）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/embedding.py" line="82"/>
+        <location filename="../ui/settings/embedding.py" line="80"/>
         <source>Batch size</source>
         <translation>バッチサイズ</translation>
     </message>
@@ -3537,82 +3537,82 @@ Text vectors: %2</source>
         <translation>ローカル OCR のセットアップを完了できませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="149"/>
+        <location filename="../ui/settings/provider.py" line="147"/>
         <source>AI providers</source>
         <translation>AI プロバイダー</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="150"/>
+        <location filename="../ui/settings/provider.py" line="148"/>
         <source>Provider</source>
         <translation>プロバイダー</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="151"/>
+        <location filename="../ui/settings/provider.py" line="149"/>
         <source>Provider key</source>
         <translation>プロバイダーキー</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="152"/>
+        <location filename="../ui/settings/provider.py" line="150"/>
         <source>Provider name</source>
         <translation>プロバイダー名</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="153"/>
+        <location filename="../ui/settings/provider.py" line="151"/>
         <source>Protocol</source>
         <translation>通信プロトコル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="154"/>
+        <location filename="../ui/settings/provider.py" line="152"/>
         <source>Base URL</source>
         <translation>ベース URL</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="155"/>
+        <location filename="../ui/settings/provider.py" line="153"/>
         <source>API key</source>
         <translation>API キー</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="156"/>
+        <location filename="../ui/settings/provider.py" line="154"/>
         <source>Chat models</source>
         <translation>チャットモデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="157"/>
+        <location filename="../ui/settings/provider.py" line="155"/>
         <source>Embedding models</source>
         <translation>テキストベクトルモデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="158"/>
+        <location filename="../ui/settings/provider.py" line="156"/>
         <source>Speech models</source>
         <translation>音声モデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="159"/>
+        <location filename="../ui/settings/provider.py" line="157"/>
         <source>One model ID per line</source>
         <translation>モデル ID を 1 行に 1 つずつ入力</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="163"/>
+        <location filename="../ui/settings/provider.py" line="161"/>
         <source>Timeout</source>
         <translation>タイムアウト</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="164"/>
+        <location filename="../ui/settings/provider.py" line="162"/>
         <source>Streaming</source>
         <translation>ストリーミング出力</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="165"/>
+        <location filename="../ui/settings/provider.py" line="163"/>
         <source>Add</source>
         <translation>追加</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="166"/>
+        <location filename="../ui/settings/provider.py" line="164"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="168"/>
+        <location filename="../ui/settings/provider.py" line="166"/>
         <source>OpenAI-compatible</source>
         <translation>OpenAI 互換</translation>
     </message>
@@ -3697,102 +3697,102 @@ Text vectors: %2</source>
 <context>
     <name>SshWorkerSetupWizard</name>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="138"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="135"/>
         <source>Set Up SSH Worker</source>
         <translation>SSH ワーカーの設定</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="139"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="136"/>
         <source>SSH worker</source>
         <translation>SSH ワーカー</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="140"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="137"/>
         <source>Configure a key-based SSH worker for ML workloads.</source>
         <translation>機械学習の処理に使う SSH ワーカーを鍵認証で設定します。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="141"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="138"/>
         <source>Setup and validation</source>
         <translation>セットアップと検証</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="142"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="139"/>
         <source>Create the remote environment and validate execution prerequisites.</source>
         <translation>リモート環境を作成し、実行に必要な条件を満たしているか確認します。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="143"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="140"/>
         <source>Worker name</source>
         <translation>ワーカー名</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="144"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="141"/>
         <source>SSH alias</source>
         <translation>SSH エイリアス</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="145"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="142"/>
         <source>Host</source>
         <translation>ホスト</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="146"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="143"/>
         <source>User</source>
         <translation>ユーザー名</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="147"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="144"/>
         <source>Port</source>
         <translation>ポート</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="148"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="145"/>
         <source>Identity file</source>
         <translation>秘密鍵ファイル</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="149"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="146"/>
         <source>Remote root</source>
         <translation>リモートのルートディレクトリ</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="150"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="147"/>
         <source>Python command</source>
         <translation>Python コマンド</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="151"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="148"/>
         <source>Write SSH config</source>
         <translation>SSH 設定を書き込む</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="152"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="149"/>
         <source>Set up remote environment</source>
         <translation>リモート環境をセットアップ</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="154"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="151"/>
         <source>Xenix will use key or agent-based SSH. Password and passphrase storage is not supported.</source>
         <translation>Xenix は鍵または SSH エージェントを使って接続します。パスワードや鍵のパスフレーズは保存できません。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="156"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="153"/>
         <source>Run setup</source>
         <translation>セットアップを実行</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="158"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="155"/>
         <source>Setup has not run yet.</source>
         <translation>セットアップはまだ実行されていません。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="172"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="169"/>
         <source>Running setup...</source>
         <translation>セットアップを実行中…</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="200"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="197"/>
         <source>Setup returned an invalid result.</source>
         <translation>セットアップの実行結果が無効です。</translation>
     </message>
@@ -3800,7 +3800,7 @@ Text vectors: %2</source>
 <context>
     <name>StartupSplash</name>
     <message>
-        <location filename="../ui/startup_splash.py" line="82"/>
+        <location filename="../ui/startup_splash.py" line="86"/>
         <source>Xenix</source>
         <translation>Xenix</translation>
     </message>
@@ -3809,47 +3809,47 @@ Text vectors: %2</source>
         <translation type="vanished">表データ分析ワークベンチ</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="83"/>
+        <location filename="../ui/startup_splash.py" line="87"/>
         <source>The data agent for your business</source>
         <translation>ビジネスのためのデータエージェント</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="89"/>
+        <location filename="../ui/startup_splash.py" line="95"/>
         <source>Version %1</source>
         <translation>バージョン %1</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="108"/>
+        <location filename="../ui/startup_splash.py" line="114"/>
         <source>Starting Xenix...</source>
         <translation>Xenix を起動中…</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="109"/>
+        <location filename="../ui/startup_splash.py" line="115"/>
         <source>Preparing application data...</source>
         <translation>アプリのデータを準備中…</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="110"/>
+        <location filename="../ui/startup_splash.py" line="116"/>
         <source>Loading runtime components...</source>
         <translation>実行に必要なコンポーネントを読み込み中…</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="111"/>
+        <location filename="../ui/startup_splash.py" line="117"/>
         <source>Initializing runtime logging...</source>
         <translation>実行ログを初期化中…</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="112"/>
+        <location filename="../ui/startup_splash.py" line="118"/>
         <source>Initializing local database...</source>
         <translation>ローカルデータベースを初期化中…</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="113"/>
+        <location filename="../ui/startup_splash.py" line="119"/>
         <source>Loading workbench...</source>
         <translation>ワークベンチを読み込み中…</translation>
     </message>
     <message>
-        <location filename="../ui/startup_splash.py" line="114"/>
+        <location filename="../ui/startup_splash.py" line="120"/>
         <source>Ready.</source>
         <translation>準備ができました。</translation>
     </message>
@@ -3857,7 +3857,7 @@ Text vectors: %2</source>
 <context>
     <name>TaskLogView</name>
     <message>
-        <location filename="../ui/widgets/task_log_view.py" line="25"/>
+        <location filename="../ui/widgets/task_log_view.py" line="24"/>
         <source>Task logs will appear here.</source>
         <translation>タスクのログはここに表示されます。</translation>
     </message>
@@ -4179,12 +4179,12 @@ Text vectors: %2</source>
         <translation>モデルの適用をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="160"/>
+        <location filename="../ui/conversation/widgets/items.py" line="127"/>
         <source>Hide result</source>
         <translation>結果を隠す</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="160"/>
+        <location filename="../ui/conversation/widgets/items.py" line="127"/>
         <source>Show result</source>
         <translation>結果を表示</translation>
     </message>
@@ -4314,42 +4314,42 @@ Text vectors: %2</source>
 <context>
     <name>VoiceSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/voice.py" line="145"/>
+        <location filename="../ui/settings/voice.py" line="144"/>
         <source>Voice input can&apos;t show words as you speak with {model}. Use a realtime model it supports, such as qwen3-asr-flash-realtime.</source>
         <translation>{model} では、音声入力で話しながら文字を表示できません。qwen3-asr-flash-realtime など、対応しているリアルタイム音声モデルを選んでください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="164"/>
+        <location filename="../ui/settings/voice.py" line="163"/>
         <source>System default ({name})</source>
         <translation>システムの既定（{name}）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="164"/>
+        <location filename="../ui/settings/voice.py" line="163"/>
         <source>System default</source>
         <translation>システムの既定</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="177"/>
+        <location filename="../ui/settings/voice.py" line="176"/>
         <source>{name} (not connected)</source>
         <translation>{name}（未接続）</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="221"/>
+        <location filename="../ui/settings/voice.py" line="220"/>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="226"/>
+        <location filename="../ui/settings/voice.py" line="225"/>
         <source>Microphone</source>
         <translation>マイク</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="228"/>
+        <location filename="../ui/settings/voice.py" line="227"/>
         <source>Speech recognition model</source>
         <translation>音声認識モデル</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="141"/>
+        <location filename="../ui/settings/voice.py" line="140"/>
         <source>Add a speech recognition model such as qwen3-asr-flash-realtime to a provider on the AI page to use voice input.</source>
         <translation>音声入力を使うには、「AI」ページのプロバイダーに qwen3-asr-flash-realtime などの音声認識モデルを追加してください。</translation>
     </message>
@@ -4358,13 +4358,13 @@ Text vectors: %2</source>
         <translation type="vanished">音声入力を使うには、「AI」ページのプロバイダーに qwen3-asr-flash などの音声モデルを追加してください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="229"/>
-        <location filename="../ui/settings/voice.py" line="235"/>
+        <location filename="../ui/settings/voice.py" line="228"/>
+        <location filename="../ui/settings/voice.py" line="234"/>
         <source>Voice dictionary</source>
         <translation>音声辞書</translation>
     </message>
     <message>
-        <location filename="../ui/settings/voice.py" line="231"/>
+        <location filename="../ui/settings/voice.py" line="230"/>
         <source>Add names, abbreviations, and terms exactly as you want them written, one per line. Your words, along with file, project, and column names from the conversation, are sent with each recording to improve recognition.</source>
         <translation>人名、略語、専門用語を、表記したいとおりに 1 行に 1 つずつ入力してください。これらの語句は、会話中のファイル名、プロジェクト名、列名とともに録音と一緒に送信され、認識精度の向上に使われます。</translation>
     </message>
@@ -4372,71 +4372,71 @@ Text vectors: %2</source>
 <context>
     <name>WorkbenchInspector</name>
     <message>
-        <location filename="../ui/main_window.py" line="561"/>
-        <location filename="../ui/workbench_inspector.py" line="165"/>
+        <location filename="../ui/main_window.py" line="568"/>
+        <location filename="../ui/workbench_inspector.py" line="154"/>
         <source>Tasks</source>
         <translation>タスク</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="562"/>
-        <location filename="../ui/workbench_inspector.py" line="166"/>
-        <location filename="../ui/workbench_inspector.py" line="174"/>
+        <location filename="../ui/main_window.py" line="569"/>
+        <location filename="../ui/workbench_inspector.py" line="155"/>
+        <location filename="../ui/workbench_inspector.py" line="163"/>
         <source>Background tasks</source>
         <translation>バックグラウンドタスク</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="163"/>
+        <location filename="../ui/workbench_inspector.py" line="152"/>
         <source>Results</source>
         <translation>結果</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="164"/>
+        <location filename="../ui/workbench_inspector.py" line="153"/>
         <source>Data</source>
         <translation>データ</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="175"/>
+        <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Close panel</source>
         <translation>パネルを閉じる</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="351"/>
+        <location filename="../ui/workbench_inspector.py" line="340"/>
         <source>Preview unavailable. Open the original to view it.</source>
         <translation>プレビューを表示できません。元のファイルを開いてご確認ください。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="363"/>
+        <location filename="../ui/workbench_inspector.py" line="352"/>
         <source>No data yet. Attach a CSV or Excel file to an analysis.</source>
         <translation>まだデータがありません。分析に CSV または Excel ファイルを添付してください。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="379"/>
+        <location filename="../ui/workbench_inspector.py" line="368"/>
         <source>Back to result</source>
         <translation>結果に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="383"/>
+        <location filename="../ui/workbench_inspector.py" line="372"/>
         <source>All data</source>
         <translation>すべてのデータ</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="387"/>
-        <location filename="../ui/workbench_inspector.py" line="411"/>
+        <location filename="../ui/workbench_inspector.py" line="376"/>
+        <location filename="../ui/workbench_inspector.py" line="400"/>
         <source>This data is unavailable.</source>
         <translation>このデータは利用できません。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="415"/>
+        <location filename="../ui/workbench_inspector.py" line="404"/>
         <source>Preview of up to 25 rows</source>
         <translation>最大 25 行をプレビュー</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="418"/>
+        <location filename="../ui/workbench_inspector.py" line="407"/>
         <source>Use for this analysis</source>
         <translation>今回の分析に使用</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="424"/>
+        <location filename="../ui/workbench_inspector.py" line="413"/>
         <source>Open source file</source>
         <translation>元のファイルを開く</translation>
     </message>
@@ -4444,22 +4444,22 @@ Text vectors: %2</source>
 <context>
     <name>XenixStartup</name>
     <message>
-        <location filename="../app.py" line="185"/>
+        <location filename="../app.py" line="184"/>
         <source>Local database recovery</source>
         <translation>ローカルデータベースの復旧</translation>
     </message>
     <message>
-        <location filename="../app.py" line="187"/>
+        <location filename="../app.py" line="186"/>
         <source>Xenix could not initialize the local database.</source>
         <translation>Xenix はローカルデータベースを初期化できませんでした。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="193"/>
+        <location filename="../app.py" line="192"/>
         <source>The database may belong to an unsupported development build or may be damaged. You can back it up and rebuild a fresh database now.</source>
         <translation>このデータベースは、サポート対象外の開発版で作成されたか、破損している可能性があります。今すぐバックアップを取って、新しいデータベースを作成できます。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="200"/>
+        <location filename="../app.py" line="199"/>
         <source>Database: {path}
 
 Reason: {reason}</source>
@@ -4468,38 +4468,38 @@ Reason: {reason}</source>
 理由：{reason}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="206"/>
+        <location filename="../app.py" line="205"/>
         <source>Back up and rebuild</source>
         <translation>バックアップして再構築</translation>
     </message>
     <message>
-        <location filename="../app.py" line="210"/>
+        <location filename="../app.py" line="209"/>
         <source>Open data folder</source>
         <translation>データフォルダーを開く</translation>
     </message>
     <message>
-        <location filename="../app.py" line="214"/>
-        <location filename="../app.py" line="266"/>
+        <location filename="../app.py" line="213"/>
+        <location filename="../app.py" line="263"/>
         <source>Exit</source>
         <translation>終了</translation>
     </message>
     <message>
-        <location filename="../app.py" line="237"/>
+        <location filename="../app.py" line="234"/>
         <source>Xenix test build locked</source>
         <translation>Xenix テスト版はロックされています</translation>
     </message>
     <message>
-        <location filename="../app.py" line="239"/>
+        <location filename="../app.py" line="236"/>
         <source>This Xenix test build is locked.</source>
         <translation>この Xenix テスト版はロックされています。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="245"/>
+        <location filename="../app.py" line="242"/>
         <source>Please purchase a license or download a licensed Xenix build from {url}.</source>
         <translation>{url} でライセンスを購入するか、ライセンス付きの Xenix をダウンロードしてください。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="252"/>
+        <location filename="../app.py" line="249"/>
         <source>Reason: {reason}
 Trial expired at: {expires_at}
 State file: {state_path}</source>
@@ -4508,17 +4508,17 @@ State file: {state_path}</source>
 状態ファイル：{state_path}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="262"/>
+        <location filename="../app.py" line="259"/>
         <source>Buy license</source>
         <translation>ライセンスを購入</translation>
     </message>
     <message>
-        <location filename="../app.py" line="566"/>
+        <location filename="../app.py" line="562"/>
         <source>Unable to start Xenix</source>
         <translation>Xenix を起動できません</translation>
     </message>
     <message>
-        <location filename="../app.py" line="567"/>
+        <location filename="../app.py" line="563"/>
         <source>Xenix could not finish startup.
 
 {error}</source>

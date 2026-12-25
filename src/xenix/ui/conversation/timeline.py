@@ -9,11 +9,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QHideEvent, QPalette
+from PySide6.QtCore import QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QHideEvent, QPalette
 from PySide6.QtWidgets import (
     QFrame,
-    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLayout,
     QScrollArea,
@@ -31,10 +30,10 @@ from ...services.agent import (
     ChatbotEventStatus,
     project_chatbot_events,
 )
-from ..design import apply_theme, style_button, style_scrollbar
+from ..design import apply_theme, style_button
 from ..icons import scroll_to_bottom_icon
 from .. import motion
-from ..motion import PopIn, reveal, tween
+from ..motion import reveal, tween
 from ..semantic_identity import identify
 from .answer_panel import AnswerPanel
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
@@ -109,7 +108,6 @@ class ChatTimeline(QWidget):
         self._scroll.viewport().setBackgroundRole(QPalette.ColorRole.Window)
         apply_theme(self._scroll.viewport())
         scrollbar = self._scroll.verticalScrollBar()
-        style_scrollbar(scrollbar, transient=True)
         self._jump = QPropertyAnimation(scrollbar, b"value", self)
         self._jump.finished.connect(self._finish_jump)
         scrollbar.actionTriggered.connect(self._jump.stop)
@@ -124,14 +122,8 @@ class ChatTimeline(QWidget):
         self._scroll_to_bottom_button.setIconSize(QSize(18, 18))
         self._scroll_to_bottom_button.setAutoRaise(True)
         style_button(self._scroll_to_bottom_button, compact=True)
-        shadow = QGraphicsDropShadowEffect(self._scroll_to_bottom_button)
-        shadow.setBlurRadius(14.0)
-        shadow.setOffset(0.0, 2.0)
-        shadow.setColor(QColor(24, 25, 29, 40))
-        self._scroll_to_bottom_button.setGraphicsEffect(shadow)
         self._scroll_to_bottom_button.clicked.connect(self._handle_scroll_to_bottom_clicked)
         self._scroll_to_bottom_button.hide()
-        self._jump_in = PopIn(self._scroll_to_bottom_button)
         identify(self._scroll_to_bottom_button, "chat.timeline.scroll-to-bottom")
 
         root = QVBoxLayout(self)
@@ -631,13 +623,10 @@ class ChatTimeline(QWidget):
             return
         scrollbar = self._scroll.verticalScrollBar()
         visible = scrollbar.maximum() > 0 and not self._is_scroll_at_bottom()
-        entering = visible and self._scroll_to_bottom_button.isHidden()
         self._scroll_to_bottom_button.setVisible(visible)
         if visible:
             self._sync_scroll_to_bottom_button_geometry()
             self._scroll_to_bottom_button.raise_()
-            if entering:
-                self._jump_in.play(6)
 
     def _sync_scroll_to_bottom_button_geometry(self) -> None:
         if not self._is_scroll_target_alive():
@@ -646,7 +635,7 @@ class ChatTimeline(QWidget):
         scroll_geometry = self._scroll.geometry()
         x = scroll_geometry.x() + max(0, (scroll_geometry.width() - button.width()) // 2)
         y = scroll_geometry.y() + max(0, scroll_geometry.height() - button.height() - 14)
-        self._jump_in.place(QPoint(x, y))
+        button.move(x, y)
 
     def _is_scroll_target_alive(self) -> bool:
         try:
