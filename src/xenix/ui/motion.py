@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import sys
+from collections.abc import Callable
 
 from PySide6.QtCore import (
     QEasingCurve, QEvent, QModelIndex, QObject, QPersistentModelIndex, QPoint, QPropertyAnimation,
@@ -14,6 +16,27 @@ from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QLabel, QStackedWidget, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
     QTabBar, QTableWidget, QWidget,
 )
+
+
+@functools.cache
+def _macos_reduce_motion() -> Callable[[], bool]:
+    """Reads System Settings > Accessibility > Display > Reduce motion, which Qt's macOS style ignores."""
+    try:
+        objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+        ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
+    except OSError:
+        return lambda: False
+    objc.objc_getClass.restype = ctypes.c_void_p
+    objc.objc_getClass.argtypes = [ctypes.c_char_p]
+    objc.sel_registerName.restype = ctypes.c_void_p
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    send_id = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))
+    send_bool = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))
+    workspace = send_id(objc.objc_getClass(b"NSWorkspace"), objc.sel_registerName(b"sharedWorkspace"))
+    selector = objc.sel_registerName(b"accessibilityDisplayShouldReduceMotion")
+    if not workspace or not selector:
+        return lambda: False
+    return lambda: bool(send_bool(workspace, selector))
 
 
 def duration(widget: QWidget, limit: int) -> int:
@@ -31,6 +54,8 @@ def duration(widget: QWidget, limit: int) -> int:
         enabled = ctypes.c_int()
         if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0) and not enabled.value:
             return 0  # SPI_GETCLIENTAREAANIMATION
+    elif sys.platform == "darwin" and _macos_reduce_motion()():
+        return 0
     return min(limit, hint)
 
 

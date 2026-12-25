@@ -42,6 +42,14 @@ class StartupStage(Enum):
     READY = "ready"
 
 
+def splash_window_flags(platform: str = sys.platform) -> Qt.WindowType:
+    if platform == "darwin":
+        # On macOS both SplashScreen and StaysOnTop float above other apps' windows
+        # (window levels 101 and 8), so a launch the user switched away from would cover their work.
+        return Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
+    return Qt.WindowType.SplashScreen | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+
+
 class StartupSplash(QQuickView):
     """Bootstrap window whose pulse is rendered independently of the GUI thread."""
 
@@ -49,11 +57,7 @@ class StartupSplash(QQuickView):
         super().__init__()
         self._stage = StartupStage.STARTING
         self._ensure_text_fonts_loaded()
-        self.setFlags(
-            Qt.WindowType.SplashScreen
-            | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-        )
+        self.setFlags(splash_window_flags())
         self.setResizeMode(QQuickView.ResizeMode.SizeViewToRootObject)
         self.setSource(QUrl.fromLocalFile(str(package_resource_path("startup-splash.qml"))))
         if self.status() == QQuickView.Status.Error:
@@ -81,6 +85,8 @@ class StartupSplash(QQuickView):
         if root is not None:
             product = self.tr("Xenix")
             tagline = self.tr("The data agent for your business")
+            # macOS lists the splash as an ordinary window (Dock, Mission Control) while it is up.
+            self.setTitle(product)
             root.setProperty("productName", product)
             # Localized product names keep the original Xenix name beside them.
             root.setProperty("latinName", "" if product == "Xenix" else "Xenix")

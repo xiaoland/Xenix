@@ -411,6 +411,19 @@ def test_shortcut_tap_locks_and_hold_finishes_on_release(harness: Harness, qtbot
     assert harness.state is VoiceState.TRANSCRIBING
 
 
+def test_hold_also_finishes_when_the_modifier_is_released_first(harness: Harness, qtbot: Any) -> None:
+    # macOS sends no key-up for the letter while ⌘ is held; releasing ⌘ itself must end the hold.
+    combination = ConversationShortcuts().voice
+    meta = combination.startswith("Meta")
+    modifier = Qt.KeyboardModifier.MetaModifier if meta else Qt.KeyboardModifier.ControlModifier
+    editor = harness.composer.editor
+    QTest.keyPress(editor, Qt.Key.Key_M, modifier)
+    harness.wait_started()
+    qtbot.wait(HOLD_MS + 60)
+    QTest.keyRelease(editor, Qt.Key.Key_Meta if meta else Qt.Key.Key_Control)
+    assert harness.state is VoiceState.TRANSCRIBING
+
+
 def test_tap_stays_a_tap_while_a_cold_microphone_blocks(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
     start = harness.recorder.start
 
