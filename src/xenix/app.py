@@ -87,8 +87,10 @@ def create_application() -> QApplication:
     app.setOrganizationName(APP_ORGANIZATION)
     configure_application_font(app)
 
-    icon_path = package_resource_path("logo.png")
-    app.setWindowIcon(QIcon(str(icon_path)))
+    # Let macOS keep the bundle icon in the Dock throughout startup.
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        icon_name = "Xenix.icns" if sys.platform == "darwin" else "logo.png"
+        app.setWindowIcon(QIcon(str(package_resource_path(icon_name))))
 
     return app
 

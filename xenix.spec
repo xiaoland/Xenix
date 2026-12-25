@@ -168,6 +168,9 @@ def keep_in_app(entry):
     if not macos and root in {"lancedb", "pyarrow", "pyarrow.libs"}:
         vector_files[name] = Path(source)
         return False
+    # BUNDLE installs the Mac icon at the resource root.
+    if name == "xenix/resources/Xenix.icns":
+        return False
     if name.startswith("PySide6/translations/"):
         return name.endswith(("_en.qm", "_en_US.qm", "_zh.qm", "_zh_CN.qm", "_zh_TW.qm", "_ja.qm"))
     # Only JPEG/PNG are accepted by the image pipeline. Documents use PDFium.
@@ -213,7 +216,7 @@ if macos:
     app = BUNDLE(
         exe, a.binaries, a.datas,
         name=application["title"] + ".app",
-        icon=str(src_root / "xenix" / "resources" / "logo.png"),
+        icon=str(src_root / "xenix" / "resources" / "Xenix.icns"),
         bundle_identifier=application["pack_id"],
         version=version,
         info_plist={
