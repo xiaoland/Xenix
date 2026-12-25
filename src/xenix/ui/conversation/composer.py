@@ -7,6 +7,7 @@ and emits intents as signals.  It never reaches into the timeline or the shell.
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal
@@ -163,8 +164,8 @@ class ChatComposer(QWidget):
             }}
         """)
         self._editor.focus_changed.connect(self._show_editor_focus)
-        self._editor.submit_requested.connect(self._handle_button_clicked)
-        self._editor.steer_requested.connect(self._handle_steer_clicked)
+        self._editor.submit_requested.connect(partial(self._submit_draft, alternate=False))
+        self._editor.alternate_requested.connect(partial(self._submit_draft, alternate=True))
         self._editor.attachment_paths_pasted.connect(self.add_local_files)
         self._editor.textChanged.connect(self._sync_composer_controls_enabled)
         self._editor.textChanged.connect(self._keep_edited_reply)
@@ -205,16 +206,6 @@ class ChatComposer(QWidget):
         self._send_button.setFixedHeight(34)
         style_button(self._send_button, "primary")
         self._send_button.clicked.connect(self._handle_button_clicked)
-        self._steer_button = QPushButton()
-        identify(self._steer_button, "chat.composer.steer")
-        style_button(self._steer_button)
-        self._steer_button.clicked.connect(self._handle_steer_clicked)
-        self._stop_button = QPushButton()
-        identify(self._stop_button, "chat.composer.stop")
-        style_button(self._stop_button, "destructive")
-        self._stop_button.clicked.connect(self.stop_requested.emit)
-        self._steer_button.hide()
-        self._stop_button.hide()
         self.set_conversation_shortcuts(ConversationShortcuts())
 
     def _layout_panel(self, composer_layout: QVBoxLayout) -> None:
@@ -233,8 +224,6 @@ class ChatComposer(QWidget):
         send_layout.setContentsMargins(0, 0, 0, 0)
         send_layout.setSpacing(8)
         send_layout.addWidget(self._models.widget)
-        send_layout.addWidget(self._stop_button)
-        send_layout.addWidget(self._steer_button)
         send_layout.addWidget(self._voice_button)
         send_layout.addWidget(self._send_button)
         self._composer_controls_row.setColumnStretch(1, 1)
@@ -263,10 +252,6 @@ class ChatComposer(QWidget):
         self._models.retranslate()
         self._confirmation.continue_button.setText(self.tr("Continue"))
         self._confirmation.stop_button.setText(self.tr("Stop"))
-        self._stop_button.setText(self.tr("Stop"))
-        self._steer_button.setText(self.tr("Steer"))
-        self._stop_button.setAccessibleName(self.tr("Stop"))
-        self._steer_button.setAccessibleName(self.tr("Steer"))
         self._drop.retranslate(
             self.tr("Drop files to attach"), self.tr("Release here to add them to the next message"),
         )
@@ -334,10 +319,12 @@ class ChatComposer(QWidget):
             sequence = QKeySequence.fromString(text, QKeySequence.SequenceFormat.PortableText)
             return sequence.toString(QKeySequence.SequenceFormat.NativeText)
 
-        self._send_button.setToolTip(native(shortcuts.send))
-        self._steer_button.setToolTip(native(shortcuts.steer))
+        self._shortcuts = shortcuts
+        self._send_key_text = native(shortcuts.send)
+        self._alternate_key_text = native(shortcuts.alternate)
         self._voice_shortcut = native(shortcuts.voice)
         self._sync_voice_text()
+        self._sync_send_button_text()
 
     def _sync_voice_text(self) -> None:
         self._voice_button.setAccessibleName(self.tr("Voice input"))
@@ -457,9 +444,35 @@ class ChatComposer(QWidget):
     def selected_fq_model_key(self) -> str:
         return self._models.current_key()
 
+    def _has_draft(self) -> bool:
+        return bool(self._editor.toPlainText().strip() or self._attachment_bar.paths)
+
+    def _stops(self) -> bool:
+        """While Xenix answers and nothing is written, the one button stops the answer."""
+        return self._running and not self._has_draft()
+
+    def _steers(self, *, alternate: bool) -> bool:
+        if not self._running:
+            return False
+        return (self._shortcuts.working_send == "steer") != alternate
+
     def _sync_send_button_text(self) -> None:
+        if not hasattr(self, "_shortcuts"):
+            return
         self._send_button.setIcon(QIcon())
-        action = self.tr("Queue message") if self._running else self.tr("Send")
+        if self._stops():
+            action = self.tr("Stop")
+            tooltip = self.tr("Stop the answer")
+        elif self._running:
+            steers = self._steers(alternate=False)
+            action = self.tr("Steer") if steers else self.tr("Queue message")
+            other = self.tr("queue it instead") if steers else self.tr("steer with it instead")
+            tooltip = self.tr("{send}, or {alternate} to {other}").format(
+                send=self._send_key_text, alternate=self._alternate_key_text, other=other,
+            )
+        else:
+            action = self.tr("Send")
+            tooltip = self._send_key_text
         if not self._preparing_submission and self._attachment_bar.has_pending():
             send_text = ""
             self._send_button.setIcon(spinner_icon())
@@ -467,9 +480,8 @@ class ChatComposer(QWidget):
         else:
             send_text = action
         self._send_button.setText(send_text)
+        self._send_button.setToolTip(tooltip)
         self._send_button.setAccessibleName(action if send_text else self.tr("Preparing attachments"))
-        self._steer_button.setVisible(self._running)
-        self._stop_button.setVisible(self._running)
 
     def show_step_confirmation(self, message: str) -> None:
         self._awaiting_step_confirmation = True
@@ -493,10 +505,6 @@ class ChatComposer(QWidget):
     @property
     def send_button(self) -> QPushButton:
         return self._send_button
-
-    @property
-    def stop_button(self) -> QPushButton:
-        return self._stop_button
 
     @property
     def attach_button(self) -> QPushButton:
@@ -599,7 +607,7 @@ class ChatComposer(QWidget):
         self._send_when_ready = False
         # A file that failed to import keeps the message in the composer for the user to fix.
         if not self._attachment_bar.has_unready():
-            self._submit_draft(steer=False)
+            self._submit_draft(alternate=False)
 
     def restore_composer(self, text: str, file_paths: list[str]) -> None:
         self._preparing_submission = False
@@ -619,12 +627,12 @@ class ChatComposer(QWidget):
         self._send_ready_reply()
 
     def _handle_button_clicked(self) -> None:
-        self._submit_draft(steer=False)
+        if self._stops() and not self._voice_active:
+            self.stop_requested.emit()
+            return
+        self._submit_draft(alternate=False)
 
-    def _handle_steer_clicked(self) -> None:
-        self._submit_draft(steer=True)
-
-    def _submit_draft(self, *, steer: bool) -> None:
+    def _submit_draft(self, *, alternate: bool) -> None:
         if self._voice_active:
             self._voice_bar.primary_requested.emit()
             return
@@ -636,7 +644,7 @@ class ChatComposer(QWidget):
         files = self._attachment_bar.ready_paths()
         if not text and not files:
             return
-        signal = self.steering_submitted if steer else self.message_submitted
+        signal = self.steering_submitted if self._steers(alternate=alternate) else self.message_submitted
         signal.emit(text, files, self.selected_fq_model_key())
 
     def _sync_composer_controls_enabled(self) -> None:
@@ -645,13 +653,11 @@ class ChatComposer(QWidget):
         self._attach_button.setEnabled(can_edit)
         self._project_picker.setEnabled(can_edit)
         self._voice_button.setEnabled(can_edit and self._voice_enabled)
-        send_enabled = (
-            can_edit and not self._attachment_bar.has_unready()
-            and bool(self._editor.toPlainText().strip() or self._attachment_bar.paths)
-        )
-        self._send_button.setEnabled(send_enabled)
-        self._steer_button.setEnabled(send_enabled)
-        self._stop_button.setEnabled(self._running and not self._awaiting_step_confirmation)
+        send_enabled = can_edit and not self._attachment_bar.has_unready() and self._has_draft()
+        stop_enabled = self._stops() and not self._awaiting_step_confirmation
+        self._send_button.setEnabled(stop_enabled or send_enabled)
+        # Writing or clearing the draft turns the one button between Stop and Send.
+        self._sync_send_button_text()
         self._models.set_editable(can_edit)
         self._confirmation.continue_button.setEnabled(self._awaiting_step_confirmation)
         self._confirmation.stop_button.setEnabled(self._awaiting_step_confirmation)

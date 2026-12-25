@@ -194,7 +194,7 @@ class LLMConversationService:
             session.commit()
 
     def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
-        """置顶只影响侧栏排列。新置顶的会话排在置顶区最上方，取消置顶后回到按最近活动排列。"""
+        """置顶只影响侧栏排列。新置顶的会话排在置顶区最上方，取消置顶后回到按创建时间排列。"""
         with self._runtime.gate(thread_id), self._runtime.sessions() as session:
             repository = self._runtime.repository
             thread = repository.get_thread(session, thread_id)
@@ -244,6 +244,23 @@ class LLMConversationService:
                 rank = rank_between(*bounds())
             if rank is not None:
                 thread.display_rank = rank
+            session.commit()
+
+    def mark_thread_read(self, thread_id: int) -> None:
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            thread = self._runtime.repository.get_thread(session, thread_id)
+            if thread is not None and thread.unread:
+                thread.unread = False
+                session.commit()
+
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        """记录侧栏标记，不改动会话内容或时间。会话已删除时忽略；unread 只置位，由打开会话清除。"""
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            thread = self._runtime.repository.get_thread(session, thread_id)
+            if thread is None:
+                return
+            thread.last_turn_failed = failed
+            thread.unread = thread.unread or unread
             session.commit()
 
     def set_thread_model(self, thread_id: int, fq_model_key: str) -> ConversationSnapshot:

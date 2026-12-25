@@ -105,16 +105,16 @@ def test_shortcut_tab_records_and_persists_a_key_combination(
     dialog = _build_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
     qtbot.addWidget(dialog)
     dialog.show_tab(SettingsTab.SHORTCUTS)
-    shortcut = dialog._shortcut_settings.steer_editor
+    shortcut = dialog._shortcut_settings.alternate_editor
     shortcut.setFocus()
     qtbot.keyClick(shortcut, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
-    qtbot.waitUntil(lambda: dialog._shortcut_settings.current_settings().steer == "Alt+Return")
+    qtbot.waitUntil(lambda: dialog._shortcut_settings.current_settings().alternate == "Alt+Return")
 
     with qtbot.waitSignal(dialog.agent_settings_saved):
         dialog._save_button.click()
 
     assert ConversationShortcuts.load(get_app_paths().config / SHORTCUT_SETTINGS_FILE) == ConversationShortcuts(
-        send="Return", steer="Alt+Return",
+        send="Return", alternate="Alt+Return",
     )
     dialog.close()
     dialog.shutdown()
@@ -138,9 +138,9 @@ def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, a
     path = app_paths.config / SHORTCUT_SETTINGS_FILE
     try:
         assert not dialog._save_button.isEnabled() and not editor.defaults.isVisible()
-        editor.steer_editor.setKeySequence(editor.send_editor.keySequence())
+        editor.alternate_editor.setKeySequence(editor.send_editor.keySequence())
         assert dialog._feedback.text() and not dialog._save_button.isEnabled()
-        editor.steer_editor.setKeySequence(QKeySequence("Alt+Return"))
+        editor.alternate_editor.setKeySequence(QKeySequence("Alt+Return"))
         assert not dialog._feedback.text() and dialog._save_button.isEnabled()
         dialog._save_button.click()
         assert dialog._feedback.isVisible() and dialog._feedback.text() == dialog.tr("Saved")
@@ -148,7 +148,7 @@ def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, a
         editor.defaults.click()
         assert editor.current_settings() == ConversationShortcuts()
         assert not dialog._feedback.text()
-        assert ConversationShortcuts.load(path).steer == "Alt+Return"
+        assert ConversationShortcuts.load(path).alternate == "Alt+Return"
         dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
         assert not dialog._save_button.isVisible()
         dialog.show_tab(SettingsTab.SHORTCUTS)
@@ -418,7 +418,7 @@ def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtb
     dialog.show()
     languages = find_control(dialog, "settings.general.language", QComboBox)
     save = find_control(dialog, "settings.save", QPushButton)
-    steer = find_control(dialog, "settings.shortcuts.steer", QKeySequenceEdit)
+    steer = find_control(dialog, "settings.shortcuts.alternate", QKeySequenceEdit)
     custom = QKeySequence("Alt+Return")
     steer.setKeySequence(custom)
     try:

@@ -452,26 +452,26 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="239"/>
-        <location filename="../ui/conversation/composer.py" line="240"/>
+        <location filename="../ui/conversation/composer.py" line="246"/>
+        <location filename="../ui/conversation/composer.py" line="247"/>
         <source>Message Xenix</source>
         <translation>给择析发消息</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="242"/>
+        <location filename="../ui/conversation/composer.py" line="249"/>
         <source>Add files…</source>
         <translation>添加文件…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="243"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <location filename="../ui/workbench_inspector.py" line="161"/>
         <source>Select registered data</source>
         <translation>选用已有数据</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="139"/>
-        <location filename="../ui/conversation/composer.py" line="287"/>
-        <location filename="../ui/conversation/composer.py" line="548"/>
+        <location filename="../ui/conversation/composer.py" line="143"/>
+        <location filename="../ui/conversation/composer.py" line="290"/>
+        <location filename="../ui/conversation/composer.py" line="574"/>
         <source>Attach files</source>
         <translation>添加文件</translation>
     </message>
@@ -480,7 +480,7 @@
         <translation type="vanished">选用数据</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="244"/>
+        <location filename="../ui/conversation/composer.py" line="251"/>
         <source>Project for this analysis</source>
         <translation>分析所属项目</translation>
     </message>
@@ -490,75 +490,93 @@
         <translation>下一轮使用的模型</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="246"/>
+        <location filename="../ui/conversation/composer.py" line="253"/>
         <source>Continue</source>
         <translation>继续</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="247"/>
-        <location filename="../ui/conversation/composer.py" line="248"/>
-        <location filename="../ui/conversation/composer.py" line="250"/>
+        <location filename="../ui/conversation/composer.py" line="254"/>
+        <location filename="../ui/conversation/composer.py" line="464"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="249"/>
-        <location filename="../ui/conversation/composer.py" line="251"/>
+        <location filename="../ui/conversation/composer.py" line="468"/>
         <source>Steer</source>
         <translation>插话</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="256"/>
         <source>Drop files to attach</source>
         <translation>拖放文件以添加附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="256"/>
         <source>Release here to add them to the next message</source>
         <translation>松开后添加到下一条消息</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="264"/>
+        <location filename="../ui/conversation/composer.py" line="267"/>
         <source>No project</source>
         <translation>无项目</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="287"/>
+        <location filename="../ui/conversation/composer.py" line="290"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="325"/>
+        <location filename="../ui/conversation/composer.py" line="330"/>
         <source>Voice input</source>
         <translation>语音输入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="327"/>
+        <location filename="../ui/conversation/composer.py" line="332"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>不用打字，直接说。按一下 {shortcut} 开始，或按住说话</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="394"/>
+        <location filename="../ui/conversation/composer.py" line="399"/>
         <source>Add to voice dictionary</source>
         <translation>加入语音词典</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="444"/>
+        <location filename="../ui/conversation/composer.py" line="465"/>
+        <source>Stop the answer</source>
+        <translation>停止回答</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="469"/>
+        <source>queue it instead</source>
+        <translation>改为加入队列</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="469"/>
+        <source>steer with it instead</source>
+        <translation>改为插话</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="470"/>
+        <source>{send}, or {alternate} to {other}</source>
+        <translation>{send}；按 {alternate} {other}</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/composer.py" line="474"/>
         <source>Send</source>
         <translation>发送</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="444"/>
+        <location filename="../ui/conversation/composer.py" line="468"/>
         <source>Queue message</source>
         <translation>加入队列</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="452"/>
+        <location filename="../ui/conversation/composer.py" line="484"/>
         <source>Preparing attachments</source>
         <translation>正在准备附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="550"/>
+        <location filename="../ui/conversation/composer.py" line="576"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>数据文件 (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -631,7 +649,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="514"/>
+        <location filename="../ui/chat_workspace.py" line="530"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>可在「账号」的「用量」中查看请求 {id}。</translation>
     </message>
@@ -1964,38 +1982,48 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="448"/>
+        <location filename="../ui/history/panel.py" line="474"/>
         <source>New analysis in %1</source>
         <translation>在 %1 新建分析</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="426"/>
+        <location filename="../ui/history/panel.py" line="452"/>
         <source>Pinned</source>
         <translation>已置顶</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="461"/>
+        <location filename="../ui/history/panel.py" line="487"/>
         <source>Conversations</source>
         <translation>对话</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="543"/>
+        <location filename="../ui/history/panel.py" line="526"/>
+        <source>The last reply failed</source>
+        <translation>上次回答出错了</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="528"/>
+        <source>Unread</source>
+        <translation>有新回答</translation>
+    </message>
+    <message>
+        <location filename="../ui/history/panel.py" line="608"/>
         <source>Open project</source>
         <translation>打开项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="609"/>
+        <location filename="../ui/history/panel.py" line="674"/>
         <source>Unpin</source>
         <translation>取消置顶</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="609"/>
-        <location filename="../ui/history/panel.py" line="650"/>
+        <location filename="../ui/history/panel.py" line="674"/>
+        <location filename="../ui/history/panel.py" line="715"/>
         <source>Pin</source>
         <translation>置顶</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="461"/>
+        <location filename="../ui/history/panel.py" line="487"/>
         <source>No project</source>
         <translation>无项目</translation>
     </message>
@@ -2008,23 +2036,23 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">展开 %1</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="620"/>
+        <location filename="../ui/history/panel.py" line="685"/>
         <source>Move to project</source>
         <translation>移动到项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="627"/>
+        <location filename="../ui/history/panel.py" line="692"/>
         <source>Create project...</source>
         <translation>创建项目...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="630"/>
+        <location filename="../ui/history/panel.py" line="695"/>
         <source>Remove from project</source>
         <translation>移出项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="527"/>
-        <location filename="../ui/history/panel.py" line="661"/>
+        <location filename="../ui/history/panel.py" line="592"/>
+        <location filename="../ui/history/panel.py" line="726"/>
         <source>Move conversation</source>
         <translation>移动会话</translation>
     </message>
@@ -3485,7 +3513,7 @@ Trigger: %2</source>
         <translation>打开链接</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="489"/>
+        <location filename="../ui/chat_workspace.py" line="503"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>已提交的消息正在准备中，无法停止。</translation>
     </message>
@@ -3557,38 +3585,38 @@ Trigger: %2</source>
         <translation>所选源路径不是文件。</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="512"/>
+        <location filename="../ui/chat_workspace.py" line="528"/>
         <source>Stopped.</source>
         <translation>已停止。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="612"/>
+        <location filename="../ui/history/panel.py" line="677"/>
         <source>Rename</source>
         <translation>重命名</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="614"/>
+        <location filename="../ui/history/panel.py" line="679"/>
         <source>Generate title...</source>
         <translation>生成标题...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="633"/>
+        <location filename="../ui/history/panel.py" line="698"/>
         <source>Copy thread ID</source>
         <translation>复制线程 ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="636"/>
+        <location filename="../ui/history/panel.py" line="701"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="673"/>
-        <location filename="../ui/history/panel.py" line="686"/>
+        <location filename="../ui/history/panel.py" line="738"/>
+        <location filename="../ui/history/panel.py" line="751"/>
         <source>Rename Thread</source>
         <translation>重命名线程</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="674"/>
+        <location filename="../ui/history/panel.py" line="739"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>线程名称</translation>
@@ -3618,33 +3646,34 @@ Trigger: %2</source>
         <translation>应用生成的标题</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="485"/>
-        <location filename="../ui/history/panel.py" line="675"/>
-        <location filename="../ui/history/panel.py" line="704"/>
+        <location filename="../ui/history/panel.py" line="511"/>
+        <location filename="../ui/history/panel.py" line="523"/>
+        <location filename="../ui/history/panel.py" line="740"/>
+        <location filename="../ui/history/panel.py" line="769"/>
         <location filename="../ui/main_window.py" line="378"/>
         <location filename="../ui/main_window.py" line="483"/>
         <source>Untitled conversation</source>
         <translation>未命名对话</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="700"/>
-        <location filename="../ui/history/panel.py" line="708"/>
-        <location filename="../ui/history/panel.py" line="722"/>
+        <location filename="../ui/history/panel.py" line="765"/>
+        <location filename="../ui/history/panel.py" line="773"/>
+        <location filename="../ui/history/panel.py" line="787"/>
         <source>Delete Thread</source>
         <translation>删除线程</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="701"/>
+        <location filename="../ui/history/panel.py" line="766"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>删除此线程前请先停止当前运行。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="709"/>
+        <location filename="../ui/history/panel.py" line="774"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>删除“{title}”？此操作无法撤销。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="300"/>
+        <location filename="../ui/history/panel.py" line="326"/>
         <source>Projects</source>
         <translation>项目</translation>
     </message>
@@ -3790,7 +3819,7 @@ Trigger: %2</source>
         <translation>未命名对话</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="316"/>
+        <location filename="../ui/history/panel.py" line="342"/>
         <location filename="../ui/project_workspace.py" line="210"/>
         <location filename="../ui/project_workspace.py" line="216"/>
         <location filename="../ui/project_workspace.py" line="230"/>
@@ -3818,7 +3847,7 @@ Trigger: %2</source>
         <translation>所有项目</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="570"/>
+        <location filename="../ui/history/panel.py" line="635"/>
         <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>新建分析</translation>
@@ -4390,31 +4419,31 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="395"/>
+        <location filename="../ui/settings/dialog.py" line="396"/>
         <source>Unable to save the interactive answer preference</source>
         <translation>无法保存交互式回答设置</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="287"/>
+        <location filename="../ui/settings/dialog.py" line="288"/>
         <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
         <translation>在本机运行 AI 生成的交互控件，方便比较方案和试算。计算结果可能有误，关闭后只显示文字。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="269"/>
+        <location filename="../ui/settings/dialog.py" line="270"/>
         <source>Choose a different key for each shortcut.</source>
         <translation>每个快捷键都要设成不同的按键。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="281"/>
+        <location filename="../ui/settings/dialog.py" line="282"/>
         <source>Enable interactive answers</source>
         <translation>启用交互式回答</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="279"/>
-        <location filename="../ui/settings/dialog.py" line="484"/>
-        <location filename="../ui/settings/dialog.py" line="493"/>
-        <location filename="../ui/settings/dialog.py" line="505"/>
-        <location filename="../ui/settings/dialog.py" line="535"/>
+        <location filename="../ui/settings/dialog.py" line="280"/>
+        <location filename="../ui/settings/dialog.py" line="485"/>
+        <location filename="../ui/settings/dialog.py" line="494"/>
+        <location filename="../ui/settings/dialog.py" line="506"/>
+        <location filename="../ui/settings/dialog.py" line="536"/>
         <location filename="../ui/settings/provider.py" line="195"/>
         <location filename="../ui/settings/provider.py" line="219"/>
         <source>Settings</source>
@@ -4458,27 +4487,27 @@ Trigger: %2</source>
         <translation>超时</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="297"/>
+        <location filename="../ui/settings/dialog.py" line="298"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="298"/>
+        <location filename="../ui/settings/dialog.py" line="299"/>
         <source>Conversation</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="67"/>
+        <location filename="../ui/settings/shortcuts.py" line="79"/>
         <source>Keyboard Shortcuts</source>
         <translation>快捷键</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="292"/>
+        <location filename="../ui/settings/dialog.py" line="293"/>
         <source>Knowledge Base</source>
         <translation>知识库</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="299"/>
+        <location filename="../ui/settings/dialog.py" line="300"/>
         <source>ML Workers</source>
         <translation>ML 工作器</translation>
     </message>
@@ -4487,42 +4516,42 @@ Trigger: %2</source>
         <translation type="vanished">请选择两个不同的快捷键。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="275"/>
+        <location filename="../ui/settings/dialog.py" line="276"/>
         <source>Saved</source>
         <translation>已保存</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="280"/>
+        <location filename="../ui/settings/dialog.py" line="281"/>
         <source>Interface language</source>
         <translation>界面语言</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="282"/>
+        <location filename="../ui/settings/dialog.py" line="283"/>
         <source>Name new conversations automatically</source>
         <translation>自动为新对话命名</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="284"/>
+        <location filename="../ui/settings/dialog.py" line="285"/>
         <source>Xenix AI gives each new conversation a short name. Turn off to name it after your first message.</source>
         <translation>Xenix AI 会给每个新对话起一个简短的名字。关闭后，用你发的第一条消息作为名字。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="290"/>
+        <location filename="../ui/settings/dialog.py" line="291"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="291"/>
+        <location filename="../ui/settings/dialog.py" line="292"/>
         <source>Voice</source>
         <translation>语音</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="384"/>
+        <location filename="../ui/settings/dialog.py" line="385"/>
         <source>Unable to save the conversation naming preference</source>
         <translation>无法保存对话命名设置</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="493"/>
+        <location filename="../ui/settings/dialog.py" line="494"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>请选择一个向量模型后再启用文本向量。</translation>
     </message>
@@ -4698,7 +4727,7 @@ Trigger: %2</source>
         <translation>添加 SSH 工作器...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="305"/>
+        <location filename="../ui/settings/dialog.py" line="306"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
@@ -4731,7 +4760,7 @@ Trigger: %2</source>
         <translation type="vanished">打开日志目录</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="306"/>
+        <location filename="../ui/settings/dialog.py" line="307"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -4810,12 +4839,12 @@ Trigger: %2</source>
         <translation type="vanished">简体中文</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="414"/>
+        <location filename="../ui/settings/dialog.py" line="415"/>
         <source>Language Switch Failed</source>
         <translation>语言切换失败</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="415"/>
+        <location filename="../ui/settings/dialog.py" line="416"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -4832,22 +4861,22 @@ Trigger: %2</source>
         <translation type="vanished">Embedding 设置已保存，但无法将文本向量重建加入队列。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="544"/>
+        <location filename="../ui/settings/dialog.py" line="545"/>
         <source>Rebuild text vectors?</source>
         <translation>重建文本向量？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="547"/>
+        <location filename="../ui/settings/dialog.py" line="548"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>语义检索需要与当前设置兼容的文本向量。现在为知识库中的内容重建向量吗？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="552"/>
+        <location filename="../ui/settings/dialog.py" line="553"/>
         <source>Save and rebuild now</source>
         <translation>保存并立即重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="556"/>
+        <location filename="../ui/settings/dialog.py" line="557"/>
         <source>Save; rebuild later</source>
         <translation>保存；稍后重建</translation>
     </message>
@@ -5015,22 +5044,50 @@ Text vectors: %2</source>
 <context>
     <name>ShortcutSettingsEditor</name>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="68"/>
+        <location filename="../ui/settings/shortcuts.py" line="80"/>
         <source>Restore defaults</source>
         <translation>恢复默认</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="69"/>
+        <location filename="../ui/settings/shortcuts.py" line="81"/>
+        <source>Send while Xenix is answering</source>
+        <translation>择析回答时点发送</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="82"/>
+        <source>Queue after the answer</source>
+        <translation>等回答完再发送</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="83"/>
+        <source>Steer the answer</source>
+        <translation>立即插话</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="84"/>
+        <source>Send</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="94"/>
+        <source>Queue instead while answering</source>
+        <translation>回答时改为加入队列</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/shortcuts.py" line="96"/>
+        <source>Steer instead while answering</source>
+        <translation>回答时改为插话</translation>
+    </message>
+    <message>
         <source>Send or queue a message</source>
-        <translation>发送或排队消息</translation>
+        <translation type="vanished">发送或排队消息</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="70"/>
         <source>Steer the conversation</source>
-        <translation>插话</translation>
+        <translation type="vanished">插话</translation>
     </message>
     <message>
-        <location filename="../ui/settings/shortcuts.py" line="71"/>
+        <location filename="../ui/settings/shortcuts.py" line="86"/>
         <source>Voice input, tap or hold</source>
         <translation>语音输入（按一下或按住）</translation>
     </message>

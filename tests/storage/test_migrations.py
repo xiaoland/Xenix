@@ -20,6 +20,7 @@ from xenix.services.storage.migrations import (
     migrate_v25_to_v26,
     migrate_v26_to_v27,
     migrate_v30_to_v31,
+    migrate_v31_to_v32,
     run_migrations,
 )
 from xenix.services.storage.identity import reserve_ids
@@ -579,10 +580,35 @@ def test_v31_adds_unpinned_unranked_sidebar_order_to_existing_threads(tmp_path: 
             connection.exec_driver_sql("PRAGMA user_version=30")
 
         assert migrate_v30_to_v31(engine) == 31
+        with engine.connect() as connection:
+            row = connection.exec_driver_sql(
+                "SELECT title, pinned_at, display_rank FROM conversation_thread WHERE id = 7"
+            ).one()
+        assert tuple(row) == ("Kept", None, None)
+    finally:
+        engine.dispose()
+
+
+def test_v32_starts_existing_threads_as_read_and_not_failed(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v31.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY, title VARCHAR, "
+                "project_id INTEGER, system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
+                "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, pinned_at DATETIME, display_rank FLOAT)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_thread VALUES (7, 'Kept', NULL, 'Prompt', NULL, ?, ?, NULL, 2.5)",
+                (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
+            )
+            connection.exec_driver_sql("PRAGMA user_version=31")
+
+        assert migrate_v31_to_v32(engine) == 32
         with Session(engine) as session:
             thread = session.get(ConversationThreadRow, 7)
-            assert thread is not None and thread.title == "Kept"
-            assert thread.pinned_at is None and thread.display_rank is None
+            assert thread is not None and thread.display_rank == 2.5
+            assert thread.unread is False and thread.last_turn_failed is False
     finally:
         engine.dispose()
 

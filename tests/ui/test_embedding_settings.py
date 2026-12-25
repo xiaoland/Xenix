@@ -93,10 +93,10 @@ def test_conversation_settings_and_shortcuts_save_with_unavailable_knowledge_sto
         assert settings.load().conversation.default_fq_model_key == "openai/second"
 
         dialog.show_tab(SettingsTab.SHORTCUTS)
-        steer = find_control(dialog, "settings.shortcuts.steer", QKeySequenceEdit)
+        steer = find_control(dialog, "settings.shortcuts.alternate", QKeySequenceEdit)
         steer.setKeySequence(QKeySequence("Alt+Return"))
         save.click()
-        assert ConversationShortcuts.load(paths.config / SHORTCUT_SETTINGS_FILE).steer == "Alt+Return"
+        assert ConversationShortcuts.load(paths.config / SHORTCUT_SETTINGS_FILE).alternate == "Alt+Return"
         qapp.processEvents()
         database.assert_not_called()
         errors.assert_not_called()

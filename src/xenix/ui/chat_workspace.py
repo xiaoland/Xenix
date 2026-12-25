@@ -386,6 +386,7 @@ class ChatWorkspace(QObject):
         if update.acknowledge_composer:
             entry.holding_draft = False
         if update.action is TurnAction.FINAL_SNAPSHOT:
+            self._record_turn_outcome(lane, entry, failed=False)
             self._finish_submission(lane, submission_id)
 
     def _render_active_event(
@@ -425,6 +426,7 @@ class ChatWorkspace(QObject):
         recovery = lane.fail(submission_id, str(failure), hosted=self._admit_chat is not None)
         if recovery is FailureRecovery.IGNORE:
             return
+        self._record_turn_outcome(lane, lane.active, failed=True)
         if lane is self._lane:
             self._thread_detail_view.hide_thinking_indicator()
             if recovery is FailureRecovery.RESTORE_SNAPSHOT:
@@ -436,6 +438,18 @@ class ChatWorkspace(QObject):
         if isinstance(failure, Exception) and not isinstance(failure, XenixError):
             report_exception(failure)
         self._finish_submission(lane, submission_id)
+
+    def _record_turn_outcome(self, lane: ThreadInput, entry: Submission, *, failed: bool) -> None:
+        """A stopped turn is neither a failure nor news to the person who stopped it."""
+        thread_id = lane.controller.thread_id
+        if thread_id is None:
+            return
+        view = self._thread_detail_view
+        # Another main page (Projects) hides the conversation even while its lane stays selected.
+        open_now = lane is self._lane and view.isVisibleTo(view.window())
+        self._history_panel.record_turn_outcome(
+            thread_id, failed=failed and not entry.stopped, unread=not entry.stopped and not open_now,
+        )
 
     def _finish_submission(self, lane: ThreadInput, submission_id: str) -> None:
         self._inputs.finish(submission_id)
@@ -504,6 +518,8 @@ class ChatWorkspace(QObject):
         turn = self._lane.active.turn if self._lane.active else None
         if turn:
             turn.stop()
+        if self._lane.active:
+            self._lane.active.stopped = True
         self._lane.controller.mark_paused(thread_id)
         self._lane.set_paused(True)
         self._render_queue()
@@ -538,6 +554,7 @@ class ChatWorkspace(QObject):
         snapshot = self._agent_harness_service.get_thread_snapshot(thread_id)
         self._select_conversation_thread(thread_id, project_id=snapshot.thread.project_id)
         self._thread_detail_view.set_draft_view(False)
+        self._history_panel.mark_read(thread_id)
         self._models.from_snapshot(snapshot)
         self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
         if switching:

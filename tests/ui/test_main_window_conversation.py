@@ -131,7 +131,7 @@ def test_chat_shortcuts_can_be_reassigned(qtbot, ui_artifacts, tmp_path) -> None
     active = executor.submissions[0]
     active.on_event(_snapshot_event(active, final=False))
 
-    view.composer.set_conversation_shortcuts(ConversationShortcuts(send="Ctrl+Return", steer="Return"))
+    view.composer.set_conversation_shortcuts(ConversationShortcuts(send="Ctrl+Return", alternate="Return"))
     view.composer.editor.setPlainText("Queued using the remapped key")
     qtbot.keyClick(view.composer.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     view.composer.editor.setPlainText("Steered using the remapped key")
@@ -317,6 +317,19 @@ def test_inspector_tabs_fit_at_the_smallest_panel_width(qtbot, ui_artifacts, tmp
             assert all(tabs.rect().contains(tabs.tabRect(tab)) for tab in range(3))
     finally:
         QApplication.removeTranslator(translator)
+
+
+def test_opening_the_side_panel_fits_a_small_window(qtbot, ui_artifacts, tmp_path) -> None:
+    """The hidden Projects page must not widen the conversation column past what a small window holds."""
+    from tests.support.ui_queries import find_control
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    window.resize(1050, 730)
+    find_control(window, "workbench.inspect", QPushButton).click()
+    qtbot.waitUntil(window._inspector.isVisible)
+    window.resize(800, 730)
+    qtbot.waitUntil(lambda: window.width() == window.minimumSizeHint().width())
+    assert window.minimumSizeHint().width() <= 840
 
 
 def test_new_analysis_closes_workspace_panel_and_keeps_global_tasks_reachable(
@@ -596,3 +609,53 @@ def test_close_shuts_executor_and_late_callbacks_do_not_change_view(qtbot: QtBot
     assert view.composer.editor.toPlainText() == "Closing"
     assert set(view.timeline.message_bubbles_by_id) == rendered_ids
     assert window.conversation_idle
+
+
+def test_turns_finishing_out_of_view_mark_unread_and_failures_until_a_later_success(
+    qtbot: QtBot, ui_artifacts, tmp_path
+) -> None:
+    window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    first, second = harness.threads
+
+    _submit(view, "Fails in the background")
+    failing = executor.submissions[0]
+    window._history_panel.open_thread(101)
+    failing.on_failure(failing.submission.client_submission_id, RuntimeError("sampling failed"))
+    assert (first.unread, first.last_turn_failed) == (True, True)
+
+    window._history_panel.open_thread(102)
+    assert (first.unread, first.last_turn_failed) == (False, True)
+
+    _submit(view, "Succeeds while open")
+    open_turn = executor.submissions[-1]
+    open_turn.on_event(_turn_snapshot(
+        client_submission_id=open_turn.submission.client_submission_id,
+        snapshot=_snapshot(102, "Thread A"), is_final=True,
+    ))
+    assert (first.unread, first.last_turn_failed) == (False, False)
+
+    window._history_panel.open_thread(101)
+    _submit(view, "Finishes behind Projects")
+    hidden = executor.submissions[-1]
+    window._show_projects()
+    hidden.on_event(_turn_snapshot(
+        client_submission_id=hidden.submission.client_submission_id,
+        snapshot=_snapshot(101, "Thread B"), is_final=True,
+    ))
+    assert (second.unread, second.last_turn_failed) == (True, False)
+
+
+def test_a_stopped_turn_is_neither_failed_nor_unread(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
+    window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    _submit(view, "Stop me")
+    stopped = executor.submissions[0]
+    stopped.on_event(_turn_snapshot(
+        client_submission_id=stopped.submission.client_submission_id, snapshot=_snapshot(102, "Thread A"),
+    ))
+    view.stop_requested.emit()
+    window._history_panel.open_thread(101)
+    stopped.on_failure(stopped.submission.client_submission_id, RuntimeError("stream closed"))
+
+    assert (harness.threads[0].unread, harness.threads[0].last_turn_failed) == (False, False)

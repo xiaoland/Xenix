@@ -127,6 +127,12 @@ class AgentHarnessService:
     def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
         self._conversation_service.reorder_thread(thread_id, above_id=above_id, below_id=below_id)
 
+    def mark_thread_read(self, thread_id: int) -> None:
+        self._conversation_service.mark_thread_read(thread_id)
+
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        self._conversation_service.record_turn_outcome(thread_id, failed=failed, unread=unread)
+
     def delete_thread(self, thread_id: int) -> None:
         self._conversation_service.delete_thread(thread_id)
 

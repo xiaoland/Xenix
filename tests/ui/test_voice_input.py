@@ -479,7 +479,8 @@ def test_older_shortcut_files_keep_their_keys(tmp_path: Path, payload: dict[str,
     path = tmp_path / "shortcuts.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     loaded = ConversationShortcuts.load(path)
-    assert (loaded.send, loaded.steer) == (payload["send"], payload["steer"])
+    assert (loaded.send, loaded.alternate) == (payload["send"], payload["steer"])
+    assert loaded.working_send == "queue"
 
 
 class SpeechServer(QObject):

@@ -43,6 +43,12 @@ class _SyntheticHistory:
     def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
         del thread_id, above_id, below_id
 
+    def mark_thread_read(self, thread_id: int) -> None:
+        del thread_id
+
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        del thread_id, failed, unread
+
     def delete_thread(self, thread_id: int) -> None:
         self._threads = [row for row in self._threads if row.id != thread_id]
 

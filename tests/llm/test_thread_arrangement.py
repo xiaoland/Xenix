@@ -13,7 +13,7 @@ _START = datetime(2026, 12, 1, 9, 0, 0)
 def _seed(storage, titles: list[str], *, project_id: int | None = None) -> list[int]:
     with storage.session_factory() as session:
         rows = [
-            ConversationThreadRow(title=title, project_id=project_id, updated_at=_START + timedelta(minutes=index))
+            ConversationThreadRow(title=title, project_id=project_id, created_at=_START + timedelta(minutes=index))
             for index, title in enumerate(titles)
         ]
         session.add_all(rows)
@@ -25,14 +25,14 @@ def _titles(conversation: LLMConversationService) -> list[str]:
     return [row.title for row in arrange(conversation.list_threads())]
 
 
-def test_recent_activity_orders_threads_until_one_is_pinned_or_dragged(storage) -> None:
+def test_creation_time_orders_threads_until_one_is_pinned_or_dragged(storage) -> None:
     conversation = LLMConversationService(session_factory=storage.session_factory)
     a, b, c, d = _seed(storage, ["a", "b", "c", "d"])
     assert _titles(conversation) == ["d", "c", "b", "a"]
 
     conversation.set_thread_pinned(b, True)
     conversation.set_thread_pinned(a, True)
-    # The newest pin leads the pinned section; the rest keep recency order.
+    # The newest pin leads the pinned section; the rest keep creation order.
     assert _titles(conversation) == ["a", "b", "d", "c"]
 
     conversation.reorder_thread(c, above_id=None, below_id=d)
@@ -41,7 +41,7 @@ def test_recent_activity_orders_threads_until_one_is_pinned_or_dragged(storage) 
     assert _titles(conversation) == ["b", "a", "c", "d"]
 
     conversation.set_thread_pinned(a, False)
-    # Unpinning returns the conversation to its place by last activity.
+    # Unpinning returns the conversation to its place by creation time.
     assert _titles(conversation) == ["b", "c", "d", "a"]
 
 
@@ -70,3 +70,30 @@ def test_project_threads_keep_their_project_when_reordered(storage) -> None:
     rows = arrange(conversation.list_threads())
     assert [row.title for row in rows] == ["first", "second"]
     assert {row.project_id for row in rows} == {project_id}
+
+
+def test_new_activity_does_not_move_a_thread(storage) -> None:
+    conversation = LLMConversationService(session_factory=storage.session_factory)
+    a, _b = _seed(storage, ["a", "b"])
+    conversation.rename_thread(a, "renamed")
+    assert _titles(conversation) == ["b", "renamed"]
+
+
+def test_turn_outcomes_persist_marks_without_moving_or_reading_threads(storage) -> None:
+    conversation = LLMConversationService(session_factory=storage.session_factory)
+    a, = _seed(storage, ["a"])
+
+    def marks() -> tuple[bool, bool]:
+        row = LLMConversationService(session_factory=storage.session_factory).list_threads()[0]
+        return row.unread, row.last_turn_failed
+
+    assert marks() == (False, False)
+    conversation.record_turn_outcome(a, failed=True, unread=True)
+    assert marks() == (True, True)
+    # A later success clears the failure; only opening clears unread.
+    conversation.record_turn_outcome(a, failed=False, unread=False)
+    assert marks() == (True, False)
+    conversation.mark_thread_read(a)
+    assert marks() == (False, False)
+    conversation.record_turn_outcome(a + 1, failed=True, unread=True)
+    conversation.mark_thread_read(a + 1)
