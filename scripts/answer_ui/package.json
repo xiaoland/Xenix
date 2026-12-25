@@ -1,9 +1,0 @@
-{
-  "name": "xenix-answer-worker",
-  "private": true,
-  "dependencies": {
-    "node-win-x64": "22.23.4",
-    "quickjs-emscripten": "0.32.0",
-    "typescript": "5.9.3"
-  }
-}

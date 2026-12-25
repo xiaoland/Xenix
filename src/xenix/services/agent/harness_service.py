@@ -95,12 +95,9 @@ class AgentHarnessService:
         onboarding: bool = False,
     ) -> ConversationSnapshot:
         selected = self._resolve_fq_model_key(fq_model_key, None)
-        system_prompt = (
-            default_agent_thread_system_prompt(interface_locale) + answer_ui.INSTRUCTIONS
-            if answer_ui.runtime_available() else None
-        )
+        system_prompt = default_agent_thread_system_prompt(interface_locale) + answer_ui.INSTRUCTIONS
         if onboarding:
-            system_prompt = onboarding_system_prompt(system_prompt or default_agent_thread_system_prompt(interface_locale))
+            system_prompt = onboarding_system_prompt(system_prompt)
             title = title or onboarding_title(interface_locale)
         return self._conversation_service.create_thread(
             CreateConversationThreadInput(

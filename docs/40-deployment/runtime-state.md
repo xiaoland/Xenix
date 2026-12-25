@@ -6,9 +6,7 @@ Developers and support operators use this runbook to locate active state, invest
 
 ## 交互式回答
 
-Windows x64 开发机须有 npm。首次执行 `pdm run prepare` 会根据 [npm 锁文件](../../scripts/answer_ui/package-lock.json)在工作树的 `.runtime/answer-ui` 中安装固定版本的 Node、TypeScript 和 QuickJS Wasm。后续准备复用与清单一致的依赖并同步工作进程。构建发行包时在单独的暂存目录按锁文件重新安装，打包 smoke 运行随包的交互引擎并验证追问草稿。用户不需要 npm，运行交互时无需下载资源。
-
-Windows 桌面默认启用。设置 → 常规 → 启用交互式回答会立即更新当前应用目录下的偏好，关闭时写入 `config/interactive-answers.off`，重新启用后移除。运维可用环境变量 `XENIX_GENERATIVE_UI=0` 禁用进程内的能力。关闭后保留历史可读内容，不启动工作进程，不向模型发送交互指令。升级前没有交互约定的会话仍按原方式解释代码示例。
+各桌面平台默认启用。设置 → 常规 → 启用交互式回答会立即更新当前应用目录下的偏好，关闭时写入 `config/interactive-answers.off`，重新启用后移除。运维可用环境变量 `XENIX_GENERATIVE_UI=0` 禁用进程内的能力。关闭后保留历史可读内容，不向模型发送交互指令。升级前没有交互约定的会话仍按原方式解释代码示例。
 
 ## Locate and Inspect
 

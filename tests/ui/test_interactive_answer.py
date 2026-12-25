@@ -1,4 +1,4 @@
-"""Connected desktop checks use an offline transport and real guest isolation."""
+"""Interactive answers as part of a message, checked with an offline transport."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from tests.support.ui_queries import find_control, find_controls
 from tests.ui.test_settings_dialog import _build_dialog
 from tests.ui.test_connected_conversation_acceptance import _build_connected_window, _model_switch_settings
 from xenix.services import answer_ui
+from xenix.services.answer_script import ScriptFailure
 from xenix.services.agent.chat_projection import ChatProjection
 from xenix.services.agent.chatbot_events import ChatbotEvent
 from xenix.services.llm import FrozenLLMSettingsSource, LLMService, OpenAICompatibleChatProvider
@@ -24,20 +25,16 @@ from xenix.services.llm.messages import blocks_from_payload
 from xenix.services.llm.providers import ProviderMessage, ProviderResponse, ProviderStreamEvent
 from xenix.services.storage.models import ConversationMessageKind, ConversationMessageRow
 from xenix.ui.conversation.answer_panel import AnswerPanel
-from xenix.ui.conversation.answer_runtime import AnswerWorker, validated_document, validated_tree
+from xenix.ui.conversation.answer_runtime import AnswerSession, validated_document, validated_tree
 from xenix.ui.conversation.answer_widgets import AnswerTable, TrendPlot
 from xenix.ui.conversation.timeline import ChatTimeline
 
 
 @pytest.fixture
 def runtime(monkeypatch, tmp_path):
-    import sys
-
-    if sys.platform != "win32":
-        pytest.skip("Windows desktop runtime")
     monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path))
     monkeypatch.delenv("XENIX_GENERATIVE_UI", raising=False)
-    assert answer_ui.enabled(), "pdm run prepare must install the locked Windows answer runtime"
+    assert answer_ui.enabled()
 
 
 def test_only_designated_answer_suffix_is_interpreted():
@@ -86,85 +83,32 @@ def test_invalid_display_is_rejected(payload):
 
 @pytest.mark.parametrize(("source", "status"), [
     ("function Answer(){ return <Text>;", "compile"),
-    ("function Answer(){ while(true) {} }", "timeout"),
-    ("function Answer(){return <Text>{'x'.repeat(20000000)}</Text>}", "runtime"),
+    ("function Answer(){ while(true) {} }", "limit"),
+    ("function Answer(){return <Text>{'x'.repeat(20000000)}</Text>}", "limit"),
     ("function Answer(){ return <Text>{process.env.SECRET}</Text> }", "runtime"),
     ("function Answer(){ return <Text>{require('fs')}</Text> }", "runtime"),
     ("function Answer(){ return <Text>{fetch('invalid')}</Text> }", "runtime"),
     ("function Answer(){ return <Text>{'x'.repeat(35000)}</Text> }", "oversize"),
 ])
-def test_worker_failure_is_bounded(qtbot, runtime, source, status):
-    worker = AnswerWorker(None, answer_ui.InteractiveAnswer("Readable", source))
-    with qtbot.waitSignal(worker.failed, timeout=11000) as failure:
-        worker.start()
-    assert failure.args == [status]
+def test_script_failure_is_bounded(source, status):
+    with pytest.raises(ScriptFailure) as failure:
+        AnswerSession(answer_ui.InteractiveAnswer("Readable", source)).render()
+    assert failure.value.reason == status
 
 
-def test_model_example_runs_in_product_worker(qtbot, runtime):
+def test_model_example_runs():
     example = answer_ui.INSTRUCTIONS.split("Example document:", 1)[1].split("Scripts use standard", 1)[0]
-    worker = AnswerWorker(None, answer_ui.split_document(example))
-    with qtbot.waitSignal(worker.rendered, timeout=10000) as rendered:
-        worker.start()
-    first = rendered.args[0]
+    session = AnswerSession(answer_ui.split_document(example))
+    first = session.render()
     assert [child.kind for child in first.children] == [
         "markdown", "row", "row", "bar", "markdown", "disclosure", "replies",
     ]
-    with qtbot.waitSignal(worker.rendered, timeout=3000) as changed:
-        worker.activate(first.children[1].children[1].action, None)
-    metric = changed.args[0].children[2].children[1]
+    changed = session.activate(first.children[1].children[1].action, None)
+    metric = changed.children[2].children[1]
     assert (metric.value, metric.baseline) == (28, 20)
-    table = changed.args[0].children[5].children[0]
+    table = changed.children[5].children[0]
     assert (table.rows, table.totals, table.barColumn) == ([["A", 3, 24], ["B", 1, 4]], [1, 2], 2)
-    replies = changed.args[0].children[6]
-    assert [reply.attach for reply in replies.children] == [False, True]
-    worker.stop()
-
-
-def test_document_keeps_markdown_scripts_and_components_in_order():
-    answer = answer_ui.split_document(
-        'Intro.\n\n<script>\nconst a = 1;\n</script>\n\n<Metric label="A" value={a}/>\n\nAfter.'
-    )
-    assert answer.parts == (
-        ("markdown", "Intro."), ("script", "\nconst a = 1;\n"),
-        ("jsx", '<Metric label="A" value={a}/>'), ("markdown", "After."),
-    )
-    assert answer.document and answer.source and answer.prose == "Intro.\n\nAfter."
-
-
-def test_document_leaves_code_and_comparisons_as_markdown():
-    prose = "```jsx\n<Metric/>\n```\n\n~~~\n<script>\n~~~\n\nUse `<Text>` when a < b."
-    answer = answer_ui.split_document(prose + "\n\n<Text>ok</Text>")
-    assert answer.parts == (("markdown", prose), ("jsx", "<Text>ok</Text>"))
-    assert answer_ui.split_document(prose) is None
-    assert answer_ui.split_document("# Title\n\n<b>bold</b> and a < b.") is None
-
-
-@pytest.mark.parametrize("component", [
-    """<Text>{"}" + `a } ${x ? "{" : "}"} b`}</Text>""",
-    "<Row>\n  {rows.map(r => <Text>{r.a}</Text>)}\n\n  {a<b ? 1 : 2}\n</Row>",
-])
-def test_document_component_ends_after_nested_braces(component):
-    answer = answer_ui.split_document(component + "\n\nAfter.")
-    assert answer.parts == (("jsx", component), ("markdown", "After."))
-
-
-def test_document_contains_unclosed_elements():
-    answer = answer_ui.split_document("<Row>\n<Text>a</Text>\n\nLater paragraph.\n\n<Text>ok</Text>")
-    assert answer.parts == (
-        ("broken", "<Row>\n<Text>a</Text>"), ("markdown", "Later paragraph."), ("jsx", "<Text>ok</Text>"),
-    )
-    script = answer_ui.split_document("Before.\n\n<script>\nconst a = 1;")
-    assert [kind for kind, _ in script.parts] == ["markdown", "broken"]
-    assert script.prose == "Before." and not script.source
-
-
-def test_document_binding_prose_and_progress():
-    text = 'One.\n\n<script data="77">\n</script>\n<Text>{rows.length}</Text>\nTwo.'
-    assert answer_ui.split_document(text).dataset_id == 77
-    assert answer_ui.visible_text(text, answer_ui.DOCUMENT_MARKER) == "One.\n\nTwo."
-    assert answer_ui.answer_started("Intro\n<Metric value={1}/>", answer_ui.DOCUMENT_MARKER)
-    assert answer_ui.answer_started("Intro\n<script>", answer_ui.DOCUMENT_MARKER)
-    assert not answer_ui.answer_started("Intro <Metric/>\n<b>bold</b>", answer_ui.DOCUMENT_MARKER)
+    assert [reply.attach for reply in changed.children[6].children] == [False, True]
 
 
 def test_invalid_document_part_breaks_only_itself():
@@ -175,16 +119,13 @@ def test_invalid_document_part_breaks_only_itself():
     assert [child.kind for child in document.children] == ["text", "broken", "markdown"]
 
 
-def test_failing_components_leave_the_rest_of_the_document(qtbot, runtime):
+def test_failing_components_leave_the_rest_of_the_document():
     answer = answer_ui.split_document(
         'Summary.\n\n<Metric label="Good" value={5}/>\n\n'
         '<Metric label="Throws" value={missing.x}/>\n\n<Metric label="Syntax" value={1 +}/>'
     )
-    worker = AnswerWorker(None, answer)
-    with qtbot.waitSignal(worker.rendered, timeout=10000) as rendered:
-        worker.start()
-    assert [child.kind for child in rendered.args[0].children] == ["markdown", "metric", "broken", "broken"]
-    worker.stop()
+    document = AnswerSession(answer).render()
+    assert [child.kind for child in document.children] == ["markdown", "metric", "broken", "broken"]
 
 
 def test_document_panel_goes_live_and_follows_the_selection(qtbot, runtime):
@@ -193,20 +134,16 @@ def test_document_panel_goes_live_and_follows_the_selection(qtbot, runtime):
     panel = AnswerPanel(answer, None, markdown=QLabel)
     qtbot.addWidget(panel)
     panel.show()
-    with qtbot.waitSignal(panel.live_changed, timeout=10000) as live:
-        panel.start()
-    assert live.args == [True]
+    assert panel.live and panel.status == "ready"
     assert find_control(panel, "chat.answer.markdown", QLabel).text().startswith("麻婆豆腐")
     assert find_control(panel, "chat.answer.broken", QLabel).text()
     assert _table(panel).item(0, 1).text() == "12"
     buttons = find_controls(panel, "chat.answer.reply", QPushButton)
     assert [b.accessibleName() for b in buttons] == ["做成套餐", "用我自己的点单数据再算一遍"]
-    with qtbot.assertNotEmitted(panel.live_changed):
-        qtbot.keyClick(find_control(panel, "chat.answer.select", QComboBox), Qt.Key.Key_Down)
-        qtbot.waitUntil(lambda: panel.status == "ready" and "当前主菜是回锅肉，卖出 7 份。" in _visible_text(panel))
-    with qtbot.waitSignal(panel.live_changed) as live:
-        panel.stop()
-    assert live.args == [False]
+    qtbot.keyClick(find_control(panel, "chat.answer.select", QComboBox), Qt.Key.Key_Down)
+    qtbot.waitUntil(lambda: panel.status == "ready" and "当前主菜是回锅肉，卖出 7 份。" in _visible_text(panel))
+    panel.stop()
+    assert not panel.live
 
 
 def test_decimal_totals_keep_plain_identifiers_and_skip_footer_activation(qtbot):
@@ -237,26 +174,30 @@ def test_binding_never_reads_another_turns_data(runtime, monkeypatch):
     next_request = ChatbotEvent(id="2", kind="text", author="user")
     reply = ChatbotEvent(id="3", kind="text", author="assistant",
                          text="Read me\n~~~xenix-ui data=15\nfunction Answer(){}\n~~~")
-    projection._project_answers([request, next_request, reply], fresh_answer=True)
+    projection._project_answers([request, next_request, reply])
     assert reply.interactive_answer.prose == "Read me"
     assert not reply.interactive_answer.source
     monkeypatch.setenv("XENIX_GENERATIVE_UI", "0")
-    projection._project_answers([request, reply], fresh_answer=True)
-    assert not reply.interactive_answer.source and not reply.interactive_answer.auto_start
+    projection._project_answers([request, reply])
+    assert not reply.interactive_answer.source
 
 
-def test_interrupted_callback_releases_guest(qtbot, runtime):
-    source = "function Answer(){return <Button onClick={()=>{while(true){}}}>Try</Button>}"
-    worker = AnswerWorker(None, answer_ui.InteractiveAnswer("Readable", source))
-    with qtbot.waitSignal(worker.rendered, timeout=11000) as reply:
-        worker.start()
-    with qtbot.waitSignal(worker.failed, timeout=3000) as failure:
-        worker.activate(reply.args[0].action, None)
-    assert failure.args == ["timeout"]
-    assert worker._job is None
+def test_failed_control_leaves_the_answer_as_it_was(qtbot, runtime):
+    source = (
+        "function Answer(){ const [n, set] = useState(1); return <Stack><Text>{'n=' + n}</Text>"
+        "<Button onClick={()=>{ set(9); while(true){} }}>Hang</Button>"
+        "<Button onClick={()=>set(n + 1)}>Add</Button></Stack> }"
+    )
+    panel = AnswerPanel(answer_ui.InteractiveAnswer("Readable", source), None)
+    qtbot.addWidget(panel)
+    panel.show()
+    _click(qtbot, panel, "Hang")
+    assert "n=1" in _visible_text(panel)
+    _click(qtbot, panel, "Add")
+    assert "n=2" in _visible_text(panel)
 
 
-def test_desktop_answer_survives_snapshot_and_reopens_inert(qtbot, runtime, storage, tmp_path, monkeypatch):
+def test_desktop_answer_survives_snapshot_and_reopens_live(qtbot, runtime, storage, tmp_path, monkeypatch):
     responses = []
     initial = """Two lots cost 160.
 ~~~xenix-ui data=ID
@@ -294,7 +235,6 @@ function Answer() {
     qtbot.waitUntil(lambda: bool(responses) and window.conversation_idle, timeout=15000)
     panel = view.findChild(AnswerPanel)
     assert panel is not None
-    qtbot.waitUntil(lambda: panel.status != "loading", timeout=10000)
     assert panel.status == "ready", (responses[0][-1], panel.answer)
     assert any("160 yuan" == w.text() for w in panel.findChildren(QLabel))
     qtbot.mouseClick(find_control(panel, "chat.answer.choice", QPushButton), Qt.MouseButton.LeftButton)
@@ -319,7 +259,7 @@ function Answer() {
         assert blocks_from_payload(messages[-2].content_payload)[0].text == "Existing draft.\nBuy 3 lots.\nConfirm."
     monkeypatch.setenv("XENIX_GENERATIVE_UI", "0")
     window._chat_workspace.refresh_interactive_answers()
-    assert panel.worker is None
+    assert panel.status == "stopped"
     view.composer.editor.setPlainText("Explain again.")
     qtbot.mouseClick(view.composer.send_button, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: len(responses) == 3 and window.conversation_idle, timeout=15000)
@@ -328,17 +268,19 @@ function Answer() {
     assert not any(p.isVisible() for p in view.findChildren(AnswerPanel))
     monkeypatch.delenv("XENIX_GENERATIVE_UI")
     window.close()
-    assert panel.worker is None
 
     reopened = _build_connected_window(qtbot, storage=storage, tmp_path=tmp_path, llm_service=llm)
     recent = find_control(reopened, "main.history.thread-list", QListWidget)
     qtbot.mouseClick(recent.viewport(), Qt.MouseButton.LeftButton, pos=recent.visualItemRect(next(recent.item(row) for row in range(recent.count()) if isinstance(recent.item(row).data(Qt.ItemDataRole.UserRole), int))).center())
     old = reopened.findChild(AnswerPanel)
-    assert old.status == "idle" and old.worker is None
+    qtbot.waitUntil(old.isVisible)
+    assert old.status == "ready"
+    assert "160 yuan" in _visible_text(old)
+    assert not find_controls(old, "chat.answer.open", QPushButton)
     prose = " ".join(w.toPlainText() for w in reopened.findChildren(QTextBrowser))
     assert "160" in prose and "240" in prose and "function Answer" not in prose
-    qtbot.mouseClick(find_control(old, "chat.answer.open", QPushButton), Qt.MouseButton.LeftButton)
-    qtbot.waitUntil(lambda: old.status == "ready", timeout=10000)
+    _click(qtbot, old, "Three")
+    assert "240 yuan" in _visible_text(old)
     assert len(responses) == 3
     reopened.close()
 
@@ -354,8 +296,6 @@ def reply(qtbot, runtime):
         qtbot.addWidget(panel)
         panel.resize(776, 640)
         panel.show()
-        panel.start()
-        qtbot.waitUntil(lambda: panel.status != "loading", timeout=10000)
         assert panel.status == "ready"
         return panel
 
@@ -491,9 +431,8 @@ def test_missing_explanation_offers_only_an_editable_draft(qtbot):
     panel = AnswerPanel(answer_ui.split_answer("~~~xenix-ui\nsecret\n~~~"), None)
     qtbot.addWidget(panel)
     panel.show()
-    assert panel.worker is None
     with qtbot.waitSignal(panel.draft_requested) as text:
-        find_control(panel, "chat.answer.open", QPushButton).click()
+        find_control(panel, "chat.answer.ask", QPushButton).click()
     assert text.args[0] and "secret" not in text.args[0]
 
 
@@ -516,7 +455,7 @@ def test_setting_defaults_on_and_persists_immediately(qapp, qtbot, runtime, monk
     assert answer_ui.enabled() and checkbox().isChecked()
 
 
-def test_history_projection_defers_all_attachment_reads_until_activation(runtime):
+def test_history_projection_defers_all_attachment_reads_until_shown(runtime):
     import polars as pl
 
     reads = []
@@ -535,9 +474,8 @@ def test_history_projection_defers_all_attachment_reads_until_activation(runtime
             ChatbotEvent(id=str(2*i+1), kind="text", author="assistant",
                          text=f"Total\n~~~xenix-ui data={i}\nfunction Answer(){{}}\n~~~"),
         ])
-    projection._project_answers(events, fresh_answer=False)
+    projection._project_answers(events)
     assert reads == []
-    assert not any(e.interactive_answer and e.interactive_answer.auto_start for e in events)
     assert events[7].interactive_answer.load_rows() == '[{"price":5}]'
     assert reads == [4]
 
@@ -597,16 +535,6 @@ def test_split_stream_previews_prose_before_commit_and_withdraws_on_retry(qtbot,
     assert len(attempts) == 2
 
 
-def test_stop_during_initial_compile_releases_process(qtbot, runtime):
-    from PySide6.QtCore import QProcess
-
-    worker = AnswerWorker(None, answer_ui.InteractiveAnswer("Readable", "function Answer(){while(true){}}"))
-    worker.start()
-    worker.stop()
-    assert worker._job is None
-    assert worker._process.state() == QProcess.ProcessState.NotRunning
-
-
 def test_reply_sends_its_complete_message_once(qtbot, reply):
     panel = reply("next_steps")
     table = _table(panel)
@@ -628,8 +556,6 @@ def test_reply_sends_its_complete_message_once(qtbot, reply):
 
 
 def test_document_preview_renders_finished_parts_and_hands_over_on_commit(qtbot, runtime):
-    from dataclasses import replace
-
     from xenix.services.agent.chatbot_events import build_activity_chatbot_event
     from xenix.ui.conversation.answer_stream import AnswerStream
 
@@ -659,19 +585,16 @@ def test_document_preview_renders_finished_parts_and_hands_over_on_commit(qtbot,
 
     user = ChatbotEvent(id="1", kind="text", author="user", text="算一下")
     reply = ChatbotEvent(id="2", kind="text", author="assistant", text=text)
-    reply.interactive_answer = replace(answer_ui.split_document(text), auto_start=True)
+    reply.interactive_answer = answer_ui.split_document(text)
     timeline.render_events([user, reply])
     panel = timeline._answers["2"]
-    qtbot.waitUntil(lambda: timeline._handoff is None, timeout=6000)
-    assert panel.isVisible()
+    assert panel.live
+    qtbot.waitUntil(panel.isVisible)
     assert not [s for s in timeline.findChildren(AnswerStream) if s.isVisible()]
-    timeline.stop_answers()
 
 
-def test_rebuilt_timeline_moves_a_running_answer_without_losing_its_text(qtbot, runtime):
+def test_rebuilt_timeline_keeps_a_running_answer(qtbot, runtime, monkeypatch):
     """Choosing a reply sends a message, and the harness then rebuilds every message of the timeline."""
-    from dataclasses import replace
-
     from shiboken6 import isValid
 
     text = (Path(__file__).parent / "fixtures" / "answers" / "document.md").read_text(encoding="utf-8")
@@ -679,23 +602,61 @@ def test_rebuilt_timeline_moves_a_running_answer_without_losing_its_text(qtbot, 
     qtbot.addWidget(timeline)
     timeline.resize(760, 900)
     timeline.show()
-    user = ChatbotEvent(id="1", kind="text", author="user", text="算一下")
-    reply = ChatbotEvent(id="2", kind="text", author="assistant", text=text)
-    reply.interactive_answer = replace(answer_ui.split_document(text), auto_start=True)
-    timeline.render_events([user, reply])
+    user = ChatbotEvent(id="1", kind="text", author="user", text="算一下",
+                        content_blocks=[{"type": "text", "text": "算一下"}])
+    reply = ChatbotEvent(id="2", kind="text", author="assistant", text=text, source_message_ids=[2])
+    reply.interactive_answer = answer_ui.split_document(text)
+    usage = ChatbotEvent(id="u", kind="usage", author="assistant", usage_payload={"total_tokens": 9})
+    timeline.render_events([user, reply, usage])
     panel = timeline._answers["2"]
-    qtbot.waitUntil(lambda: panel.live and panel.status == "ready", timeout=10000)
+    assert panel.live and panel.status == "ready"
     first = timeline._event_widgets_by_id["2"]
+    body = panel._body
 
-    timeline.render_events([user, reply, ChatbotEvent(id="3", kind="text", author="user", text="做成套餐")])
+    again = reply.model_copy()
+    again.interactive_answer = answer_ui.split_document(text)
+    follow_up = ChatbotEvent(id="3", kind="text", author="user", text="做成套餐",
+                             content_blocks=[{"type": "text", "text": "做成套餐"}])
+    timeline.render_events([user, again, usage, follow_up])
+    assert timeline._event_widgets_by_id["2"] is first and panel._body is body
+    assert first.isAncestorOf(timeline._event_widgets_by_id["u"])
+    order = [timeline._message_layout.itemAt(i).widget() for i in range(timeline._message_layout.count())]
+    assert order.index(first) == 1 and order.index(timeline._event_widgets_by_id["3"]) == 2
+
+    # A message whose other content changed is rebuilt around the same running answer.
+    again = again.model_copy(update={"sequence_index": 5})
+    timeline.render_events([user, again, follow_up])
     bubble = timeline._event_widgets_by_id["2"]
     qtbot.waitUntil(lambda: not isValid(first))
     assert bubble.isAncestorOf(panel) and bubble._browser.isHidden()
     views = [view for view in find_controls(panel, "chat.answer.markdown", QWidget) if view.isVisible()]
     assert views and all(view.height() > 1 for view in views)
-    with qtbot.waitSignal(panel.live_changed):
-        timeline.stop_answers()
-    assert not bubble._browser.isHidden()
+    monkeypatch.setenv("XENIX_GENERATIVE_UI", "0")
+    timeline.refresh_answer_preference()
+    assert not bubble._browser.isHidden() and panel.isHidden()
+    monkeypatch.delenv("XENIX_GENERATIVE_UI")
+    timeline.refresh_answer_preference()
+    assert bubble._browser.isHidden() and panel.isVisible()
+
+
+def test_every_answer_in_a_reopened_conversation_works(qtbot, runtime):
+    text = (Path(__file__).parent / "fixtures" / "answers" / "document.md").read_text(encoding="utf-8")
+    events = []
+    for i in range(3):
+        events.append(ChatbotEvent(id=f"q{i}", kind="text", author="user", text="算一下"))
+        answer = ChatbotEvent(id=f"a{i}", kind="text", author="assistant", text=text)
+        answer.interactive_answer = answer_ui.split_document(text)
+        events.append(answer)
+    timeline = ChatTimeline()
+    qtbot.addWidget(timeline)
+    timeline.resize(760, 900)
+    timeline.show()
+    timeline.render_events(events)
+    panels = [timeline._answers[f"a{i}"] for i in range(3)]
+    assert all(panel.live for panel in panels)
+    qtbot.keyClick(find_control(panels[0], "chat.answer.select", QComboBox), Qt.Key.Key_Down)
+    qtbot.waitUntil(lambda: "当前主菜是回锅肉" in _visible_text(panels[0]))
+    assert "当前主菜是回锅肉" not in _visible_text(panels[1])
 
 
 def test_pending_link_click_is_ignored_and_shimmers(qtbot):

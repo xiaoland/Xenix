@@ -1,4 +1,4 @@
-"""Validate the worker reply once, before it can create any native controls."""
+"""Run an interactive answer and validate its components before they can create any native controls."""
 
 from __future__ import annotations
 
@@ -8,10 +8,9 @@ from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError, model_validator
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from ...services.answer_ui import InteractiveAnswer, runtime_directory
-from ...services.windows_process_tree import close_worker_job, limit_worker
+from ...services.answer_script import AnswerProgram, ScriptFailure
+from ...services.answer_ui import InteractiveAnswer
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Action = Annotated[int, Field(ge=0, lt=96)]
@@ -268,102 +267,32 @@ def _check_limits(root: Node | Document, limit: int = 96) -> None:
             pending.extend((child, depth + 1) for child in node.children)
 
 
-class WorkerResponse(Element):
-    version: Literal[1]
-    tree: str | None = None
-    error: Literal["compile", "runtime", "invalid", "oversize", "timeout", "worker"] | None = None
+class AnswerSession:
+    """One running answer: turns its script output into validated components and keeps its state."""
 
-
-class AnswerWorker(QObject):
-    rendered = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, parent: QObject, answer: InteractiveAnswer) -> None:
-        super().__init__(parent)
-        self._answer = answer
-        self._job: int | None = None
-        self._closed = False
-        self._process = QProcess(self)
-        self._process.setProcessEnvironment(QProcessEnvironment())
-        self._process.started.connect(self._admit)
-        self._process.readyReadStandardOutput.connect(self._receive)
-        self._process.errorOccurred.connect(lambda: self._fail("worker"))
-        self._process.finished.connect(lambda: self._fail("exit"))
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.timeout.connect(lambda: self._fail("timeout"))
-
-    def start(self) -> None:
-        directory = runtime_directory()
-        self._timer.start(8000)
-        self._process.setWorkingDirectory(str(directory))
-        self._process.start(
-            str(directory / "node_modules/node-win-x64/bin/node.exe"),
-            ["--permission", f"--allow-fs-read={directory}", "--max-old-space-size=96", str(directory / "worker.cjs")],
-        )
-
-    def _admit(self) -> None:
-        if self._closed:
-            return
-        try:
-            self._job = limit_worker(self._process.processId(), 320 * 1024 * 1024)
-        except OSError:
-            self._fail("isolation")
-            return
+    def __init__(self, answer: InteractiveAnswer) -> None:
         rows = None
-        if self._answer.load_rows is not None:
-            rows = self._answer.load_rows()
+        if answer.load_rows is not None:
+            rows = answer.load_rows()
             if rows is None:
-                self._fail("attachment")
-                return
-        if self._answer.document:
-            self._write(parts=[list(part) for part in self._answer.parts], rows=rows)
-        else:
-            self._write(source=self._answer.source, rows=rows)
+                raise ScriptFailure("attachment")
+        self._document = answer.document
+        self._program = AnswerProgram(source=answer.source, parts=answer.parts, rows=rows)
 
-    def load(self, parts: tuple[tuple[str, str], ...]) -> None:
-        """Render a newer version of the document being previewed in the same process."""
-        self._timer.start(3000)
-        self._write(parts=[list(part) for part in parts], rows=None)
+    def render(self) -> Node | Document:
+        return self._validated(self._program.render())
 
-    def activate(self, action: int, value: int | str | None) -> None:
-        self._timer.start(1200)
-        self._write(action=action, value=value)
-
-    def _write(self, **payload: object) -> None:
-        self._process.write((json.dumps({"version": 1, **payload}) + "\n").encode())
-
-    def _receive(self) -> None:
-        if self._closed:
-            return
-        if self._process.bytesAvailable() > 98304:
-            self._fail("oversize")
-            return
-        if not self._process.canReadLine():
-            return
-        self._timer.stop()
+    def activate(self, action: int, value: int | str | None) -> Node | Document:
+        """Run a control. When that fails, the answer stays as it was."""
+        checkpoint = self._program.checkpoint()
         try:
-            reply = WorkerResponse.model_validate_json(bytes(self._process.readLine()))
-            if reply.error or not reply.tree:
-                self._fail(reply.error or "invalid")
-                return
-            tree = validated_document(reply.tree) if self._answer.document else validated_tree(reply.tree)
+            return self._validated(self._program.activate(action, value))
+        except ScriptFailure:
+            self._program.restore(checkpoint)
+            raise
+
+    def _validated(self, tree: str) -> Node | Document:
+        try:
+            return validated_document(tree) if self._document else validated_tree(tree)
         except (ValidationError, ValueError):
-            self._fail("invalid")
-            return
-        self.rendered.emit(tree)
-
-    def _fail(self, reason: str) -> None:
-        if not self._closed:
-            self.stop()
-            self.failed.emit(reason)
-
-    def stop(self) -> None:
-        self._closed = True
-        self._timer.stop()
-        if self._job is not None:
-            close_worker_job(self._job)
-            self._job = None
-        if self._process.state() != QProcess.ProcessState.NotRunning:
-            self._process.kill()
-            self._process.waitForFinished(500)
+            raise ScriptFailure("invalid") from None

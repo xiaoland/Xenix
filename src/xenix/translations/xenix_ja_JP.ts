@@ -229,7 +229,7 @@
 <context>
     <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="66"/>
+        <location filename="../ui/conversation/answer_panel.py" line="63"/>
         <source>Draft a request for a text answer</source>
         <translation>文章での説明を求める下書きを作成</translation>
     </message>
@@ -239,32 +239,30 @@
         <translation>この回答には文章での説明がありません。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <location filename="../ui/conversation/answer_panel.py" line="51"/>
         <source>Please explain the result in plain text, including the key figures.</source>
         <translation>結果を文章で説明し、主な数値を示してください。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="68"/>
         <source>Explore this answer</source>
-        <translation>回答を操作する</translation>
+        <translation type="vanished">回答を操作する</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="71"/>
         <source>Preparing interactive answer…</source>
-        <translation>操作画面を準備中…</translation>
+        <translation type="vanished">操作画面を準備中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="73"/>
+        <location filename="../ui/conversation/answer_panel.py" line="67"/>
         <source>Interaction unavailable. You can still ask a follow-up below.</source>
         <translation>操作画面を利用できません。下の入力欄から引き続き質問できます。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="144"/>
+        <location filename="../ui/conversation/answer_panel.py" line="147"/>
         <source>Add to follow-up</source>
         <translation>追加の質問に挿入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="145"/>
+        <location filename="../ui/conversation/answer_panel.py" line="148"/>
         <source>This part of the answer could not be shown.</source>
         <translation>この部分は表示できません。</translation>
     </message>
@@ -553,8 +551,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="140"/>
-        <location filename="../ui/conversation/timeline.py" line="141"/>
+        <location filename="../ui/conversation/timeline.py" line="137"/>
+        <location filename="../ui/conversation/timeline.py" line="138"/>
         <source>Scroll to bottom</source>
         <translation>一番下へスクロール</translation>
     </message>
@@ -572,14 +570,14 @@
         <translation>このメッセージを置き換えますか？</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="295"/>
+        <location filename="../ui/chat_workspace.py" line="294"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation>
             <numerusform>保存すると、この後の会話履歴が %n 件削除され、編集したメッセージが送信されます。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="533"/>
+        <location filename="../ui/chat_workspace.py" line="532"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>リクエスト {id} は「アカウント」の「使用量」で確認できます。</translation>
     </message>
@@ -659,37 +657,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="112"/>
+        <location filename="../consumer_gateway.py" line="111"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>Xenix AI を使うには「アカウント」からログインしてください。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="113"/>
+        <location filename="../consumer_gateway.py" line="112"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>クレジットが不足しています。「アカウント」で残高を確認するか、クレジットを購入してください。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="115"/>
         <source>Check your connection and try again.</source>
         <translation>ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="117"/>
+        <location filename="../consumer_gateway.py" line="116"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>リクエストが多すぎます。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="118"/>
+        <location filename="../consumer_gateway.py" line="117"/>
         <source>The request is too large. Try less content.</source>
         <translation>リクエストが大きすぎます。内容を減らしてもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="119"/>
+        <location filename="../consumer_gateway.py" line="118"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI の応答が中断されました。再試行の前に「アカウント」の「使用量」を確認してください。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="122"/>
+        <location filename="../consumer_gateway.py" line="121"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>現在 Xenix AI を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
@@ -2376,12 +2374,12 @@ Trigger: %2</source>
         <translation>リンクを開く</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="506"/>
+        <location filename="../ui/chat_workspace.py" line="505"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>送信したメッセージは準備中のため、停止できません。</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="531"/>
+        <location filename="../ui/chat_workspace.py" line="530"/>
         <source>Stopped.</source>
         <translation>停止しました。</translation>
     </message>

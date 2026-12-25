@@ -185,7 +185,6 @@ class ChatWorkspace(QObject):
         self._closed = True
         if self.voice:
             self.voice.shutdown()
-        self._thread_detail_view.timeline.stop_answers()
         if self._admit_chat:
             self.pause_hosted_chats()
         self._inputs.shutdown()

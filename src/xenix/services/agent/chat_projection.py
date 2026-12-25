@@ -91,10 +91,10 @@ class ChatProjection:
             attachments=tuple(MessageDraftAttachment(name, path, tuple(ids)) for name, path, ids in groups.values()),
         )
 
-    def events(self, snapshot: ConversationSnapshot, *, fresh_answer: bool = False) -> list[ChatbotEvent]:
+    def events(self, snapshot: ConversationSnapshot) -> list[ChatbotEvent]:
         canonical_events = project_chatbot_events(snapshot, tool_presentation_lookup=tool_presentation_for_name)
         if answer_ui.interactive_prompt(snapshot.thread.system_prompt):
-            self._project_answers(canonical_events, fresh_answer=fresh_answer, system_prompt=snapshot.thread.system_prompt)
+            self._project_answers(canonical_events, system_prompt=snapshot.thread.system_prompt)
         canonical_events = enrich_chatbot_events_with_source_attachments(
             snapshot,
             canonical_events,
@@ -114,7 +114,7 @@ class ChatProjection:
         return events
 
     def _project_answers(
-        self, events: list[ChatbotEvent], *, fresh_answer: bool, system_prompt: str = answer_ui.MARKER,
+        self, events: list[ChatbotEvent], *, system_prompt: str = answer_ui.MARKER,
     ) -> None:
         attachments: dict[int, int | None] = {}
         enabled = answer_ui.enabled()
@@ -140,10 +140,10 @@ class ChatProjection:
                 answer = replace(
                     answer, row_count=count, load_rows=partial(self._answer_rows, answer.dataset_id, count),
                 )
-            event.interactive_answer = replace(answer, auto_start=fresh_answer and event is events[-1])
+            event.interactive_answer = answer
 
     def _answer_rows(self, dataset_id: int, count: int) -> str | None:
-        """Read only the authorized attachment, and only when this answer is opened."""
+        """Read only the authorized attachment, and only when this answer is shown."""
         assert self._dataset_service is not None
         try:
             frame = self._dataset_service.preview_dataset(dataset_id)

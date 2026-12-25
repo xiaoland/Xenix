@@ -5,28 +5,28 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
     QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ...services.answer_script import ScriptFailure
 from ...services.answer_ui import InteractiveAnswer
 from ..design import COLORS, GEOMETRY, style_button, style_input, style_panel, style_text, new_combo
 from ..semantic_identity import identify
 from .answer_runtime import (
-    AnswerWorker, Bar, Broken, Button, Choice, Delta, Disclosure, Document, Draft, Group, Markdown, Metric, Node,
+    AnswerSession, Bar, Broken, Button, Choice, Delta, Disclosure, Document, Draft, Group, Markdown, Metric, Node,
     Reply, Replies, Select, Slider, Table, Text, Trend,
 )
 from .answer_widgets import AnswerTable, Figure, TrendPlot, display, plain
 
 
 class AnswerPanel(QWidget):
+    """The live part of a message. It runs as soon as the message is shown, in new and old conversations alike."""
+
     draft_requested = Signal(str)
     reply_requested = Signal(str, bool)
-    activation_requested = Signal(object)
-    # A running answer document shows its own text, so the message stops showing the static copy.
-    live_changed = Signal(bool)
 
     def __init__(
         self, answer: InteractiveAnswer, parent: QWidget | None,
@@ -36,40 +36,34 @@ class AnswerPanel(QWidget):
         self._markdown = markdown
         identify(self, "chat.answer.panel")
         self.answer = answer
-        self.worker: AnswerWorker | None = None
-        self.status = "idle" if answer.source else "unavailable"
+        self.status = "stopped"
+        self._session: AnswerSession | None = None
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 4, 0, 4)
         self._note = QLabel()
         style_text(self._note, "caption")
         self._note.setWordWrap(True)
         self._layout.addWidget(self._note)
-        self._open = identify(QPushButton(), "chat.answer.open")
-        style_button(self._open)
-        self._open.clicked.connect(self._open_answer)
-        self._layout.addWidget(self._open)
+        # An answer without any readable text offers to ask for one.
+        self._ask = identify(QPushButton(), "chat.answer.ask")
+        style_button(self._ask)
+        self._ask.clicked.connect(
+            lambda: self.draft_requested.emit(self.tr("Please explain the result in plain text, including the key figures."))
+        )
+        self._layout.addWidget(self._ask)
         self._body: _AnswerBody | None = None
         self._replied = False
         self._root: Node | Document | None = None
         self._focus: int | None = None
-        self._translate()
-
-    def _open_answer(self) -> None:
-        if not self.answer.prose and not self.answer.document:
-            self.draft_requested.emit(self.tr("Please explain the result in plain text, including the key figures."))
-        else:
-            self.activation_requested.emit(self)
+        self.start()
 
     def _translate(self) -> None:
-        if not self.answer.prose and not self.answer.document:
+        readable = bool(self.answer.prose or self.answer.document)
+        self._ask.setVisible(not readable)
+        self._ask.setText(self.tr("Draft a request for a text answer"))
+        if not readable:
             self._note.setText(self.tr("This answer has no readable explanation."))
-            self._open.setText(self.tr("Draft a request for a text answer"))
-            return
-        self._open.setText(self.tr("Explore this answer"))
-        self._open.setVisible(self.status == "idle")
-        if self.status == "loading":
-            self._note.setText(self.tr("Preparing interactive answer…"))
-        elif self.status not in {"idle", "ready", "updating"}:
+        elif self.status == "unavailable":
             self._note.setText(self.tr("Interaction unavailable. You can still ask a follow-up below."))
         else:
             self._note.clear()
@@ -85,48 +79,57 @@ class AnswerPanel(QWidget):
 
     @property
     def live(self) -> bool:
-        """A running answer document is on screen and shows the message text itself."""
-        return self._body is not None and bool(self.answer.document)
+        """An answer document is on screen and shows the message text itself."""
+        return self._body is not None and self.answer.document
 
     def rehost(self, markdown: Callable[[str], QWidget]) -> None:
         """Move into a rebuilt message: its text views now come from that message."""
         self._markdown = markdown
-        if self._root is not None and self.status == "ready":
+        if self._root is not None:
             self._render(self._root)
 
     def start(self) -> None:
-        self.status = "loading"
-        self._translate()
-        self.worker = AnswerWorker(self, self.answer)
-        self.worker.rendered.connect(self._render)
-        self.worker.failed.connect(self.stop)
-        self.worker.start()
+        if self._session is not None:
+            return
+        try:
+            if not self.answer.source:
+                raise ScriptFailure("invalid")
+            self._session = AnswerSession(self.answer)
+            root = self._session.render()
+        except ScriptFailure:
+            self.stop("unavailable")
+            return
+        self._render(root)
 
-    def stop(self, status: str = "idle") -> None:
-        if self.worker is not None:
-            self.worker.stop()
-            self.worker.deleteLater()
-            self.worker = None
+    def stop(self, status: str = "stopped") -> None:
+        self._session = None
         if self._body is not None:
             self._body.hide()
             self._body.deleteLater()
             self._body = None
-            if self.answer.document:
-                self.live_changed.emit(False)
         self._root = None
         self._focus = None
         self.status = status
         self._translate()
 
     def _activate(self, action: int, value: int | str | None = None) -> None:
-        if self.status != "ready" or self.worker is None or self._body is None:
+        if self.status != "ready" or self._body is None:
             return
         focused = QApplication.focusWidget()
         controls = self._body.controls
         self._focus = controls.index(focused) if focused in controls else None
         self.status = "updating"
-        self._body.setEnabled(False)
-        self.worker.activate(action, value)
+        # The control that sent this is replaced by the result, so let its own event finish first.
+        QTimer.singleShot(0, self, lambda: self._update(action, value))
+
+    def _update(self, action: int, value: int | str | None) -> None:
+        if self._session is None or self._root is None:
+            return
+        try:
+            root = self._session.activate(action, value)
+        except ScriptFailure:
+            root = self._root
+        self._render(root)
 
     def _reply(self, text: str, attach: bool) -> None:
         if self._replied:
@@ -151,8 +154,6 @@ class AnswerPanel(QWidget):
             self._body.close_replies()
         self._layout.addWidget(self._body)
         self._body.show()
-        if isinstance(root, Document) and previous is None:
-            self.live_changed.emit(True)
         self.status = "ready"
         self._translate()
         if self._focus is not None and self._focus < len(self._body.controls):
@@ -192,8 +193,14 @@ class _AnswerBody(QFrame):
             identify(self, "chat.answer.document")
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(GEOMETRY.content_gap)
+            shown: Node | None = None
             for child in root.children:
+                # A component whose condition does not hold takes no space; a run of failures is said once.
+                empty = isinstance(child, Group) and not child.children or isinstance(child, Text) and not child.text.strip()
+                if empty or isinstance(child, Broken) and isinstance(shown, Broken):
+                    continue
                 self._build(layout, child)
+                shown = child
         else:
             style_panel(self)
             padding = GEOMETRY.panel_padding

@@ -229,7 +229,7 @@
 <context>
     <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="66"/>
+        <location filename="../ui/conversation/answer_panel.py" line="63"/>
         <source>Draft a request for a text answer</source>
         <translation>草擬追問，請 AI 用文字說明</translation>
     </message>
@@ -239,32 +239,30 @@
         <translation>這則回答缺少文字說明。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <location filename="../ui/conversation/answer_panel.py" line="51"/>
         <source>Please explain the result in plain text, including the key figures.</source>
         <translation>請用文字說明結果，並列出關鍵數字。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="68"/>
         <source>Explore this answer</source>
-        <translation>開啟互動面板</translation>
+        <translation type="vanished">開啟互動面板</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="71"/>
         <source>Preparing interactive answer…</source>
-        <translation>正在準備互動內容…</translation>
+        <translation type="vanished">正在準備互動內容…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="73"/>
+        <location filename="../ui/conversation/answer_panel.py" line="67"/>
         <source>Interaction unavailable. You can still ask a follow-up below.</source>
         <translation>互動內容暫時無法使用。你仍可在下方繼續提問。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="144"/>
+        <location filename="../ui/conversation/answer_panel.py" line="147"/>
         <source>Add to follow-up</source>
         <translation>帶入追問</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="145"/>
+        <location filename="../ui/conversation/answer_panel.py" line="148"/>
         <source>This part of the answer could not be shown.</source>
         <translation>這部分內容無法顯示。</translation>
     </message>
@@ -553,8 +551,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="140"/>
-        <location filename="../ui/conversation/timeline.py" line="141"/>
+        <location filename="../ui/conversation/timeline.py" line="137"/>
+        <location filename="../ui/conversation/timeline.py" line="138"/>
         <source>Scroll to bottom</source>
         <translation>捲動到底部</translation>
     </message>
@@ -572,14 +570,14 @@
         <translation>要取代這則訊息嗎？</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="295"/>
+        <location filename="../ui/chat_workspace.py" line="294"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation>
             <numerusform>儲存後會刪除後續的 %n 筆對話記錄，並傳送編輯後的訊息。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="533"/>
+        <location filename="../ui/chat_workspace.py" line="532"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>您可以在「帳號」的「用量」中查看要求 {id}。</translation>
     </message>
@@ -659,37 +657,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="112"/>
+        <location filename="../consumer_gateway.py" line="111"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>請先到「帳號」登入，再使用 Xenix AI。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="113"/>
+        <location filename="../consumer_gateway.py" line="112"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>點數不足，請到「帳號」查看餘額或購買點數。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="115"/>
         <source>Check your connection and try again.</source>
         <translation>請檢查網路連線後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="117"/>
+        <location filename="../consumer_gateway.py" line="116"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>要求過於頻繁，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="118"/>
+        <location filename="../consumer_gateway.py" line="117"/>
         <source>The request is too large. Try less content.</source>
         <translation>要求的內容過多，請減少內容後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="119"/>
+        <location filename="../consumer_gateway.py" line="118"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI 回應中斷，請先到「帳號」查看「用量」，再決定是否重試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="122"/>
+        <location filename="../consumer_gateway.py" line="121"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>暫時無法使用 Xenix AI，請稍後再試。</translation>
     </message>
@@ -2376,12 +2374,12 @@ Trigger: %2</source>
         <translation>開啟連結</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="506"/>
+        <location filename="../ui/chat_workspace.py" line="505"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>正在準備您送出的訊息，目前無法停止。</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="531"/>
+        <location filename="../ui/chat_workspace.py" line="530"/>
         <source>Stopped.</source>
         <translation>已停止。</translation>
     </message>
