@@ -25,6 +25,7 @@ except ModuleNotFoundError as exc:
     APP_VERSION = _development_version()
 
 APP_UPDATE_FEED_URL = load_release_config().update_feed_url
+WEBSITE_URL = "https://xenix.cn"
 
 
 def _normalize_build_commit(value: object) -> str:

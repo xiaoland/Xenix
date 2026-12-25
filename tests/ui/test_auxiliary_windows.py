@@ -26,6 +26,9 @@ class _SettingsWindow(QWidget):
     def show_tab(self, tab: SettingsTab) -> None:
         self.tabs.append(tab)
 
+    def open_about(self) -> None:
+        self.about_calls = getattr(self, "about_calls", 0) + 1
+
     def set_update_operation_active(self, active: bool) -> None:
         self.update_active.append(active)
 
@@ -191,3 +194,24 @@ def test_auto_check_is_coordinator_owned_and_stops_on_shutdown(qtbot: QtBot) -> 
     qtbot.waitUntil(lambda: update.auto_check_calls == 1, timeout=2_000)
     coordinator.shutdown()
     assert update.auto_check_calls == 1
+
+
+def test_menu_opens_about_alone_and_explains_builds_without_updates(qtbot: QtBot, monkeypatch) -> None:
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    settings: list[_SettingsWindow] = []
+    messages: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "xenix.ui.windows.auxiliary.show_message",
+        lambda tone, parent, title, text: messages.append((tone, text)),
+    )
+    coordinator = AuxiliaryWindowCoordinator(
+        owner,
+        settings_factory=lambda parent: settings.append(_SettingsWindow(parent)) or settings[-1],
+        knowledge_factory=None,
+    )
+    coordinator.show_about()
+    assert settings[0].about_calls == 1 and settings[0].tabs == [] and not settings[0].isVisible()
+    coordinator.check_for_updates()
+    settings[0].software_update_requested.emit()
+    assert messages == [("info", "Updates are unavailable in this build.")] * 2

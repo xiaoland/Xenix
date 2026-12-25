@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QFormLayout,
     QFrame,
     QKeySequenceEdit,
     QLabel,
@@ -19,9 +20,11 @@ from PySide6.QtWidgets import (
     QListWidget,
     QMenu,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QSlider,
     QSpinBox,
+    QStyleFactory,
     QStyledItemDelegate,
     QTableWidget,
     QTabWidget,
@@ -229,6 +232,24 @@ def style_button(
     """)
 
 
+def style_form(form: QFormLayout) -> None:
+    """Lay forms out as the Windows styles do; the macOS style centres them and pins fields to their hints."""
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+    form.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+
+def style_progress_bar(bar: QProgressBar) -> None:
+    """Fusion paints busy and determinate bars at any height from the palette; native macOS bars do not shrink."""
+    style = QStyleFactory.create("Fusion")
+    style.setParent(bar)
+    bar.setStyle(style)
+    palette = bar.palette()
+    palette.setColor(QPalette.ColorRole.Highlight, QColor(COLORS.action))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor(COLORS.on_action))
+    bar.setPalette(palette)
+
+
 def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
     background = COLORS.subtle if compact else COLORS.surface
     border = "transparent" if compact else COLORS.control_stroke
@@ -241,8 +262,7 @@ def style_combo(combo: QComboBox, *, compact: bool = False) -> None:
             border: 1px solid {border};
             border-bottom-color: {baseline};
             border-radius: {GEOMETRY.control_radius}px;
-            padding: 3px 0 3px {GEOMETRY.control_gap}px;
-        }}
+            padding: 3px 0 3px {GEOMETRY.control_gap}px;        }}
         QComboBox::drop-down {{
             subcontrol-origin: padding;
             subcontrol-position: right center;
@@ -378,6 +398,7 @@ def style_tabs(tabs: QTabWidget) -> None:
     tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
     tabs.setStyleSheet(f"""
         QTabWidget::pane {{ border: 0; background: {COLORS.canvas}; }}
+        QTabWidget::tab-bar {{ alignment: left; }}
         QTabBar::tab {{
             color: {COLORS.muted};
             background: {COLORS.canvas};

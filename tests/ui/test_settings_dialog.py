@@ -369,7 +369,7 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
 
 def test_about_keeps_local_paths_behind_diagnostics_and_preserves_update_action(qtbot, app_paths):
     log = app_paths.logs / "xenix.log"
-    dialog = AboutDialog(paths=app_paths, log_path=log, db_path=app_paths.state / "xenix.db", software_updates_available=True)
+    dialog = AboutDialog(paths=app_paths, log_path=log, db_path=app_paths.state / "xenix.db")
     qtbot.addWidget(dialog)
     dialog.show()
     assert dialog._version.isVisible() and __version__ in dialog._version.text()
@@ -383,6 +383,19 @@ def test_about_keeps_local_paths_behind_diagnostics_and_preserves_update_action(
     assert any(w.text() == str(log) and w.isReadOnly() and w.isVisible() for w in dialog.findChildren(QLineEdit))
     dialog._details_button.click()
     assert not dialog._open_logs_button.isVisible()
+
+
+def test_about_links_the_website_and_opens_diagnostics_downwards(qtbot, app_paths):
+    deep = app_paths.state.joinpath(*(["a-rather-long-folder-name"] * 8), "xenix.db")
+    dialog = AboutDialog(paths=app_paths, log_path=app_paths.logs / "xenix.log", db_path=deep)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert 'href="https://xenix.cn"' in dialog._website.text() and dialog._website.openExternalLinks()
+    width = dialog.width()
+    dialog._details_button.click()
+    assert dialog._details.isVisible() and dialog.width() == width
+    dialog._details_button.click()
+    assert dialog.width() == width
 
 
 @pytest.mark.parametrize("managed", [True, False])

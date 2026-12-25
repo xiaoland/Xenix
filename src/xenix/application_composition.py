@@ -197,7 +197,6 @@ def _feature_windows(
             ai_settings_service=runtime.ai_settings,
             ml_worker_settings_service=runtime.ml_worker_settings,
             capabilities=SettingsCapabilities(
-                software_updates=sys.platform == "win32" or bridge is not None,
                 managed_models=managed_models,
                 ocr_deployment=paddle_ocr_deployment,
                 knowledge_index=application.knowledge_index,

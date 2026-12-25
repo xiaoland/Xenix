@@ -63,7 +63,6 @@ class SettingsEnvironment:
 
 @dataclass(frozen=True, kw_only=True)
 class SettingsCapabilities:
-    software_updates: bool = False
     managed_models: bool = False
     ocr_deployment: PaddleOcrDeploymentPort | None = None
     knowledge_index: KnowledgeIndexRequests | None = None
@@ -94,7 +93,6 @@ class SettingsDialog(QDialog):
         managed_models = capabilities.managed_models
         self._ai_settings_service = ai_settings_service
         self._managed_models = managed_models
-        self._software_updates_available = capabilities.software_updates
         self._update_operation_active = False
         self._knowledge_index_service = capabilities.knowledge_index
         self._about_dialog: AboutDialog | None = None
@@ -422,13 +420,16 @@ class SettingsDialog(QDialog):
                 self.tr("Unable to switch the application language.\n\n{details}").format(details=str(exc)),
             )
 
+    def open_about(self) -> None:
+        """Open About on its own, as the macOS application menu does."""
+        self._open_about_dialog()
+
     def _open_about_dialog(self) -> None:
         if self._about_dialog is None:
             self._about_dialog = AboutDialog(
                 paths=self._environment.paths,
                 log_path=self._environment.log_path,
                 db_path=self._environment.db_path,
-                software_updates_available=self._software_updates_available,
                 parent=self,
             )
             self._about_dialog.software_update_requested.connect(

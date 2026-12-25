@@ -118,7 +118,6 @@ class ThreadDetailView(QWidget):
     step_budget_continue_requested = Signal()
     step_budget_stop_requested = Signal()
     model_selected = Signal(str)
-    onboarding_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, fixed_model: str | None = None) -> None:
         super().__init__(parent)
@@ -138,7 +137,6 @@ class ThreadDetailView(QWidget):
             self.composer.editor, self.welcome.onboarding_questions, guards=(send,) if send else (), parent=self,
         )
         self.starters.prompt_chosen.connect(self._use_starter)
-        self.welcome.onboarding_requested.connect(self.onboarding_requested.emit)
 
         self.composer.message_submitted.connect(self.message_submitted.emit)
         self.composer.steering_submitted.connect(self.steering_submitted.emit)
@@ -217,16 +215,17 @@ class ThreadDetailView(QWidget):
     def _use_starter(self, text: str) -> None:
         editor = self.composer.editor
         if editor.isEnabled() and not editor.isReadOnly():
+            self._examples.stop()
             editor.setPlainText(text)
             editor.moveCursor(QTextCursor.MoveOperation.End)
             editor.setFocus()
 
     def set_draft_view(self, draft: bool, *, onboarding: bool = False, question: int | None = None) -> None:
-        """The Getting Started draft is a bare composer holding one of several example requests."""
+        """Every draft shows the welcome and starters; the first conversation's draft also rotates example requests."""
         onboarding = draft and onboarding
         self.timeline.setVisible(not draft)
-        self.welcome.setVisible(draft and not onboarding)
-        self.starters.setVisible(draft and not onboarding)
+        self.welcome.setVisible(draft)
+        self.starters.setVisible(draft)
         editor = self.composer.editor
         untouched = not editor.toPlainText() or self._examples.owns(editor.toPlainText())
         if onboarding and untouched:

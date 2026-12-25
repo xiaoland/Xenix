@@ -25,11 +25,11 @@ def _created(harness, thread_id: int = 103):
     return harness.create_thread
 
 
-def test_first_launch_opens_a_bare_composer_holding_an_example_request(qtbot: QtBot, ui_artifacts, tmp_path):
+def test_first_conversation_keeps_the_welcome_and_prefills_an_example_request(qtbot: QtBot, ui_artifacts, tmp_path):
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path, empty=True)
     welcome = find_control(window, "chat.draft.welcome", DraftWelcome)
     editor = find_control(window, "chat.composer.editor", QPlainTextEdit)
-    assert not welcome.isVisible() and not find_control(window, "chat.draft.starters", QWidget).isVisible()
+    assert welcome.isVisible() and find_control(window, "chat.draft.starters", QWidget).isVisible()
     assert editor.toPlainText() in welcome.onboarding_questions()
     create = _created(harness)
 
@@ -39,17 +39,13 @@ def test_first_launch_opens_a_bare_composer_holding_an_example_request(qtbot: Qt
     assert executor.submissions[-1].submission.text in welcome.onboarding_questions()
 
 
-def test_new_analysis_offers_getting_started_and_plain_drafts_stay_unguided(qtbot: QtBot, ui_artifacts, tmp_path):
+def test_later_new_analyses_are_plain_drafts_with_the_welcome(qtbot: QtBot, ui_artifacts, tmp_path):
     window, harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
     editor = find_control(window, "chat.composer.editor", QPlainTextEdit)
     welcome = find_control(window, "chat.draft.welcome", DraftWelcome)
     find_control(window, "main.history.new-thread", QPushButton).click()
-    guide = find_control(window, "chat.draft.onboarding", QPushButton)
-    assert guide.isVisible() and not editor.toPlainText()
-    guide.click()
-    assert not welcome.isVisible() and editor.toPlainText() in welcome.onboarding_questions()
-    find_control(window, "main.history.new-thread", QPushButton).click()
-    assert not editor.toPlainText() and find_control(window, "chat.draft.starters", QWidget).isVisible()
+    assert welcome.isVisible() and find_control(window, "chat.draft.starters", QWidget).isVisible()
+    assert not editor.toPlainText()
     create = _created(harness)
     editor.setPlainText("Summarize my sales")
     window._thread_detail_view.message_submitted.emit("Summarize my sales", [], "")
@@ -76,6 +72,17 @@ def test_example_requests_rotate_and_never_replace_what_the_user_typed(qtbot: Qt
     view.set_draft_view(True, onboarding=True)
     view.set_draft_view(True, onboarding=False)
     assert editor.toPlainText() == "x"
+
+
+def test_choosing_a_starter_stops_the_examples_and_keeps_its_request(qtbot: QtBot):
+    view = ThreadDetailView()
+    qtbot.addWidget(view)
+    view.set_draft_view(True, onboarding=True)
+    assert view.starters.isVisibleTo(view) and view._examples.active
+    view.starters._buttons[1].click()
+    assert not view._examples.active and view.composer.editor.toPlainText() == view.starters._prompts()[1]
+    view._examples.rotate()
+    assert view.composer.editor.toPlainText() == view.starters._prompts()[1]
 
 
 def test_input_method_text_replaces_the_example(qtbot: QtBot):

@@ -315,11 +315,14 @@ class ChatComposer(QWidget):
 
     def set_conversation_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
         self._editor.set_conversation_shortcuts(shortcuts)
-        self._send_button.setToolTip(shortcuts.send)
-        self._steer_button.setToolTip(shortcuts.steer)
-        self._voice_shortcut = QKeySequence.fromString(
-            shortcuts.voice, QKeySequence.SequenceFormat.PortableText,
-        ).toString(QKeySequence.SequenceFormat.NativeText)
+        def native(text: str) -> str:
+            # Stored shortcuts use portable text; macOS shows Ctrl as the Command symbol.
+            sequence = QKeySequence.fromString(text, QKeySequence.SequenceFormat.PortableText)
+            return sequence.toString(QKeySequence.SequenceFormat.NativeText)
+
+        self._send_button.setToolTip(native(shortcuts.send))
+        self._steer_button.setToolTip(native(shortcuts.steer))
+        self._voice_shortcut = native(shortcuts.voice)
         self._sync_voice_text()
 
     def _sync_voice_text(self) -> None:

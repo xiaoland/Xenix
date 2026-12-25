@@ -117,7 +117,8 @@ class WorkbenchInspector(QWidget):
         header = QHBoxLayout()
         header.setContentsMargins(12, 0, 12, 0)
         header.setSpacing(GEOMETRY.micro_gap)
-        header.addWidget(self._tabs, 1)
+        # macOS centres tabs inside a wider bar; keep the bar at its own width on the left.
+        header.addWidget(self._tabs, 1, Qt.AlignmentFlag.AlignLeft)
         self._mode_heading = QLabel(self)
         style_text(self._mode_heading, "heading")
         self._mode_heading.hide()
@@ -401,7 +402,7 @@ class WorkbenchInspector(QWidget):
             sheets.currentChanged.connect(
                 lambda index: self.open_dataset(siblings[index].id, from_result=self._source_from_result)
             )
-            self._body.insertWidget(self._body.count() - 1, sheets)
+            self._body.insertWidget(self._body.count() - 1, sheets, 0, Qt.AlignmentFlag.AlignLeft)
         elif dataset.sheet_name:
             self._note(dataset.sheet_name)
         try:

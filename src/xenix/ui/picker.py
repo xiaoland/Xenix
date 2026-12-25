@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QRect, QSignalBlocker, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QRect, QSignalBlocker, Qt, QVariantAnimation
 from PySide6.QtGui import QHideEvent, QIcon, QPaintEvent, QPainter, QRegion, QWheelEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
 
@@ -52,9 +52,29 @@ class Picker(QComboBox):
             QApplication.setEffectEnabled(effect, False)
         try:
             super().showPopup()
+            self._align_popup()
         finally:
             if enabled:
                 QApplication.setEffectEnabled(effect, True)
+
+    def _align_popup(self) -> None:
+        """Open the list right below the field and at least as wide, as the Windows styles do.
+
+        The macOS style starts the list over the field, inset and narrower than it.
+        """
+        popup = self._popup
+        origin = self.mapToGlobal(QPoint(0, 0))
+        screen = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+        width = max(popup.width(), self.width())
+        height = popup.height()
+        below = origin.y() + self.height()
+        fits_below = below + height <= screen.bottom() or origin.y() - height < screen.top()
+        top = below if fits_below else origin.y() - height
+        left = max(screen.left(), min(origin.x(), screen.right() - width + 1))
+        if popup.geometry() != QRect(left, top, width, height):
+            popup.setGeometry(left, top, width, height)
+            self._above = not fits_below
+            self._place(self._fraction)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self._popup:

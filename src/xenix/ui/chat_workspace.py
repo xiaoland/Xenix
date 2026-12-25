@@ -115,7 +115,6 @@ class ChatWorkspace(QObject):
 
         self._thread_detail_view.set_artifact_resolver(self._artifact_service.resolve_uri)
         self._thread_detail_view.message_submitted.connect(self._submit_chat_message)
-        self._thread_detail_view.onboarding_requested.connect(self.start_onboarding)
         self._thread_detail_view.steering_submitted.connect(self._steer_chat_message)
         self._thread_detail_view.message_edit_requested.connect(self._edit_message)
         self._thread_detail_view.message_copy_requested.connect(self._copy_message)
@@ -518,13 +517,9 @@ class ChatWorkspace(QObject):
     # Thread lifecycle -------------------------------------------------------
 
     def start_analysis(self, project_id: int | None = None) -> None:
-        self._open_draft(project_id, onboarding=False)
-
-    def start_onboarding(self) -> None:
-        """Getting Started is an ordinary draft whose first message creates a guided thread."""
-        self._open_draft(self._lane.project_id if self.conversation_thread_id is None else None, onboarding=True)
-
-    def _open_draft(self, project_id: int | None, *, onboarding: bool) -> None:
+        # Only the very first conversation is guided: its draft rotates example requests
+        # and its first message creates a Getting Started thread.
+        onboarding = not self._history_panel.threads
         self._onboarding_draft = onboarding
         self._history_panel.clear_active_thread()
         self._select_conversation_thread(None, project_id=project_id)

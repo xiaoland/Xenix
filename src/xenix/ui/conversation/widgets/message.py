@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import motion
-from ...design import COLORS, GEOMETRY, rich_text_style_sheet, style_button, style_panel, style_text
+from ...design import COLORS, GEOMETRY, rich_text_style_sheet, style_button, style_panel, style_progress_bar, style_text
 from ...icons import EDIT_MESSAGE_ICON, icon
 from ...markdown_renderer import render_chat_markdown
 from ...semantic_identity import identify
@@ -405,6 +405,7 @@ class ChatMessageBubble(QFrame):
                 progress.setValue(1)
             progress.setTextVisible(False)
             progress.setFixedHeight(5)
+            style_progress_bar(progress)
             self._card.layout().addWidget(progress)
             self._answer_progress = progress
         if self._answer_progress is not None:

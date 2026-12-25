@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Literal
 
-from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -14,11 +14,10 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QProgressDialog,
     QPushButton,
-    QStyleFactory,
     QWidget,
 )
 
-from .design import COLORS, ButtonRole, apply_theme, style_button, style_input
+from .design import ButtonRole, apply_theme, style_button, style_input, style_progress_bar
 
 MessageTone = Literal["info", "warning", "error"]
 
@@ -43,10 +42,18 @@ def style_message_box(box: QMessageBox, *, destructive: bool = False) -> None:
         style_button(button, variant)
 
 
+def _native_text(box: QMessageBox, title: str, text: str) -> None:
+    # macOS alerts have no title bar text: the title becomes the bold message and the text its explanation.
+    if sys.platform == "darwin" and title:
+        box.setText(title)
+        box.setInformativeText(text)
+
+
 def show_message(
     tone: MessageTone, parent: QWidget | None, title: str, text: str, *, details: str | None = None,
 ) -> None:
     box = QMessageBox(_MESSAGE_ICONS[tone], title, text, QMessageBox.StandardButton.Ok, parent)
+    _native_text(box, title, text)
     if details is not None:
         box.setDetailedText(details)
     style_message_box(box)
@@ -67,6 +74,7 @@ def confirmation_dialog(
     yes = QMessageBox.StandardButton.Yes
     dismissal = QMessageBox.StandardButton.Cancel if cancel_button else QMessageBox.StandardButton.No
     box = QMessageBox(QMessageBox.Icon.Question, title, text, yes | dismissal, parent)
+    _native_text(box, title, text)
     box.setDefaultButton(dismissal if destructive else yes)
     style_message_box(box, destructive=destructive)
     return box
@@ -98,12 +106,4 @@ def prompt_text(
 
 def style_progress_dialog(dialog: QProgressDialog) -> None:
     apply_theme(dialog)
-    bar = dialog.findChild(QProgressBar)
-    # Fusion paints both busy and determinate bars using the widget palette.
-    style = QStyleFactory.create("Fusion")
-    style.setParent(bar)
-    bar.setStyle(style)
-    palette = bar.palette()
-    palette.setColor(QPalette.ColorRole.Highlight, QColor(COLORS.action))
-    palette.setColor(QPalette.ColorRole.HighlightedText, QColor(COLORS.on_action))
-    bar.setPalette(palette)
+    style_progress_bar(dialog.findChild(QProgressBar))

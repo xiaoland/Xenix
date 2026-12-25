@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeAlias
 
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from ..dialogs import show_message
 from ..settings.contracts import SettingsTab
@@ -64,16 +64,16 @@ class AuxiliaryWindowCoordinator(QObject):
     def show_settings(self, *, tab: SettingsTab = SettingsTab.AI) -> None:
         if self._shutdown:
             return
-        dialog = self._settings_dialog
-        if dialog is None:
-            dialog = self._settings_factory(self._owner)
-            self._settings_dialog = dialog
-            dialog.agent_settings_saved.connect(self.settings_saved)
-            dialog.interactive_answers_changed.connect(self.interactive_answers_changed)
-            dialog.destroyed.connect(self._forget_settings_dialog)
-            self._wire_settings_updates(dialog)
+        dialog = self._settings()
         dialog.show_tab(tab)
         self._show_and_activate(dialog)
+
+    def show_about(self) -> None:
+        if not self._shutdown:
+            self._settings().open_about()
+
+    def check_for_updates(self) -> None:
+        self._request_update()
 
     def show_knowledge(self) -> None:
         if self._shutdown:
@@ -115,20 +115,41 @@ class AuxiliaryWindowCoordinator(QObject):
         if self._knowledge_dialog is not None:
             self._knowledge_dialog.shutdown()
 
+    def _settings(self) -> SettingsDialog:
+        dialog = self._settings_dialog
+        if dialog is None:
+            dialog = self._settings_factory(self._owner)
+            self._settings_dialog = dialog
+            dialog.agent_settings_saved.connect(self.settings_saved)
+            dialog.interactive_answers_changed.connect(self.interactive_answers_changed)
+            dialog.destroyed.connect(self._forget_settings_dialog)
+            self._wire_settings_updates(dialog)
+        return dialog
+
     def _open_knowledge_settings(self) -> None:
         self.show_settings(tab=SettingsTab.KNOWLEDGE_BASE)
 
     def _wire_settings_updates(self, dialog: SettingsDialog) -> None:
+        dialog.software_update_requested.connect(self._request_update)
         controller = self._update_controller
         if controller is None:
             return
-        dialog.software_update_requested.connect(self._request_update)
         controller.operation_active_changed.connect(self._set_update_operation_active)
         dialog.set_update_operation_active(controller.active)
 
     def _request_update(self) -> None:
-        if not self._shutdown and self._update_controller is not None:
+        if self._shutdown:
+            return
+        if self._update_controller is not None:
             self._update_controller.request_update()
+            return
+        # Development runs and builds without an update feed keep the entry and say why it does nothing.
+        show_message(
+            "info",
+            QApplication.activeWindow() or self._owner,
+            QCoreApplication.translate("SoftwareUpdateController", "Updates"),
+            QCoreApplication.translate("SoftwareUpdateController", "Updates are unavailable in this build."),
+        )
 
     def _set_update_operation_active(self, active: bool) -> None:
         if not self._shutdown and self._settings_dialog is not None:

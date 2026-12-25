@@ -23,8 +23,7 @@ def badges(widget: QWidget) -> list[QWidget]:
 @pytest.mark.parametrize("consumer", [False, True])
 def test_only_the_enterprise_edition_is_marked_beside_the_product_name(qtbot, app_paths, edition, consumer):
     edition(consumer)
-    about = AboutDialog(paths=app_paths, log_path=app_paths.logs / "xenix.log", db_path=app_paths.state / "xenix.db",
-                        software_updates_available=False)
+    about = AboutDialog(paths=app_paths, log_path=app_paths.logs / "xenix.log", db_path=app_paths.state / "xenix.db")
     welcome = DraftWelcome()
     for widget in (about, welcome):
         qtbot.addWidget(widget)

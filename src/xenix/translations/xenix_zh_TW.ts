@@ -4,64 +4,70 @@
 <context>
     <name>AboutDialog</name>
     <message>
-        <location filename="../ui/about_dialog.py" line="136"/>
+        <location filename="../ui/about_dialog.py" line="142"/>
         <source>About</source>
         <translation>關於</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="137"/>
+        <location filename="../ui/about_dialog.py" line="143"/>
         <source>Xenix</source>
         <translation>擇析</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="143"/>
+        <location filename="../ui/about_dialog.py" line="149"/>
         <source>App home</source>
         <translation>應用程式資料夾</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="144"/>
+        <location filename="../ui/about_dialog.py" line="150"/>
         <source>State</source>
         <translation>狀態資料夾</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="145"/>
+        <location filename="../ui/about_dialog.py" line="151"/>
         <source>Artifacts</source>
         <translation>成果資料夾</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="146"/>
+        <location filename="../ui/about_dialog.py" line="152"/>
         <source>Database</source>
         <translation>資料庫</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="147"/>
+        <location filename="../ui/about_dialog.py" line="153"/>
         <source>Current log file</source>
         <translation>目前的記錄檔</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="148"/>
+        <location filename="../ui/about_dialog.py" line="154"/>
         <source>App version</source>
         <translation>應用程式版本</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="149"/>
+        <location filename="../ui/about_dialog.py" line="155"/>
         <source>Diagnostic information</source>
         <translation>診斷資訊</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="150"/>
+        <location filename="../ui/about_dialog.py" line="156"/>
         <source>Build commit</source>
         <translation>建置所用的 Git 提交</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="151"/>
+        <location filename="../ui/about_dialog.py" line="157"/>
         <source>Open log directory</source>
         <translation>開啟記錄檔資料夾</translation>
     </message>
     <message>
-        <location filename="../ui/about_dialog.py" line="152"/>
+        <location filename="../ui/about_dialog.py" line="158"/>
         <source>Check for updates</source>
         <translation>檢查更新</translation>
+    </message>
+    <message>
+        <location filename="../ui/about_dialog.py" line="159"/>
+        <location filename="../ui/about_dialog.py" line="160"/>
+        <source>Xenix website</source>
+        <translation>擇析官網</translation>
     </message>
 </context>
 <context>
@@ -223,42 +229,42 @@
 <context>
     <name>AnswerPanel</name>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="66"/>
+        <location filename="../ui/conversation/answer_panel.py" line="67"/>
         <source>Draft a request for a text answer</source>
         <translation>草擬追問，請 AI 用文字說明</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="65"/>
+        <location filename="../ui/conversation/answer_panel.py" line="66"/>
         <source>This answer has no readable explanation.</source>
         <translation>這則回答缺少文字說明。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="59"/>
+        <location filename="../ui/conversation/answer_panel.py" line="60"/>
         <source>Please explain the result in plain text, including the key figures.</source>
         <translation>請用文字說明結果，並列出關鍵數字。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="68"/>
+        <location filename="../ui/conversation/answer_panel.py" line="69"/>
         <source>Explore this answer</source>
         <translation>開啟互動面板</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="71"/>
+        <location filename="../ui/conversation/answer_panel.py" line="72"/>
         <source>Preparing interactive answer…</source>
         <translation>正在準備互動內容…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="73"/>
+        <location filename="../ui/conversation/answer_panel.py" line="74"/>
         <source>Interaction unavailable. You can still ask a follow-up below.</source>
         <translation>互動內容暫時無法使用。你仍可在下方繼續提問。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="133"/>
+        <location filename="../ui/conversation/answer_panel.py" line="134"/>
         <source>Add to follow-up</source>
         <translation>帶入追問</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/answer_panel.py" line="134"/>
+        <location filename="../ui/conversation/answer_panel.py" line="135"/>
         <source>This part of the answer could not be shown.</source>
         <translation>這部分內容無法顯示。</translation>
     </message>
@@ -269,6 +275,104 @@
         <location filename="../ui/conversation/answer_widgets.py" line="167"/>
         <source>Total</source>
         <translation>合計</translation>
+    </message>
+</context>
+<context>
+    <name>AppCommands</name>
+    <message>
+        <location filename="../ui/app_menu.py" line="115"/>
+        <source>Settings…</source>
+        <translation>設定…</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="116"/>
+        <source>New Analysis</source>
+        <translation>新增分析</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="117"/>
+        <source>Find Analyses…</source>
+        <translation>尋找分析…</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="120"/>
+        <source>File</source>
+        <translation>檔案</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="121"/>
+        <source>Edit</source>
+        <translation>編輯</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="122"/>
+        <source>Window</source>
+        <translation>視窗</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="123"/>
+        <source>Help</source>
+        <translation>說明</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="124"/>
+        <source>About Xenix</source>
+        <translation>關於擇析</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="125"/>
+        <source>Check for Updates…</source>
+        <translation>檢查更新…</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="126"/>
+        <source>Close Window</source>
+        <translation>關閉視窗</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="127"/>
+        <source>Undo</source>
+        <translation>還原</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="128"/>
+        <source>Redo</source>
+        <translation>重做</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="129"/>
+        <source>Cut</source>
+        <translation>剪下</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="130"/>
+        <source>Copy</source>
+        <translation>拷貝</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="131"/>
+        <source>Paste</source>
+        <translation>貼上</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="132"/>
+        <source>Select All</source>
+        <translation>全選</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="133"/>
+        <source>Minimize</source>
+        <translation>縮到最小</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="134"/>
+        <source>Zoom</source>
+        <translation>縮放</translation>
+    </message>
+    <message>
+        <location filename="../ui/app_menu.py" line="135"/>
+        <source>Xenix Website</source>
+        <translation>擇析官網</translation>
     </message>
 </context>
 <context>
@@ -294,7 +398,7 @@
     </message>
     <message>
         <location filename="../ui/conversation/composer.py" line="247"/>
-        <location filename="../ui/workbench_inspector.py" line="171"/>
+        <location filename="../ui/workbench_inspector.py" line="172"/>
         <source>Select registered data</source>
         <translation>選取現有資料</translation>
     </message>
@@ -349,42 +453,42 @@
     <message>
         <location filename="../ui/conversation/composer.py" line="141"/>
         <location filename="../ui/conversation/composer.py" line="291"/>
-        <location filename="../ui/conversation/composer.py" line="549"/>
+        <location filename="../ui/conversation/composer.py" line="552"/>
         <source>Attach files</source>
         <translation>附加檔案</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="326"/>
+        <location filename="../ui/conversation/composer.py" line="329"/>
         <source>Voice input</source>
         <translation>語音輸入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="328"/>
+        <location filename="../ui/conversation/composer.py" line="331"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>不用打字，直接說。按一下 {shortcut} 開始，或按住說話</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="395"/>
+        <location filename="../ui/conversation/composer.py" line="398"/>
         <source>Add to voice dictionary</source>
         <translation>加入語音詞典</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="445"/>
+        <location filename="../ui/conversation/composer.py" line="448"/>
         <source>Queue message</source>
         <translation>加入佇列</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="445"/>
+        <location filename="../ui/conversation/composer.py" line="448"/>
         <source>Send</source>
         <translation>傳送</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="453"/>
+        <location filename="../ui/conversation/composer.py" line="456"/>
         <source>Preparing attachments</source>
         <translation>正在準備附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="551"/>
+        <location filename="../ui/conversation/composer.py" line="554"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>資料檔 (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -392,7 +496,7 @@
 <context>
     <name>ChatMessageBubble</name>
     <message>
-        <location filename="../ui/conversation/widgets/message.py" line="417"/>
+        <location filename="../ui/conversation/widgets/message.py" line="418"/>
         <source>Building interactive answer…</source>
         <translation>正在產生互動內容…</translation>
     </message>
@@ -450,14 +554,14 @@
         <translation>要取代這則訊息嗎？</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/chat_workspace.py" line="294"/>
+        <location filename="../ui/chat_workspace.py" line="293"/>
         <source>Saving will remove %n later conversation record(s) and send the edited message.</source>
         <translation>
             <numerusform>儲存後會刪除後續的 %n 筆對話記錄，並傳送編輯後的訊息。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="515"/>
+        <location filename="../ui/chat_workspace.py" line="514"/>
         <source>Check Usage in Account for request {id}.</source>
         <translation>您可以在「帳號」的「用量」中查看要求 {id}。</translation>
     </message>
@@ -1256,42 +1360,42 @@
 <context>
     <name>DraftStarters</name>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="104"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="97"/>
         <source>Find trends in sales data</source>
         <translation>找出銷售資料的趨勢</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="105"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="98"/>
         <source>Clean up a spreadsheet</source>
         <translation>清理一份表格</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="106"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="99"/>
         <source>Forecast next month</source>
         <translation>預測下個月</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="107"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="100"/>
         <source>Ask my knowledge base</source>
         <translation>問問我的知識庫</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="112"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="105"/>
         <source>Analyze the attached sales table: summarize the main trends and point out anything unusual.</source>
         <translation>分析附件中的銷售表：概括主要趨勢，並指出異常之處。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="114"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="107"/>
         <source>Check the attached table for missing values, duplicates and inconsistent formats, then give me a cleaned version.</source>
         <translation>檢查附件表格中的缺漏值、重複項和格式不一致，然後給我一份清理後的版本。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="117"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="110"/>
         <source>Forecast next month&apos;s figures from the historical data and explain how reliable the forecast is.</source>
         <translation>根據歷史資料預測下個月的數字，並說明預測的可靠程度。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="118"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="111"/>
         <source>Search my knowledge base for material on this topic and summarize the key points.</source>
         <translation>在我的知識庫中查找與這個主題相關的資料，並整理重點。</translation>
     </message>
@@ -1299,47 +1403,46 @@
 <context>
     <name>DraftWelcome</name>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="63"/>
         <source>Not sure where to start?</source>
-        <translation>不知道從哪開始？</translation>
+        <translation type="vanished">不知道從哪開始？</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="54"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="48"/>
         <source>I run a restaurant. Which dishes are often ordered together and would make good combos?</source>
         <translation>我開了家餐館，幫我看看哪些菜經常被一起點，適合做成套餐？</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="55"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="49"/>
         <source>I have an online shop. Make me a sales report for last month showing which products sell best.</source>
         <translation>我在網上開店，幫我做一份上個月的銷售報表，看看哪些商品賣得最好。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="56"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="50"/>
         <source>I sell on Amazon. How much stock should I order for each product next month?</source>
         <translation>我做亞馬遜跨境，幫我估一下下個月每個款該備多少貨。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="57"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="51"/>
         <source>Find the regular customers who have stopped coming, and tell me how to win them back.</source>
         <translation>幫我找出最近不怎麼來的老顧客，告訴我怎麼把他們拉回來。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="58"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="52"/>
         <source>Which days and hours are busiest in my shop, and how should I schedule staff?</source>
         <translation>我店裡哪幾天、哪幾個時段最忙？排班該怎麼安排？</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="59"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="53"/>
         <source>Which products make me the most money, and which are dragging me down?</source>
         <translation>哪些商品最賺錢，哪些在拖後腿？幫我看看。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="64"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="57"/>
         <source>What would you like to analyze today?</source>
         <translation>今天想分析什麼？</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/draft_welcome.py" line="66"/>
+        <location filename="../ui/conversation/draft_welcome.py" line="59"/>
         <source>Add a spreadsheet or document and ask in plain words. Xenix cleans the data, runs the analysis and explains what it finds.</source>
         <translation>加入表格或文件，用日常語言提問。擇析會清理資料、完成分析，並解釋它的發現。</translation>
     </message>
@@ -1391,59 +1494,59 @@
 <context>
     <name>HistoryPanel</name>
     <message>
-        <location filename="../ui/history/panel.py" line="446"/>
+        <location filename="../ui/history/panel.py" line="447"/>
         <source>New analysis in %1</source>
         <translation>在 %1 中新增分析</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="424"/>
+        <location filename="../ui/history/panel.py" line="425"/>
         <source>Pinned</source>
         <translation>已釘選</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="459"/>
+        <location filename="../ui/history/panel.py" line="460"/>
         <source>No project</source>
         <translation>無專案</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="459"/>
+        <location filename="../ui/history/panel.py" line="460"/>
         <source>Conversations</source>
         <translation>對話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="542"/>
+        <location filename="../ui/history/panel.py" line="543"/>
         <source>Open project</source>
         <translation>開啟專案</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="609"/>
+        <location filename="../ui/history/panel.py" line="610"/>
         <source>Unpin</source>
         <translation>取消釘選</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="609"/>
-        <location filename="../ui/history/panel.py" line="651"/>
+        <location filename="../ui/history/panel.py" line="610"/>
+        <location filename="../ui/history/panel.py" line="652"/>
         <source>Pin</source>
         <translation>釘選</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="620"/>
+        <location filename="../ui/history/panel.py" line="621"/>
         <source>Move to project</source>
         <translation>移至專案</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="628"/>
+        <location filename="../ui/history/panel.py" line="629"/>
         <source>Create project...</source>
         <translation>建立專案...</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="631"/>
+        <location filename="../ui/history/panel.py" line="632"/>
         <source>Remove from project</source>
         <translation>移出專案</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="525"/>
-        <location filename="../ui/history/panel.py" line="662"/>
+        <location filename="../ui/history/panel.py" line="526"/>
+        <location filename="../ui/history/panel.py" line="663"/>
         <source>Move conversation</source>
         <translation>移動對話</translation>
     </message>
@@ -2232,75 +2335,75 @@ Trigger: %2</source>
         <translation>開啟連結</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="490"/>
+        <location filename="../ui/chat_workspace.py" line="489"/>
         <source>The submitted message is being prepared and cannot be stopped.</source>
         <translation>正在準備您送出的訊息，目前無法停止。</translation>
     </message>
     <message>
-        <location filename="../ui/chat_workspace.py" line="513"/>
+        <location filename="../ui/chat_workspace.py" line="512"/>
         <source>Stopped.</source>
         <translation>已停止。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="483"/>
-        <location filename="../ui/history/panel.py" line="676"/>
-        <location filename="../ui/history/panel.py" line="705"/>
-        <location filename="../ui/main_window.py" line="380"/>
-        <location filename="../ui/main_window.py" line="473"/>
+        <location filename="../ui/history/panel.py" line="484"/>
+        <location filename="../ui/history/panel.py" line="677"/>
+        <location filename="../ui/history/panel.py" line="706"/>
+        <location filename="../ui/main_window.py" line="383"/>
+        <location filename="../ui/main_window.py" line="476"/>
         <source>Untitled conversation</source>
         <translation>未命名的對話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="299"/>
+        <location filename="../ui/history/panel.py" line="300"/>
         <source>Projects</source>
         <translation>專案</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="612"/>
+        <location filename="../ui/history/panel.py" line="613"/>
         <source>Rename</source>
         <translation>重新命名</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="614"/>
+        <location filename="../ui/history/panel.py" line="615"/>
         <source>Generate title...</source>
         <translation>產生標題…</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="634"/>
+        <location filename="../ui/history/panel.py" line="635"/>
         <source>Copy thread ID</source>
         <translation>複製對話 ID</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="637"/>
+        <location filename="../ui/history/panel.py" line="638"/>
         <source>Delete</source>
         <translation>刪除</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="674"/>
-        <location filename="../ui/history/panel.py" line="687"/>
+        <location filename="../ui/history/panel.py" line="675"/>
+        <location filename="../ui/history/panel.py" line="688"/>
         <source>Rename Thread</source>
         <translation>重新命名對話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="675"/>
+        <location filename="../ui/history/panel.py" line="676"/>
         <location filename="../ui/history/title_generation.py" line="109"/>
         <source>Thread name</source>
         <translation>對話名稱</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="701"/>
-        <location filename="../ui/history/panel.py" line="709"/>
-        <location filename="../ui/history/panel.py" line="723"/>
+        <location filename="../ui/history/panel.py" line="702"/>
+        <location filename="../ui/history/panel.py" line="710"/>
+        <location filename="../ui/history/panel.py" line="724"/>
         <source>Delete Thread</source>
         <translation>刪除對話</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="702"/>
+        <location filename="../ui/history/panel.py" line="703"/>
         <source>Stop the current run before deleting this thread.</source>
         <translation>請先停止目前執行的工作，再刪除這則對話。</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="710"/>
+        <location filename="../ui/history/panel.py" line="711"/>
         <source>Delete &quot;{title}&quot;? This action cannot be undone.</source>
         <translation>要刪除「{title}」嗎？這項操作無法復原。</translation>
     </message>
@@ -2329,12 +2432,12 @@ Trigger: %2</source>
         <translation>正在產生對話標題…</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="378"/>
+        <location filename="../ui/main_window.py" line="381"/>
         <source>Back to project %1</source>
         <translation>返回專案 %1</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="547"/>
+        <location filename="../ui/main_window.py" line="551"/>
         <source>Xenix</source>
         <translation>擇析</translation>
     </message>
@@ -2347,27 +2450,27 @@ Trigger: %2</source>
         <translation type="vanished">Xenix 原生版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="550"/>
+        <location filename="../ui/main_window.py" line="555"/>
         <source>Find analyses</source>
         <translation>尋找分析</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="551"/>
+        <location filename="../ui/main_window.py" line="556"/>
         <source>Data and results</source>
         <translation>資料與成果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="552"/>
+        <location filename="../ui/main_window.py" line="557"/>
         <source>Resize sidebar</source>
         <translation>調整側邊欄寬度</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="554"/>
+        <location filename="../ui/main_window.py" line="559"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="556"/>
+        <location filename="../ui/main_window.py" line="560"/>
         <source>Knowledge</source>
         <translation>知識庫</translation>
     </message>
@@ -2509,13 +2612,13 @@ Trigger: %2</source>
 <context>
     <name>ProjectWorkspacePage</name>
     <message>
-        <location filename="../ui/history/panel.py" line="569"/>
+        <location filename="../ui/history/panel.py" line="570"/>
         <location filename="../ui/project_workspace.py" line="232"/>
         <source>New analysis</source>
         <translation>新增分析</translation>
     </message>
     <message>
-        <location filename="../ui/history/panel.py" line="315"/>
+        <location filename="../ui/history/panel.py" line="316"/>
         <location filename="../ui/project_workspace.py" line="210"/>
         <location filename="../ui/project_workspace.py" line="216"/>
         <location filename="../ui/project_workspace.py" line="230"/>
@@ -2702,85 +2805,85 @@ Trigger: %2</source>
         <translation>這項成果沒有可供查閱的分析依據。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="50"/>
-        <location filename="../ui/result_detail_text.py" line="103"/>
+        <location filename="../ui/result_detail_text.py" line="51"/>
+        <location filename="../ui/result_detail_text.py" line="105"/>
         <source>Evaluation</source>
         <translation>評估結果</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="104"/>
+        <location filename="../ui/result_detail_text.py" line="106"/>
         <source>Baseline evaluation</source>
         <translation>基準評估</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="105"/>
+        <location filename="../ui/result_detail_text.py" line="107"/>
         <source>Data split</source>
         <translation>資料分割</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="106"/>
+        <location filename="../ui/result_detail_text.py" line="108"/>
         <source>Test rows</source>
         <translation>測試資料列數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="107"/>
+        <location filename="../ui/result_detail_text.py" line="109"/>
         <source>Training rows</source>
         <translation>訓練資料列數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="108"/>
+        <location filename="../ui/result_detail_text.py" line="110"/>
         <source>Total rows</source>
         <translation>資料總列數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="109"/>
+        <location filename="../ui/result_detail_text.py" line="111"/>
         <source>Rendered rows</source>
         <translation>實際繪製的資料列數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="110"/>
+        <location filename="../ui/result_detail_text.py" line="112"/>
         <source>Partial data</source>
         <translation>僅顯示部分資料</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="27"/>
-        <location filename="../ui/result_detail_text.py" line="111"/>
+        <location filename="../ui/result_detail_text.py" line="28"/>
+        <location filename="../ui/result_detail_text.py" line="113"/>
         <source>Limitations</source>
         <translation>適用範圍與限制</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="112"/>
+        <location filename="../ui/result_detail_text.py" line="114"/>
         <source>Error</source>
         <translation>錯誤</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="113"/>
+        <location filename="../ui/result_detail_text.py" line="115"/>
         <source>Source file</source>
         <translation>來源檔案</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="114"/>
+        <location filename="../ui/result_detail_text.py" line="116"/>
         <source>Worksheet</source>
         <translation>工作表</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="115"/>
+        <location filename="../ui/result_detail_text.py" line="117"/>
         <source>Operation</source>
         <translation>操作</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="129"/>
+        <location filename="../ui/result_detail_text.py" line="131"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="129"/>
+        <location filename="../ui/result_detail_text.py" line="131"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="80"/>
-        <location filename="../ui/result_detail_text.py" line="131"/>
+        <location filename="../ui/result_detail_text.py" line="81"/>
+        <location filename="../ui/result_detail_text.py" line="133"/>
         <source>None</source>
         <translation>無</translation>
     </message>
@@ -2829,83 +2932,83 @@ Trigger: %2</source>
         <translation type="vanished">工作：{status}</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="19"/>
+        <location filename="../ui/result_detail_text.py" line="20"/>
         <source>Agent interpretation</source>
         <translation>AI 助理的解讀</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="20"/>
+        <location filename="../ui/result_detail_text.py" line="21"/>
         <source>What the result means</source>
         <translation>結果代表什麼</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="23"/>
+        <location filename="../ui/result_detail_text.py" line="24"/>
         <source>Why this approach</source>
         <translation>為什麼採用這個方法</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="47"/>
+        <location filename="../ui/result_detail_text.py" line="48"/>
         <source>Training input</source>
         <translation>訓練資料</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="48"/>
+        <location filename="../ui/result_detail_text.py" line="49"/>
         <source>Application input</source>
         <translation>套用模型時使用的資料</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="49"/>
+        <location filename="../ui/result_detail_text.py" line="50"/>
         <location filename="../ui/results_view.py" line="400"/>
         <source>Model</source>
         <translation>模型</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="51"/>
+        <location filename="../ui/result_detail_text.py" line="52"/>
         <source>Upstream dataset</source>
         <translation>上游資料集</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="52"/>
+        <location filename="../ui/result_detail_text.py" line="53"/>
         <source>Input</source>
         <translation>輸入</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="58"/>
+        <location filename="../ui/result_detail_text.py" line="59"/>
         <source>No upstream inputs recorded.</source>
         <translation>沒有上游輸入資料的記錄。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="62"/>
+        <location filename="../ui/result_detail_text.py" line="63"/>
         <source>Inputs and source</source>
         <translation>輸入與來源</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="68"/>
+        <location filename="../ui/result_detail_text.py" line="69"/>
         <source>Evidence cited in the interpretation</source>
         <translation>解讀所引用的依據</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="72"/>
+        <location filename="../ui/result_detail_text.py" line="73"/>
         <source>Recorded evidence</source>
         <translation>已記錄的分析依據</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="74"/>
+        <location filename="../ui/result_detail_text.py" line="75"/>
         <source>Submitted parameters</source>
         <translation>送出的參數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="75"/>
+        <location filename="../ui/result_detail_text.py" line="76"/>
         <source>Effective parameters</source>
         <translation>實際使用的參數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="76"/>
+        <location filename="../ui/result_detail_text.py" line="77"/>
         <source>Selected tuning parameters</source>
         <translation>調校後選用的參數</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="91"/>
+        <location filename="../ui/result_detail_text.py" line="92"/>
         <source>Earlier and other-conversation interpretations</source>
         <translation>先前版本與其他對話的解讀</translation>
     </message>
@@ -3008,22 +3111,22 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="402"/>
+        <location filename="../ui/settings/dialog.py" line="400"/>
         <source>Unable to save the interactive answer preference</source>
         <translation>無法儲存互動式回答設定</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="294"/>
+        <location filename="../ui/settings/dialog.py" line="292"/>
         <source>Run AI-generated controls locally to compare options and try different values. Figures may be inaccurate. Turn off to show text only.</source>
         <translation>在本機執行 AI 產生的互動控制項，方便比較方案和試算。計算結果可能有誤，關閉後只顯示文字。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="276"/>
+        <location filename="../ui/settings/dialog.py" line="274"/>
         <source>Choose a different key for each shortcut.</source>
         <translation>每個快速鍵都要設成不同的按鍵。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="288"/>
+        <location filename="../ui/settings/dialog.py" line="286"/>
         <source>Enable interactive answers</source>
         <translation>啟用互動式回答</translation>
     </message>
@@ -3060,11 +3163,11 @@ Trigger: %2</source>
         <translation>大型語言模型重試次數</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="286"/>
-        <location filename="../ui/settings/dialog.py" line="488"/>
-        <location filename="../ui/settings/dialog.py" line="497"/>
-        <location filename="../ui/settings/dialog.py" line="509"/>
-        <location filename="../ui/settings/dialog.py" line="539"/>
+        <location filename="../ui/settings/dialog.py" line="284"/>
+        <location filename="../ui/settings/dialog.py" line="489"/>
+        <location filename="../ui/settings/dialog.py" line="498"/>
+        <location filename="../ui/settings/dialog.py" line="510"/>
+        <location filename="../ui/settings/dialog.py" line="540"/>
         <location filename="../ui/settings/provider.py" line="197"/>
         <location filename="../ui/settings/provider.py" line="221"/>
         <source>Settings</source>
@@ -3080,42 +3183,42 @@ Trigger: %2</source>
         <translation>快速鍵</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="299"/>
+        <location filename="../ui/settings/dialog.py" line="297"/>
         <source>Knowledge Base</source>
         <translation>知識庫</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="304"/>
+        <location filename="../ui/settings/dialog.py" line="302"/>
         <source>AI</source>
         <translation>AI</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="305"/>
+        <location filename="../ui/settings/dialog.py" line="303"/>
         <source>Conversation</source>
         <translation>對話</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="306"/>
+        <location filename="../ui/settings/dialog.py" line="304"/>
         <source>ML Workers</source>
         <translation>機器學習工作節點</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="312"/>
+        <location filename="../ui/settings/dialog.py" line="310"/>
         <source>About</source>
         <translation>關於</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="313"/>
+        <location filename="../ui/settings/dialog.py" line="311"/>
         <source>Save</source>
         <translation>儲存</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="421"/>
+        <location filename="../ui/settings/dialog.py" line="419"/>
         <source>Language Switch Failed</source>
         <translation>切換語言失敗</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="422"/>
+        <location filename="../ui/settings/dialog.py" line="420"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -3128,62 +3231,62 @@ Trigger: %2</source>
         <translation type="vanished">請選擇兩組不同的快速鍵。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="282"/>
+        <location filename="../ui/settings/dialog.py" line="280"/>
         <source>Saved</source>
         <translation>已儲存</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="287"/>
+        <location filename="../ui/settings/dialog.py" line="285"/>
         <source>Interface language</source>
         <translation>介面語言</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="289"/>
+        <location filename="../ui/settings/dialog.py" line="287"/>
         <source>Name new conversations automatically</source>
         <translation>自動為新對話命名</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="291"/>
+        <location filename="../ui/settings/dialog.py" line="289"/>
         <source>Xenix AI gives each new conversation a short name. Turn off to name it after your first message.</source>
         <translation>Xenix AI 會為每個新對話取一個簡短的名稱。關閉後，以你傳送的第一則訊息作為名稱。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="297"/>
+        <location filename="../ui/settings/dialog.py" line="295"/>
         <source>General</source>
         <translation>一般</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="298"/>
+        <location filename="../ui/settings/dialog.py" line="296"/>
         <source>Voice</source>
         <translation>語音</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="391"/>
+        <location filename="../ui/settings/dialog.py" line="389"/>
         <source>Unable to save the conversation naming preference</source>
         <translation>無法儲存對話命名設定</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="497"/>
+        <location filename="../ui/settings/dialog.py" line="498"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>請先選取嵌入模型，以啟用文字向量。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="548"/>
+        <location filename="../ui/settings/dialog.py" line="549"/>
         <source>Rebuild text vectors?</source>
         <translation>要重建文字向量嗎？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="551"/>
+        <location filename="../ui/settings/dialog.py" line="552"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>語意搜尋需要與目前設定相容的文字向量。要立即為知識庫中的現有內容重建向量嗎？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="556"/>
+        <location filename="../ui/settings/dialog.py" line="557"/>
         <source>Save and rebuild now</source>
         <translation>儲存並立即重建</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="560"/>
+        <location filename="../ui/settings/dialog.py" line="561"/>
         <source>Save; rebuild later</source>
         <translation>儲存，稍後重建</translation>
     </message>
@@ -3546,12 +3649,14 @@ Text vectors: %2</source>
         <location filename="../ui/software_update.py" line="174"/>
         <location filename="../ui/software_update.py" line="176"/>
         <location filename="../ui/software_update.py" line="178"/>
+        <location filename="../ui/windows/auxiliary.py" line="150"/>
         <source>Updates</source>
         <translation>更新</translation>
     </message>
     <message>
         <location filename="../ui/macos_update.py" line="65"/>
         <location filename="../ui/software_update.py" line="174"/>
+        <location filename="../ui/windows/auxiliary.py" line="151"/>
         <source>Updates are unavailable in this build.</source>
         <translation>這個版本不支援更新。</translation>
     </message>
@@ -3584,102 +3689,102 @@ Text vectors: %2</source>
 <context>
     <name>SshWorkerSetupWizard</name>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="137"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="138"/>
         <source>Set Up SSH Worker</source>
         <translation>設定 SSH 工作節點</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="138"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="139"/>
         <source>SSH worker</source>
         <translation>SSH 工作節點</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="139"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="140"/>
         <source>Configure a key-based SSH worker for ML workloads.</source>
         <translation>設定使用金鑰驗證的 SSH 工作節點，以執行機器學習工作。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="140"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="141"/>
         <source>Setup and validation</source>
         <translation>設定與驗證</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="141"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="142"/>
         <source>Create the remote environment and validate execution prerequisites.</source>
         <translation>建立遠端環境，並確認是否符合執行需求。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="142"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="143"/>
         <source>Worker name</source>
         <translation>工作節點名稱</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="143"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="144"/>
         <source>SSH alias</source>
         <translation>SSH 別名</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="144"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="145"/>
         <source>Host</source>
         <translation>主機</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="145"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="146"/>
         <source>User</source>
         <translation>使用者</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="146"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="147"/>
         <source>Port</source>
         <translation>連接埠</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="147"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="148"/>
         <source>Identity file</source>
         <translation>身分識別檔</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="148"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="149"/>
         <source>Remote root</source>
         <translation>遠端根目錄</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="149"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="150"/>
         <source>Python command</source>
         <translation>Python 指令</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="150"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="151"/>
         <source>Write SSH config</source>
         <translation>寫入 SSH 設定檔</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="151"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="152"/>
         <source>Set up remote environment</source>
         <translation>設定遠端環境</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="153"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="154"/>
         <source>Xenix will use key or agent-based SSH. Password and passphrase storage is not supported.</source>
         <translation>擇析會使用金鑰或 SSH 代理程式進行驗證，無法儲存密碼或金鑰通關密語。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="155"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="156"/>
         <source>Run setup</source>
         <translation>執行設定</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="157"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="158"/>
         <source>Setup has not run yet.</source>
         <translation>尚未執行設定。</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="171"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="172"/>
         <source>Running setup...</source>
         <translation>正在執行設定…</translation>
     </message>
     <message>
-        <location filename="../ui/ssh_worker_setup_wizard.py" line="199"/>
+        <location filename="../ui/ssh_worker_setup_wizard.py" line="200"/>
         <source>Setup returned an invalid result.</source>
         <translation>設定程序傳回的結果無效。</translation>
     </message>
@@ -4259,71 +4364,71 @@ Text vectors: %2</source>
 <context>
     <name>WorkbenchInspector</name>
     <message>
-        <location filename="../ui/main_window.py" line="557"/>
-        <location filename="../ui/workbench_inspector.py" line="164"/>
+        <location filename="../ui/main_window.py" line="561"/>
+        <location filename="../ui/workbench_inspector.py" line="165"/>
         <source>Tasks</source>
         <translation>背景工作</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="558"/>
-        <location filename="../ui/workbench_inspector.py" line="165"/>
-        <location filename="../ui/workbench_inspector.py" line="173"/>
+        <location filename="../ui/main_window.py" line="562"/>
+        <location filename="../ui/workbench_inspector.py" line="166"/>
+        <location filename="../ui/workbench_inspector.py" line="174"/>
         <source>Background tasks</source>
         <translation>背景工作</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="162"/>
+        <location filename="../ui/workbench_inspector.py" line="163"/>
         <source>Results</source>
         <translation>成果</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="163"/>
+        <location filename="../ui/workbench_inspector.py" line="164"/>
         <source>Data</source>
         <translation>資料</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="174"/>
+        <location filename="../ui/workbench_inspector.py" line="175"/>
         <source>Close panel</source>
         <translation>關閉面板</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="350"/>
+        <location filename="../ui/workbench_inspector.py" line="351"/>
         <source>Preview unavailable. Open the original to view it.</source>
         <translation>暫時無法預覽，請開啟原始檔案查看。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="362"/>
+        <location filename="../ui/workbench_inspector.py" line="363"/>
         <source>No data yet. Attach a CSV or Excel file to an analysis.</source>
         <translation>目前沒有資料。請在分析中附加 CSV 或 Excel 檔案。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="378"/>
+        <location filename="../ui/workbench_inspector.py" line="379"/>
         <source>Back to result</source>
         <translation>返回成果</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="382"/>
+        <location filename="../ui/workbench_inspector.py" line="383"/>
         <source>All data</source>
         <translation>所有資料</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="386"/>
-        <location filename="../ui/workbench_inspector.py" line="410"/>
+        <location filename="../ui/workbench_inspector.py" line="387"/>
+        <location filename="../ui/workbench_inspector.py" line="411"/>
         <source>This data is unavailable.</source>
         <translation>暫時無法使用這份資料。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="414"/>
+        <location filename="../ui/workbench_inspector.py" line="415"/>
         <source>Preview of up to 25 rows</source>
         <translation>最多預覽 25 列資料</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="417"/>
+        <location filename="../ui/workbench_inspector.py" line="418"/>
         <source>Use for this analysis</source>
         <translation>用於這次分析</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="423"/>
+        <location filename="../ui/workbench_inspector.py" line="424"/>
         <source>Open source file</source>
         <translation>開啟來源檔案</translation>
     </message>
@@ -4331,22 +4436,22 @@ Text vectors: %2</source>
 <context>
     <name>XenixStartup</name>
     <message>
-        <location filename="../app.py" line="183"/>
+        <location filename="../app.py" line="185"/>
         <source>Local database recovery</source>
         <translation>復原本機資料庫</translation>
     </message>
     <message>
-        <location filename="../app.py" line="185"/>
+        <location filename="../app.py" line="187"/>
         <source>Xenix could not initialize the local database.</source>
         <translation>擇析無法初始化本機資料庫。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="191"/>
+        <location filename="../app.py" line="193"/>
         <source>The database may belong to an unsupported development build or may be damaged. You can back it up and rebuild a fresh database now.</source>
         <translation>這個資料庫可能來自不受支援的開發版本，或是已經損毀。您可以立即備份現有資料庫，再建立新的資料庫。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="198"/>
+        <location filename="../app.py" line="200"/>
         <source>Database: {path}
 
 Reason: {reason}</source>
@@ -4355,38 +4460,38 @@ Reason: {reason}</source>
 原因：{reason}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="204"/>
+        <location filename="../app.py" line="206"/>
         <source>Back up and rebuild</source>
         <translation>備份並重建</translation>
     </message>
     <message>
-        <location filename="../app.py" line="208"/>
+        <location filename="../app.py" line="210"/>
         <source>Open data folder</source>
         <translation>開啟資料存放位置</translation>
     </message>
     <message>
-        <location filename="../app.py" line="212"/>
-        <location filename="../app.py" line="264"/>
+        <location filename="../app.py" line="214"/>
+        <location filename="../app.py" line="266"/>
         <source>Exit</source>
         <translation>結束</translation>
     </message>
     <message>
-        <location filename="../app.py" line="235"/>
+        <location filename="../app.py" line="237"/>
         <source>Xenix test build locked</source>
         <translation>擇析測試版已鎖定</translation>
     </message>
     <message>
-        <location filename="../app.py" line="237"/>
+        <location filename="../app.py" line="239"/>
         <source>This Xenix test build is locked.</source>
         <translation>這個擇析測試版已鎖定。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="243"/>
+        <location filename="../app.py" line="245"/>
         <source>Please purchase a license or download a licensed Xenix build from {url}.</source>
         <translation>請前往 {url} 購買授權或下載已取得授權的擇析版本。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="250"/>
+        <location filename="../app.py" line="252"/>
         <source>Reason: {reason}
 Trial expired at: {expires_at}
 State file: {state_path}</source>
@@ -4395,17 +4500,17 @@ State file: {state_path}</source>
 狀態檔案：{state_path}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="260"/>
+        <location filename="../app.py" line="262"/>
         <source>Buy license</source>
         <translation>購買授權</translation>
     </message>
     <message>
-        <location filename="../app.py" line="564"/>
+        <location filename="../app.py" line="566"/>
         <source>Unable to start Xenix</source>
         <translation>無法啟動擇析</translation>
     </message>
     <message>
-        <location filename="../app.py" line="565"/>
+        <location filename="../app.py" line="567"/>
         <source>Xenix could not finish startup.
 
 {error}</source>

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from ..services.dataset_contracts import DatasetAttachmentInput
 from ..services.project_workspace import ProjectWorkspaceService
 from .analysis_search import AnalysisSearch, SearchEntry
+from .app_menu import AppCommandHandlers, AppCommands
 from .chat_workspace import ChatWorkspace, ConversationServices
 from .chatbot import ThreadDetailView
 from .conversation.execution import SubmissionExecutor
@@ -89,8 +90,6 @@ class MainWindow(QMainWindow):
         self._find_button.setIcon(icon("ph.magnifying-glass"))
         self._find_button.clicked.connect(self._find_analysis)
         identify(self._find_button, "workbench.search")
-        self._find_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
-        self._find_shortcut.activated.connect(self._find_analysis)
 
         self._history_panel = HistoryPanel(
             history_port,
@@ -113,6 +112,13 @@ class MainWindow(QMainWindow):
             parent=self,
         )
 
+        self._commands = AppCommands(self, AppCommandHandlers(
+            settings=self._open_settings,
+            about=self._auxiliary_windows.show_about,
+            check_for_updates=self._auxiliary_windows.check_for_updates,
+            new_analysis=self._chat_workspace.start_analysis,
+            find=self._find_analysis,
+        ))
         self._connect_feature_navigation()
         self.resize(1200, 780)
         self._setup_ui()
@@ -306,11 +312,8 @@ class MainWindow(QMainWindow):
         self._search.entry_selected.connect(self._open_search_entry)
         self._refresh_projects()
         self._chat_workspace.refresh_history()
-        if self._history_panel.threads:
-            self._chat_workspace.start_analysis()
-        else:
-            # A first launch opens Getting Started; signing in can wait until the first message.
-            self._chat_workspace.start_onboarding()
+        # With no conversations yet this draft is Getting Started; signing in can wait until the first message.
+        self._chat_workspace.start_analysis()
         dump_layout_if_enabled(root, reason="main-window-setup")
 
     def _show_projects(self) -> None:
@@ -541,18 +544,19 @@ class MainWindow(QMainWindow):
             self._history_panel.shutdown()
             self._inspector.shutdown()
             self._auxiliary_windows.shutdown()
+            self._commands.shutdown()
             self.closing.emit()
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(self.tr("Xenix"))
-        shortcut = self._find_shortcut.key().toString(QKeySequence.SequenceFormat.NativeText)
+        self._commands.retranslate_ui()
+        shortcut = self._commands.find.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
         self._find_button.setToolTip(f"{self.tr('Find analyses')} ({shortcut})")
         self._find_button.setAccessibleName(self.tr("Find analyses"))
         self._inspect_button.setText(self.tr("Data and results"))
         self._sidebar_handle.setAccessibleName(self.tr("Resize sidebar"))
         self._sidebar_handle.setToolTip(self._sidebar_handle.accessibleName())
         self._settings_button.setText(self.tr("Settings"))
-        self._settings_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Preferences))
         self._knowledge_button.setText(self.tr("Knowledge"))
         self._tasks_button.setText(QCoreApplication.translate("WorkbenchInspector", "Tasks"))
         self._tasks_button.setToolTip(QCoreApplication.translate("WorkbenchInspector", "Background tasks"))
