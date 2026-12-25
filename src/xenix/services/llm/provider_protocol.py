@@ -59,6 +59,8 @@ class ProviderResponse(SQLModel):
     assistant_content_blocks: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls: list[ProviderToolCall] = Field(default_factory=list)
     usage_payload: dict[str, Any] | None = None
+    # The provider stopped at its output limit, so the text ends early.
+    truncated: bool = False
     raw_payload: dict[str, Any] = Field(default_factory=dict)
     output_items: list[ProviderOutputItem] = Field(default_factory=list)
 

@@ -16,23 +16,24 @@ from xenix.services.llm import (
     ToolSuccess,
     openai_codec,
 )
-from xenix.services.llm.compaction import compaction_trigger, is_context_length_error, summary_reserve
+from xenix.services.llm.compaction import is_context_length_error, reserve_tokens, should_compact
 from xenix.services.llm.conversation_models import UserMessageReplacement
 from xenix.services.llm.providers import OpenAICompatibleChatProvider
 from xenix.services.llm.service import FrozenLLMSettingsSource, LLMService, LLMSettings
 from xenix.services.llm.tool_protocol import AgentTool
 
 NOTE = "Earlier messages were summarized to keep this analysis going"
-WINDOW = 4_000  # Reserve 500, so a reported occupancy of 3,500 compacts.
+WINDOW = 4_000  # Reserve 1,000, so an occupancy above 3,000 compacts.
 
 
 class NoInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _reply(text: str, occupancy: int | None = None) -> ProviderResponse:
+def _reply(text: str, occupancy: int | None = None, *, truncated: bool = False) -> ProviderResponse:
     return ProviderResponse(
-        assistant_content_blocks=[{"type": "markdown", "text": text}], usage_payload=_usage(occupancy)
+        assistant_content_blocks=[{"type": "markdown", "text": text}], usage_payload=_usage(occupancy),
+        truncated=truncated,
     )
 
 
@@ -53,11 +54,12 @@ class Model:
         self.turns = list(turns)
         self.summaries: list = []
         self.requests: list = []
+        self.truncated = False
 
     def complete(self, messages, tools):
         if messages[0].content.startswith("You write a working summary"):
             self.summaries.append(messages)
-            return _reply(f"SUMMARY-{len(self.summaries)}")
+            return _reply(f"SUMMARY-{len(self.summaries)}", truncated=self.truncated)
         self.requests.append(messages)
         turn = self.turns.pop(0)
         if isinstance(turn, Exception):
@@ -104,7 +106,7 @@ def test_reported_occupancy_compacts_once_and_reuses_the_stored_summary(storage)
     assert len(model.summaries) == 1
     assert "first question" in model.summaries[0][1].content
     # The summary input fits the window beside the room reserved for the summary.
-    assert sum(len(row.content.encode()) for row in model.summaries[0]) <= 2 * (WINDOW - summary_reserve(WINDOW))
+    assert sum(len(row.content.encode()) for row in model.summaries[0]) <= 2 * (WINDOW - reserve_tokens(WINDOW))
     assert [event.kind for event in events[:-1]] == ["sampling_started", "compacted"]
     sent = model.requests[-1]
     assert [row.role for row in sent] == ["system", "user", "user"]
@@ -175,7 +177,7 @@ def test_editing_the_anchoring_message_drops_the_summary(storage) -> None:
     service.delete_thread(thread_id)
 
 
-@pytest.mark.parametrize("occupancy", [None, 3_499])
+@pytest.mark.parametrize("occupancy", [None, 2_990])
 def test_no_compaction_below_the_trigger_or_without_reported_usage(storage, occupancy) -> None:
     service = _service(storage)
     thread_id = service.create_thread().thread.id
@@ -202,7 +204,7 @@ def _two_turns(storage, llm_service) -> None:
     assert service.get_thread_snapshot(thread_id).compactions[0].summary == "answer"
 
 
-def test_hosted_gateway_uses_the_reported_window_and_output_limit(storage, monkeypatch) -> None:
+def test_hosted_gateway_uses_the_reported_window_and_its_own_output_limit(storage, monkeypatch) -> None:
     requests: list = []
 
     def post_stream(_self, payload):
@@ -210,26 +212,69 @@ def test_hosted_gateway_uses_the_reported_window_and_output_limit(storage, monke
         return _chunks(requests, payload)
 
     monkeypatch.setattr(_ConsumerChat, "_post_stream", post_stream)
-    account = SimpleNamespace(chat=True, chatContextWindow=WINDOW, chatMaxOutputTokens=64)
+    account = SimpleNamespace(chat=True, chatContextWindow=WINDOW)
     session = SimpleNamespace(api_url="http://gateway.invalid", active=SimpleNamespace(token="t", account=account))
     _two_turns(storage, ConsumerLLMService(session))
-    assert [request.get("max_completion_tokens") for request in requests] == [None, 64, None]
+    assert not any("max_completion_tokens" in request for request in requests)
     assert {request["model"] for request in requests} == {"chat"}
     assert "tools" not in requests[1]
 
 
-def test_self_deployed_summary_request_is_limited_to_the_reserve(storage, monkeypatch) -> None:
+def test_self_deployed_summary_uses_the_model_output_limit(storage, monkeypatch) -> None:
     requests: list = []
     monkeypatch.setattr(
         OpenAICompatibleChatProvider, "_post_stream", lambda _self, payload: _chunks(requests, payload)
     )
     _two_turns(storage, _llm())
-    assert [request.get("max_completion_tokens") for request in requests] == [None, 500, None]
+    assert len(requests) == 3
+    assert not any("max_completion_tokens" in request for request in requests)
 
 
-def test_trigger_leaves_room_for_the_summary() -> None:
-    assert (compaction_trigger(128_000), summary_reserve(128_000)) == (115_200, 8_000)
-    assert (compaction_trigger(32_000), summary_reserve(32_000)) == (28_000, 4_000)
+def test_trigger_leaves_a_fixed_reserve_that_shrinks_for_small_windows() -> None:
+    assert [should_compact(size, 128_000) for size in (111_616, 111_617)] == [False, True]
+    assert [should_compact(size, 32_000) for size in (24_000, 24_001)] == [False, True]
+
+
+def test_messages_added_since_the_last_report_count_towards_the_trigger(storage) -> None:
+    service = _service(storage)
+    thread_id = service.create_thread().thread.id
+    model = Model(_reply("old " * 2_000, 2_000), _reply("second"))
+    _turn(service, _say(service, thread_id, "1", "first"), model)
+    _turn(service, _say(service, thread_id, "2", "pasted " * 400), model)
+    assert len(model.summaries) == 1
+
+
+def test_a_truncated_summary_is_discarded_and_the_full_history_is_sent(storage) -> None:
+    service = _service(storage)
+    thread_id = service.create_thread().thread.id
+    model = Model(_reply("old " * 2_000, 3_500), _reply("second"))
+    model.truncated = True
+    _turn(service, _say(service, thread_id, "1", "first question"), model)
+    _events, snapshot = _turn(service, _say(service, thread_id, "2", "second question"), model)
+    assert len(model.summaries) == 1
+    assert not snapshot.compactions
+    assert any(block.text == "first question" for row in model.requests[-1] for block in row.content_blocks)
+
+
+def test_the_next_summary_updates_the_previous_one(storage) -> None:
+    service = _service(storage)
+    thread_id = service.create_thread().thread.id
+    model = Model(_reply("old " * 2_000, 3_500), _reply("new " * 2_000, 3_500), _reply("third"))
+    for key in ("1", "2", "3"):
+        _turn(service, _say(service, thread_id, key, f"question {key}"), model)
+    first, second = (request[1].content for request in model.summaries)
+    assert "<previous-summary>" not in first
+    assert "<previous-summary>\nSUMMARY-1\n</previous-summary>" in second
+
+
+def test_the_output_limit_is_recognized_in_both_response_forms() -> None:
+    whole = {"choices": [{"message": {"content": "cut"}, "finish_reason": "length"}]}
+    chunks = [
+        {"choices": [{"index": 0, "delta": {"content": "cut"}, "finish_reason": None}]},
+        {"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]},
+    ]
+    assert openai_codec.parse_chat_completion(whole).truncated
+    assert list(openai_codec.parse_chat_stream(iter(chunks)))[-1].response.truncated
 
 
 @pytest.mark.parametrize("names", [("prompt_tokens", "completion_tokens"), ("input_tokens", "output_tokens")])

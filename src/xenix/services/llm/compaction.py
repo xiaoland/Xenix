@@ -21,44 +21,79 @@ from .messages import DatasetBlock, SourceAttachmentBlock, blocks_from_payload, 
 from .providers import ProviderMessage
 
 
-_MAX_SUMMARY_TOKENS = 8_000
-_MAX_KEPT_TOKENS = 24_000
+_RESERVE_TOKENS = 16_384
+_KEEP_RECENT_TOKENS = 20_000
 
 # Occupancy comes from the usage providers report. Sizes of individual Messages are reported by nobody, so
-# choosing what to keep and fitting the summary request estimate them. Two bytes per token errs towards
-# overestimating Latin text, CJK and JSON alike, which keeps the summary input inside the window.
+# Messages added since the last report, what to keep and the summary input are estimated. Two bytes per
+# token errs towards overestimating Latin text, CJK and JSON alike.
 _BYTES_PER_TOKEN = 2
 _MAX_TEXT_CHARS = 8_000
 _MAX_ARGUMENTS_CHARS = 1_000
 _MAX_RESULT_CHARS = 2_000
 
 
-def summary_reserve(window: int) -> int:
-    """Room kept free for the summary, and the output limit of the request that writes it."""
-    return min(_MAX_SUMMARY_TOKENS, window // 8)
+def reserve_tokens(window: int) -> int:
+    """Room left free for the next answer, and for the summary when one is written."""
+    return min(_RESERVE_TOKENS, window // 4)
 
 
-def compaction_trigger(window: int) -> int:
-    return min(window * 9 // 10, window - summary_reserve(window))
+def should_compact(occupancy: int, window: int) -> bool:
+    return occupancy > window - reserve_tokens(window)
 
 
-def reported_occupancy(
+def context_occupancy(
     rows: list[ConversationMessageRow], compactions: Sequence[ConversationCompactionRow]
 ) -> int | None:
-    """Input plus output tokens of the latest response. A summary outdates every response before it."""
+    """Tokens the latest response reported, plus an estimate of the Messages added since.
+
+    A summary outdates every response before it. None means nothing has been reported yet.
+    """
     marker = _index_of(rows, compactions[-1].marker_message_id) if compactions else None
     recent = rows if marker is None else rows[marker + 1 :]
-    return next((row.context_tokens for row in reversed(recent) if row.context_tokens), None)
+    latest = next((index for index in range(len(recent) - 1, -1, -1) if recent[index].context_tokens), None)
+    if latest is None:
+        return None
+    added = sum(_tokens(_row_text(row, bounded=False)) for row in recent[latest + 1 :])
+    return (recent[latest].context_tokens or 0) + added
 
 
 SUMMARY_SYSTEM_PROMPT = (
     "You write a working summary of a data analysis conversation so the same assistant can continue it. "
-    "Keep the user's goals and preferences, decisions made and their reasons, data sources with their dataset "
-    "names, IDs and file names, results and links that were produced, key numbers, work completed, "
-    "what remains to be done and open questions. "
-    "Write concise notes in the language the user writes in."
+    "The conversation arrives as text to summarize; reply with the summary alone."
 )
-_SUMMARY_REQUEST = "Summarise the conversation below."
+_SUMMARY_FORMAT = """Use these sections, and write their content in the language the user writes in:
+
+## Goal
+What the user wants to find out or produce, one line per goal.
+
+## Preferences
+Requirements, definitions and constraints the user stated.
+
+## Progress
+### Done
+Completed analyses with their results and links.
+### In progress
+Work under way and where it stands.
+### Blocked
+Problems still in the way.
+
+## Key decisions
+Each decision with its reason.
+
+## Next steps
+What should happen next, in order.
+
+## Critical context
+Datasets with names, IDs, file names and relevant columns; key numbers with units and periods; open questions.
+
+Keep each section concise, write "(none)" for an empty one, and copy names, IDs, links and figures exactly."""
+_SUMMARY_REQUEST = f"Summarize the conversation above.\n\n{_SUMMARY_FORMAT}"
+_UPDATE_REQUEST = (
+    "The conversation above continues from the summary in <previous-summary>. Write the updated summary: carry "
+    "over what still matters, add what is new, move finished work to Done and refresh the next steps.\n\n"
+    + _SUMMARY_FORMAT
+)
 _SUMMARY_HEADER = "Summary of the earlier part of this conversation:"
 
 _USER_KINDS = (ConversationMessageKind.USER, ConversationMessageKind.CLIENT_CONTROL)
@@ -163,7 +198,7 @@ def plan_compaction(
     """Choose what to fold into the next summary, or None when too little would be gained.
 
     `rejected` follows a context-length rejection: the real window is smaller than assumed, so much less
-    is kept and the summary request gets at most half of what it folds.
+    is kept and the summary request carries at most half of the history.
     """
     previous = compactions[-1] if compactions else None
     covered = _index_of(rows, previous.first_kept_message_id) if previous is not None else None
@@ -175,29 +210,34 @@ def plan_compaction(
     suffix = [0] * (len(rows) + 1)
     for index in range(len(rows) - 1, -1, -1):
         suffix[index] = suffix[index + 1] + _tokens(_row_text(rows[index], bounded=False))
-    keep_tokens = min(_MAX_KEPT_TOKENS, window // 4)
+    keep_tokens = min(_KEEP_RECENT_TOKENS, window // 4)
     minimum_tokens = keep_tokens // 4
-    input_tokens = window - summary_reserve(window)
+    transcript_tokens = window - reserve_tokens(window)
     if rejected:
         keep_tokens = min(keep_tokens, suffix[covered]) // 4
         minimum_tokens = 0
-        input_tokens = min(input_tokens, suffix[covered] // 2)
+        transcript_tokens = min(transcript_tokens, suffix[covered] // 2)
     cut = next((index for index in boundaries if suffix[index] <= keep_tokens), boundaries[-1])
     pinned = _pinned_user(rows, cut, len(rows) - 1)
     folded = [row for row in rows[covered:cut] if pinned is None or row.id != pinned.id]
     if not folded or suffix[covered] - suffix[cut] < minimum_tokens:
         return None
     transcript = "\n\n".join(_row_text(row, bounded=True) for row in rows[covered:cut])
-    earlier = f"{_SUMMARY_HEADER}\n{previous.summary}\n\n" if previous is not None else ""
-    fixed = f"{SUMMARY_SYSTEM_PROMPT}{_SUMMARY_REQUEST}\n\n{earlier}"
-    room = input_tokens * _BYTES_PER_TOKEN - len(fixed.encode("utf-8", errors="replace"))
-    transcript = earlier + _clip_middle(transcript, max(0, room))
+    instructions = _SUMMARY_REQUEST
+    if previous is not None:
+        instructions = f"<previous-summary>\n{previous.summary}\n</previous-summary>\n\n{_UPDATE_REQUEST}"
+    opening, closing = "<conversation>\n", f"\n</conversation>\n\n{instructions}"
+    fixed = _tokens(f"{SUMMARY_SYSTEM_PROMPT}{opening}{closing}")
+    transcript_tokens = min(transcript_tokens, window - reserve_tokens(window) - fixed)
+    if transcript_tokens <= 0:
+        return None
+    transcript = _clip_middle(transcript, transcript_tokens * _BYTES_PER_TOKEN)
     return CompactionPlan(
         first_kept_message_id=rows[cut].id,
         marker_message_id=rows[-1].id,
         request=[
             ProviderMessage(role="system", content=SUMMARY_SYSTEM_PROMPT),
-            ProviderMessage(role="user", content=f"{_SUMMARY_REQUEST}\n\n{transcript}"),
+            ProviderMessage(role="user", content=opening + transcript + closing),
         ],
     )
 
@@ -210,9 +250,3 @@ def _clip_middle(value: str, limit: int) -> str:
     limit = max(0, limit - len(gap))
     head, tail = data[: limit // 3], data[len(data) - limit * 2 // 3 :]
     return head.decode("utf-8", errors="ignore") + gap + tail.decode("utf-8", errors="ignore")
-
-
-def bounded_summary(value: str, window: int) -> str:
-    """A provider may ignore the output limit; an oversized summary must not fill the window."""
-    limit = summary_reserve(window) * _BYTES_PER_TOKEN * 2
-    return value.strip().encode("utf-8", errors="replace")[:limit].decode("utf-8", errors="ignore")

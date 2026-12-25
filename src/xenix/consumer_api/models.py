@@ -292,7 +292,6 @@ class MeResponse(BaseModel):
     embeddingProfile: str | None
     transcription: bool | None = None
     chatContextWindow: Annotated[int | None, Field(gt=0, le=9007199254740991)] = None
-    chatMaxOutputTokens: Annotated[int | None, Field(gt=0, le=9007199254740991)] = None
     planPeriods: list[PlanPeriod] | None = None
 
 
