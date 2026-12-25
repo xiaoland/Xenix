@@ -35,10 +35,9 @@ from ...services.paddle_ocr import PaddleOcrDeploymentPort
 from ...services.transcription import VOCABULARY_FILE
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
-from ..design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs, style_text
-from ..dialogs import show_message, style_message_box
+from ..design import COLORS, apply_theme, style_button, style_tabs, style_text, new_combo, separator
+from ..dialogs import show_message
 from ..icons import icon
-from ..picker import Picker
 from ..semantic_identity import identify
 from ._card import Card
 from .contracts import SettingsTab
@@ -115,7 +114,7 @@ class SettingsDialog(QDialog):
         self._titles_hint.setWordWrap(True)
         style_text(self._titles_hint, "caption")
         self._language_label = QLabel()
-        self._language_selector = Picker()
+        self._language_selector = new_combo()
         self._about_button = QPushButton()
         self._save_button = QPushButton()
         style_button(self._about_button, "quiet")
@@ -191,16 +190,12 @@ class SettingsDialog(QDialog):
             # The enterprise edition chooses a title model on the Conversation page instead.
             preferences.addWidget(self._automatic_titles)
             preferences.addWidget(self._titles_hint)
-        divider = QFrame()
-        divider.setFixedHeight(1)
-        divider.setStyleSheet(f"background: {COLORS.line}")
-        preferences.addWidget(divider)
+        preferences.addWidget(separator())
         preferences.addWidget(self._shortcut_settings)
 
         def add_tab(key: SettingsTab, glyph: str, *widgets: QWidget) -> None:
             # Only the page scrolls. Navigation and actions stay accessible.
             page = QScrollArea()
-            style_scrollbar(page.verticalScrollBar(), transient=True)
             page.setFrameShape(QFrame.Shape.NoFrame)
             page.setWidgetResizable(True)
             body = QWidget()
@@ -563,7 +558,6 @@ class SettingsDialog(QDialog):
         )
         cancel = message.addButton(QMessageBox.StandardButton.Cancel)
         message.setDefaultButton(rebuild)
-        style_message_box(message)
         message.exec()
         selected = message.clickedButton()
         if selected is rebuild:

@@ -19,10 +19,9 @@ from ..consumer_api import inputs, models
 from ..consumer_api import operations as api
 from ..consumer_credentials import Credential
 from ..resources import package_resource_path
-from .design import style_button, style_checkbox, style_input, style_text
+from .design import style_button, style_input, style_text, new_combo
 from .icons import icon, wechat_icon
 from .motion import reveal
-from .picker import Picker
 from .semantic_identity import identify
 
 
@@ -114,7 +113,7 @@ class ConsumerAuth(QWidget):
             style_text(label, "caption")
             layout.addWidget(label)
 
-        self.method = identify(Picker(), "account.method")
+        self.method = identify(new_combo(), "account.method")
         layout.addWidget(self.method)
         self.address = identify(QLineEdit(), "account.address")
         self.invite = identify(QLineEdit(), "account.invite")
@@ -136,7 +135,6 @@ class ConsumerAuth(QWidget):
         layout.addLayout(code_row)
         self.remember = identify(QCheckBox(), "account.remember")
         self.remember.setChecked(session.credentials is not None)
-        style_checkbox(self.remember)
         layout.addWidget(self.remember)
 
         self.send = identify(QPushButton(), "account.challenge")

@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..design import COLORS, GEOMETRY, apply_theme, style_button, style_list, style_menu, style_text
+from ..design import COLORS, GEOMETRY, apply_theme, style_button, style_list, style_text
 from ..dialogs import confirm_action, prompt_text, show_message
 from ..icons import EDIT_OUTLINE_ICON, icon, plus_icon
 from ..semantic_identity import identify, identify_repeated_item
@@ -269,7 +269,7 @@ class HistoryPanel(QFrame):
         self._list = _HistoryList(self)
         self._list.setObjectName("historyList")
         self._list.thread_dropped.connect(self._drop_thread)
-        style_list(self._list, transient_scrollbar=True, focus_item=True)
+        style_list(self._list, focus_item=True)
         self._list.itemClicked.connect(self._on_item_clicked)
         self._list.itemActivated.connect(self._on_item_activated)
         self._list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -339,6 +339,7 @@ class HistoryPanel(QFrame):
                 text-align: left;
             }}
             QPushButton:hover, QPushButton:checked {{ color: {COLORS.ink}; }}
+            QPushButton:focus {{ border-color: {COLORS.focus}; }}
         """)
 
     @property
@@ -539,7 +540,6 @@ class HistoryPanel(QFrame):
 
     def _open_project_menu(self, project_id: int, position: QPoint) -> None:
         menu = QMenu(self)
-        style_menu(menu)
         action = menu.addAction(self.tr("Open project"))
         if menu.exec(position) is action:
             self.project_requested.emit(project_id)
@@ -604,7 +604,6 @@ class HistoryPanel(QFrame):
 
     def _thread_menu(self, thread_id: int) -> tuple[QMenu, dict[QAction, Callable[[], None]]]:
         menu = QMenu(self)
-        style_menu(menu, submenu_space=True)
         handlers: dict[QAction, Callable[[], None]] = {}
         pinned = self._threads[thread_id].pinned
         pin = menu.addAction(self.tr("Unpin") if pinned else self.tr("Pin"))
@@ -619,7 +618,6 @@ class HistoryPanel(QFrame):
         running = self._is_thread_running(thread_id)
         # Always offered: with no project yet, the submenu still creates one for this conversation.
         move = menu.addMenu(self.tr("Move to project"))
-        style_menu(move)
         move.menuAction().setEnabled(not running)
         for project_id, name in other_projects:
             action = move.addAction(icon("ph.folder-simple"), name.replace("&", "&&"))

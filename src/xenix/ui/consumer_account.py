@@ -26,7 +26,7 @@ from .consumer_account_ledger import render_entries, render_usage, render_wallet
 from .consumer_account_security import render_devices, render_methods, render_security
 from .consumer_account_shop import order_status, quote_terms, render_orders, render_payment_code, render_store
 from .consumer_auth import ConsumerAuth, ReauthScope, account_error
-from .design import COLORS, apply_theme, style_scrollbar, style_text
+from .design import COLORS, apply_theme, style_text
 from .dialogs import confirm_action
 from .icons import icon, wechat_icon
 from .motion import reveal
@@ -152,7 +152,6 @@ class ConsumerAccountDialog(QDialog):
         self.view = QScrollArea()
         self.view.setWidgetResizable(True)
         self.view.setFrameShape(QFrame.Shape.NoFrame)
-        style_scrollbar(self.view.verticalScrollBar(), transient=True)
         body.addWidget(self.view, 1)
         self.message = identify(_label("", "caption"), "account.status")
         self.refresh = identify(_button("", self._reload, "quiet"), "account.refresh")

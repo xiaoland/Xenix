@@ -7,17 +7,15 @@ from typing import Literal
 
 from PySide6.QtWidgets import (
     QDialog,
-    QDialogButtonBox,
     QInputDialog,
     QLineEdit,
     QMessageBox,
     QProgressBar,
     QProgressDialog,
-    QPushButton,
     QWidget,
 )
 
-from .design import ButtonRole, apply_theme, style_button, style_input, style_progress_bar
+from .design import style_progress_bar
 
 MessageTone = Literal["info", "warning", "error"]
 
@@ -26,20 +24,6 @@ _MESSAGE_ICONS = {
     "warning": QMessageBox.Icon.Warning,
     "error": QMessageBox.Icon.Critical,
 }
-
-
-def style_message_box(box: QMessageBox, *, destructive: bool = False) -> None:
-    apply_theme(box)
-    for button in box.buttons():
-        if not isinstance(button, QPushButton):
-            continue
-        role = box.buttonRole(button)
-        variant: ButtonRole = "secondary"
-        if role == QMessageBox.ButtonRole.DestructiveRole:
-            variant = "destructive"
-        elif role in (QMessageBox.ButtonRole.AcceptRole, QMessageBox.ButtonRole.YesRole):
-            variant = "destructive" if destructive else "primary"
-        style_button(button, variant)
 
 
 def _native_text(box: QMessageBox, title: str, text: str) -> None:
@@ -56,7 +40,6 @@ def show_message(
     _native_text(box, title, text)
     if details is not None:
         box.setDetailedText(details)
-    style_message_box(box)
     box.exec()
 
 
@@ -76,7 +59,6 @@ def confirmation_dialog(
     box = QMessageBox(QMessageBox.Icon.Question, title, text, yes | dismissal, parent)
     _native_text(box, title, text)
     box.setDefaultButton(dismissal if destructive else yes)
-    style_message_box(box, destructive=destructive)
     return box
 
 
@@ -84,26 +66,15 @@ def prompt_text(
     parent: QWidget, title: str, label: str, echo: QLineEdit.EchoMode = QLineEdit.EchoMode.Normal, *, text: str = "",
 ) -> tuple[str, bool]:
     dialog = QInputDialog(parent)
-    apply_theme(dialog)
     dialog.setWindowTitle(title)
     dialog.setLabelText(label)
     dialog.setInputMode(QInputDialog.InputMode.TextInput)
     dialog.setTextEchoMode(echo)
     dialog.setTextValue(text)
-    # QInputDialog builds its editor layout and standard buttons on first sizing.
-    dialog.sizeHint()
-    editor = dialog.findChild(QLineEdit)
-    style_input(editor)
-    buttons = dialog.findChild(QDialogButtonBox)
-    style_button(buttons.button(QDialogButtonBox.StandardButton.Ok), "primary")
-    style_button(buttons.button(QDialogButtonBox.StandardButton.Cancel))
-    editor.setFocus()
-    editor.selectAll()
     if dialog.exec() == QDialog.DialogCode.Accepted:
         return dialog.textValue(), True
     return "", False
 
 
 def style_progress_dialog(dialog: QProgressDialog) -> None:
-    apply_theme(dialog)
     style_progress_bar(dialog.findChild(QProgressBar))

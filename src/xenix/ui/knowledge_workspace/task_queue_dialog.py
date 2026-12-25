@@ -55,7 +55,7 @@ class KnowledgeTaskQueueDialog(QDialog):
         self._active = False
         self._state: Literal["loading", "ready", "empty", "error"] = "loading"
         self._table = QTableWidget(0, 4, self)
-        style_table(self._table, transient_scrollbar=True)
+        style_table(self._table)
         self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SingleSelection)

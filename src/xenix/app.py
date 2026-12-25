@@ -78,7 +78,7 @@ def __getattr__(name: str) -> object:
 
 
 def create_application() -> QApplication:
-    from .ui.design import configure_application_font
+    from .ui.design import configure_application_theme
 
     app = cast(QApplication | None, QApplication.instance())
     if app is None:
@@ -86,7 +86,7 @@ def create_application() -> QApplication:
 
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ORGANIZATION)
-    configure_application_font(app)
+    configure_application_theme(app)
 
     # Let macOS keep the bundle icon in the Dock throughout startup.
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
@@ -178,7 +178,6 @@ def _prompt_storage_recovery(
     db_path: Path,
     exc: BaseException,
 ) -> StorageRecoveryAction:
-    from .ui.dialogs import style_message_box
 
     message_box = QMessageBox()
     message_box.setIcon(QMessageBox.Icon.Critical)
@@ -215,7 +214,6 @@ def _prompt_storage_recovery(
         QMessageBox.ButtonRole.RejectRole,
     )
     message_box.setDefaultButton(rebuild_button)
-    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -229,7 +227,6 @@ def _prompt_storage_recovery(
 
 
 def _prompt_trial_lock(check: TrialLockCheck) -> None:
-    from .ui.dialogs import style_message_box
 
     purchase_url = trial_purchase_url()
     message_box = QMessageBox()
@@ -267,7 +264,6 @@ def _prompt_trial_lock(check: TrialLockCheck) -> None:
         QMessageBox.ButtonRole.RejectRole,
     )
     message_box.setDefaultButton(buy_button)
-    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()

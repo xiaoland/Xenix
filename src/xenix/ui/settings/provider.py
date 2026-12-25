@@ -19,8 +19,7 @@ from PySide6.QtWidgets import (
 
 from ...services.ai_providers import AIProtocol, AIProviderConfig
 from ..dialogs import show_message
-from ..picker import Picker
-from ..design import style_button, style_checkbox, style_form, style_input, style_text
+from ..design import style_button, style_form, style_input, style_text, new_combo
 from ..semantic_identity import identify
 from ._card import Card
 
@@ -48,12 +47,12 @@ class ProviderSettingsEditor(QWidget):
         self._transcription_models_label = QLabel()
         self._provider_timeout_label = QLabel()
         self._provider_streaming_label = QLabel()
-        self._provider_selector = Picker()
+        self._provider_selector = new_combo()
         self._add_provider_button = QPushButton()
         self._remove_provider_button = QPushButton()
         self._provider_key_input = QLineEdit()
         self._provider_name_input = QLineEdit()
-        self._provider_dialect_selector = Picker()
+        self._provider_dialect_selector = new_combo()
         self._provider_base_url_input = QLineEdit()
         self._provider_api_key_input = QLineEdit()
         self._provider_api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
@@ -70,7 +69,6 @@ class ProviderSettingsEditor(QWidget):
         style_text(self._llm_title_label, "heading")
         style_button(self._add_provider_button)
         style_button(self._remove_provider_button, "destructive")
-        style_checkbox(self._provider_streaming_checkbox)
         for field in (
             self._provider_key_input,
             self._provider_name_input,

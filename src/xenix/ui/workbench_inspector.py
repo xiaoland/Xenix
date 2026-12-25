@@ -20,8 +20,8 @@ from ..services.audit_contracts import AuditReference, CatalogScope, ProjectScop
 from ..services.audit_service import AuditQueryService
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
-from .motion import KeyboardFocusProperty, PageStack, TabIndicator
-from .design import COLORS, GEOMETRY, apply_theme, style_button, style_scrollbar, style_table, style_text
+from .motion import PageStack
+from .design import COLORS, GEOMETRY, apply_theme, style_button, style_table, style_text
 from .icons import icon
 from .job_center import JobCenterView
 from .results_view import ResultsView
@@ -95,17 +95,7 @@ class WorkbenchInspector(QWidget):
         self._tabs.setUsesScrollButtons(False)
         self._tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self._tabs.setExpanding(False)
-        self._tabs.setStyleSheet(f"""
-            QTabBar::tab {{ color: {COLORS.ink}; padding: 6px 4px; border: 2px solid transparent;
-                border-radius: {GEOMETRY.control_radius}px; }}
-            QTabBar::tab:selected {{ font-weight: 600; }}
-            QTabBar::tab:hover {{ background: {COLORS.button_neutral_hover}; }}
-            QTabBar[keyboardFocus="true"]::tab:focus {{ border-color: {COLORS.focus}; }}
-        """)
-        # Mouse clicks select a tab without leaving a focus frame; Tab still reaches it.
-        self._tabs.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        KeyboardFocusProperty(self._tabs)
-        TabIndicator(self._tabs, COLORS.action)
+        self._tabs.setDocumentMode(True)
         identify(self._tabs, "workbench.inspector.tabs")
         self._close = QToolButton(self)
         self._close.setIcon(icon("ph.x"))
@@ -132,7 +122,6 @@ class WorkbenchInspector(QWidget):
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setWidgetResizable(True)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        style_scrollbar(self._scroll.verticalScrollBar(), transient=True)
         apply_theme(self._scroll.viewport(), background=COLORS.subtle)
         self._results_view = ResultsView(service=audit, preview=self._result_preview, parent=self)
         self._results_view.task_requested.connect(self.task_requested)
@@ -446,7 +435,7 @@ class WorkbenchInspector(QWidget):
         table.verticalHeader().setDefaultSectionSize(26)
         table.horizontalHeader().setMinimumSectionSize(56)
         table.setShowGrid(False)
-        style_table(table, transient_scrollbar=True)
+        style_table(table)
         for row, values in enumerate(frame.iter_rows()):
             for col, value in enumerate(values):
                 item = QTableWidgetItem("" if value is None else str(value))

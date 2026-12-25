@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 
-from PySide6.QtCore import QEasingCurve, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QHideEvent
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -17,9 +16,8 @@ from PySide6.QtWidgets import (
 
 from ....services.agent import ChatbotEvent
 from ...design import COLORS, rich_text_style_sheet, style_button, style_text
-from ...icons import chevron_icon, tool_icon
+from ...icons import tool_icon
 from ...markdown_renderer import render_chat_markdown
-from ... import motion
 from ...semantic_identity import identify_repeated_item
 from ..presentation import (
     ArtifactResolver,
@@ -37,47 +35,16 @@ from .text import AutoHeightTextBrowser
 
 
 class _DisclosureButton(QToolButton):
-    """Rotate the indicator without delaying the expanded content."""
-
     def __init__(self, object_name: str) -> None:
         super().__init__()
         self.setObjectName(object_name)
         self.setFixedSize(28, 24)
         self.setAutoRaise(True)
-        self.setIconSize(QSize(16, 16))
-        self.setIcon(chevron_icon(expanded=False))
+        self.setArrowType(Qt.ArrowType.RightArrow)
         style_button(self, "quiet", compact=True)
-        self._expanded = False
-        self._angle = 0.0
-        self._turn = QVariantAnimation(self)
-        self._turn.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._turn.valueChanged.connect(self._set_angle)
 
-    def set_expanded(self, expanded: bool, *, animate: bool = False) -> None:
-        if expanded == self._expanded:
-            return
-        self._expanded = expanded
-        self._turn.stop()
-        target = 90.0 if expanded else 0.0
-        ms = motion.duration(self, 120) if animate else 0
-        if ms:
-            self._turn.setDuration(ms)
-            self._turn.setStartValue(self._angle)
-            self._turn.setEndValue(target)
-            self._turn.start()
-        else:
-            self._set_angle(target)
-
-    def _set_angle(self, angle: float) -> None:
-        self._angle = angle
-        # QtAwesome caches icons by options, so limit the shared cache to whole steps.
-        rotation = round(angle / 5) * 5
-        self.setIcon(chevron_icon(expanded=rotation == 90, rotation=rotation % 90))
-
-    def hideEvent(self, event: QHideEvent) -> None:
-        self._turn.stop()
-        self._set_angle(90.0 if self._expanded else 0.0)
-        super().hideEvent(event)
+    def set_expanded(self, expanded: bool) -> None:
+        self.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
 
 
 class ToolCallItem(QFrame):
@@ -176,7 +143,7 @@ class ToolCallItem(QFrame):
         if not self._event.detail_blocks:
             return
         self._expanded = not self._expanded
-        self._chevron_button.set_expanded(self._expanded, animate=True)
+        self._chevron_button.set_expanded(self._expanded)
         self.set_event(self._event)
 
     def _handle_link_activated(self, url) -> None:
@@ -290,7 +257,7 @@ class ConnectionRetryItem(QFrame):
         if not self._event.detail_blocks:
             return
         self._expanded = not self._expanded
-        self._chevron_button.set_expanded(self._expanded, animate=True)
+        self._chevron_button.set_expanded(self._expanded)
         self.set_event(self._event)
 
     def _connection_detail_markdown(self, detail_blocks: list[ChatbotBlock]) -> str:

@@ -14,8 +14,9 @@ from ..consumer_api import models
 from .consumer_auth import ReauthScope, account_error, identity_icon, identity_label
 from .semantic_identity import identify
 
+from .design import separator
 from .consumer_account_widgets import (
-    DEVICES, METHODS, _button, _details, _label, _row, _separator, _time,
+    DEVICES, METHODS, _button, _details, _label, _row, _time,
 )
 
 
@@ -27,7 +28,7 @@ def render_security(
     layout.addWidget(identify(methods, "account.methods"))
     layout.addWidget(identify(devices, "account.devices"))
     layout.addStretch(2)
-    layout.addWidget(_separator())
+    layout.addWidget(separator())
     signout = _button(QCoreApplication.translate("ConsumerAccountDialog", "Sign out"), sign_out, "destructive")
     layout.addWidget(identify(signout, "account.sign-out"))
 

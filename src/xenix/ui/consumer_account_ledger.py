@@ -14,10 +14,11 @@ from ..consumer_api import models
 from .icons import icon
 from .semantic_identity import identify
 
+from .design import separator
 from .consumer_account_widgets import (
     detailed,
     listing,
-    CENTER, ORDERS, STORE, USAGE, _button, _center, _details, _label, _row, _separator, _time,
+    CENTER, ORDERS, STORE, USAGE, _button, _center, _details, _label, _row, _time,
 )
 
 
@@ -41,7 +42,7 @@ def render_wallet(
     shop.setMinimumWidth(146)
     layout.addWidget(identify(shop, "account.store"), 0, CENTER)
     layout.addStretch()
-    layout.addWidget(_separator())
+    layout.addWidget(separator())
     links = QHBoxLayout()
     for page, label, glyph, role in (
         (USAGE, QCoreApplication.translate("ConsumerAccountDialog", "Usage"), "ph.chart-bar", "account.usage"),

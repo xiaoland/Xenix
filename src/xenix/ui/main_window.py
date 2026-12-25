@@ -30,7 +30,6 @@ from .conversation_voice import VoiceServices
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_text
 from .history import HistoryPanel, HistoryPort
 from .icons import icon
-from .inspector_slide import InspectorSlide
 from .layout_debug import dump_layout_if_enabled
 from .motion import PageStack
 from .project_workspace import ProjectWorkspacePage
@@ -102,6 +101,7 @@ class MainWindow(QMainWindow):
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = windows.inspector(self)
         self._inspector.hide()
+        self._inspector_width = 333
         self._chat_workspace = ChatWorkspace(
             services=conversation,
             history_panel=self._history_panel,
@@ -234,6 +234,7 @@ class MainWindow(QMainWindow):
                 text-align: left;
             }}
             QPushButton:hover {{ color: {COLORS.ink}; }}
+            QPushButton:focus {{ color: {COLORS.ink}; text-decoration: underline; }}
         """)
         identify(self._project_context, "workbench.conversation.project")
         self._project_context.clicked.connect(self._back_to_project)
@@ -266,17 +267,11 @@ class MainWindow(QMainWindow):
         content_splitter.setObjectName("workbenchSidebarSplitter")
         content_splitter.setChildrenCollapsible(False)
         content_splitter.setHandleWidth(5)
-        content_splitter.setStyleSheet(f"""
-            QSplitter#workbenchSidebarSplitter::handle {{ background: {COLORS.sidebar}; }}
-            QSplitter#workbenchSidebarSplitter::handle:hover,
-            QSplitter#workbenchSidebarSplitter::handle:pressed {{ background: {COLORS.control_border}; }}
-        """)
         self._install_sidebar_actions()
         content_splitter.addWidget(self._history_panel)
         self._splitter = QSplitter(Qt.Orientation.Horizontal, content_splitter)
         self._splitter.setChildrenCollapsible(False)
         self._splitter.setHandleWidth(3)
-        self._splitter.setStyleSheet(f"QSplitter::handle {{ background: {COLORS.subtle}; }}")
         self._workbench = PageStack(self._splitter)
         self._conversation_page = QWidget(self._workbench)
         work_area = QHBoxLayout(self._conversation_page)
@@ -296,7 +291,7 @@ class MainWindow(QMainWindow):
         if self._chat_workspace.voice:
             self._workbench.currentChanged.connect(self._chat_workspace.voice.leave)
         self._splitter.addWidget(self._workbench)
-        self._inspector_slide = InspectorSlide(self._splitter, self._inspector)
+        self._splitter.addWidget(self._inspector)
         self._splitter.setStretchFactor(0, 1)
         self._splitter.setStretchFactor(1, 0)
         content_splitter.addWidget(self._splitter)
@@ -398,9 +393,21 @@ class MainWindow(QMainWindow):
         self._project_page.set_inspector_open(workspace and not is_conversation and self._overview_project is not None)
         self._tasks_button.setChecked(opened and self._inspector.mode == "background")
 
+    def _show_inspector(self, opened: bool) -> None:
+        if opened != self._inspector.isHidden():
+            return
+        if not opened:
+            if self._inspector.isVisible():
+                self._inspector_width = self._inspector.width()
+            self._inspector.hide()
+            return
+        self._inspector.show()
+        total = self._splitter.width() - self._splitter.handleWidth()
+        self._splitter.setSizes([max(1, total - self._inspector_width), self._inspector_width])
+
     def _open_inspector(self) -> None:
         if self._inspector.isHidden():
-            self._inspector_slide.set_open(True)
+            self._show_inspector(True)
             self._inspector.refresh(force=True)
         self._sync_inspector_buttons()
 
@@ -424,7 +431,7 @@ class MainWindow(QMainWindow):
     def _close_inspector(self, *, restore_focus: bool = True) -> None:
         mode = self._inspector.mode
         was_open = not self._inspector.isHidden()
-        self._inspector_slide.set_open(False)
+        self._show_inspector(False)
         self._sync_inspector_buttons()
         if restore_focus and was_open:
             if mode == "background":

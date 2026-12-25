@@ -12,8 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...services.answer_ui import InteractiveAnswer
-from ..design import COLORS, GEOMETRY, style_button, style_input, style_panel, style_slider, style_text
-from ..picker import Picker
+from ..design import COLORS, GEOMETRY, style_button, style_input, style_panel, style_text, new_combo
 from ..semantic_identity import identify
 from .answer_runtime import (
     AnswerWorker, Bar, Broken, Button, Choice, Delta, Disclosure, Document, Draft, Group, Markdown, Metric, Node,
@@ -360,13 +359,12 @@ class _AnswerBody(QFrame):
         label = plain(node.label)
         stack.addWidget(label)
         if isinstance(node, Select):
-            control = identify(Picker(), "chat.answer.select")
+            control = identify(new_combo(), "chat.answer.select")
             control.addItems(node.options)
             control.setCurrentText(node.value)
             control.textActivated.connect(lambda value: self.activated.emit(node.action, value))
         else:
             control = identify(QSlider(Qt.Orientation.Horizontal), "chat.answer.slider")
-            style_slider(control)
             control.setRange(0, (node.max - node.min) // node.step)
             control.setValue((node.value - node.min) // node.step)
 

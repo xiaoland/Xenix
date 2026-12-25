@@ -68,7 +68,7 @@ class ProjectWorkspacePage(QWidget):
         self._conversation_list = QListWidget()
         self._dataset_list = QListWidget()
         for listing in (self._project_list, self._conversation_list, self._dataset_list):
-            style_list(listing, transient_scrollbar=True)
+            style_list(listing)
             listing.setUniformItemSizes(True)
             listing.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for signal in (self._project_list.itemClicked, self._project_list.itemActivated):

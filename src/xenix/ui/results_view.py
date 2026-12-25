@@ -26,7 +26,6 @@ from ..services.audit_contracts import (
 from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
-from .picker import Picker
 from .design import (
     COLORS,
     GEOMETRY,
@@ -36,6 +35,7 @@ from .design import (
     style_input,
     style_table,
     style_text,
+    new_combo,
 )
 from .icons import icon
 from .result_detail_page import ResultDetailPage
@@ -109,8 +109,8 @@ class ResultsView(QWidget):
         self._list.hide()
 
     def _build_catalog(self) -> None:
-        self._category = Picker(self)
-        self._membership = identify(Picker(self), "results.membership")
+        self._category = new_combo(self)
+        self._membership = identify(new_combo(self), "results.membership")
         self._search = QLineEdit(self)
         style_input(self._search)
         self._search.setClearButtonEnabled(True)
@@ -123,7 +123,7 @@ class ResultsView(QWidget):
         self._membership.currentIndexChanged.connect(self._filter_changed)
         self._search.textChanged.connect(self._filter_changed)
         self._list = identify(QTableWidget(0, 1, self), "results.list")
-        style_table(self._list, transient_scrollbar=True)
+        style_table(self._list)
         self._rows = CatalogRows(self._list, self._catalog_state)
         self._list.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._list.setSelectionBehavior(QAbstractItemView.SelectRows)

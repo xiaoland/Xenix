@@ -7,7 +7,7 @@ os.environ["QT_QPA_PLATFORM"] = "windows"
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QTextLayout
-from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QStyle, QTextBrowser, QToolButton, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QTextBrowser, QToolButton, QVBoxLayout
 from pytestqt.qtbot import QtBot
 
 from tests.ui.pytest_plugin import UiArtifactRegistry
@@ -77,9 +77,7 @@ def test_native_chat_window_expose_focus_dialog_and_user_bubble(
     qtbot.mouseClick(disclosure, Qt.MouseButton.LeftButton)
     assert not result.isVisible()
 
-    # A native style with animations disabled still paints the indicator in the whole window.
-    disclosure.setStyleSheet(disclosure.styleSheet() + "\nQToolButton { widget-animation-duration: 0; }")
-    assert disclosure.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, disclosure) == 0
+    # The native indicator paints in the whole window.
     qtbot.mouseClick(disclosure, Qt.MouseButton.LeftButton)
     assert result.isVisible()
     icon_region = QRect(disclosure.mapTo(view, disclosure.rect().topLeft()), disclosure.size())
