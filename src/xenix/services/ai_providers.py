@@ -22,6 +22,9 @@ class AIModelKind(StrEnum):
     TRANSCRIPTION = "transcription"
 
 
+DEFAULT_CONTEXT_WINDOW = 128_000  # For a chat model whose window is not known.
+
+
 class AIProviderConfig(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
@@ -33,6 +36,8 @@ class AIProviderConfig(BaseModel):
     models: list[str] = Field(default_factory=lambda: [DEFAULT_MODEL_KEY])
     embedding_models: list[str] = Field(default_factory=list)
     transcription_models: list[str] = Field(default_factory=list)
+    # Context window in tokens per chat model; a model without an entry uses the default.
+    context_windows: dict[str, int] = Field(default_factory=dict)
     timeout_seconds: int = Field(default=120, ge=1, le=3600)
     streaming_enabled: bool = True
     dialect_config: dict[str, Any] = Field(default_factory=dict)
@@ -61,6 +66,9 @@ class AIProviderConfig(BaseModel):
     def _require_models(self) -> AIProviderConfig:
         if not self.models and not self.embedding_models and not self.transcription_models:
             raise ValueError("Provider must define at least one model.")
+        self.context_windows = {
+            model: window for model, window in self.context_windows.items() if model in self.models and window > 0
+        }
         return self
 
 

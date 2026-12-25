@@ -216,6 +216,10 @@ class SamplingExchanges:
             self._runtime.record_usage(observation)
         self.require_active(pending_message_id)
         pending = self._stage_provider_output(pending_message_id, response.output_items)
+        usage = observation.usage if observation is not None else None
+        if usage is not None and usage.input_tokens:
+            with self._runtime.pending_lock:
+                self._current_exchange(pending_message_id).context_tokens = usage.input_tokens + usage.output_tokens
         return pending
 
     def _stage_provider_output(
@@ -286,6 +290,8 @@ class SamplingExchanges:
                         sequence = exchange.sequence_index
                         inserted = build_final_message_rows(exchange, sequence)
                         for row in inserted:
+                            if row.kind in (ConversationMessageKind.ASSISTANT, ConversationMessageKind.TOOL_CALL):
+                                row.context_tokens = exchange.context_tokens
                             session.add(row)
                         thread = self._runtime.repository.get_thread(session, exchange.thread_id)
                         if thread is None:

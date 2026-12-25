@@ -92,7 +92,7 @@ export async function consumerFixture(t) {
     EMAIL_PROVIDER: 'double', SMS_PROVIDER: 'double', WECHAT_LOGIN_PROVIDER: 'double',
     WECHAT_PAY_PROVIDER: 'double', ADMIN_TOKEN: 'test-admin-' + randomUUID(), ADMIN_ACTOR: 'test-operator',
     MODEL_API_URL: 'http://' + host + ':' + upstreamPort + '/v1', MODEL_API_KEY: 'private-upstream-test-secret',
-    CHAT_MODEL: 'private-upstream-chat', EMBEDDING_MODEL: 'private-upstream-embedding',
+    CHAT_MODEL: 'private-upstream-chat', CHAT_CONTEXT_WINDOW: '128000', EMBEDDING_MODEL: 'private-upstream-embedding',
     EMBEDDING_DIMENSIONS: '2', EMBEDDING_PROFILE: 'fixture-vectors-v1',
     AI_MAX_OUTPUT_TOKENS: '64', AI_TIMEOUT_MS: '1500', AI_DISCONNECT_GRACE_MS: '500',
     STRIPE_SECRET_KEY: 'sk_test_fixture', STRIPE_WEBHOOK_SECRET: localSecret,

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 from xenix.consumer_gateway import ConsumerLLMService, _chat_request, _ConsumerChat
 from xenix.exceptions import ValidationError
 from xenix.services.agent.chat_projection import ChatProjection
+from xenix.services.ai_providers import AIProviderConfig
 from xenix.services.llm import (
     AgentToolRegistry,
     AppendUserMessageInput,
@@ -13,21 +14,36 @@ from xenix.services.llm import (
     ProviderResponse,
     ProviderToolCall,
     ToolSuccess,
+    openai_codec,
 )
-from xenix.services.llm.compaction import CompactionPolicy, is_context_length_error
+from xenix.services.llm.compaction import compaction_trigger, is_context_length_error, summary_reserve
 from xenix.services.llm.conversation_models import UserMessageReplacement
+from xenix.services.llm.providers import OpenAICompatibleChatProvider
+from xenix.services.llm.service import FrozenLLMSettingsSource, LLMService, LLMSettings
 from xenix.services.llm.tool_protocol import AgentTool
 
 NOTE = "Earlier messages were summarized to keep this analysis going"
-SMALL = CompactionPolicy(threshold_tokens=1_500, keep_recent_tokens=600)
+WINDOW = 4_000  # Reserve 500, so a reported occupancy of 3,500 compacts.
 
 
 class NoInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _reply(text: str) -> ProviderResponse:
-    return ProviderResponse(assistant_content_blocks=[{"type": "markdown", "text": text}])
+def _reply(text: str, occupancy: int | None = None) -> ProviderResponse:
+    return ProviderResponse(
+        assistant_content_blocks=[{"type": "markdown", "text": text}], usage_payload=_usage(occupancy)
+    )
+
+
+def _usage(occupancy: int | None):
+    return None if occupancy is None else {"input_tokens": occupancy - 100, "output_tokens": 100}
+
+
+def _llm(window: int | None = WINDOW) -> LLMService:
+    windows = {"m": window} if window else {}
+    provider = AIProviderConfig(key="p", api_key="key", models=["m"], context_windows=windows)
+    return LLMService(FrozenLLMSettingsSource(LLMSettings(providers=[provider], default_fq_model_key="p/m")))
 
 
 class Model:
@@ -49,14 +65,14 @@ class Model:
         return turn
 
 
-def _service(storage, policy=SMALL):
+def _service(storage, window: int | None = WINDOW):
     registry = AgentToolRegistry()
     registry.register(AgentTool(
         name="test.read", provider_name="test_read", description="Read", input_model=NoInput,
         implementation=lambda _input, _context: ToolSuccess(value="row " * 500),
     ))
     return LLMConversationService(
-        session_factory=storage.session_factory, tool_registry=registry, compaction_policy=policy,
+        session_factory=storage.session_factory, tool_registry=registry, llm_service=_llm(window),
     )
 
 
@@ -77,16 +93,18 @@ def _turn(service, snapshot, provider):
     return events, service.settle_sampling(events[-1].pending_message_id)
 
 
-def test_threshold_compacts_once_and_reuses_the_stored_summary(storage) -> None:
+def test_reported_occupancy_compacts_once_and_reuses_the_stored_summary(storage) -> None:
     service = _service(storage)
     thread_id = service.create_thread().thread.id
-    model = Model(_reply("old " * 2_000), _reply("second"), _reply("third"))
+    model = Model(_reply("old " * 2_000, 3_500), _reply("second"), _reply("third"))
     _events, snapshot = _turn(service, _say(service, thread_id, "1", "first question"), model)
     assert not model.summaries
 
     events, snapshot = _turn(service, _say(service, thread_id, "2", "second question"), model)
     assert len(model.summaries) == 1
     assert "first question" in model.summaries[0][1].content
+    # The summary input fits the window beside the room reserved for the summary.
+    assert sum(len(row.content.encode()) for row in model.summaries[0]) <= 2 * (WINDOW - summary_reserve(WINDOW))
     assert [event.kind for event in events[:-1]] == ["sampling_started", "compacted"]
     sent = model.requests[-1]
     assert [row.role for row in sent] == ["system", "user", "user"]
@@ -96,6 +114,7 @@ def test_threshold_compacts_once_and_reuses_the_stored_summary(storage) -> None:
     notes = ChatProjection(service, None).events(snapshot)
     assert [event.summary == NOTE for event in notes] == [False, False, False, True, False]
 
+    # "second" reported nothing, and what was reported before the summary no longer counts.
     _turn(service, _say(service, thread_id, "3", "third question"), model)
     assert len(model.summaries) == 1
     assert model.requests[-1][:2] == sent[:2]
@@ -106,8 +125,8 @@ def test_tool_loop_cut_keeps_calls_with_results_and_the_latest_question(storage)
     call = ProviderResponse(tool_calls=[
         ProviderToolCall(provider_call_id=key, tool_name="test.read", provider_name="test_read", arguments={})
         for key in ("a", "b")
-    ])
-    service = _service(storage, CompactionPolicy(threshold_tokens=1_000, keep_recent_tokens=600))
+    ], usage_payload=_usage(3_600))
+    service = _service(storage)
     thread_id = service.create_thread().thread.id
     model = Model(call, call, call, _reply("done"))
     snapshot = _say(service, thread_id, "1", "read the file")
@@ -125,7 +144,7 @@ def test_context_length_rejection_compacts_and_retries_once(storage) -> None:
     def rejected():
         return ValidationError("maximum context length exceeded", error_code="llm_provider_http_400")
 
-    service = _service(storage, CompactionPolicy())
+    service = _service(storage, None)
     thread_id = service.create_thread().thread.id
     model = Model(_reply("old " * 2_000), rejected(), _reply("ok"), rejected(), rejected())
     _turn(service, _say(service, thread_id, "1", "first"), model)
@@ -141,7 +160,7 @@ def test_context_length_rejection_compacts_and_retries_once(storage) -> None:
 def test_editing_the_anchoring_message_drops_the_summary(storage) -> None:
     service = _service(storage)
     thread_id = service.create_thread().thread.id
-    model = Model(_reply("old " * 2_000), _reply("second"))
+    model = Model(_reply("old " * 2_000, 3_600), _reply("second"))
     _turn(service, _say(service, thread_id, "1", "first"), model)
     _events, snapshot = _turn(service, _say(service, thread_id, "2", "question"), model)
     anchor = snapshot.messages[2]
@@ -156,30 +175,69 @@ def test_editing_the_anchoring_message_drops_the_summary(storage) -> None:
     service.delete_thread(thread_id)
 
 
-def test_hosted_gateway_summarises_with_the_turn_model(storage, monkeypatch) -> None:
+@pytest.mark.parametrize("occupancy", [None, 3_499])
+def test_no_compaction_below_the_trigger_or_without_reported_usage(storage, occupancy) -> None:
+    service = _service(storage)
+    thread_id = service.create_thread().thread.id
+    model = Model(_reply("old " * 4_000, occupancy), _reply("second"))
+    _turn(service, _say(service, thread_id, "1", "first"), model)
+    _turn(service, _say(service, thread_id, "2", "second"), model)
+    assert not model.summaries
+
+
+def _chunks(requests: list, payload) -> list[dict]:
+    requests.append(payload)
+    text = "old " * 2_000 if len(requests) == 1 else "answer"
+    return [
+        {"choices": [{"index": 0, "delta": {"content": text}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 3_500, "completion_tokens": 100}},
+    ]
+
+
+def _two_turns(storage, llm_service) -> None:
+    service = LLMConversationService(session_factory=storage.session_factory, llm_service=llm_service)
+    thread_id = service.create_thread().thread.id
+    for key in ("1", "2"):
+        _turn(service, _say(service, thread_id, key, "question"), None)
+    assert service.get_thread_snapshot(thread_id).compactions[0].summary == "answer"
+
+
+def test_hosted_gateway_uses_the_reported_window_and_output_limit(storage, monkeypatch) -> None:
     requests: list = []
 
     def post_stream(_self, payload):
         _chat_request(payload)  # The gateway rejects shapes outside its contract.
-        requests.append(payload)
-        text = "old " * 2_000 if len(requests) == 1 else "answer"
-        yield {"choices": [{"index": 0, "delta": {"content": text}, "finish_reason": "stop"}]}
+        return _chunks(requests, payload)
 
     monkeypatch.setattr(_ConsumerChat, "_post_stream", post_stream)
-    session = SimpleNamespace(
-        api_url="http://gateway.invalid", active=SimpleNamespace(token="t", account=SimpleNamespace(chat=True)),
-    )
-    service = LLMConversationService(
-        session_factory=storage.session_factory, llm_service=ConsumerLLMService(session), compaction_policy=SMALL,
-    )
-    thread_id = service.create_thread().thread.id
-    for key in ("1", "2"):
-        snapshot = _say(service, thread_id, key, "question")
-        _turn(service, snapshot, None)
-    assert len(requests) == 3
+    account = SimpleNamespace(chat=True, chatContextWindow=WINDOW, chatMaxOutputTokens=64)
+    session = SimpleNamespace(api_url="http://gateway.invalid", active=SimpleNamespace(token="t", account=account))
+    _two_turns(storage, ConsumerLLMService(session))
+    assert [request.get("max_completion_tokens") for request in requests] == [None, 64, None]
     assert {request["model"] for request in requests} == {"chat"}
     assert "tools" not in requests[1]
-    assert service.get_thread_snapshot(thread_id).compactions[0].summary == "answer"
+
+
+def test_self_deployed_summary_request_is_limited_to_the_reserve(storage, monkeypatch) -> None:
+    requests: list = []
+    monkeypatch.setattr(
+        OpenAICompatibleChatProvider, "_post_stream", lambda _self, payload: _chunks(requests, payload)
+    )
+    _two_turns(storage, _llm())
+    assert [request.get("max_completion_tokens") for request in requests] == [None, 500, None]
+
+
+def test_trigger_leaves_room_for_the_summary() -> None:
+    assert (compaction_trigger(128_000), summary_reserve(128_000)) == (115_200, 8_000)
+    assert (compaction_trigger(32_000), summary_reserve(32_000)) == (28_000, 4_000)
+
+
+@pytest.mark.parametrize("names", [("prompt_tokens", "completion_tokens"), ("input_tokens", "output_tokens")])
+def test_usage_is_read_from_both_wire_shapes(names) -> None:
+    response = openai_codec.parse_chat_completion(
+        {"choices": [{"message": {"content": "ok"}}], "usage": dict(zip(names, (70, 30), strict=True))}
+    )
+    assert (response.usage_payload["input_tokens"], response.usage_payload["output_tokens"]) == (70, 30)
 
 
 def test_context_length_errors_are_recognised_without_matching_other_limits() -> None:

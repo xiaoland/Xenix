@@ -31,6 +31,7 @@ from .services.embedding_service import (
     OpenAICompatibleEmbeddingService,
 )
 from .services.llm import (
+    AgentToolSpec,
     LLMService,
     LLMSettings,
     OpenAICompatibleChatProvider,
@@ -66,6 +67,7 @@ class ConsumerConversationSettings:
     def load(self) -> LLMSettings:
         # Xenix AI names new conversations unless the user turned it off; then the first message names them.
         titles = self._titles_off is None or not self._titles_off.exists()
+        window = self.session.active.account.chatContextWindow if self.session.active else None
         return LLMSettings(
             providers=[
                 AIProviderConfig(
@@ -73,6 +75,7 @@ class ConsumerConversationSettings:
                     display_name=MODEL_NAME,
                     base_url=self.session.api_url,
                     models=["chat"],
+                    context_windows={"chat": window} if window else {},
                 )
             ],
             default_fq_model_key="xenix-cloud/chat",
@@ -279,13 +282,26 @@ class ConsumerLLMService(LLMService):
             raise ValidationError(gateway_message("session_invalid"), error_code="session_invalid")
         if not active.account.chat:
             raise ValidationError(gateway_message("model_unavailable"), error_code="model_unavailable")
-        return _ConsumerChat(self.session, active.token)
+        return _ConsumerChat(self.session, active.token, active.account.chatMaxOutputTokens)
 
 
 class _ConsumerChat(OpenAICompatibleChatProvider):
-    def __init__(self, session: ConsumerSession, token: str) -> None:
+    def __init__(self, session: ConsumerSession, token: str, output_limit: int | None = None) -> None:
         super().__init__(provider_key="xenix-cloud", base_url=session.api_url, api_key=token, model="chat")
         self._gateway = _Gateway(session, token)
+        self._output_limit = output_limit
+
+    def _build_payload(
+        self, messages: list[ProviderMessage], tools: list[AgentToolSpec], *, stream: bool
+    ) -> dict[str, Any]:
+        payload = super()._build_payload(messages, tools, stream=stream)
+        # The gateway rejects an output limit above its own; without a reported one, leave its default.
+        if "max_completion_tokens" in payload:
+            if self._output_limit is None:
+                del payload["max_completion_tokens"]
+            else:
+                payload["max_completion_tokens"] = min(payload["max_completion_tokens"], self._output_limit)
+        return payload
 
     def _build_messages(self, rows: list[ProviderMessage]) -> list[dict[str, Any]]:
         messages = super()._build_messages(rows)

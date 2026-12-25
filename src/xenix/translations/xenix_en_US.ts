@@ -703,37 +703,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="109"/>
+        <location filename="../consumer_gateway.py" line="112"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>Sign in from Account to use Xenix AI.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="110"/>
+        <location filename="../consumer_gateway.py" line="113"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>Not enough credits. Open Account to check your balance or buy credits.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="113"/>
+        <location filename="../consumer_gateway.py" line="116"/>
         <source>Check your connection and try again.</source>
         <translation>Check your connection and try again.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="114"/>
+        <location filename="../consumer_gateway.py" line="117"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>Too many requests. Try again shortly.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="115"/>
+        <location filename="../consumer_gateway.py" line="118"/>
         <source>The request is too large. Try less content.</source>
         <translation>The request is too large. Try less content.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="119"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI was interrupted. Check Usage in Account before trying again.</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="119"/>
+        <location filename="../consumer_gateway.py" line="122"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>Xenix AI is unavailable. Try again later.</translation>
     </message>
@@ -4358,8 +4358,8 @@ Trigger: %2</translation>
         <location filename="../ui/settings/dialog.py" line="494"/>
         <location filename="../ui/settings/dialog.py" line="506"/>
         <location filename="../ui/settings/dialog.py" line="536"/>
-        <location filename="../ui/settings/provider.py" line="195"/>
-        <location filename="../ui/settings/provider.py" line="219"/>
+        <location filename="../ui/settings/provider.py" line="209"/>
+        <location filename="../ui/settings/provider.py" line="233"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
@@ -4441,47 +4441,52 @@ Trigger: %2</translation>
         <translation type="vanished">LLM providers</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="147"/>
+        <location filename="../ui/settings/provider.py" line="158"/>
         <source>AI providers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="148"/>
+        <location filename="../ui/settings/provider.py" line="159"/>
         <source>Provider</source>
         <translation>Provider</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="149"/>
+        <location filename="../ui/settings/provider.py" line="160"/>
         <source>Provider key</source>
         <translation>Provider key</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="150"/>
+        <location filename="../ui/settings/provider.py" line="161"/>
         <source>Provider name</source>
         <translation>Provider name</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="151"/>
+        <location filename="../ui/settings/provider.py" line="162"/>
         <source>Protocol</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="154"/>
+        <location filename="../ui/settings/provider.py" line="165"/>
         <source>Chat models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="155"/>
+        <location filename="../ui/settings/provider.py" line="166"/>
         <source>Embedding models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="156"/>
+        <location filename="../ui/settings/provider.py" line="167"/>
         <source>Speech models</source>
         <translation>Speech models</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="157"/>
+        <location filename="../ui/settings/provider.py" line="169"/>
+        <source>Context window (tokens)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/provider.py" line="171"/>
         <source>One model ID per line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4490,12 +4495,12 @@ Trigger: %2</translation>
         <translation type="vanished">Dialect</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="152"/>
+        <location filename="../ui/settings/provider.py" line="163"/>
         <source>Base URL</source>
         <translation>Base URL</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="153"/>
+        <location filename="../ui/settings/provider.py" line="164"/>
         <source>API key</source>
         <translation>API key</translation>
     </message>
@@ -4504,12 +4509,12 @@ Trigger: %2</translation>
         <translation type="vanished">Models</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="161"/>
+        <location filename="../ui/settings/provider.py" line="175"/>
         <source>Timeout</source>
         <translation>Timeout</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="162"/>
+        <location filename="../ui/settings/provider.py" line="176"/>
         <source>Streaming</source>
         <translation>Streaming</translation>
     </message>
@@ -4592,17 +4597,17 @@ Trigger: %2</translation>
         <translation>Rebuild indexes...</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="163"/>
+        <location filename="../ui/settings/provider.py" line="177"/>
         <source>Add</source>
         <translation>Add</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="164"/>
+        <location filename="../ui/settings/provider.py" line="178"/>
         <source>Remove</source>
         <translation>Remove</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="166"/>
+        <location filename="../ui/settings/provider.py" line="180"/>
         <source>OpenAI-compatible</source>
         <translation>OpenAI-compatible</translation>
     </message>

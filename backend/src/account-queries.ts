@@ -21,7 +21,8 @@ function decodeCursor(cursor: string) {
   return encodeCursor(value) === cursor ? value : ''
 }
 
-type ModelAvailability = Pick<Config, 'CHAT_MODEL' | 'EMBEDDING_MODEL' | 'EMBEDDING_DIMENSIONS' | 'EMBEDDING_PROFILE'>
+type ModelAvailability = Pick<Config,
+  'CHAT_MODEL' | 'CHAT_CONTEXT_WINDOW' | 'AI_MAX_OUTPUT_TOKENS' | 'EMBEDDING_MODEL' | 'EMBEDDING_DIMENSIONS' | 'EMBEDDING_PROFILE'>
 
 function usagePosition(cursor?: string) {
   if (cursor === undefined) return undefined
@@ -97,6 +98,8 @@ function profileRoute(routes: Hono<Env>, db: Database, config: ModelAvailability
       billing: billingEnabled, billingPortal: billingEnabled && paymentProfiles.length > 0,
       entitlements: { byok: false }, planPeriods,
       chat: Boolean(chatRate),
+      chatContextWindow: chatRate ? config.CHAT_CONTEXT_WINDOW : undefined,
+      chatMaxOutputTokens: chatRate ? config.AI_MAX_OUTPUT_TOKENS : undefined,
       embeddingDimensions: embeddingRate ? config.EMBEDDING_DIMENSIONS! : null,
       embeddingProfile: embeddingRate ? config.EMBEDDING_PROFILE! : null,
     } satisfies z.output<typeof meResponse>)

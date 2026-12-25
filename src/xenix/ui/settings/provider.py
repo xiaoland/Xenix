@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 
 from pydantic import ValidationError as PydanticValidationError
-from PySide6.QtCore import QCoreApplication, QEvent, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QRegularExpression, Qt, Signal
+from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...services.ai_providers import AIProtocol, AIProviderConfig
+from ...services.ai_providers import DEFAULT_CONTEXT_WINDOW, AIProtocol, AIProviderConfig
 from ..dialogs import show_message
 from ..design import style_button, style_form, style_input, style_text, new_combo
 from ..semantic_identity import identify
@@ -34,6 +35,9 @@ class ProviderSettingsEditor(QWidget):
         self._provider_configs: list[AIProviderConfig] = []
         self._loading_provider = False
         self._active_provider_index = 0
+        # What was typed per chat model ID, kept while the model list is being edited.
+        self._context_window_drafts: dict[str, str] = {}
+        self._context_window_inputs: dict[str, QLineEdit] = {}
 
         self._llm_title_label = QLabel()
         self._provider_selector_label = QLabel()
@@ -43,6 +47,9 @@ class ProviderSettingsEditor(QWidget):
         self._provider_base_url_label = QLabel()
         self._provider_api_key_label = QLabel()
         self._provider_models_label = QLabel()
+        self._context_window_label = QLabel()
+        self._context_windows = QWidget()
+        self._context_windows_layout = QFormLayout(self._context_windows)
         self._embedding_models_label = QLabel()
         self._transcription_models_label = QLabel()
         self._provider_timeout_label = QLabel()
@@ -127,6 +134,9 @@ class ProviderSettingsEditor(QWidget):
         provider_layout.addRow(self._provider_base_url_label, self._provider_base_url_input)
         provider_layout.addRow(self._provider_api_key_label, self._provider_api_key_input)
         provider_layout.addRow(self._provider_models_label, self._provider_models_input)
+        style_form(self._context_windows_layout)
+        self._context_windows_layout.setContentsMargins(0, 0, 0, 0)
+        provider_layout.addRow(self._context_window_label, self._context_windows)
         provider_layout.addRow(self._embedding_models_label, self._embedding_models_input)
         provider_layout.addRow(self._transcription_models_label, self._transcription_models_input)
         provider_layout.addRow(self._provider_timeout_label, self._provider_timeout_input)
@@ -137,6 +147,7 @@ class ProviderSettingsEditor(QWidget):
         self._provider_selector.currentIndexChanged.connect(self._on_provider_changed)
         self._add_provider_button.clicked.connect(self._add_provider)
         self._remove_provider_button.clicked.connect(self._remove_provider)
+        self._provider_models_input.textChanged.connect(self._sync_context_window_rows)
         self._provider_models_input.textChanged.connect(self._on_provider_identity_changed)
         self._embedding_models_input.textChanged.connect(self._on_provider_identity_changed)
         self._transcription_models_input.textChanged.connect(self._on_provider_identity_changed)
@@ -154,6 +165,9 @@ class ProviderSettingsEditor(QWidget):
         self._provider_models_label.setText(QCoreApplication.translate("SettingsDialog", "Chat models"))
         self._embedding_models_label.setText(QCoreApplication.translate("SettingsDialog", "Embedding models"))
         self._transcription_models_label.setText(QCoreApplication.translate("SettingsDialog", "Speech models"))
+        self._context_window_label.setText(
+            QCoreApplication.translate("SettingsDialog", "Context window (tokens)")
+        )
         model_hint = QCoreApplication.translate("SettingsDialog", "One model ID per line")
         self._provider_models_input.setPlaceholderText(model_hint)
         self._embedding_models_input.setPlaceholderText(model_hint)
@@ -263,7 +277,10 @@ class ProviderSettingsEditor(QWidget):
             self._provider_dialect_selector.setCurrentIndex(dialect_index)
         self._provider_base_url_input.setText(provider.base_url)
         self._provider_api_key_input.setText(provider.api_key)
+        self._context_window_drafts = {model: str(window) for model, window in provider.context_windows.items()}
+        self._context_window_inputs = {}  # Rebuild: another provider may list the same model IDs.
         self._provider_models_input.setPlainText("\n".join(provider.models))
+        self._sync_context_window_rows()
         self._embedding_models_input.setPlainText("\n".join(provider.embedding_models))
         self._transcription_models_input.setPlainText("\n".join(provider.transcription_models))
         self._provider_timeout_input.setValue(provider.timeout_seconds)
@@ -287,6 +304,9 @@ class ProviderSettingsEditor(QWidget):
             models=self._model_lines(self._provider_models_input),
             embedding_models=self._model_lines(self._embedding_models_input),
             transcription_models=self._model_lines(self._transcription_models_input),
+            context_windows={
+                model: int(text) for model, text in self._context_window_drafts.items() if text and int(text) > 0
+            },
             timeout_seconds=self._provider_timeout_input.value(),
             streaming_enabled=self._provider_streaming_checkbox.isChecked(),
             dialect_config=current.dialect_config,
@@ -306,6 +326,31 @@ class ProviderSettingsEditor(QWidget):
         keys = {provider.key for provider in self._provider_configs}
         if len(keys) == len(self._provider_configs):
             self.providers_changed.emit(self._provider_configs)
+
+    def _sync_context_window_rows(self) -> None:
+        """Offer one optional window field for each chat model currently listed."""
+        lines = self._model_lines(self._provider_models_input)
+        models = list(dict.fromkeys(line.strip() for line in lines if line.strip()))
+        if models == list(self._context_window_inputs) and self._context_windows_layout.rowCount() == len(models):
+            return
+        while self._context_windows_layout.rowCount():
+            self._context_windows_layout.removeRow(0)
+        self._context_window_inputs = {}
+        for index, model in enumerate(models):
+            field = QLineEdit(self._context_window_drafts.get(model, ""))
+            field.setValidator(QRegularExpressionValidator(QRegularExpression("[0-9]{0,9}"), field))
+            field.setPlaceholderText(f"{DEFAULT_CONTEXT_WINDOW:,}")
+            field.textEdited.connect(lambda text, model=model: self._store_context_window(model, text))
+            style_input(field)
+            identify(field, f"settings.llm.provider.context-window-{index}")
+            label = QLabel(model)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            self._context_windows_layout.addRow(label, field)
+            self._context_window_inputs[model] = field
+
+    def _store_context_window(self, model: str, text: str) -> None:
+        self._context_window_drafts[model] = text
+        self._on_provider_identity_changed()
 
     @staticmethod
     def _model_lines(editor: QPlainTextEdit) -> list[str]:

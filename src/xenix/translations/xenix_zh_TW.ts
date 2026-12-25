@@ -659,37 +659,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="109"/>
+        <location filename="../consumer_gateway.py" line="112"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>請先到「帳號」登入，再使用 Xenix AI。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="110"/>
+        <location filename="../consumer_gateway.py" line="113"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>點數不足，請到「帳號」查看餘額或購買點數。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="113"/>
+        <location filename="../consumer_gateway.py" line="116"/>
         <source>Check your connection and try again.</source>
         <translation>請檢查網路連線後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="114"/>
+        <location filename="../consumer_gateway.py" line="117"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>要求過於頻繁，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="115"/>
+        <location filename="../consumer_gateway.py" line="118"/>
         <source>The request is too large. Try less content.</source>
         <translation>要求的內容過多，請減少內容後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="119"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI 回應中斷，請先到「帳號」查看「用量」，再決定是否重試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="119"/>
+        <location filename="../consumer_gateway.py" line="122"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>暫時無法使用 Xenix AI，請稍後再試。</translation>
     </message>
@@ -3256,8 +3256,8 @@ Trigger: %2</source>
         <location filename="../ui/settings/dialog.py" line="494"/>
         <location filename="../ui/settings/dialog.py" line="506"/>
         <location filename="../ui/settings/dialog.py" line="536"/>
-        <location filename="../ui/settings/provider.py" line="195"/>
-        <location filename="../ui/settings/provider.py" line="219"/>
+        <location filename="../ui/settings/provider.py" line="209"/>
+        <location filename="../ui/settings/provider.py" line="233"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
@@ -3617,82 +3617,87 @@ Text vectors: %2</source>
         <translation>無法完成本機 OCR 設定。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="147"/>
+        <location filename="../ui/settings/provider.py" line="158"/>
         <source>AI providers</source>
         <translation>AI 服務提供者</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="148"/>
+        <location filename="../ui/settings/provider.py" line="159"/>
         <source>Provider</source>
         <translation>服務提供者</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="149"/>
+        <location filename="../ui/settings/provider.py" line="160"/>
         <source>Provider key</source>
         <translation>服務提供者識別碼</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="150"/>
+        <location filename="../ui/settings/provider.py" line="161"/>
         <source>Provider name</source>
         <translation>服務提供者名稱</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="151"/>
+        <location filename="../ui/settings/provider.py" line="162"/>
         <source>Protocol</source>
         <translation>通訊協定</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="152"/>
+        <location filename="../ui/settings/provider.py" line="163"/>
         <source>Base URL</source>
         <translation>基底網址</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="153"/>
+        <location filename="../ui/settings/provider.py" line="164"/>
         <source>API key</source>
         <translation>API 金鑰</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="154"/>
+        <location filename="../ui/settings/provider.py" line="165"/>
         <source>Chat models</source>
         <translation>對話模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="155"/>
+        <location filename="../ui/settings/provider.py" line="166"/>
         <source>Embedding models</source>
         <translation>嵌入模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="156"/>
+        <location filename="../ui/settings/provider.py" line="167"/>
         <source>Speech models</source>
         <translation>語音模型</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="157"/>
+        <location filename="../ui/settings/provider.py" line="169"/>
+        <source>Context window (tokens)</source>
+        <translation>上下文長度（token）</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/provider.py" line="171"/>
         <source>One model ID per line</source>
         <translation>每行輸入一個模型 ID</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="161"/>
+        <location filename="../ui/settings/provider.py" line="175"/>
         <source>Timeout</source>
         <translation>逾時</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="162"/>
+        <location filename="../ui/settings/provider.py" line="176"/>
         <source>Streaming</source>
         <translation>串流輸出</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="163"/>
+        <location filename="../ui/settings/provider.py" line="177"/>
         <source>Add</source>
         <translation>新增</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="164"/>
+        <location filename="../ui/settings/provider.py" line="178"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location filename="../ui/settings/provider.py" line="166"/>
+        <location filename="../ui/settings/provider.py" line="180"/>
         <source>OpenAI-compatible</source>
         <translation>相容於 OpenAI</translation>
     </message>
@@ -4641,4 +4646,12 @@ State file: {state_path}</source>
     </message>
 </context>
 <context>
-    <name>_OperationNotification
+    <name>_OperationNotificationBar</name>
+    <message>
+        <location filename="../ui/chatbot.py" line="85"/>
+        <location filename="../ui/chatbot.py" line="86"/>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+</context>
+</TS>
