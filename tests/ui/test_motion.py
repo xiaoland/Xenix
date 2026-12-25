@@ -30,7 +30,7 @@ def test_button_states_paint_the_role_colors(qtbot, button_type):
     assert _pixel(button, 12, 12) == QColor(COLORS.action_pressed)
     qtbot.mouseRelease(button, Qt.MouseButton.LeftButton)
     button.setEnabled(False)
-    assert _pixel(button, 12, 12) == QColor(COLORS.canvas)
+    assert _pixel(button, 12, 12) == QColor(COLORS.subtle)
     assert button.geometry() == geometry
 
 

@@ -187,7 +187,7 @@ class ChatComposer(QWidget):
         self._voice_button.setFixedSize(34, 34)
         self._voice_button.setIcon(icon("ph.microphone"))
         self._voice_button.setIconSize(QSize(18, 18))
-        style_button(self._voice_button, "quiet", compact=True)
+        style_button(self._voice_button, "tonal", compact=True)
         self._voice_button.clicked.connect(self.voice_requested)
         self._voice_button.hide()
         self._voice_bar = VoiceBar()
