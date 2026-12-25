@@ -56,3 +56,27 @@ def test_macos_edit_menu_acts_on_the_focused_field(qtbot, monkeypatch):
     commands.undo.trigger()
     assert field.text() == "weekly sales"
     commands.shutdown()
+
+
+def test_macos_app_menu_calls_its_settings_item_settings_in_every_language(qapp, tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QCoreApplication
+
+    from xenix.i18n import TranslationManager
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    manager = TranslationManager(qapp, SimpleNamespace(config=tmp_path))
+    try:
+        seen = {}
+        for locale in ("en_US", "zh_CN", "zh_TW", "ja_JP"):
+            manager.set_locale(locale, persist=False)
+            seen[locale] = QCoreApplication.translate("MAC_APPLICATION_MENU", "Preferences...")
+            # Everything else still comes from Qt's and Xenix's own translations.
+            assert QCoreApplication.translate("MAC_APPLICATION_MENU", "Hide %1") != ""
+        assert seen == {"en_US": "Settings…", "zh_CN": "设置…", "zh_TW": "設定…", "ja_JP": "設定…"}
+        assert QCoreApplication.translate("AppCommands", "Copy") == "コピー"
+    finally:
+        for translator in TranslationManager._active_translators.pop(id(qapp), ("", ()))[1]:
+            qapp.removeTranslator(translator)
