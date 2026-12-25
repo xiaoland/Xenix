@@ -262,3 +262,28 @@ def test_picker_list_opens_below_the_field_at_least_as_wide(qtbot, monkeypatch):
     origin = box.mapToGlobal(QPoint(0, 0))
     assert (popup.x(), popup.y(), popup.width()) == (origin.x(), origin.y() + box.height(), box.width())
     box.hidePopup()
+
+
+def test_macos_reduce_motion_turns_transitions_off(qtbot, monkeypatch):
+    import sys
+
+    widget = QWidget()
+    qtbot.addWidget(widget)
+    with qtbot.waitExposed(widget):
+        widget.show()
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(motion, "_macos_reduce_motion", lambda: lambda: True)
+    assert motion.duration(widget, 200) == 0
+    monkeypatch.setattr(motion, "_macos_reduce_motion", lambda: lambda: False)
+    hint = widget.style().styleHint(motion.QStyle.StyleHint.SH_Widget_Animation_Duration, None, widget)
+    assert motion.duration(widget, 200) == min(200, hint)
+
+
+def test_macos_splash_is_an_ordinary_window_that_does_not_float_over_other_apps():
+    from xenix.ui.startup_splash import splash_window_flags
+
+    T = Qt.WindowType
+    mac = splash_window_flags("darwin")
+    assert mac & T.FramelessWindowHint and not mac & T.WindowStaysOnTopHint
+    assert (mac & T.WindowType_Mask) == T.Window
+    assert splash_window_flags("win32") & T.WindowStaysOnTopHint
