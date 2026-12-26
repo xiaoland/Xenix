@@ -9,10 +9,12 @@ from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import TypeAdapter
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
-from xenix.consumer_api import models, operations  # noqa: E402
+from xenix.consumer_api import models, operations
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def check_sample(method, path, operation, sample):
