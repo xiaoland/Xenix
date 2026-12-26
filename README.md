@@ -142,7 +142,7 @@ Python 与依赖版本由 [pyproject.toml](pyproject.toml) 和 [pdm.lock](pdm.lo
 pdm run verify
 
 # 聚焦一个测试文件
-pdm run test tests/test_job_scheduler.py -q
+pdm run test tests/runtime/test_job_scheduler.py -q
 
 # 生成本地诊断包
 pdm run diagnostic-bundle

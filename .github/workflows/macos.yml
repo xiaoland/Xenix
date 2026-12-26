@@ -43,6 +43,8 @@ jobs:
       - name: Run native tests and checks
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
+          .venv/bin/ruff check src tests scripts
+          .venv/bin/python scripts/check_boundaries.py
           .venv/bin/mypy --platform darwin
           DYLD_LIBRARY_PATH="$PWD/.venv/share/xenix" .venv/bin/python scripts/run_pytest.py -m 'not ui_capture' -q
       - name: Freeze and validate both editions with a disposable update key

@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-ci:
     name: Native CI
@@ -15,17 +19,18 @@ jobs:
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
       - uses: ./.github/actions/setup-native
-      - name: Prepare generated resources and locked interactive answer runtime
+      - name: Prepare generated resources
         run: pdm run prepare
       - name: Run static checks and preflights
         run: pdm run check
       - name: Run high-value acceptance portfolio
-        run: pdm run test -vv --junitxml pytest.xml
-      - name: Capture deterministic UI scenarios
-        # Registry-driven batch: every admitted scenario is captured once, each
-        # gets an independent result, failures are aggregated into a non-zero
-        # exit code, and the batch verifies expected vs captured scenario sets.
-        run: pdm run ui-capture-all --output ui-artifacts
+        env:
+          XENIX_UI_ARTIFACT_DIR: ui-artifacts
+        run: pdm run python scripts/run_pytest.py --check-feedback-routes -vv --junitxml pytest.xml
+      - name: Smoke-test isolated desktop startup
+        run: pdm run python scripts/run_dev.py --smoke-test --isolated
+      - name: Capture and verify UI scenarios from disk
+        run: pdm run ui-capture-all --output ui-artifacts/scenarios
       - name: Run Windows native UI smoke
         run: pdm run ui-native-smoke
       - name: Build UI artifact index
