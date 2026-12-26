@@ -138,7 +138,10 @@ def _cleaning_checks(*, source_frame: pl.DataFrame, output_frame: pl.DataFrame) 
     business.columns = list(expected_headers)
     nonempty = business.select([_cell_text_expression(name).is_not_null().any().alias(name) for name in expected_headers]).row(0)
     required = [name for name, populated in zip(expected_headers, nonempty, strict=True) if populated]
-    normalized_name = lambda name: re.sub(r"[\W_]+", "", name).removesuffix("元")
+
+    def normalized_name(name: str) -> str:
+        return re.sub(r"[\W_]+", "", name).removesuffix("元")
+
     output_names = {normalized_name(name): name for name in output_frame.columns}
     names_unique = len(output_names) == output_frame.width
     missing = [name for name in required if normalized_name(name) not in output_names]

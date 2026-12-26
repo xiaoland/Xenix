@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from tests.support.ui_queries import find_control, find_controls
@@ -101,7 +101,7 @@ def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(q
     sign_in(qtbot, backend, dialog)
     assert not dialog.findChildren(QTabWidget) and not dialog.entries
     assert not any(call.path == "/v1/wallet/entries" for call in backend.calls)
-    assert not find_controls(dialog, "account.sign-out") and not dialog.refresh.isVisible()
+    assert not find_controls(dialog, "account.sign-out", QWidget) and not dialog.refresh.isVisible()
     backend.get("/v1/usage", "page")
     find_control(dialog, "account.usage", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.loaded == USAGE)
@@ -173,7 +173,7 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     find_control(dialog, "account.view-order", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.wallet is not None and dialog.wallet.available == purchased)
     assert dialog.order.status == "fulfilled" and not dialog.payment_mark.isVisible()
-    assert not find_controls(dialog, "account.payment-qr")
+    assert not find_controls(dialog, "account.payment-qr", QWidget)
     capture(dialog, "fulfilled")
     backend.get("/v1/me")
     backend.get("/v1/wallet", available=purchased)
@@ -383,11 +383,11 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     assert dialog._tabs.count() == 3
     for tab in (SettingsTab.CONVERSATION, SettingsTab.ML_WORKERS, SettingsTab.AI):
         dialog.show_tab(tab)
-        assert find_control(dialog, "settings.shortcuts.send").isVisible()
+        assert find_control(dialog, "settings.shortcuts.send", QKeySequenceEdit).isVisible()
     for hidden in ("settings.llm.provider.selector", "settings.knowledge.ocr.setup", "settings.embedding.model",
                    "settings.ml-workers.add-ssh", "settings.llm.default-model", "settings.voice.model",
                    "settings.ai.provider.transcription-models"):
-        assert not find_controls(dialog, hidden)
+        assert not find_controls(dialog, hidden, QWidget)
     qtbot.keyClick(dialog._shortcut_settings.alternate_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
     dialog._save_button.click()
     assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).alternate == "Alt+Return"
@@ -399,8 +399,8 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     assert not dialog._save_button.isEnabled()
     dialog.show_tab(SettingsTab.SHORTCUTS)
     assert all(path.read_text() == "invalid settings" for path in (ai.settings_path, workers.settings_path))
-    assert find_control(dialog, "settings.general.language").isVisible()
-    assert find_control(dialog, "settings.about.open").isVisible()
+    assert find_control(dialog, "settings.general.language", QComboBox).isVisible()
+    assert find_control(dialog, "settings.about.open", QPushButton).isVisible()
     titles = find_control(dialog, "settings.general.automatic-titles", QCheckBox)
     assert titles.isVisible() and titles.isChecked()
     titles.click()
@@ -420,7 +420,7 @@ def test_reprice_expiry_closing_and_closed_orders(qtbot, desktop, monkeypatch):
     backend.respond("POST", "/v1/orders", sample("POST /v1/orders", "quote_changed"), status=409)
     find_controls(dialog, "account.buy", QPushButton)[0].click()
     qtbot.waitUntil(dialog.refresh.isEnabled)
-    assert not find_controls(dialog, "account.buy") and dialog.message.text()
+    assert not find_controls(dialog, "account.buy", QWidget) and dialog.message.text()
     backend.get("/v1/catalog", "available")
     dialog.refresh.click()
     qtbot.waitUntil(lambda: dialog.loaded == STORE)
@@ -428,14 +428,14 @@ def test_reprice_expiry_closing_and_closed_orders(qtbot, desktop, monkeypatch):
     backend.respond("POST", "/v1/orders", pending)
     find_controls(dialog, "account.buy", QPushButton)[0].click()
     qtbot.waitUntil(lambda: dialog.order is not None)
-    assert not find_controls(dialog, "account.payment-qr")
+    assert not find_controls(dialog, "account.payment-qr", QWidget)
     capture(dialog, "expired")
     path = "/v1/orders/" + pending["id"]
     backend.respond("POST", path + "/close", pending | {"status": "closing", "payment": None})
     monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
     find_control(dialog, "account.cancel-order", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order.status == "closing")
-    assert dialog._poll.isActive() and not find_controls(dialog, "account.cancel-order")
+    assert dialog._poll.isActive() and not find_controls(dialog, "account.cancel-order", QWidget)
     backend.respond("GET", path, pending | {"status": "closed", "payment": None})
     dialog.refresh.click()
     qtbot.waitUntil(lambda: dialog.order.status == "closed")
@@ -460,7 +460,7 @@ def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(
             backend.balance()
         dialog.refresh.click()
         qtbot.waitUntil(lambda expected_state=state: dialog.order.status == expected_state and dialog.refresh.isEnabled())
-        assert not dialog.payment_mark.isVisible() and not find_controls(dialog, "account.payment-qr")
+        assert not dialog.payment_mark.isVisible() and not find_controls(dialog, "account.payment-qr", QWidget)
         assert find_control(dialog, "account.order-status", QLabel).text() == expected
         assert any(price in label.text() for label in dialog.view.widget().findChildren(QLabel))
 
@@ -488,7 +488,7 @@ def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtb
         backend.get("/v1/wallet", available=available)
         dialog.refresh.click()
         qtbot.waitUntil(lambda expected=status: dialog.order.status == expected and dialog.refresh.isEnabled())
-        assert dialog.wallet.available == available and not find_controls(dialog, "account.payment-qr")
+        assert dialog.wallet.available == available and not find_controls(dialog, "account.payment-qr", QWidget)
         assert dialog._poll.isActive() == (status == "refund_pending")
     capture(dialog, "refunded")
 

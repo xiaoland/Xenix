@@ -17,7 +17,7 @@ def edition():
 
 
 def badges(widget: QWidget) -> list[QWidget]:
-    return [badge for badge in find_controls(widget, "edition.badge") if badge.isVisible()]
+    return [badge for badge in find_controls(widget, "edition.badge", QWidget) if badge.isVisible()]
 
 
 @pytest.mark.parametrize("consumer", [False, True])
