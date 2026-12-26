@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -89,6 +90,8 @@ def build_image(app: Path) -> Path:
         subprocess.run(["ditto", "--noextattr", "--noqtn", app, stage / app.name], check=True)
         if public:
             subprocess.run(["xcrun", "stapler", "validate", stage / app.name], check=True)
+        else:
+            shutil.copyfile(Path(__file__).with_name("macos-first-open.png"), stage / "打不开？看这里.png")
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
         image = Path(temporary) / output.name
         subprocess.run(

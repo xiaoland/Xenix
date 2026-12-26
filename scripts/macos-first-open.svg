@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="780" viewBox="0 0 1000 780" font-family="Noto Sans CJK SC" font-size="19" fill="#20212a">
+  <!-- rsvg-convert -z 2 scripts/macos-first-open.svg -o scripts/macos-first-open.png -->
+  <defs>
+    <g id="logo" transform="scale(.2)">
+<rect x="251.891" y="29.5" width="56.4855" height="123.273" rx="17" transform="rotate(45 251.891 29.5)" fill="#ED6609"/>
+<rect x="165.979" y="203.333" width="56.4855" height="123.273" rx="17" transform="rotate(-45 165.979 203.333)" fill="#242429"/>
+<rect x="114.08" y="162.5" width="56.4855" height="123.273" rx="17" transform="rotate(45 114.08 162.5)" fill="#242429"/>
+<rect x="27.0796" y="69.5" width="56.4855" height="123.273" rx="17" transform="rotate(-45 27.0796 69.5)" fill="#242429"/>
+    </g>
+    <path id="cursor" d="M0 0V28L7 21L13 34L19 31L13 19H24Z" stroke="white" stroke-width="2" stroke-linejoin="round" fill="#16161b"/>
+    <linearGradient id="folder" x2="0" y2="1">
+      <stop stop-color="#85d7ff"/><stop offset="1" stop-color="#369cf4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="780" fill="#fff"/>
+  <use xlink:href="#logo" x="38" y="30"/>
+  <text x="117" y="75" font-size="37" font-weight="bold">首次打开 Xenix</text>
+  <text x="956" y="69" text-anchor="end" fill="#5b6271">macOS 未公证版　/　以消费版为例</text>
+  <path d="M44 119H956M44 297H956M44 480H956" stroke="#e2e4ea" stroke-width="2"/>
+  <g fill="#fff0e5">
+    <circle cx="64" cy="173" r="21"/><circle cx="64" cy="350" r="21"/><circle cx="64" cy="536" r="21"/>
+  </g>
+  <g font-weight="bold" font-size="22" text-anchor="middle" fill="#b44300">
+    <text x="64" y="181">1</text><text x="64" y="358">2</text><text x="64" y="544">3</text>
+  </g>
+  <g font-size="25" font-weight="bold">
+    <text x="103" y="182">拖入「应用程序」</text>
+    <text x="103" y="359">如果提示无法验证</text>
+    <text x="103" y="545">点按「仍要打开」</text>
+  </g>
+  <g fill="#454955">
+    <text x="103" y="222">复制完成后，从「应用程序」里</text>
+    <text x="103" y="253">双击打开。能正常启动就完成了。</text>
+    <text x="103" y="398">关闭提示，打开「系统设置」，</text>
+    <text x="103" y="429">选择「隐私与安全性」。</text>
+    <text x="103" y="585">向下滚动到「安全性」，核对应用名。</text>
+    <text x="103" y="616">按提示验证身份并确认打开。</text>
+    <text x="103" y="647">按钮只在尝试打开后 1 小时内可用。</text>
+  </g>
+  <!-- Finder -->
+  <rect x="548" y="153" width="76" height="76" rx="17" fill="white" stroke="#dedfe5" stroke-width="2"/>
+  <use xlink:href="#logo" x="554" y="159"/>
+  <path d="M660 191H769M753 175L769 191L753 207" stroke="#ed6609" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <g transform="translate(800 157)">
+    <path d="M0 8Q0 0 8 0H32L42 8H85Q93 8 93 16V58H0Z" fill="#348dd5"/>
+    <rect x="2" y="13" width="89" height="41" rx="5" fill="white"/>
+    <rect y="16" width="93" height="54" rx="7" fill="url(#folder)"/>
+    <path d="M34 55L53 26M41 26L60 55M28 46H66" stroke="#1c7ec6" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <use xlink:href="#cursor" x="601" y="203"/>
+  <g text-anchor="middle" font-size="17">
+    <text x="586" y="260">Xenix Consumer</text><text x="846" y="260">应用程序</text>
+  </g>
+  <!-- System Settings -->
+  <rect x="488" y="319" width="458" height="139" rx="15" fill="#f1f2f5" stroke="#d4d6dc"/>
+  <circle cx="512" cy="341" r="6" fill="#ff6059"/><circle cx="533" cy="341" r="6" fill="#ffbd44"/><circle cx="554" cy="341" r="6" fill="#29c840"/>
+  <text x="592" y="349" font-weight="bold">系统设置</text>
+  <rect x="504" y="366" width="426" height="36" rx="8" fill="#086de6"/>
+  <path d="M518 376L528 373L538 376V384Q538 391 528 396Q518 391 518 384Z" fill="white"/>
+  <text x="550" y="391" fill="white" font-weight="bold">隐私与安全性</text>
+  <rect x="517" y="414" width="22" height="22" rx="5" fill="#7d8795"/>
+  <path d="M521 425H535M528 418V432" stroke="white" stroke-width="2"/>
+  <text x="550" y="432">通用</text>
+  <use xlink:href="#cursor" x="686" y="387"/>
+  <!-- Security -->
+  <rect x="488" y="503" width="458" height="159" rx="15" fill="#f3f4f7" stroke="#d4d6dc"/>
+  <text x="509" y="540" font-weight="bold">安全性</text>
+  <rect x="503" y="555" width="428" height="88" rx="9" fill="white" stroke="#dee0e6"/>
+  <text x="518" y="592" font-size="17">已阻止打开</text>
+  <text x="510" y="618" font-size="17" font-weight="bold">「Xenix Consumer」</text>
+  <rect x="776" y="572" width="141" height="54" rx="12" stroke="#ed6609" stroke-width="4" fill="none"/>
+  <rect x="784" y="580" width="125" height="38" rx="7" fill="white" stroke="#c4c6ce"/>
+  <text x="846" y="606" text-anchor="middle" font-weight="bold">仍要打开</text>
+  <use xlink:href="#cursor" x="881" y="609"/>
+  <rect y="694" width="1000" height="86" fill="#fff3e9"/>
+  <path d="M45 752L63 719L81 752Z" stroke-linejoin="round" stroke="#b44300" stroke-width="4" fill="#b44300"/>
+  <text x="63" y="747" fill="white" text-anchor="middle" font-weight="bold">!</text>
+  <text x="100" y="745" fill="#873606" font-size="20" font-weight="bold">仅在确认来源可信时继续。若系统提示应用已损坏、会损害电脑或含恶意软件，请停止安装。</text>
+</svg>
