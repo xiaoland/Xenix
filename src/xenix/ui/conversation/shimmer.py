@@ -151,8 +151,8 @@ class ShimmerBlock(QWidget):
         self._animation.stop()
         super().hideEvent(event)
 
-    def _advance(self, value: object) -> None:
-        self._phase = float(value)  # type: ignore[arg-type]
+    def _advance(self, value: float) -> None:
+        self._phase = value
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:

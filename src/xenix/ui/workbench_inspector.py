@@ -16,8 +16,7 @@ from PySide6.QtWidgets import (
 
 from ..exceptions import XenixError, report_exception
 from ..services.artifact_service import ArtifactReader, ResolvedArtifact, build_artifact_uri
-from ..services.audit_contracts import AuditReference, CatalogScope, ProjectScope, ThreadScope
-from ..services.audit_service import AuditQueryService
+from ..services.audit_contracts import AuditReader, AuditReference, CatalogScope, ProjectScope, ThreadScope
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
 from .motion import PageStack
@@ -68,7 +67,7 @@ class WorkbenchInspector(QWidget):
     thread_requested = Signal(int)
 
     def __init__(
-        self, audit: AuditQueryService, artifacts: ArtifactReader, datasets: DatasetBrowser,
+        self, audit: AuditReader, artifacts: ArtifactReader, datasets: DatasetBrowser,
         jobs_factory: Callable[[QWidget], JobCenterView],
         parent: QWidget | None = None,
     ) -> None:
@@ -143,6 +142,10 @@ class WorkbenchInspector(QWidget):
         self._tabs.currentChanged.connect(self._select_tab)
         self.retranslate_ui()
         self._sync_tabs()
+
+    @property
+    def loading(self) -> bool:
+        return self._jobs_view.loading or self._results_view.loading
 
     def shutdown(self) -> None:
         self._results_view.shutdown()
@@ -298,7 +301,8 @@ class WorkbenchInspector(QWidget):
         self._body.insertWidget(self._body.count() - 1, label)
 
     def _button(
-        self, text: str, action, *, glyph: str, key: str = "", reference: str = "", quiet: bool = False,
+        self, text: str, action: Callable[..., None], *, glyph: str, key: str = "", reference: str = "",
+        quiet: bool = False,
     ) -> QPushButton:
         button = QPushButton(text.replace("&", "&&"))
         button.setIcon(icon(glyph))

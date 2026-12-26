@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QColor, QPalette, QTextOption
+from PySide6.QtCore import QEvent, QMimeData, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFocusEvent, QKeyEvent, QPalette, QResizeEvent, QTextOption, QWheelEvent
 from PySide6.QtWidgets import (
+    QFrame,
     QPlainTextEdit,
     QSizePolicy,
     QTextBrowser,
     QWidget,
 )
 
+from ...design import rich_text_style_sheet
+from ...markdown_renderer import render_chat_markdown
 from ..clipboard import MIME_TYPE, read_message_clipboard
 from ..presentation import ArtifactResolver
+from ..shimmer import LinkReadiness, LinkShimmer, mark_pending_links
 from ..shortcuts import ConversationShortcuts, normalized_key, shortcut_key
 from .artifacts import ArtifactPreviewDocument
 from .common import _propagate_geometry_change
@@ -33,35 +37,35 @@ class AutoHeightTextBrowser(QTextBrowser):
             parent=self,
         )
         self.setDocument(self._preview_document)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAutoFillBackground(False)
-        self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.viewport().setAutoFillBackground(False)
         palette = QPalette(self.palette())
         palette.setColor(QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
         self.setPalette(palette)
         self.viewport().setPalette(palette)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         text_option = self.document().defaultTextOption()
         text_option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.document().setDefaultTextOption(text_option)
         self.document().contentsChanged.connect(self._sync_height)
 
-    def resizeEvent(self, event) -> None:  # type: ignore[override]
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._update_preview_context()
         self._sync_height()
 
-    def event(self, event) -> bool:  # type: ignore[override]
+    def event(self, event: QEvent) -> bool:
         result = super().event(event)
-        if event.type() == QEvent.DevicePixelRatioChange:
+        if event.type() == QEvent.Type.DevicePixelRatioChange:
             self._update_preview_context()
             self._sync_height()
         return result
 
-    def wheelEvent(self, event) -> None:  # type: ignore[override]
+    def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()
 
     def set_artifact_resolver(self, resolver: ArtifactResolver | None) -> None:
@@ -81,6 +85,38 @@ class AutoHeightTextBrowser(QTextBrowser):
         self.verticalScrollBar().setValue(0)
         self.horizontalScrollBar().setValue(0)
         _propagate_geometry_change(self)
+
+
+class MarkdownView(AutoHeightTextBrowser):
+    """A Markdown run of an answer document. Links without a destination shimmer until they have one."""
+
+    def __init__(self, ready: LinkReadiness, artifact_resolver: ArtifactResolver | None) -> None:
+        super().__init__(artifact_resolver=artifact_resolver)
+        self.setOpenLinks(False)
+        self.setOpenExternalLinks(False)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.document().setDefaultStyleSheet(rich_text_style_sheet())
+        self._ready = ready
+        self._links = LinkShimmer(self)
+        self._markdown: tuple[str, bool] | None = None
+        self._recheck = QTimer(self)
+        self._recheck.setSingleShot(True)
+        self._recheck.setInterval(2000)
+        self._recheck.timeout.connect(self._render)
+
+    def set_markdown(self, text: str, *, partial: bool = False) -> None:
+        if self._markdown != (text, partial):
+            self._markdown = (text, partial)
+            self._render()
+
+    def _render(self) -> None:
+        if self._markdown is None:
+            return
+        markdown, waiting = mark_pending_links(self._markdown[0], self._ready, partial=self._markdown[1])
+        self.setHtml(render_chat_markdown(markdown, inline_artifact_images=True))
+        self._links.refresh()
+        if waiting:
+            self._recheck.start()
 
 
 class AutoGrowingTextEdit(QPlainTextEdit):
@@ -103,37 +139,37 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         self._min_height = min_height
         self._multiline = False
         self.set_conversation_shortcuts(ConversationShortcuts())
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAutoFillBackground(False)
-        self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.viewport().setAutoFillBackground(False)
         palette = QPalette(self.palette())
         palette.setColor(QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
         self.setPalette(palette)
         self.viewport().setPalette(palette)
-        self.setLineWrapMode(QPlainTextEdit.WidgetWidth)
-        self.setWordWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         inset = max(0, horizontal_padding)
         self.setViewportMargins(inset, 2, inset, 6)
         self.document().setDocumentMargin(0)
         self.textChanged.connect(self._sync_height)
         self._sync_height()
 
-    def resizeEvent(self, event) -> None:  # type: ignore[override]
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._sync_height()
 
-    def focusInEvent(self, event) -> None:  # type: ignore[override]
+    def focusInEvent(self, event: QFocusEvent) -> None:
         super().focusInEvent(event)
         self.focus_changed.emit(True)
 
-    def focusOutEvent(self, event) -> None:  # type: ignore[override]
+    def focusOutEvent(self, event: QFocusEvent) -> None:
         super().focusOutEvent(event)
         self.focus_changed.emit(False)
 
-    def keyPressEvent(self, event) -> None:  # type: ignore[override]
+    def keyPressEvent(self, event: QKeyEvent) -> None:
         pressed = normalized_key(event.keyCombination())
         if pressed == self._send_key:
             event.accept()
@@ -151,10 +187,10 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         self._send_key = shortcut_key(shortcuts.send)
         self._alternate_key = shortcut_key(shortcuts.alternate)
 
-    def canInsertFromMimeData(self, source) -> bool:  # type: ignore[override]
+    def canInsertFromMimeData(self, source: QMimeData) -> bool:
         return source.hasFormat(MIME_TYPE) or super().canInsertFromMimeData(source)
 
-    def insertFromMimeData(self, source) -> None:  # type: ignore[override]
+    def insertFromMimeData(self, source: QMimeData) -> None:
         draft = read_message_clipboard(source)
         if draft is None:
             super().insertFromMimeData(source)
@@ -181,7 +217,7 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         desired_height = int(max(min_height, min(max_height, document_height + vertical_padding)))
         self.setFixedHeight(desired_height)
         should_scroll = document_height + vertical_padding > max_height
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded if should_scroll else Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if should_scroll else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         _propagate_geometry_change(self)
 
         is_multiline = visual_line_count > 1

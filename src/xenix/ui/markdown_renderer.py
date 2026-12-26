@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import re
+from typing import Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from marko import HTMLRenderer, Markdown
+from marko.block import HTMLBlock
+from marko.element import Element
 from marko.ext.gfm import GFM
-from marko.ext.gfm.renderer import GFMRendererMixin
+from marko.ext.gfm.elements import Table, TableCell
 from marko.helpers import MarkoExtension
+from marko.inline import Image, InlineHTML, Link
 
 from .design import COLORS
 
@@ -21,7 +25,7 @@ def render_chat_markdown(markdown: str, *, inline_artifact_images: bool) -> str:
     """
     renderer = _InlineArtifactRenderer if inline_artifact_images else _LinkOnlyArtifactRenderer
     normalized = _separate_gfm_tables(markdown)
-    html = Markdown(renderer=renderer, extensions=[_SAFE_GFM_EXTENSION]).convert(normalized).rstrip()
+    html = Markdown(renderer=renderer, extensions=[GFM, _CHAT_EXTENSION]).convert(normalized).rstrip()
     return _wrap_code_blocks(html)
 
 
@@ -118,18 +122,15 @@ def _wrap_code_blocks(html: str) -> str:
     return html.replace("<pre><code", f"<pre{pre_style}><code{code_style}")
 
 
+class _AltTextRenderer(HTMLRenderer):
+    def render(self, element: Element) -> str:
+        return self.render_plain_text(element)
+
+
 class _BaseChatRenderer(HTMLRenderer):
     inline_artifact_images = False
 
-    # Chat Markdown comes from untrusted model output: escape raw HTML so the
-    # model can only inject text/styling, never HTML structure, into the surface.
-    def render_html_block(self, element) -> str:  # type: ignore[override]
-        return self.escape_html(element.body)
-
-    def render_inline_html(self, element) -> str:  # type: ignore[override]
-        return self.escape_html(str(element.children))
-
-    def render_link(self, element) -> str:  # type: ignore[override]
+    def render_link(self, element: Link) -> str:
         dest = normalize_artifact_uri(element.dest)
         title = f' title="{self.escape_html(element.title)}"' if element.title else ""
         return '<a href="{}"{}>{}</a>'.format(
@@ -138,9 +139,9 @@ class _BaseChatRenderer(HTMLRenderer):
             self.render_children(element),
         )
 
-    def render_image(self, element) -> str:  # type: ignore[override]
+    def render_image(self, element: Image) -> str:
         dest = normalize_artifact_uri(element.dest)
-        alt = self._plain_text(element)
+        alt = _AltTextRenderer().render(element)
         title = f' title="{self.escape_html(element.title)}"' if element.title else ""
         if self.inline_artifact_images and urlsplit(dest).scheme == "artifact":
             escaped_dest = self.escape_url(dest)
@@ -152,14 +153,6 @@ class _BaseChatRenderer(HTMLRenderer):
         link_text = self.escape_html(alt or "Image")
         return '<a href="{}"{}>{}</a>'.format(self.escape_url(dest), title, link_text)
 
-    def _plain_text(self, element) -> str:
-        render_func = self.render
-        self.render = self.render_plain_text  # type: ignore[method-assign]
-        try:
-            return str(self.render_children(element))
-        finally:
-            self.render = render_func  # type: ignore[method-assign]
-
 
 class _InlineArtifactRenderer(_BaseChatRenderer):
     inline_artifact_images = True
@@ -169,14 +162,21 @@ class _LinkOnlyArtifactRenderer(_BaseChatRenderer):
     inline_artifact_images = False
 
 
-class _SafeGFMRendererMixin(GFMRendererMixin):
-    def render_html_block(self, element) -> str:  # type: ignore[override]
-        return self.escape_html(element.body)
+class _TableRenderer(Protocol):
+    def render(self, element: Element) -> str: ...
+    def render_children(self, element: Element) -> str: ...
 
-    def render_inline_html(self, element) -> str:  # type: ignore[override]
-        return self.escape_html(str(element.children))
 
-    def render_table(self, element) -> str:  # type: ignore[override]
+class _ChatGFM:
+    # Chat Markdown comes from untrusted model output: escape raw HTML so the
+    # model can only inject text/styling, never HTML structure, into the surface.
+    def render_html_block(self, element: HTMLBlock) -> str:
+        return HTMLRenderer.escape_html(element.body)
+
+    def render_inline_html(self, element: InlineHTML) -> str:
+        return HTMLRenderer.escape_html(str(element.children))
+
+    def render_table(self: _TableRenderer, element: Table) -> str:
         head, *body = element.children
         theader = f"<thead>\n{self.render(head)}</thead>"
         tbody = ""
@@ -190,13 +190,13 @@ class _SafeGFMRendererMixin(GFMRendererMixin):
             f"{theader}{tbody}</table>"
         )
 
-    def render_table_cell(self, element) -> str:  # type: ignore[override]
+    def render_table_cell(self: _TableRenderer, element: TableCell) -> str:
         tag = "th" if element.header else "td"
         declarations = [f"border: 1px solid {COLORS.line}", "padding: 4px 8px"]
         if element.header:
             declarations.append("font-weight: bold")
         if element.align:
-            declarations.append(f"text-align: {self.escape_html(element.align)}")
+            declarations.append(f"text-align: {HTMLRenderer.escape_html(element.align)}")
         style = "; ".join(declarations)
         return '<{tag} style="{style}">{children}</{tag}>\n'.format(
             tag=tag,
@@ -205,8 +205,5 @@ class _SafeGFMRendererMixin(GFMRendererMixin):
         )
 
 
-_SAFE_GFM_EXTENSION = MarkoExtension(
-    parser_mixins=list(GFM.parser_mixins),
-    renderer_mixins=[_SafeGFMRendererMixin],
-    elements=list(GFM.elements),
-)
+# Marko installs later renderer mixins first. Escape raw HTML before GFM can render it.
+_CHAT_EXTENSION = MarkoExtension(renderer_mixins=[_ChatGFM])

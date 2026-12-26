@@ -8,25 +8,59 @@ small set of window operations.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, TypeAlias
+from typing import Protocol, TypeAlias
 
-from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, SignalInstance
 from PySide6.QtWidgets import QApplication, QWidget
 
 from ..dialogs import show_message
 from ..settings.contracts import SettingsTab
 
-if TYPE_CHECKING:
-    from ..knowledge_workspace import KnowledgeWorkspaceDialog
-    from ..settings import SettingsDialog
-    from ..macos_update import MacUpdateController
-    from ..software_update import SoftwareUpdateController
+
+class _Window(Protocol):
+    @property
+    def destroyed(self) -> SignalInstance: ...
+
+    def show(self) -> None: ...
+    def raise_(self) -> None: ...
+    def activateWindow(self) -> None: ...
+    def retranslate_ui(self) -> None: ...
+    def shutdown(self) -> None: ...
 
 
-SettingsWindowFactory: TypeAlias = Callable[[QWidget], "SettingsDialog"]
-KnowledgeWindowFactory: TypeAlias = Callable[
-    [QWidget, Callable[[], None]], "KnowledgeWorkspaceDialog"
-]
+class _SettingsWindow(_Window, Protocol):
+    @property
+    def agent_settings_saved(self) -> SignalInstance: ...
+
+    @property
+    def interactive_answers_changed(self) -> SignalInstance: ...
+
+    @property
+    def software_update_requested(self) -> SignalInstance: ...
+
+    def show_tab(self, tab: SettingsTab) -> None: ...
+    def open_about(self) -> None: ...
+    def set_update_operation_active(self, active: bool) -> None: ...
+
+
+class _UpdateController(Protocol):
+    @property
+    def operation_active_changed(self) -> SignalInstance: ...
+
+    @property
+    def can_auto_check(self) -> bool: ...
+
+    @property
+    def active(self) -> bool: ...
+
+    def start_background_check(self) -> None: ...
+    def request_update(self) -> None: ...
+    def retranslate_ui(self) -> None: ...
+    def shutdown(self) -> None: ...
+
+
+SettingsWindowFactory: TypeAlias = Callable[[QWidget], _SettingsWindow]
+KnowledgeWindowFactory: TypeAlias = Callable[[QWidget, Callable[[], None]], _Window]
 
 
 class AuxiliaryWindowCoordinator(QObject):
@@ -45,15 +79,15 @@ class AuxiliaryWindowCoordinator(QObject):
         *,
         settings_factory: SettingsWindowFactory,
         knowledge_factory: KnowledgeWindowFactory | None,
-        update_controller: SoftwareUpdateController | MacUpdateController | None = None,
+        update_controller: _UpdateController | None = None,
     ) -> None:
         super().__init__(parent)
         self._owner = parent
         self._settings_factory = settings_factory
         self._knowledge_factory = knowledge_factory
         self._update_controller = update_controller
-        self._settings_dialog: SettingsDialog | None = None
-        self._knowledge_dialog: KnowledgeWorkspaceDialog | None = None
+        self._settings_dialog: _SettingsWindow | None = None
+        self._knowledge_dialog: _Window | None = None
         self._shutdown = False
         self._auto_check_timer = QTimer(self)
         self._auto_check_timer.setSingleShot(True)
@@ -115,7 +149,7 @@ class AuxiliaryWindowCoordinator(QObject):
         if self._knowledge_dialog is not None:
             self._knowledge_dialog.shutdown()
 
-    def _settings(self) -> SettingsDialog:
+    def _settings(self) -> _SettingsWindow:
         dialog = self._settings_dialog
         if dialog is None:
             dialog = self._settings_factory(self._owner)
@@ -129,7 +163,7 @@ class AuxiliaryWindowCoordinator(QObject):
     def _open_knowledge_settings(self) -> None:
         self.show_settings(tab=SettingsTab.KNOWLEDGE_BASE)
 
-    def _wire_settings_updates(self, dialog: SettingsDialog) -> None:
+    def _wire_settings_updates(self, dialog: _SettingsWindow) -> None:
         dialog.software_update_requested.connect(self._request_update)
         controller = self._update_controller
         if controller is None:
@@ -161,7 +195,7 @@ class AuxiliaryWindowCoordinator(QObject):
         self._update_controller.start_background_check()
 
     @staticmethod
-    def _show_and_activate(window: QWidget) -> None:
+    def _show_and_activate(window: _Window) -> None:
         window.show()
         window.raise_()
         window.activateWindow()

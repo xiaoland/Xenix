@@ -50,9 +50,10 @@ class ArtifactPreviewDocument(QTextDocument):
             self._preview_context = context
             self._refresh_previews()
 
-    def loadResource(self, resource_type: int, name):  # type: ignore[override]
-        if resource_type == QTextDocument.ImageResource and name.scheme() == "artifact":
-            return self._load_preview(name.toString())
+    def loadResource(self, resource_type: int, name: QUrl | str) -> object:
+        url = QUrl(name)
+        if resource_type == QTextDocument.ResourceType.ImageResource and url.scheme() == "artifact":
+            return self._load_preview(url.toString())
         return super().loadResource(resource_type, name)
 
     def _load_preview(self, uri: str) -> QPixmap:
@@ -90,7 +91,7 @@ class ArtifactPreviewDocument(QTextDocument):
                 iterator += 1
             block = block.next()
         for name in urls:
-            self.addResource(QTextDocument.ImageResource, QUrl(name), self._load_preview(name))
+            self.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), self._load_preview(name))
         if urls:
             self.markContentsDirty(0, self.characterCount())
 
@@ -180,12 +181,12 @@ def _render_svg_preview_pixmap(
     rendered = QImage.fromData(png)
     if rendered.isNull():
         return QPixmap()
-    image = QImage(rendered.size(), QImage.Format_ARGB32_Premultiplied)
+    image = QImage(rendered.size(), QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(_ARTIFACT_PREVIEW_BACKGROUND)
     painter = QPainter(image)
-    painter.setRenderHint(QPainter.Antialiasing, True)
-    painter.setRenderHint(QPainter.TextAntialiasing, True)
-    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
     try:
         painter.drawImage(0, 0, rendered)
     finally:
@@ -201,7 +202,7 @@ def _scale_artifact_preview_pixmap(
     target_size = _fit_artifact_preview_size(
         pixmap.deviceIndependentSize().toSize(), max_width=max_width, max_height=max_height,
     )
-    scaled = pixmap.scaled(target_size * device_pixel_ratio, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    scaled = pixmap.scaled(target_size * device_pixel_ratio, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
     scaled.setDevicePixelRatio(device_pixel_ratio)
     return scaled
 
