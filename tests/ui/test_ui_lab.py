@@ -467,6 +467,30 @@ def test_verifier_reconciles_disk_evidence_independently_of_the_producer(
     assert "actual.png" in report["scenarios"]["chat.empty"]["invalid"]
 
 
+def test_recheck_requires_unique_ownership_ids_and_resolvable_layout_references(
+    qapp: QApplication, tmp_path: Path,
+) -> None:
+    batch = capture_all.capture_all_scenarios(tmp_path, ["chat.empty"])
+    run = tmp_path / batch["run_id"]
+    assert verify_captured_artifacts(run)["complete"]
+    folder = run / "chat.empty"
+    original = (folder / "tree.json").read_bytes()
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    entry = next(item for item in manifest["files"] if item["name"] == "tree.json")
+    for fault in ("duplicate", "missing", "wrong-kind"):
+        tree = json.loads(original)
+        root = tree["ownership"]
+        if fault == "duplicate":
+            root["children"][0]["node_id"] = root["node_id"]
+        else:
+            tree["layout"]["object_ref"] = "missing" if fault == "missing" else root["node_id"]
+        entry["bytes"] = (folder / "tree.json").write_bytes(json.dumps(tree).encode())
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        report = verify_captured_artifacts(run)
+        assert "error" not in report and not report["complete"], fault
+        assert report["scenarios"]["chat.empty"]["invalid"] == ["tree.json"]
+
+
 def test_recheck_rejects_scenarios_omitted_from_both_batch_lists(qapp: QApplication, tmp_path: Path) -> None:
     batch = capture_all.capture_all_scenarios(tmp_path, ["chat.empty", "chat.mixed-timeline"])
     run = tmp_path / batch["run_id"]
