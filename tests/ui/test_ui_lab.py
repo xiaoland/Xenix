@@ -6,14 +6,18 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import Never
 
 import pytest
 
-from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import QAbstractAnimation, QEvent, QTimer, QVariantAnimation
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
-from scripts.ui_lab.driver import configure_scenario_application
+from scripts.ui_lab import capture_all, capture_cli
+from scripts.ui_lab.contracts import ScenarioHandle, ScenarioSpec
+from scripts.ui_lab.verification import verify_captured_artifacts
+from scripts.ui_lab.driver import configure_scenario_application, settle_scenario
 from scripts.ui_lab.registry import get_scenario, list_scenarios
 from tests.ui.pytest_plugin import UiArtifactRegistry
 from tests.ui.scenario_adapter import attach_scenario
@@ -26,7 +30,7 @@ SCENARIO_IDS = tuple(scenario.id for scenario in list_scenarios())
 pytestmark = pytest.mark.ui_capture
 
 
-def _build_scenario(qapp: QApplication, qtbot: QtBot, scenario_id: str):
+def _build_scenario(qapp: QApplication, qtbot: QtBot, scenario_id: str) -> tuple[ScenarioSpec, ScenarioHandle]:
     scenario, handle = attach_scenario(qapp, qtbot, scenario_id)
     handle.root.resize(scenario.viewport_width, scenario.viewport_height)
     handle.root.show()
@@ -43,8 +47,15 @@ def _widgets_with_role(root: QWidget, role: str) -> list[QWidget]:
 
 
 def test_cli_lists_registered_scenarios() -> None:
+    # Discovery must stay independent of Qt and every production service.
+    command = """
+import runpy, sys
+sys.modules["PySide6"] = None
+sys.modules["xenix.services"] = None
+runpy.run_module("scripts.ui_lab", run_name="__main__")
+"""
     result = subprocess.run(
-        [sys.executable, "-m", "scripts.ui_lab", "--list", "--json"],
+        [sys.executable, "-c", command, "--list", "--json"],
         check=True,
         capture_output=True,
         text=True,
@@ -56,7 +67,7 @@ def test_cli_lists_registered_scenarios() -> None:
     assert [item["title"] for item in payload] == [scenario.title for scenario in list_scenarios()]
 
 
-def test_missing_scenario_font_fails_instead_of_silently_capturing_icon_glyphs(qapp) -> None:
+def test_missing_scenario_font_fails_instead_of_silently_capturing_icon_glyphs(qapp: QApplication) -> None:
     scenario = get_scenario("chat.empty")
     try:
         with pytest.raises(RuntimeError, match="capture requires the declared text font"):
@@ -65,24 +76,26 @@ def test_missing_scenario_font_fails_instead_of_silently_capturing_icon_glyphs(q
         configure_scenario_application(qapp, scenario)
 
 
+@pytest.mark.parametrize("scenario_id", SCENARIO_IDS)
 def test_all_scenarios_build_without_runtime_services_or_state(
     qapp: QApplication,
     qtbot: QtBot,
-    monkeypatch,
-    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    scenario_id: str,
 ) -> None:
     runtime_home = tmp_path / "must-not-be-created"
     monkeypatch.setenv("XENIX_APP_HOME", str(runtime_home))
 
-    for scenario_id in SCENARIO_IDS:
-        _scenario, handle = _build_scenario(qapp, qtbot, scenario_id)
-        assert isinstance(handle.root, QWidget)
-        handle.cleanup()
-
+    _scenario, handle = _build_scenario(qapp, qtbot, scenario_id)
+    assert isinstance(handle.root, QWidget)
+    handle.cleanup()
     assert not runtime_home.exists()
 
 
-def test_feature_scenarios_use_production_semantic_contracts(qapp, qtbot, ui_artifacts) -> None:
+def test_feature_scenarios_use_production_semantic_contracts(
+    qapp: QApplication, qtbot: QtBot, ui_artifacts: UiArtifactRegistry,
+) -> None:
     _scenario, history = _build_scenario(qapp, qtbot, "main.history-populated")
     ui_artifacts.register(history.root, name="history-panel")
     assert {item_reference(widget) for widget in _widgets_with_role(
@@ -125,7 +138,7 @@ def test_running_scenario_exposes_stop_contract(qapp: QApplication, qtbot: QtBot
 
     # Flush deleteLater from the scenario's attachment chip refreshes so the
     # remove controls below reflect the settled widget tree.
-    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     assert view.composer.send_button.accessibleIdentifier() == "chat.composer.send-or-stop"
     # The scenario's draft holds attachments, so the one button queues rather than stops.
@@ -144,7 +157,7 @@ def test_running_scenario_exposes_stop_contract(qapp: QApplication, qtbot: QtBot
 def test_synthetic_scenario_capture_emits_structured_artifacts(
     qapp: QApplication,
     qtbot: QtBot,
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     scenario, handle = _build_scenario(qapp, qtbot, "chat.mixed-timeline")
     destination = tmp_path / scenario.id
@@ -159,6 +172,7 @@ def test_synthetic_scenario_capture_emits_structured_artifacts(
 
     assert manifest["scenario_id"] == scenario.id
     assert manifest["render_environment"]["font"]["resolved_family"] == scenario.font_family
+    assert manifest["root_geometry"] is not None
     assert manifest["root_geometry"]["width"] == scenario.viewport_width
     assert {artifact["name"] for artifact in manifest["files"]} == {
         "actual.png",
@@ -169,7 +183,61 @@ def test_synthetic_scenario_capture_emits_structured_artifacts(
     handle.cleanup()
 
 
-def test_batch_capture_cli_reconciles_registry_scenarios(tmp_path) -> None:
+def test_capture_waits_for_queued_transitions_but_not_continuous_activity(qtbot: QtBot) -> None:
+    root = QWidget()
+    qtbot.addWidget(root)
+    root.show()
+    reveal = QVariantAnimation(root)
+    activity = QVariantAnimation(root)
+    for animation in (reveal, activity):
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setDuration(150)
+    activity.setLoopCount(-1)
+    activity.start()
+    QTimer.singleShot(0, reveal.start)
+
+    settle_scenario(root, lambda: True)
+    assert reveal.state() == QAbstractAnimation.State.Stopped and reveal.currentValue() == 1.0
+    assert activity.state() == QAbstractAnimation.State.Running
+
+
+def test_capture_applies_layout_invalidated_as_content_becomes_ready(qtbot: QtBot) -> None:
+    root = QWidget()
+    qtbot.addWidget(root)
+    layout = QHBoxLayout(root)
+    button = QPushButton("OCR")
+    layout.addStretch()
+    layout.addWidget(button)
+    root.resize(700, 150)
+    root.show()
+
+    def status_ready() -> bool:
+        button.setText("Set up local PaddleOCR")
+        return True
+
+    settle_scenario(root, status_ready)
+    assert layout.geometry() == root.rect()
+    assert button.width() == button.sizeHint().width()
+
+
+def test_capture_rejects_readiness_reported_after_timeout(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = QWidget()
+    qtbot.addWidget(root)
+    root.show()
+    now = 0.0
+    monkeypatch.setattr("scripts.ui_lab.driver.monotonic", lambda: now)
+
+    def late_signal() -> bool:
+        nonlocal now
+        now = 3.0
+        return True
+
+    with pytest.raises(TimeoutError):
+        settle_scenario(root, late_signal, timeout_ms=2_000)
+
+
+def test_batch_capture_cli_reconciles_registry_scenarios(tmp_path: Path) -> None:
     output = tmp_path / "artifacts"
     result = subprocess.run(
         [
@@ -191,87 +259,122 @@ def test_batch_capture_cli_reconciles_registry_scenarios(tmp_path) -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["reconciled"] is True
+    assert payload["complete"] is True
     assert set(payload["captured_scenarios"]) == {"chat.empty", "chat.mixed-timeline"}
     run_dir = output / payload["run_id"]
     assert (run_dir / "chat.empty" / "manifest.json").is_file()
     assert (run_dir / "chat.mixed-timeline" / "actual.png").is_file()
     assert (run_dir / "batch.json").is_file()
+    assert json.loads((run_dir / "verification.json").read_bytes()) == payload
+
+    # Check the persisted batch in a fresh process, without providing another output root.
+    tree = run_dir / "chat.empty" / "tree.json"
+    tree.write_bytes(b"!" + tree.read_bytes()[1:])
+    verified = subprocess.run(
+        [sys.executable, "-m", "scripts.ui_lab.capture_all", "--verify", str(run_dir)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": "src"},
+    )
+    assert verified.returncode == 1, verified.stderr
+    report = json.loads(verified.stdout)
+    assert not report["complete"]
+    assert "tree.json" in report["scenarios"]["chat.empty"]["invalid"]
 
 
-def test_batch_capture_aggregates_build_failure_with_stage_manifest(qapp, tmp_path, monkeypatch) -> None:
-    from scripts.ui_lab import capture_all as capture_all_module
+@pytest.mark.parametrize("stage", ["configure", "build", "readiness", "capture"])
+def test_batch_capture_records_the_failing_stage(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> Never:
+        raise RuntimeError(f"synthetic {stage} failure")
 
-    def broken(_context):
-        raise RuntimeError("synthetic build failure")
-
-    broken_spec = replace(list_scenarios()[0], build=broken)
-    monkeypatch.setattr(capture_all_module, "list_scenarios", lambda: (broken_spec,))
-
-    batch = capture_all_module.capture_all_scenarios(tmp_path / "artifacts", [broken_spec.id])
-
-    assert batch["reconciled"] is False
-    assert batch["failures"] == [
-        {
-            "scenario_id": broken_spec.id,
-            "stage": "build",
-            "error": "RuntimeError: synthetic build failure",
+    spec = get_scenario("chat.empty")
+    if stage == "build":
+        spec = replace(spec, build=fail)
+    else:
+        targets = {
+            "configure": "configure_scenario_application",
+            "readiness": "settle_scenario",
+            "capture": "capture_ui_artifacts",
         }
-    ]
-    run_dir = tmp_path / "artifacts" / batch["run_id"]
-    manifest = json.loads((run_dir / broken_spec.id / "manifest.json").read_text(encoding="utf-8"))
+        monkeypatch.setattr(capture_all, targets[stage], fail)
+    monkeypatch.setattr(capture_all, "list_scenarios", lambda: (spec,))
+    batch = capture_all.capture_all_scenarios(tmp_path, [spec.id])
+    run = tmp_path / batch["run_id"]
+    assert not batch["reconciled"]
+    assert batch["failures"] == [{
+        "scenario_id": spec.id, "stage": stage, "error": f"RuntimeError: synthetic {stage} failure",
+    }]
+    manifest = json.loads((run / spec.id / "manifest.json").read_bytes())
     assert manifest["reason"] == "scenario-capture-failure"
-    assert manifest["stage"] == "build"
+    assert manifest["stage"] == stage
+    report = verify_captured_artifacts(run)
+    assert "error" not in report
+    assert not report["complete"] and not report["reconciled"]
+    assert report["failures"] == batch["failures"]
 
 
-def test_batch_capture_aggregates_configure_failure_with_stage_manifest(qapp, tmp_path, monkeypatch) -> None:
-    """Configure failure is recorded as stage 'configure', not 'build'."""
-    from scripts.ui_lab import capture_all as capture_all_module
+@pytest.mark.parametrize("deleted", [False, True], ids=["probe-error", "window-deleted"])
+def test_readiness_failure_survives_cleanup_and_the_batch_continues(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deleted: bool,
+) -> None:
+    calls = 0
 
-    def broken_configure(_app, _scenario):
-        raise RuntimeError("synthetic configure failure")
+    def readiness() -> bool:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("first readiness check failed")
+        return True
 
-    monkeypatch.setattr(capture_all_module, "configure_scenario_application", broken_configure)
-    spec = list_scenarios()[0]
-    monkeypatch.setattr(capture_all_module, "list_scenarios", lambda: (spec,))
+    root = QWidget()
+    if deleted:
+        QTimer.singleShot(0, root.deleteLater)
+    handle = ScenarioHandle(root, readiness, lambda: None)
+    broken = replace(get_scenario("chat.empty"), build=lambda _: handle)
+    control = get_scenario("chat.mixed-timeline")
+    monkeypatch.setattr(capture_all, "list_scenarios", lambda: (broken, control))
 
-    batch = capture_all_module.capture_all_scenarios(tmp_path / "artifacts", [spec.id])
+    batch = capture_all.capture_all_scenarios(tmp_path)
 
-    assert batch["reconciled"] is False
-    assert batch["failures"] == [
-        {
-            "scenario_id": spec.id,
-            "stage": "configure",
-            "error": "RuntimeError: synthetic configure failure",
-        }
-    ]
-    run_dir = tmp_path / "artifacts" / batch["run_id"]
-    manifest = json.loads((run_dir / spec.id / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["reason"] == "scenario-capture-failure"
-    assert manifest["stage"] == "configure"
+    assert calls == (0 if deleted else 1)
+    message = "UI scenario root was deleted before it became ready" if deleted else "first readiness check failed"
+    assert batch["failures"] == [{"scenario_id": broken.id, "stage": "readiness", "error": f"RuntimeError: {message}"}]
+    assert batch["captured_scenarios"] == [control.id]
+    assert not verify_captured_artifacts(tmp_path / batch["run_id"])["complete"]
 
 
-def test_batch_capture_prune_runs_removes_prior_runs(qapp, tmp_path, monkeypatch) -> None:
-    from scripts.ui_lab import capture_all as capture_all_module
+def test_single_capture_rejects_missing_files_after_producer_returns(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["ui-capture", "chat.empty", "--output", str(tmp_path)])
+    monkeypatch.setattr(capture_cli, "capture_ui_artifacts", lambda *_args, **_kwargs: {})
+    assert capture_cli.main() == 1
 
-    monkeypatch.setattr(capture_all_module, "list_scenarios", lambda: (get_scenario("chat.empty"),))
+
+def test_batch_capture_prune_runs_removes_prior_runs(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(capture_all, "list_scenarios", lambda: (get_scenario("chat.empty"),))
     output = tmp_path / "artifacts"
 
-    first = capture_all_module.capture_all_scenarios(output, ["chat.empty"])
+    first = capture_all.capture_all_scenarios(output, ["chat.empty"])
     assert (output / first["run_id"] / "batch.json").is_file()
 
-    second = capture_all_module.capture_all_scenarios(output, ["chat.empty"], prune_runs=True)
+    second = capture_all.capture_all_scenarios(output, ["chat.empty"], prune_runs=True)
 
     assert not (output / first["run_id"]).exists()
     assert (output / second["run_id"] / "batch.json").is_file()
 
 
-def test_prune_runs_only_removes_xenix_run_dirs(qapp, tmp_path, monkeypatch) -> None:
-    from scripts.ui_lab import capture_all as capture_all_module
-
-    monkeypatch.setattr(capture_all_module, "list_scenarios", lambda: (get_scenario("chat.empty"),))
+def test_prune_runs_only_removes_xenix_run_dirs(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(capture_all, "list_scenarios", lambda: (get_scenario("chat.empty"),))
     output = tmp_path / "artifacts"
 
-    batch = capture_all_module.capture_all_scenarios(output, ["chat.empty"])
+    batch = capture_all.capture_all_scenarios(output, ["chat.empty"])
     genuine = output / batch["run_id"]
 
     matching_name = output / "20200101T000000000000Z"
@@ -292,7 +395,7 @@ def test_prune_runs_only_removes_xenix_run_dirs(qapp, tmp_path, monkeypatch) -> 
     not_a_run_id = output / "keep-me"
     not_a_run_id.mkdir()
 
-    pruned = capture_all_module.prune_run_directories(output)
+    pruned = capture_all.prune_run_directories(output)
 
     assert pruned == 2
     assert not genuine.exists()
@@ -303,48 +406,96 @@ def test_prune_runs_only_removes_xenix_run_dirs(qapp, tmp_path, monkeypatch) -> 
 
 
 def test_prune_runs_refuses_dangerous_roots() -> None:
-    from scripts.ui_lab import capture_all as capture_all_module
-
     with pytest.raises(ValueError, match="Refusing to prune"):
-        capture_all_module.prune_run_directories(Path.home())
+        capture_all.prune_run_directories(Path.home())
 
 
-def test_capture_verifier_reports_missing_artifacts(qapp, tmp_path, monkeypatch) -> None:
-    from scripts.ui_lab import capture_all as capture_all_module
-
-    monkeypatch.setattr(capture_all_module, "list_scenarios", lambda: (get_scenario("chat.empty"),))
+def test_capture_verifier_reports_missing_artifacts(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(capture_all, "list_scenarios", lambda: (get_scenario("chat.empty"),))
     output = tmp_path / "artifacts"
-    batch = capture_all_module.capture_all_scenarios(output, ["chat.empty"])
+    batch = capture_all.capture_all_scenarios(output, ["chat.empty"])
     run_dir = output / batch["run_id"]
 
-    report = capture_all_module.verify_captured_artifacts(run_dir)
+    report = verify_captured_artifacts(run_dir)
+    assert "error" not in report
     assert report["complete"] is True
     assert report["reconciled"] is True
     assert report["failures"] == []
     assert report["scenarios"]["chat.empty"]["complete"] is True
 
     (run_dir / "chat.empty" / "actual.png").unlink()
-    report = capture_all_module.verify_captured_artifacts(run_dir)
+    report = verify_captured_artifacts(run_dir)
+    assert "error" not in report
     assert report["complete"] is False
     assert report["scenarios"]["chat.empty"]["missing"] == ["actual.png"]
 
 
-def test_capture_verifier_rejects_unreconciled_batch(qapp, tmp_path, monkeypatch) -> None:
-    """Verifier must report incomplete when expected != captured or failures exist."""
-    from scripts.ui_lab import capture_all as capture_all_module
+def test_verifier_reconciles_disk_evidence_independently_of_the_producer(
+    qapp: QApplication, tmp_path: Path,
+) -> None:
+    batch = capture_all.capture_all_scenarios(tmp_path, ["chat.empty"])
+    run = tmp_path / batch["run_id"]
+    assert verify_captured_artifacts(run)["complete"]
+    assert not verify_captured_artifacts(run, requested=["chat.empty", "chat.mixed-timeline"])["complete"]
+    mutations: tuple[dict[str, object], ...] = (
+        {"expected_scenarios": ["chat.empty", "chat.mixed-timeline"]},
+        {"captured_scenarios": ["chat.empty", "chat.empty"]},
+        {"failures": [{"scenario_id": "chat.empty", "stage": "capture", "error": "failed"}]},
+        {"expected_scenarios": [], "captured_scenarios": []},
+    )
+    for mutation in mutations:
+        (run / "batch.json").write_text(json.dumps(batch | mutation), encoding="utf-8")
+        assert not verify_captured_artifacts(run)["complete"], mutation
 
-    def broken(_context):
-        raise RuntimeError("synthetic build failure")
+    (run / "batch.json").write_text(json.dumps(batch), encoding="utf-8")
+    folder = run / "chat.empty"
+    manifest = folder / "manifest.json"
+    original = manifest.read_bytes()
+    manifest.write_text(json.dumps(json.loads(original) | {"scenario_id": "another.view"}), encoding="utf-8")
+    assert not verify_captured_artifacts(run)["complete"]
+    wrong_size = json.loads(original)
+    wrong_size["root_geometry"]["width"] += 10
+    manifest.write_text(json.dumps(wrong_size), encoding="utf-8")
+    assert not verify_captured_artifacts(run)["complete"]
+    manifest.write_bytes(original)
+    image = folder / "actual.png"
+    image.write_bytes(b"!" + image.read_bytes()[1:])
+    report = verify_captured_artifacts(run)
+    assert "error" not in report
+    assert "actual.png" in report["scenarios"]["chat.empty"]["invalid"]
 
-    broken_spec = replace(list_scenarios()[0], build=broken)
-    monkeypatch.setattr(capture_all_module, "list_scenarios", lambda: (broken_spec,))
 
-    output = tmp_path / "artifacts"
-    batch = capture_all_module.capture_all_scenarios(output, [broken_spec.id])
-    run_dir = output / batch["run_id"]
+def test_recheck_rejects_scenarios_omitted_from_both_batch_lists(qapp: QApplication, tmp_path: Path) -> None:
+    batch = capture_all.capture_all_scenarios(tmp_path, ["chat.empty", "chat.mixed-timeline"])
+    run = tmp_path / batch["run_id"]
+    (run / "notes").mkdir()
+    assert verify_captured_artifacts(run)["complete"]
+    batch["expected_scenarios"] = batch["captured_scenarios"] = ["chat.empty"]
+    (run / "batch.json").write_text(json.dumps(batch), encoding="utf-8")
+    report = verify_captured_artifacts(run)
+    assert "error" not in report and not report["complete"]
+    assert report["unexpected_scenarios"] == ["chat.mixed-timeline"]
+    (run / "chat.mixed-timeline" / "manifest.json").unlink()
+    orphaned = verify_captured_artifacts(run)
+    assert "error" not in orphaned and not orphaned["complete"]
+    assert orphaned["unexpected_scenarios"] == ["chat.mixed-timeline"]
 
-    report = capture_all_module.verify_captured_artifacts(run_dir)
-    assert report["complete"] is False
-    assert report["reconciled"] is False
-    assert len(report["failures"]) == 1
-    assert report["failures"][0]["scenario_id"] == broken_spec.id
+
+def test_recheck_requires_every_declared_artifact(qapp: QApplication, tmp_path: Path) -> None:
+    batch = capture_all.capture_all_scenarios(tmp_path, ["chat.empty"])
+    run = tmp_path / batch["run_id"]
+    folder = run / "chat.empty"
+    manifest = folder / "manifest.json"
+    content = json.loads(manifest.read_bytes())
+    content["files"].append({"name": "qt.log", "bytes": 5})
+    manifest.write_text(json.dumps(content), encoding="utf-8")
+    assert not verify_captured_artifacts(run)["complete"]
+    (folder / "qt.log").write_bytes(b"warn")
+    assert not verify_captured_artifacts(run)["complete"]
+    (folder / "qt.log").write_bytes(b"warn\n")
+    assert verify_captured_artifacts(run)["complete"]
+    content["files"].append({"name": "../batch.json", "bytes": (run / "batch.json").stat().st_size})
+    manifest.write_text(json.dumps(content), encoding="utf-8")
+    assert not verify_captured_artifacts(run)["complete"]

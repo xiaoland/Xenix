@@ -5,11 +5,14 @@ import os
 import re
 import shutil
 import warnings
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 from PySide6.QtWidgets import QWidget
+from pytestqt.logging import Record
 from shiboken6 import isValid
 
 from xenix.ui.diagnostics import CapturePolicy, capture_ui_artifacts
@@ -25,8 +28,13 @@ class _RegisteredRoot:
     root: QWidget
 
 
+class _QtLog(Protocol):
+    @property
+    def records(self) -> Sequence[Record]: ...
+
+
 class UiArtifactRegistry:
-    def __init__(self, request: pytest.FixtureRequest, qtlog) -> None:
+    def __init__(self, request: pytest.FixtureRequest, qtlog: _QtLog) -> None:
         self._item = request.node
         self._config = request.config
         self._qtlog = qtlog
@@ -120,14 +128,16 @@ class UiArtifactRegistry:
 
 
 @pytest.fixture()
-def ui_artifacts(request: pytest.FixtureRequest, qtlog) -> UiArtifactRegistry:
+def ui_artifacts(request: pytest.FixtureRequest, qtlog: _QtLog) -> UiArtifactRegistry:
     registry = UiArtifactRegistry(request, qtlog)
     request.node.stash[_REGISTRY_KEY] = registry
     return registry
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]):
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None],
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
     registry = item.stash.get(_REGISTRY_KEY, None)
     if registry is None or not registry.has_roots:

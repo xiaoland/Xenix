@@ -13,10 +13,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from shiboken6 import isValid
+
 from xenix.ui.semantic_identity import identify
 
 from .contracts import ScenarioContext, ScenarioHandle
-from .driver import configure_scenario_application
+from .driver import configure_scenario_application, dispose_scenario
 from .registry import get_scenario, list_scenarios
 
 
@@ -96,7 +98,7 @@ class ScenarioGallery(QMainWindow):
     def _close_active(self) -> None:
         if self._active is None:
             return
-        self._host_layout.removeWidget(self._active.root)
-        self._active.close()
-        self._active.root.deleteLater()
+        if isValid(self._active.root):
+            self._host_layout.removeWidget(self._active.root)
+        dispose_scenario(self._active)
         self._active = None

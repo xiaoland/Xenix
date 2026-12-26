@@ -12,7 +12,6 @@ import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from PySide6.QtWidgets import QApplication
 
@@ -21,8 +20,9 @@ from xenix.ui.diagnostics import CapturePolicy, capture_ui_artifacts
 from xenix.ui.diagnostics.schema import UI_ARTIFACT_SCHEMA_VERSION
 
 from .contracts import ScenarioContext
-from .driver import configure_scenario_application, settle_scenario
+from .driver import configure_scenario_application, dispose_scenario, settle_scenario
 from .registry import list_scenarios
+from .verification import CaptureBatch, verify_captured_artifacts
 
 
 # The exact run-id format capture_all_scenarios mints, e.g. 20260902T153045123456Z.
@@ -96,7 +96,7 @@ def capture_all_scenarios(
     scenario_ids: list[str] | None = None,
     *,
     prune_runs: bool = False,
-) -> dict[str, Any]:
+) -> CaptureBatch:
     """Capture every admitted scenario from the registry into a fresh run dir.
 
     Returns a batch manifest. A scenario that fails to build, settle, or capture is
@@ -112,14 +112,17 @@ def capture_all_scenarios(
         app = QApplication(["xenix-ui-capture-all"])
     app.setApplicationName("Xenix UI Capture All")
 
-    available = {scenario.id for scenario in list_scenarios()}
+    scenarios = list_scenarios()
+    available = {scenario.id for scenario in scenarios}
     if scenario_ids is not None:
+        if not scenario_ids or len(scenario_ids) != len(set(scenario_ids)):
+            raise ValueError("Select one or more distinct UI scenarios")
         unknown = sorted(set(scenario_ids) - available)
         if unknown:
             raise ValueError(f"Unknown UI scenarios: {', '.join(unknown)}")
         expected = list(scenario_ids)
     else:
-        expected = [scenario.id for scenario in list_scenarios()]
+        expected = [scenario.id for scenario in scenarios]
 
     output_root = output_root.resolve()
     if prune_runs:
@@ -128,26 +131,28 @@ def capture_all_scenarios(
 
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     run_dir = output_root / run_id
+    run_dir.mkdir()
     captured: list[str] = []
     failures: list[dict[str, str]] = []
 
-    for scenario in list_scenarios():
+    for scenario in scenarios:
         if scenario.id not in expected:
             continue
-        configured = False
+        stage = "configure"
         try:
             configure_scenario_application(app, scenario)
-            configured = True
+            stage = "build"
             handle = scenario.build(ScenarioContext(app))
         except Exception as exc:
-            stage = "build" if configured else "configure"
             failures.append(_failure(scenario.id, stage, exc))
             _write_failure_manifest(run_dir, scenario.id, stage, exc)
             continue
         try:
+            stage = "readiness"
             handle.root.resize(scenario.viewport_width, scenario.viewport_height)
             handle.root.show()
             settle_scenario(handle.root, handle.readiness)
+            stage = "capture"
             destination = run_dir / scenario.id
             capture_ui_artifacts(
                 handle.root,
@@ -158,16 +163,14 @@ def capture_all_scenarios(
             )
             captured.append(scenario.id)
         except Exception as exc:
-            stage = "capture" if (run_dir / scenario.id / "manifest.json").exists() else "readiness"
             failures.append(_failure(scenario.id, stage, exc))
             _write_failure_manifest(run_dir, scenario.id, stage, exc)
         finally:
-            handle.close()
-            handle.root.deleteLater()
+            dispose_scenario(handle)
             app.processEvents()
 
-    reconciled = not failures and set(expected) == set(captured)
-    batch: dict[str, Any] = {
+    reconciled = bool(expected) and not failures and sorted(expected) == sorted(captured)
+    batch: CaptureBatch = {
         "schema_version": 1,
         "run_id": run_id,
         "expected_scenarios": sorted(expected),
@@ -211,71 +214,9 @@ def _write_json(path: Path, value: object) -> None:
     )
 
 
-_REQUIRED_SCENARIO_ARTIFACTS = ("tree.json", "actual.png")
-
-
-def verify_captured_artifacts(run_dir: Path) -> dict[str, Any]:
-    """Verify that every captured scenario in a run dir has complete artifacts
-    and that the batch is reconciled (expected == captured, no failures).
-
-    Reads the registry-derived ``batch.json`` and checks, per captured scenario,
-    that its manifest declares ``tree.json`` and ``actual.png``, that both exist on
-    disk, and that ``actual.png`` is non-empty.  Also checks that the run's
-    ``reconciled`` flag is true and the ``failures`` list is empty.  Returns a
-    report with an overall ``complete`` flag and a per-scenario breakdown.
-    """
-    run_dir = run_dir.resolve()
-    batch_path = run_dir / "batch.json"
-    if not batch_path.is_file():
-        raise ValueError(f"Not a capture run directory (missing batch.json): {run_dir}")
-    batch = json.loads(batch_path.read_text(encoding="utf-8"))
-    captured = [str(scenario_id) for scenario_id in batch.get("captured_scenarios", [])]
-    expected = [str(scenario_id) for scenario_id in batch.get("expected_scenarios", [])]
-    failures = list(batch.get("failures", []))
-
-    reconciled = batch.get("reconciled", False)
-    if not reconciled and not captured and not failures:
-        # batch.json may have been written by an older version; validate manually
-        reconciled = not failures and set(expected) == set(captured)
-
-    scenarios: dict[str, dict[str, Any]] = {}
-    complete = reconciled
-    for scenario_id in captured:
-        scenario_dir = run_dir / scenario_id
-        manifest_path = scenario_dir / "manifest.json"
-        if not manifest_path.is_file():
-            scenarios[scenario_id] = {"complete": False, "missing": ["manifest.json"], "empty": []}
-            complete = False
-            continue
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        declared = {str(file.get("name")) for file in manifest.get("files", [])}
-        missing: list[str] = []
-        empty: list[str] = []
-        for name in _REQUIRED_SCENARIO_ARTIFACTS:
-            path = scenario_dir / name
-            if name not in declared or not path.is_file():
-                missing.append(name)
-            elif path.stat().st_size == 0:
-                empty.append(name)
-        scenario_complete = not missing and not empty
-        scenarios[scenario_id] = {"complete": scenario_complete, "missing": missing, "empty": empty}
-        if not scenario_complete:
-            complete = False
-
-    return {
-        "run_id": batch.get("run_id"),
-        "complete": complete,
-        "reconciled": reconciled,
-        "expected_scenarios": sorted(expected),
-        "captured_scenarios": sorted(captured),
-        "failures": failures,
-        "scenarios": scenarios,
-    }
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Capture all admitted Xenix UI scenarios")
-    parser.add_argument("--output", type=Path, required=True, help="Artifact output root")
+    parser.add_argument("--output", type=Path, help="Artifact output root")
     parser.add_argument("--scenario", action="append", default=None, help="Capture only this scenario (repeatable)")
     parser.add_argument(
         "--prune-runs",
@@ -286,13 +227,19 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.verify is not None:
+        if args.prune_runs or args.scenario:
+            parser.error("--verify cannot be combined with --prune-runs or --scenario")
         report = verify_captured_artifacts(args.verify)
-        print(json.dumps(report, sort_keys=True))
-        return 0 if report["complete"] else 1
-
-    batch = capture_all_scenarios(args.output.resolve(), args.scenario, prune_runs=args.prune_runs)
-    print(json.dumps(batch, sort_keys=True))
-    return 0 if batch["reconciled"] else 1
+    else:
+        if args.output is None:
+            parser.error("--output is required for capture")
+        requested = args.scenario or [scenario.id for scenario in list_scenarios()]
+        batch = capture_all_scenarios(args.output, requested, prune_runs=args.prune_runs)
+        run_dir = args.output / batch["run_id"]
+        report = verify_captured_artifacts(run_dir, requested=requested)
+        _write_json(run_dir / "verification.json", report)
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["complete"] else 1
 
 
 if __name__ == "__main__":
