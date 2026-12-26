@@ -14,6 +14,7 @@ def test_failure_evidence_survives_each_phase_and_stays_with_its_test(
     repo = Path(__file__).resolve().parents[2]
     output = pytester.path / "artifacts"
     monkeypatch.setenv("XENIX_UI_ARTIFACT_DIR", str(output))
+    pytester.makeini("[pytest]\nqt_api = pyside6")
     pytester.makeconftest(
         f"""
 import os
@@ -25,8 +26,10 @@ pytest_plugins = ["tests.ui.pytest_plugin"]
 from tests.ui.conftest import ui_render_environment
 """
     )
+    # Both cases have the same truncated, filename-safe prefix.
+    cases = ("x" * 180 + "+a", "x" * 180 + " a")
     pytester.makepyfile(
-        """
+        f"""
 import pytest
 from PySide6.QtCore import qCritical
 from PySide6.QtWidgets import QLabel
@@ -46,8 +49,9 @@ def probe(qtbot, ui_artifacts, request):
 def test_setup(probe):
     pass
 
-def test_assertion(probe):
-    assert False, "intentional assertion failure"
+@pytest.mark.parametrize("case", {cases!r})
+def test_assertion(probe, case):
+    assert False, case
 
 @pytest.mark.qt_log_level_fail("CRITICAL")
 def test_log(probe):
@@ -62,10 +66,10 @@ def test_success(probe):
     )
 
     result = pytester.runpytest_subprocess("-q")
-    result.assert_outcomes(failed=2, errors=2, passed=2)
+    result.assert_outcomes(failed=3, errors=2, passed=2)
     expected = {
         "test_setup": ("pytest-setup-failure", "setup"),
-        "test_assertion": ("pytest-call-failure", "call"),
+        **{f"test_assertion[{case}]": ("pytest-call-failure", "call") for case in cases},
         "test_log": ("pytest-call-failure", "call"),
         "test_teardown": ("pytest-teardown-failure", "pre-teardown"),
     }

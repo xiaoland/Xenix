@@ -63,6 +63,7 @@ def test_route_cannot_lose_a_failing_file_before_collection(
     if source == "project":
         pytester.makeini(f"[pytest]\naddopts = {option}\n")
     else:
+        pytester.makeini("[pytest]")
         monkeypatch.setenv("PYTEST_ADDOPTS", option)
     monkeypatch.setenv("XENIX_UI_ARTIFACT_DIR", "outer")
     expected = 1 if source == "environment" else 4

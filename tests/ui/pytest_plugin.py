@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -166,7 +167,9 @@ def pytest_runtest_makereport(
 
 def _safe_test_id(nodeid: str) -> str:
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "-", nodeid).strip("-.")
-    return safe[:180] or "ui-test"
+    # Parameter IDs can differ only after truncation or in punctuation.
+    suffix = hashlib.sha256(nodeid.encode("utf-8")).hexdigest()[:16]
+    return f"{safe[:96] or 'ui-test'}-{suffix}"
 
 
 def _write_json(path: Path, value: object) -> None:
