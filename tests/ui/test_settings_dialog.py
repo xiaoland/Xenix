@@ -6,7 +6,7 @@ from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
@@ -377,7 +377,8 @@ def test_about_links_the_website_and_opens_diagnostics_downwards(qtbot, app_path
 
 
 @pytest.mark.parametrize("managed", [True, False])
-def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed):
+def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed, monkeypatch):
+    monkeypatch.setattr(QLocale, "uiLanguages", lambda self: ["de-DE"])
     from tests.support.ui_queries import find_control
 
     manager = TranslationManager(qapp, app_paths)
@@ -413,18 +414,21 @@ def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtb
             assert steer.keySequence() == custom
             assert steer.findChild(QLineEdit).text() == custom.toString(QKeySequence.SequenceFormat.NativeText)
             assert qapp.translate("MessageQueuePanel", "%n attachment(s)", None, 3) == attachments
-            assert resolve_startup_locale(app_paths, system_locale="de_DE") == code
+            assert resolve_startup_locale(app_paths) == code
     finally:
         dialog.shutdown()
         manager.set_locale("en_US", persist=False)
 
 
-@pytest.mark.parametrize(("system", "expected"), [
-    ("zh-Hant", "zh_TW"), ("zh-HK", "zh_TW"), ("zh_MO", "zh_TW"), ("zh-Hans", "zh_CN"),
-    ("zh-SG", "zh_CN"), ("ja", "ja_JP"), ("ja-JP", "ja_JP"), ("fr_FR", "en_US"),
+@pytest.mark.parametrize(("languages", "expected"), [
+    (["zh-Hant"], "zh_TW"), (["zh-HK"], "zh_TW"), (["zh_MO"], "zh_TW"), (["zh-Hans"], "zh_CN"),
+    (["zh-SG"], "zh_CN"), (["ja"], "ja_JP"), (["ja-JP"], "ja_JP"), (["fr_FR"], "en_US"),
+    (["zh-Hans-US", "en-US"], "zh_CN"), (["fr-FR", "zh-Hant-HK", "ja"], "zh_TW"),
+    (["en-GB", "zh-Hans"], "en_US"), ([], "en_US"),
 ])
-def test_first_launch_follows_system_language(app_paths, system, expected):
-    assert resolve_startup_locale(app_paths, system_locale=system) == expected
+def test_first_launch_follows_system_language(app_paths, monkeypatch, languages, expected):
+    monkeypatch.setattr(QLocale, "uiLanguages", lambda self: languages)
+    assert resolve_startup_locale(app_paths) == expected
 
 
 def test_locale_follows_the_active_application_translator(qapp, app_paths):

@@ -38,22 +38,17 @@ def load_qt_translation(app: QApplication, locale_code: str) -> QTranslator:
     return translator
 
 
-def normalize_locale(locale_name: str | None) -> str | None:
-    if not locale_name:
-        return None
+def _language_and_script(name: str) -> tuple[QLocale.Language, QLocale.Script]:
+    locale = QLocale(name)
+    return locale.language(), locale.script()
 
-    language, *tags = locale_name.strip().split(".", 1)[0].replace("-", "_").lower().split("_")
-    if language == "en":
-        return "en_US"
-    if language == "ja":
-        return "ja_JP"
-    if language == "zh":
-        if "hans" in tags:
-            return "zh_CN"
-        if {"hant", "tw", "hk", "mo"}.intersection(tags):
-            return "zh_TW"
-        return "zh_CN"
-    return None
+
+# Regional variants share a catalog when they use the same script.
+_CATALOGS = {_language_and_script(code): code for code in SUPPORTED_LOCALES}
+
+
+def normalize_locale(locale_name: str | None) -> str | None:
+    return _CATALOGS.get(_language_and_script(locale_name.strip())) if locale_name else None
 
 
 def read_saved_locale(paths: AppPaths) -> str | None:
@@ -82,13 +77,16 @@ def write_saved_locale(paths: AppPaths, locale_code: str) -> None:
     )
 
 
-def resolve_startup_locale(paths: AppPaths, *, system_locale: str | None = None) -> str:
+def resolve_startup_locale(paths: AppPaths) -> str:
     stored_locale = read_saved_locale(paths)
     if stored_locale is not None:
         return stored_locale
 
-    resolved_system_locale = normalize_locale(system_locale or QLocale.system().name())
-    return resolved_system_locale or DEFAULT_LOCALE
+    # On macOS PySide6 can report "C" for QLocale.system() even with a Chinese UI.
+    for language in QLocale().uiLanguages():
+        if code := normalize_locale(language):
+            return code
+    return DEFAULT_LOCALE
 
 
 class TranslationManager:
