@@ -49,6 +49,34 @@ _MANIFEST = TypeAdapter(UiArtifactManifest)
 _TREE = TypeAdapter(UiTreeArtifact)
 
 
+def _references_resolve(tree: UiTreeArtifact) -> bool:
+    kinds: dict[str, str] = {}
+    nodes = [tree["ownership"]]
+    while nodes:
+        node = nodes.pop()
+        key = node["node_id"]
+        if not key or key in kinds or ("widget" in node) == ("layout" in node):
+            return False
+        kinds[key] = "widget" if "widget" in node else "layout"
+        nodes.extend(node["children"])
+
+    layouts = [tree["layout"]] if tree["layout"] is not None else []
+    while layouts:
+        layout = layouts.pop()
+        if kinds.get(layout["object_ref"]) != "layout":
+            return False
+        for item in layout["items"]:
+            if item["kind"] == "spacer":
+                if "object_ref" in item or "child_layout" in item:
+                    return False
+                continue
+            if "object_ref" not in item or kinds.get(item["object_ref"]) != item["kind"]:
+                return False
+            if "child_layout" in item:
+                layouts.append(item["child_layout"])
+    return True
+
+
 def _valid_payload(data: bytes, entry: ArtifactFile, manifest: UiArtifactManifest) -> bool:
     geometry = manifest["root_geometry"]
     if len(data) != entry["bytes"] or geometry is None:
@@ -62,6 +90,7 @@ def _valid_payload(data: bytes, entry: ArtifactFile, manifest: UiArtifactManifes
             tree["schema_version"] == UI_ARTIFACT_SCHEMA_VERSION
             and root is not None
             and root["size"] == {"width": geometry["width"], "height": geometry["height"]}
+            and _references_resolve(tree)
         )
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         return False
