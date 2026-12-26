@@ -2,9 +2,18 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QLocale
+from PySide6.QtWidgets import QApplication
 import pytest
+from pytestqt.qtbot import QtBot
+
+if TYPE_CHECKING:
+    from tests.ui.connected_window import ConnectedWindows
+    from tests.ui.pytest_plugin import UiArtifactRegistry
+    from xenix.services.storage.bootstrap import StorageContext
 
 
 # QPA is selected when the first QApplication is created. Keep this scoped to
@@ -12,8 +21,17 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
+@pytest.fixture
+def connected_windows(
+    qtbot: QtBot, ui_artifacts: UiArtifactRegistry, storage: StorageContext, tmp_path: Path,
+) -> ConnectedWindows:
+    from tests.ui.connected_window import ConnectedWindows
+
+    return ConnectedWindows(qtbot, ui_artifacts, storage, tmp_path)
+
+
 @pytest.fixture(scope="session", autouse=True)
-def ui_render_environment(qapp):
+def ui_render_environment(qapp: QApplication) -> None:
     """Configure Qt style/locale for UI tests while enforcing Segoe UI on Windows.
 
     Windows CI keeps the strict UI Lab font contract for every test under

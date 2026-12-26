@@ -4,7 +4,7 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 from PySide6.QtCore import QEvent, QTimer, Qt
-from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
+from PySide6.QtWidgets import QApplication, QPushButton, QToolButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from xenix.exceptions import ValidationError
@@ -271,7 +271,7 @@ def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: 
 
     audit = Mock(list_outputs=Mock(return_value=[]))
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path, audit=audit)
-    assert not find_controls(window, "main.header.audit")
+    assert not find_controls(window, "main.header.audit", QWidget)
     window._history_panel.open_thread(102)
     find_control(window, "workbench.inspect", QPushButton).click()
     tabs = find_control(window, "workbench.inspector.tabs", QTabBar)
@@ -335,7 +335,7 @@ def test_opening_the_side_panel_fits_a_small_window(qtbot, ui_artifacts, tmp_pat
 def test_new_analysis_closes_workspace_panel_and_keeps_global_tasks_reachable(
     qtbot: QtBot, ui_artifacts, tmp_path,
 ) -> None:
-    from PySide6.QtWidgets import QTabBar, QWidget
+    from PySide6.QtWidgets import QTabBar
     from tests.support.ui_queries import find_control
 
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)

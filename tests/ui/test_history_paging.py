@@ -39,8 +39,16 @@ def shown(view: ChatTimeline) -> list[int]:
 
 
 def settled(qtbot, view: ChatTimeline) -> None:
-    qtbot.wait(60)  # The opening scroll takes a few event loop turns.
-    qtbot.waitUntil(lambda: not view._earlier_timer.isActive() and not view._hold_timer.isActive(), timeout=10000)
+    def layout_ready() -> None:
+        assert not view._earlier_timer.isActive() and not view._hold_timer.isActive()
+        for bubble in view.message_bubbles_by_id.values():
+            if bubble.is_user_message:
+                continue
+            body = bubble.findChild(QTextBrowser)
+            assert body is not None and body.isVisible()
+            assert bubble.height() >= body.minimumHeight() > 0
+
+    qtbot.waitUntil(layout_ready, timeout=10_000)
 
 
 def test_plain_messages_keep_their_height_and_scroll(qtbot, timeline):
