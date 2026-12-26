@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, Signal
 from PySide6.QtWidgets import QWidget
 from pytestqt.qtbot import QtBot
@@ -18,6 +19,7 @@ class _SettingsWindow(QWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.tabs: list[SettingsTab] = []
+        self.about_calls = 0
         self.shutdown_calls = 0
         self.update_active: list[bool] = []
         self.retranslate_calls = 0
@@ -27,7 +29,7 @@ class _SettingsWindow(QWidget):
         self.tabs.append(tab)
 
     def open_about(self) -> None:
-        self.about_calls = getattr(self, "about_calls", 0) + 1
+        self.about_calls += 1
 
     def set_update_operation_active(self, active: bool) -> None:
         self.update_active.append(active)
@@ -39,7 +41,7 @@ class _SettingsWindow(QWidget):
         self.retranslate_calls += 1
 
     def changeEvent(self, event: QEvent) -> None:
-        if event.type() == QEvent.LanguageChange:
+        if event.type() == QEvent.Type.LanguageChange:
             self.language_change_calls += 1
         super().changeEvent(event)
 
@@ -59,7 +61,7 @@ class _KnowledgeWindow(QWidget):
         self.retranslate_calls += 1
 
     def changeEvent(self, event: QEvent) -> None:
-        if event.type() == QEvent.LanguageChange:
+        if event.type() == QEvent.Type.LanguageChange:
             self.language_change_calls += 1
         super().changeEvent(event)
 
@@ -89,19 +91,32 @@ class _UpdateController(QWidget):
         self.shutdown_calls += 1
 
 
+class _Windows:
+    def __init__(self) -> None:
+        self.settings: list[_SettingsWindow] = []
+        self.knowledge: list[_KnowledgeWindow] = []
+
+    def make_settings(self, parent: QWidget) -> _SettingsWindow:
+        dialog = _SettingsWindow(parent)
+        self.settings.append(dialog)
+        return dialog
+
+    def make_knowledge(self, parent: QWidget, open_settings: Callable[[], None]) -> _KnowledgeWindow:
+        dialog = _KnowledgeWindow(parent, open_settings)
+        self.knowledge.append(dialog)
+        return dialog
+
+
 def test_lazily_creates_windows_wires_updates_and_preserves_parent(qtbot: QtBot) -> None:
     owner = QWidget()
     qtbot.addWidget(owner)
-    settings: list[_SettingsWindow] = []
-    knowledge: list[_KnowledgeWindow] = []
+    windows = _Windows()
     update = _UpdateController()
     coordinator = AuxiliaryWindowCoordinator(
         owner,
-        settings_factory=lambda parent: settings.append(_SettingsWindow(parent)) or settings[-1],
-        knowledge_factory=lambda parent, open_settings: knowledge.append(
-            _KnowledgeWindow(parent, open_settings)
-        ) or knowledge[-1],
-        update_controller=update,  # type: ignore[arg-type]
+        settings_factory=windows.make_settings,
+        knowledge_factory=windows.make_knowledge,
+        update_controller=update,
     )
     saved: list[None] = []
     coordinator.settings_saved.connect(lambda: saved.append(None))
@@ -110,34 +125,31 @@ def test_lazily_creates_windows_wires_updates_and_preserves_parent(qtbot: QtBot)
     coordinator.show_settings(tab=SettingsTab.KNOWLEDGE_BASE)
     coordinator.show_knowledge()
 
-    assert len(settings) == 1
-    assert settings[0].parent() is owner
-    assert settings[0].tabs == [SettingsTab.AI, SettingsTab.KNOWLEDGE_BASE]
-    assert settings[0].update_active == [False]
-    assert len(knowledge) == 1
-    assert knowledge[0].parent() is owner
-    settings[0].agent_settings_saved.emit()
-    settings[0].software_update_requested.emit()
+    assert len(windows.settings) == 1
+    assert windows.settings[0].parent() is owner
+    assert windows.settings[0].tabs == [SettingsTab.AI, SettingsTab.KNOWLEDGE_BASE]
+    assert windows.settings[0].update_active == [False]
+    assert len(windows.knowledge) == 1
+    assert windows.knowledge[0].parent() is owner
+    windows.settings[0].agent_settings_saved.emit()
+    windows.settings[0].software_update_requested.emit()
     assert saved == [None]
     assert update.request_calls == 1
 
-    knowledge[0].open_settings()
-    assert settings[0].tabs[-1] is SettingsTab.KNOWLEDGE_BASE
+    windows.knowledge[0].open_settings()
+    assert windows.settings[0].tabs[-1] is SettingsTab.KNOWLEDGE_BASE
 
 
 def test_retranslate_shutdown_and_post_shutdown_requests_are_safe(qtbot: QtBot) -> None:
     owner = QWidget()
     qtbot.addWidget(owner)
-    settings: list[_SettingsWindow] = []
-    knowledge: list[_KnowledgeWindow] = []
+    windows = _Windows()
     update = _UpdateController()
     coordinator = AuxiliaryWindowCoordinator(
         owner,
-        settings_factory=lambda parent: settings.append(_SettingsWindow(parent)) or settings[-1],
-        knowledge_factory=lambda parent, callback: knowledge.append(
-            _KnowledgeWindow(parent, callback)
-        ) or knowledge[-1],
-        update_controller=update,  # type: ignore[arg-type]
+        settings_factory=windows.make_settings,
+        knowledge_factory=windows.make_knowledge,
+        update_controller=update,
     )
     coordinator.show_settings()
     coordinator.show_knowledge()
@@ -147,37 +159,34 @@ def test_retranslate_shutdown_and_post_shutdown_requests_are_safe(qtbot: QtBot) 
     coordinator.show_settings()
     coordinator.show_knowledge()
 
-    assert settings[0].retranslate_calls == 1
-    assert knowledge[0].retranslate_calls == 1
+    assert windows.settings[0].retranslate_calls == 1
+    assert windows.knowledge[0].retranslate_calls == 1
     assert update.retranslate_calls == 1
-    assert settings[0].shutdown_calls == 1
-    assert knowledge[0].shutdown_calls == 1
+    assert windows.settings[0].shutdown_calls == 1
+    assert windows.knowledge[0].shutdown_calls == 1
     assert update.shutdown_calls == 1
     update.operation_active_changed.emit(True)
-    assert settings[0].update_active == [False]
-    assert len(settings) == len(knowledge) == 1
+    assert windows.settings[0].update_active == [False]
+    assert len(windows.settings) == len(windows.knowledge) == 1
 
 
 def test_language_change_reaches_visible_parented_windows(qtbot: QtBot) -> None:
     owner = QWidget()
     qtbot.addWidget(owner)
-    settings: list[_SettingsWindow] = []
-    knowledge: list[_KnowledgeWindow] = []
+    windows = _Windows()
     coordinator = AuxiliaryWindowCoordinator(
         owner,
-        settings_factory=lambda parent: settings.append(_SettingsWindow(parent)) or settings[-1],
-        knowledge_factory=lambda parent, callback: knowledge.append(
-            _KnowledgeWindow(parent, callback)
-        ) or knowledge[-1],
+        settings_factory=windows.make_settings,
+        knowledge_factory=windows.make_knowledge,
     )
     owner.show()
     coordinator.show_settings()
     coordinator.show_knowledge()
 
-    QCoreApplication.sendEvent(owner, QEvent(QEvent.LanguageChange))
+    QCoreApplication.sendEvent(owner, QEvent(QEvent.Type.LanguageChange))
 
-    assert settings[0].language_change_calls == 1
-    assert knowledge[0].language_change_calls == 1
+    assert windows.settings[0].language_change_calls == 1
+    assert windows.knowledge[0].language_change_calls == 1
 
 
 def test_auto_check_is_coordinator_owned_and_stops_on_shutdown(qtbot: QtBot) -> None:
@@ -186,9 +195,9 @@ def test_auto_check_is_coordinator_owned_and_stops_on_shutdown(qtbot: QtBot) -> 
     update = _UpdateController(can_auto_check=True)
     coordinator = AuxiliaryWindowCoordinator(
         owner,
-        settings_factory=lambda parent: _SettingsWindow(parent),
+        settings_factory=_SettingsWindow,
         knowledge_factory=None,
-        update_controller=update,  # type: ignore[arg-type]
+        update_controller=update,
     )
 
     qtbot.waitUntil(lambda: update.auto_check_calls == 1, timeout=2_000)
@@ -196,10 +205,10 @@ def test_auto_check_is_coordinator_owned_and_stops_on_shutdown(qtbot: QtBot) -> 
     assert update.auto_check_calls == 1
 
 
-def test_menu_opens_about_alone_and_explains_builds_without_updates(qtbot: QtBot, monkeypatch) -> None:
+def test_menu_opens_about_alone_and_explains_builds_without_updates(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     owner = QWidget()
     qtbot.addWidget(owner)
-    settings: list[_SettingsWindow] = []
+    windows = _Windows()
     messages: list[tuple[str, str]] = []
     monkeypatch.setattr(
         "xenix.ui.windows.auxiliary.show_message",
@@ -207,11 +216,11 @@ def test_menu_opens_about_alone_and_explains_builds_without_updates(qtbot: QtBot
     )
     coordinator = AuxiliaryWindowCoordinator(
         owner,
-        settings_factory=lambda parent: settings.append(_SettingsWindow(parent)) or settings[-1],
+        settings_factory=windows.make_settings,
         knowledge_factory=None,
     )
     coordinator.show_about()
-    assert settings[0].about_calls == 1 and settings[0].tabs == [] and not settings[0].isVisible()
+    assert windows.settings[0].about_calls == 1 and windows.settings[0].tabs == [] and not windows.settings[0].isVisible()
     coordinator.check_for_updates()
-    settings[0].software_update_requested.emit()
+    windows.settings[0].software_update_requested.emit()
     assert messages == [("info", "Updates are unavailable in this build.")] * 2

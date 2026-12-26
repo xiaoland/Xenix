@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Protocol
 
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -15,10 +14,7 @@ from ..semantic_identity import identify
 from .answer_panel import _AnswerBody
 from .answer_runtime import AnswerSession, Document, Node
 from .shimmer import ShimmerBlock
-
-
-class MarkdownPart(Protocol):
-    def set_markdown(self, text: str, *, partial: bool = False) -> None: ...
+from .widgets.text import MarkdownView
 
 
 class AnswerStream(QWidget):
@@ -28,7 +24,7 @@ class AnswerStream(QWidget):
     The preview cannot be operated; the committed answer replaces it.
     """
 
-    def __init__(self, markdown: Callable[[str], QWidget], parent: QWidget | None = None) -> None:
+    def __init__(self, markdown: Callable[[], MarkdownView], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         identify(self, "chat.answer.stream")
         self._markdown = markdown
@@ -39,7 +35,7 @@ class AnswerStream(QWidget):
         self._rendered: dict[str, Node] = {}
         self._loaded: tuple[tuple[str, str], ...] = ()
 
-    def update(self, text: str) -> None:  # type: ignore[override]
+    def set_answer_text(self, text: str) -> None:
         parts, dataset_id = answer_ui.stream_parts(text)
         visible = [(kind, body) for kind, body in parts if kind != "script"]
         for index, (kind, body) in enumerate(visible):
@@ -57,17 +53,17 @@ class AnswerStream(QWidget):
     def _place(self, index: int, kind: str, body: str, partial: bool) -> None:
         if index < len(self._slots):
             old_kind, old_body, widget = self._slots[index]
-            if old_kind == kind and old_body == body:
-                return
-            if old_kind == kind == "markdown":
-                widget.set_markdown(body, partial=partial)  # type: ignore[attr-defined]
+            if kind == "markdown" and isinstance(widget, MarkdownView):
+                widget.set_markdown(body, partial=partial)
                 self._slots[index] = (kind, body, widget)
+                return
+            if old_kind == kind and old_body == body:
                 return
             self._layout.removeWidget(widget)
             widget.deleteLater()
         if kind == "markdown":
-            widget = self._markdown(body)
-            widget.set_markdown(body, partial=partial)  # type: ignore[attr-defined]
+            widget = self._markdown()
+            widget.set_markdown(body, partial=partial)
         elif kind == "jsx" and body in self._rendered:
             widget = self._component(self._rendered[body])
         else:

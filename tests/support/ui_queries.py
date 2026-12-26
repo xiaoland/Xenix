@@ -19,7 +19,7 @@ WidgetT = TypeVar("WidgetT", bound=QWidget)
 def find_controls(
     root: QWidget,
     semantic_id: str,
-    widget_type: type[WidgetT] = QWidget,  # type: ignore[assignment]
+    widget_type: type[WidgetT],
     *,
     reference: str | None = None,
 ) -> list[WidgetT]:
@@ -42,7 +42,7 @@ def find_controls(
 def find_control(
     root: QWidget,
     semantic_id: str,
-    widget_type: type[WidgetT] = QWidget,  # type: ignore[assignment]
+    widget_type: type[WidgetT],
     *,
     reference: str | None = None,
 ) -> WidgetT:

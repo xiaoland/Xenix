@@ -14,8 +14,9 @@ from PySide6.QtWidgets import QApplication
 from xenix.ui.diagnostics import CapturePolicy, capture_ui_artifacts
 
 from .contracts import ScenarioContext
-from .driver import configure_scenario_application, settle_scenario
+from .driver import configure_scenario_application, dispose_scenario, settle_scenario
 from .registry import get_scenario
+from .verification import verify_scenario
 
 
 def main() -> int:
@@ -42,11 +43,11 @@ def main() -> int:
             scenario_id=scenario.id,
             policy=CapturePolicy.SYNTHETIC,
         )
-        print(json.dumps({"output": str(destination), "manifest": manifest}))
-        return 0
+        report = verify_scenario(destination)
+        print(json.dumps({"output": str(destination), "manifest": manifest, "verification": report}))
+        return 0 if report["complete"] else 1
     finally:
-        handle.close()
-        handle.root.deleteLater()
+        dispose_scenario(handle)
 
 
 if __name__ == "__main__":

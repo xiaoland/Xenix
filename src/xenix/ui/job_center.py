@@ -18,8 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..exceptions import report_exception
-from ..services.audit_contracts import CatalogScope, OutputFilter, ThreadScope
-from ..services.audit_service import AuditQueryService
+from ..services.audit_contracts import AuditReader, CatalogScope, OutputFilter, ThreadScope
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
 from .design import (
@@ -35,19 +34,24 @@ from .design import (
 )
 from .icons import icon
 from .semantic_identity import identify
-from .job_catalog_read import JobCatalogRequest
+from .job_catalog_read import JobCatalogReader, JobCatalogRequest
 from .job_catalog_table import JobCatalogTable
 from .job_presentation import job_description_html, job_status
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobActions
-from ..services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
+from ..services.job_service import JobDomain, JobItem, JobStatus
 
 if TYPE_CHECKING:
-    from ..services.ml_service import MLTaskDetails
+    from ..services.ml.contracts import TaskLogEntry
+
+
+class TaskLogs(Protocol):
+    @property
+    def logs(self) -> list[TaskLogEntry]: ...
 
 
 class MLTaskReader(Protocol):
-    def get_task_details(self, ml_task_id: int) -> MLTaskDetails: ...
+    def get_task_details(self, ml_task_id: int) -> TaskLogs: ...
 
 
 JOB_POLL_INTERVAL_MS = 2_000
@@ -62,11 +66,11 @@ class JobCenterView(QWidget):
 
     def __init__(
         self,
-        service: JobQueryService,
+        service: JobCatalogReader,
         *,
         scheduler: JobActions | None = None,
         ml_service: MLTaskReader | None = None,
-        audit: AuditQueryService | None = None,
+        audit: AuditReader | None = None,
         thread_id: int | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -405,7 +409,7 @@ class JobCenterView(QWidget):
             self._search.setText(f"ml:{task_id}")
         self._filters_changed(reset=True)
 
-    def _details_loaded(self, result: MLTaskDetails | Exception) -> None:
+    def _details_loaded(self, result: TaskLogs | Exception) -> None:
         if not self._active:
             return
         if isinstance(result, Exception):

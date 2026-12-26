@@ -25,6 +25,7 @@ from ..ai_providers import (
     parse_fq_model_key,
 )
 from .providers import (
+    AgentProvider,
     LLMRequestMetadata,
     LLMRetryEvent,
     OpenAICompatibleChatProvider,
@@ -330,7 +331,7 @@ class LLMService:
     def _complete_with_retry(
         self,
         *,
-        provider,
+        provider: AgentProvider,
         messages: list[ProviderMessage],
         tools: list[AgentToolSpec],
         max_attempts: int,

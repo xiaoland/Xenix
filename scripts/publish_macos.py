@@ -20,10 +20,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.macos_native import MINIMUM_MACOS, ROOT, sparkle_distribution  # noqa: E402
-from scripts.macos_release import ARCHITECTURES, EDITIONS, channel, sparkle_settings  # noqa: E402
-from scripts.oss_release_store import OssReleaseStore  # noqa: E402
-from scripts.release_urls import public_url  # noqa: E402
+from scripts.macos_native import MINIMUM_MACOS, ROOT, sparkle_distribution
+from scripts.macos_release import ARCHITECTURES, EDITIONS, channel, sparkle_settings
+from scripts.oss_release_store import OssReleaseStore
+from scripts.release_urls import public_url
 
 NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", NAMESPACE)

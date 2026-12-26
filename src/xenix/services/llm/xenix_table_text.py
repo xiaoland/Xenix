@@ -55,7 +55,7 @@ def _render_data_query(payload: Mapping[str, Any]) -> str | None:
     if rows is None:
         return None
     returned_rows = _integer(payload.get("returned_row_count"), default=len(rows))
-    total_rows = _integer(payload.get("total_row_count"))
+    total_rows = _integer(payload.get("total_row_count"), default=None)
     truncated = _boolean(payload.get("truncated"))
     if total_rows is None and truncated is False:
         total_rows = returned_rows
@@ -468,7 +468,7 @@ def _boolean(value: Any) -> bool:
     return bool(value)
 
 
-def _integer(value: Any, *, default: int | None = None) -> int | None:
+def _integer[T: int | None](value: Any, *, default: T) -> int | T:
     if value is None:
         return default
     try:

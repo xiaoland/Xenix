@@ -1,29 +1,36 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
+import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QEnterEvent
-from PySide6.QtWidgets import QApplication, QLabel, QListWidgetItem, QPushButton
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QListWidgetItem, QMenu, QPushButton
 from pytestqt.qtbot import QtBot
 from shiboken6 import isValid
 
 from tests.support.ui_queries import find_control
 from xenix.ui.history import HistoryPanel, HistoryThreadSummary
-from xenix.ui.history import panel as history_panel
+from xenix.ui.history import panel as history_panel, title_generation
 from xenix.ui.semantic_identity import item_reference
 
 
 class _Port:
     def __init__(self) -> None:
         self.threads = [HistoryThreadSummary(102, "Alpha"), HistoryThreadSummary(101, None)]
-        self.deleted: list[str] = []
-        self.renamed: list[tuple[str, str | None]] = []
+        self.deleted: list[int] = []
+        self.renamed: list[tuple[int, str | None]] = []
         self.reordered: list[tuple[int, int | None, int | None]] = []
+        self.list_calls = 0
 
-    def list_threads(self) -> Sequence[HistoryThreadSummary]: return tuple(self.threads)
-    def rename_thread(self, thread_id: str, title: str | None) -> HistoryThreadSummary:
+    def list_threads(self) -> Sequence[HistoryThreadSummary]:
+        self.list_calls += 1
+        return tuple(self.threads)
+
+    def rename_thread(self, thread_id: int, title: str | None) -> HistoryThreadSummary:
         self.renamed.append((thread_id, title))
         summary = HistoryThreadSummary(thread_id, title)
         self.threads = [summary if thread.id == thread_id else thread for thread in self.threads]
@@ -51,11 +58,11 @@ class _Port:
             replace(thread, failed=failed, unread=thread.unread or unread) if thread.id == thread_id else thread
             for thread in self.threads
         ]
-    def delete_thread(self, thread_id: str) -> None:
+    def delete_thread(self, thread_id: int) -> None:
         self.deleted.append(thread_id)
         self.threads = [thread for thread in self.threads if thread.id != thread_id]
     def has_title_provider(self) -> bool: return True
-    def generate_thread_title(self, thread_id: str) -> str: return "Generated"
+    def generate_thread_title(self, thread_id: int) -> str: return "Generated"
 
 
 def test_rows_expose_static_and_repeated_semantic_identity(qtbot: QtBot) -> None:
@@ -92,7 +99,7 @@ def test_row_overlay_keeps_list_clickable(qtbot: QtBot) -> None:
     panel.show()
     item = panel._list.item(3)
     with qtbot.waitSignal(panel.thread_open_requested) as signal:
-        qtbot.mouseClick(panel._list.viewport(), Qt.MouseButton.LeftButton, pos=panel._list.visualItemRect(item).center())
+        QTest.mouseClick(panel._list.viewport(), Qt.MouseButton.LeftButton, pos=panel._list.visualItemRect(item).center())
     assert signal.args == [101]
 
 
@@ -111,8 +118,9 @@ def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> No
     heading = panel._list.itemWidget(panel._list.item(3))
     assert isinstance(heading, QLabel) and heading.text() == "No project"
     # "Projects" is the first list heading: same type as "No project", and no navigation icon.
-    assert heading.font().pointSizeF() == panel._projects_button.font().pointSizeF()
-    assert panel._projects_button.icon().isNull()
+    projects = panel._projects_button
+    assert projects is not None and projects.icon().isNull()
+    assert heading.font().pointSizeF() == projects.font().pointSizeF()
 
     create_project = find_control(panel, "workbench.navigation.create-project", QPushButton)
     project_row = panel._list.itemWidget(panel._list.item(1))
@@ -133,7 +141,7 @@ def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> No
         action.setFocus(Qt.FocusReason.TabFocusReason)
         assert not action.icon().isNull()
         with qtbot.waitSignal(signal):
-            qtbot.keyClick(action, Qt.Key.Key_Space)
+            QTest.keyClick(action, Qt.Key.Key_Space)
         panel._new_button.setFocus()
         assert action.icon().isNull()
 
@@ -141,56 +149,70 @@ def test_project_actions_reveal_on_their_row_or_when_focused(qtbot: QtBot) -> No
     assert panel._list.selectedItems() == [panel._list.item(1)]
 
 
-def test_late_title_completion_after_shutdown_has_no_service_effect(qtbot: QtBot) -> None:
+class _PendingTitle:
+    def __call__(
+        self, thread_id: int, succeeded: Callable[[str], None], failed: Callable[[Exception], None],
+    ) -> None:
+        self.succeeded = succeeded
+
+    def complete(self, title: str) -> None:
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            worker.submit(self.succeeded, title).result(timeout=5)
+        # Deliver the cross-thread signal, then any work the receiver queued.
+        QApplication.sendPostedEvents(None, QEvent.Type.MetaCall)
+        QApplication.processEvents()
+
+
+@pytest.fixture
+def pending_title(monkeypatch: pytest.MonkeyPatch) -> _PendingTitle:
+    monkeypatch.setattr(title_generation, "prompt_text", lambda *args, text: (text, True))
+    return _PendingTitle()
+
+
+def test_current_title_completion_applies_once(qtbot: QtBot, pending_title: _PendingTitle) -> None:
     port = _Port()
-    callbacks: dict[str, Callable] = {}
-    def executor(_id, succeeded, failed):
-        callbacks["succeeded"] = succeeded
-        callbacks["failed"] = failed
-    panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=executor)
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=pending_title)
+    qtbot.addWidget(panel)
+    panel.refresh()
+    panel._title_generation.start(102)
+    pending_title.complete("Current")
+    assert port.renamed == [(102, "Current")]
+
+
+def test_late_title_completion_after_shutdown_has_no_service_effect(qtbot: QtBot, pending_title: _PendingTitle) -> None:
+    port = _Port()
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=pending_title)
     qtbot.addWidget(panel)
     panel.refresh()
     panel._title_generation.start(102)
     panel.shutdown()
-    callbacks["succeeded"]("Late")
-    qtbot.wait(10)
+    pending_title.complete("Late")
     assert port.renamed == []
 
 
-def test_delete_invalidates_late_title_completion(qtbot: QtBot, monkeypatch) -> None:
+def test_delete_invalidates_late_title_completion(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, pending_title: _PendingTitle,
+) -> None:
     port = _Port()
-    callbacks: dict[str, Callable] = {}
-
-    def executor(_id, succeeded, failed):
-        callbacks["succeeded"] = succeeded
-        callbacks["failed"] = failed
-
-    panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=executor)
+    panel = HistoryPanel(port, is_thread_running=lambda _id: False, title_executor=pending_title)
     qtbot.addWidget(panel)
     panel.refresh()
     panel._title_generation.start(102)
     monkeypatch.setattr(history_panel, "confirm_action", lambda *_args, **_kwargs: True)
     panel._delete(102)
-    callbacks["succeeded"]("Late")
-    qtbot.wait(10)
+    pending_title.complete("Late")
     assert port.deleted == [102]
     assert port.renamed == []
 
 
-def test_true_cpp_deletion_ignores_late_title_callback(qapp) -> None:
-    callbacks: dict[str, Callable] = {}
-
-    def executor(_id, succeeded, failed):
-        callbacks["succeeded"] = succeeded
-        callbacks["failed"] = failed
-
-    panel = HistoryPanel(_Port(), is_thread_running=lambda _id: False, title_executor=executor)
+def test_true_cpp_deletion_ignores_late_title_callback(qapp: QApplication, pending_title: _PendingTitle) -> None:
+    panel = HistoryPanel(_Port(), is_thread_running=lambda _id: False, title_executor=pending_title)
     panel.refresh()
     panel._title_generation.start(102)
     panel.deleteLater()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert not isValid(panel)
-    callbacks["succeeded"]("Late")
+    pending_title.complete("Late")
 
 
 def test_retranslate_does_not_query_port(qtbot: QtBot) -> None:
@@ -198,13 +220,12 @@ def test_retranslate_does_not_query_port(qtbot: QtBot) -> None:
     panel = HistoryPanel(port, is_thread_running=lambda _id: False)
     qtbot.addWidget(panel)
     panel.refresh()
-    original = port.list_threads
-    port.list_threads = lambda: (_ for _ in ()).throw(AssertionError("unexpected service call"))  # type: ignore[method-assign]
+    calls = port.list_calls
     panel.retranslate_ui()
-    port.list_threads = original  # type: ignore[method-assign]
+    assert port.list_calls == calls
 
 
-def test_running_thread_delete_is_guarded_before_confirmation(qtbot: QtBot, monkeypatch) -> None:
+def test_running_thread_delete_is_guarded_before_confirmation(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     port = _Port()
     panel = HistoryPanel(port, is_thread_running=lambda thread_id: thread_id == 102)
     qtbot.addWidget(panel)
@@ -216,9 +237,9 @@ def test_running_thread_delete_is_guarded_before_confirmation(qtbot: QtBot, monk
     assert port.deleted == []
 
 
-def test_delete_port_exception_shows_warning_and_keeps_thread(qtbot: QtBot, monkeypatch) -> None:
+def test_delete_port_exception_shows_warning_and_keeps_thread(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     class RaisingPort(_Port):
-        def delete_thread(self, thread_id: str) -> None:
+        def delete_thread(self, thread_id: int) -> None:
             raise RuntimeError("thread is still running")
 
     port = RaisingPort()
@@ -236,9 +257,9 @@ def test_delete_port_exception_shows_warning_and_keeps_thread(qtbot: QtBot, monk
     assert port.deleted == []
 
 
-def test_rename_port_exception_shows_warning(qtbot: QtBot, monkeypatch) -> None:
+def test_rename_port_exception_shows_warning(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     class RaisingPort(_Port):
-        def rename_thread(self, thread_id: str, title: str | None) -> HistoryThreadSummary:
+        def rename_thread(self, thread_id: int, title: str | None) -> HistoryThreadSummary:
             raise RuntimeError("rename failed")
 
     port = RaisingPort()
@@ -286,7 +307,7 @@ def test_dropping_a_conversation_reorders_and_pins_by_section(qtbot: QtBot) -> N
 
     # Drop Gamma at the top of the conversations, under their heading.
     panel._drop_thread(100, 2)
-    assert port.reordered[-1] == (100, None, 102)
+    assert port.reordered == [(100, None, 102)]
     assert _row_ids(panel) == ["Projects", "Conversations", 100, 102, 101]
 
     panel._set_pinned(102, True)
@@ -294,7 +315,7 @@ def test_dropping_a_conversation_reorders_and_pins_by_section(qtbot: QtBot) -> N
     # Dropping just under the pinned row pins the dragged conversation after it.
     panel._drop_thread(101, 2)
     assert [thread.id for thread in port.threads if thread.pinned] == [102, 101]
-    assert port.reordered[-1] == (101, 102, None)
+    assert port.reordered == [(100, None, 102), (101, 102, None)]
 
 
 def test_dropping_into_a_project_moves_the_conversation(qtbot: QtBot) -> None:
@@ -323,7 +344,7 @@ def test_move_to_project_is_offered_without_projects_and_can_create_one(qtbot: Q
     assert [action.text() for action in menu.actions() if action.text()][:2] == ["Pin", "Rename"]
     move = next(action for action in menu.actions() if action.text() == "Move to project")
     submenu = move.menu()
-    assert submenu is not None and [action.text() for action in submenu.actions()] == ["Create project..."]
+    assert isinstance(submenu, QMenu) and [action.text() for action in submenu.actions()] == ["Create project..."]
     with qtbot.waitSignal(panel.create_project_for_thread_requested) as signal:
         handlers[submenu.actions()[0]]()
     assert signal.args == [102]
@@ -362,6 +383,7 @@ def test_rows_show_one_mark_at_the_right_end_and_failure_outranks_unread(qtbot: 
     assert unread_item.toolTip() == long_title
     assert read_mark.isHidden()
     row = unread_mark.parentWidget()
+    assert row is not None
     assert unread_mark.geometry().right() == row.contentsRect().right()
     assert abs(unread_mark.geometry().center().y() - row.rect().center().y()) <= 1
     assert unread_title.width() < read_title.width()

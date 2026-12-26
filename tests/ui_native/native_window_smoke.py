@@ -7,12 +7,15 @@ os.environ["QT_QPA_PLATFORM"] = "windows"
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QTextLayout
-from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QTextBrowser, QToolButton, QVBoxLayout
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QLineEdit, QTextBrowser, QToolButton, QVBoxLayout
 from pytestqt.qtbot import QtBot
 
+from tests.support.ui_queries import find_control
 from tests.ui.pytest_plugin import UiArtifactRegistry
 from tests.ui.scenario_adapter import attach_scenario
-from xenix.ui.chatbot import ChatMessageBubble, ThreadDetailView
+from xenix.ui.chatbot import ThreadDetailView
+from xenix.ui.conversation.widgets import ChatMessageBubble, UserMessageCard
 from xenix.ui.design import COLORS, WINDOWS_CJK_FAMILY
 
 
@@ -36,9 +39,19 @@ def test_native_chat_window_expose_focus_dialog_and_user_bubble(
     view.composer.editor.setFocus(Qt.FocusReason.OtherFocusReason)
     qtbot.waitUntil(lambda: qapp.focusWidget() is view.composer.editor, timeout=5_000)
 
-    message_bubbles = view.findChildren(ChatMessageBubble)
-    user_bubble = next(bubble for bubble in message_bubbles if bubble._author == "You")
-    assistant_bubble = next(bubble for bubble in message_bubbles if bubble._author == "Xenix")
+    user_card = view.findChild(UserMessageCard)
+    assistant_card = view.findChild(QFrame, "chatMessageAssistant")
+    assert user_card is not None and assistant_card is not None
+    user_bubble = user_card.parentWidget()
+    assistant_bubble = assistant_card.parentWidget()
+    assert isinstance(user_bubble, ChatMessageBubble) and isinstance(assistant_bubble, ChatMessageBubble)
+    edit = find_control(user_bubble, "chat.message.edit", QToolButton)
+    user_copy = find_control(user_bubble, "chat.message.copy", QToolButton)
+    answer_copy = find_control(assistant_bubble, "chat.message.copy", QToolButton)
+    assert len(user_bubble.findChildren(QToolButton)) == 2
+    assert len(assistant_bubble.findChildren(QToolButton)) == 1
+    for action in (edit, user_copy, answer_copy):
+        assert action.isVisible() and action.accessibleName() and not action.icon().isNull() and not action.text()
     assistant_text = assistant_bubble.findChild(QTextBrowser, "chatMessageBody")
     assert assistant_text is not None
     for document in (view.composer.editor.document(), assistant_text.document()):
@@ -47,46 +60,50 @@ def test_native_chat_window_expose_focus_dialog_and_user_bubble(
         text.createLine().setLineWidth(400)
         text.endLayout()
         assert {run.rawFont().familyName() for run in text.glyphRuns()} == {WINDOWS_CJK_FAMILY}
-    for width in (760, 980):
-        previous_card_width = user_bubble._card.width()
-        view.resize(width, scenario.viewport_height)
-        qtbot.waitUntil(
-            lambda target_width=width, prior_width=previous_card_width: (
-                view.width() == target_width and user_bubble._card.width() != prior_width
-            ),
-            timeout=5_000,
-        )
-        user_bubble._card.repaint()
-        image = user_bubble._card.grab().toImage()
+
+    available = view.screen().availableSize() - (view.frameSize() - view.size())
+    wide = min(980, available.width())
+
+    def check_at_width(width: int) -> None:
+        previous_card_width = user_card.width()
+        view.resize(width, min(scenario.viewport_height, available.height()))
+
+        def check_actions() -> None:
+            assert view.width() == width and user_card.width() != previous_card_width
+            assert edit.geometry().right() < user_copy.geometry().left()
+            assert user_copy.geometry().right() == user_card.geometry().right()
+            assert answer_copy.geometry().left() == assistant_card.geometry().left()
+            assert all(button.geometry().top() > user_card.geometry().bottom() for button in (edit, user_copy))
+            assert answer_copy.geometry().top() > assistant_card.geometry().bottom()
+
+        qtbot.waitUntil(check_actions, timeout=5_000)
+        user_card.repaint()
+        image = user_card.grab().toImage()
         assert image.width() > 0 and image.height() > 0
         assert image.pixelColor(image.width() // 2, 2) == QColor(COLORS.user_message)
-        for bubble, action_count in ((user_bubble, 2), (assistant_bubble, 1)):
-            buttons = bubble.findChildren(QToolButton)
-            assert len(buttons) == action_count
-            assert all(button.accessibleName() and not button.icon().isNull() and not button.text() for button in buttons)
-            qtbot.waitUntil(
-                lambda rightmost=buttons[-1], card=bubble._card: rightmost.geometry().right() == card.geometry().right()
-            )
-            assert all(button.geometry().top() > bubble._card.geometry().bottom() for button in buttons)
+
+    check_at_width(min(760, wide * 4 // 5))
+    check_at_width(wide)
 
     disclosure = view.findChild(QToolButton, "chatToolCallChevron")
     result = view.findChild(QTextBrowser, "chatToolCallDetail")
     assert disclosure is not None and result is not None and not result.isVisible()
-    qtbot.mouseClick(disclosure, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(disclosure, Qt.MouseButton.LeftButton)
     assert result.isVisible()
-    qtbot.mouseClick(disclosure, Qt.MouseButton.LeftButton)
-    assert not result.isVisible()
+    QTest.mouseClick(disclosure, Qt.MouseButton.LeftButton)
+    assert not result.isVisible() and disclosure.arrowType() == Qt.ArrowType.RightArrow
 
-    # The native indicator paints in the whole window.
-    qtbot.mouseClick(disclosure, Qt.MouseButton.LeftButton)
-    assert result.isVisible()
+    # Compare the same window region without the indicator to isolate its paint from the platform palette.
+    QTest.mouseClick(disclosure, Qt.MouseButton.LeftButton)
+    assert result.isVisible() and disclosure.arrowType() == Qt.ArrowType.DownArrow
     icon_region = QRect(disclosure.mapTo(view, disclosure.rect().topLeft()), disclosure.size())
-    icon_image = view.grab(icon_region).toImage()
-    assert any(
-        icon_image.pixelColor(x, y).lightness() < 150
-        for y in range(icon_image.height() // 4, icon_image.height() * 3 // 4)
-        for x in range(icon_image.width() // 4, icon_image.width() * 3 // 4)
-    )
+    rendered = view.grab(icon_region).toImage()
+    disclosure.setArrowType(Qt.ArrowType.NoArrow)
+    blank = view.grab(icon_region).toImage()
+    disclosure.setArrowType(Qt.ArrowType.DownArrow)
+    w, h = rendered.width(), rendered.height()
+    center = QRect(w // 4, h // 4, w // 2, h // 2)
+    assert rendered.copy(center) != blank.copy(center)
 
     dialog = QDialog(view)
     dialog.setWindowTitle("Synthetic native dialog")

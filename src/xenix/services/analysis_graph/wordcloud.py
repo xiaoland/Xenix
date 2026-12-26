@@ -101,7 +101,9 @@ def graph_wordcloud_dataset(
 
 
 def _render_wordcloud_svg(prepared: _PreparedWordcloud, font_path: Path | None) -> str:
-    color_func = lambda word, *args, **kwargs: prepared.color_by_word.get(str(word), DEFAULT_RANK_TIER_PALETTE[-1])
+    def color_func(word: object, *args: object, **kwargs: object) -> str:
+        return prepared.color_by_word.get(str(word), DEFAULT_RANK_TIER_PALETTE[-1])
+
     try:
         cloud = WordCloud(
             width=prepared.width,

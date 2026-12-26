@@ -15,16 +15,15 @@ from collections.abc import Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SRC_ROOT = PROJECT_ROOT / "src"
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-if str(SRC_ROOT) not in sys.path:
-    sys.path.insert(0, str(SRC_ROOT))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
 from xenix.release_config import ReleaseConfig
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _BUILD_COMMIT_PATTERN = re.compile(r"^[0-9a-fA-F]{7,40}$")
 _SEMVER_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$")
 
@@ -217,8 +216,7 @@ def _stage_sources(project_root: Path, stage: Path) -> None:
         shutil.copytree(project_root / directory, stage / directory, ignore=ignore)
     for filename in ("pyproject.toml", "release.toml", "xenix.spec", "logo.ico"):
         shutil.copyfile(project_root / filename, stage / filename)
-    for script in (["agent_skills.py", "generate"], ["compile_translations.py"]):
-        subprocess.run([sys.executable, *script], cwd=stage / "scripts", check=True)
+    subprocess.run([sys.executable, "-m", "scripts.prepare"], cwd=stage, check=True)
 
 
 def _pyinstaller_environment(

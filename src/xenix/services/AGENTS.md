@@ -28,7 +28,4 @@ subtree owners for `ml/`, `agent/`, `storage/`, or `llm/`.
 - Do not recreate LLM conversation, Agent Harness, or Tool-invocation
   authority here; those belong to `llm/` and `agent/` and their contracts.
 
-Verify scheduler/dispatch behavior in `tests/test_job_scheduler.py` and
-`tests/test_job_service.py`; ML lifecycle in `tests/ml/`; knowledge behavior in
-`tests/knowledge/`. Use source and the named contracts—not this file—for exact
-methods, enums, and transitions.
+The [job feed verification map](../../../docs/20-prd-tdd/job-feed-contract.md#verification) covers dispatch, recovery and the Job Center.

@@ -39,6 +39,7 @@ from .conversation.widgets import (
 )
 from .design import COLORS, apply_theme, style_button, style_panel
 from .icons import icon, remove_icon, status_error_icon
+from .semantic_identity import identify
 
 
 class _OperationNotificationBar(QFrame):
@@ -56,7 +57,7 @@ class _OperationNotificationBar(QFrame):
         self._icon.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
         self._icon.setFixedWidth(24)
 
-        self._message = QLabel(self)
+        self._message = identify(QLabel(self), "chat.notification.message")
         self._message.setObjectName("chatOperationNotificationMessage")
         self._message.setWordWrap(True)
         self._message.setTextInteractionFlags(Qt.TextSelectableByMouse)

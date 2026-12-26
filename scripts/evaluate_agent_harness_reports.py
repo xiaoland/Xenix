@@ -8,17 +8,17 @@ from pathlib import Path
 import sys
 from typing import Any, Sequence
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[1]
-for import_root in (_PROJECT_ROOT, _PROJECT_ROOT / "src"):
-    if str(import_root) not in sys.path:
-        sys.path.insert(0, str(import_root))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
-from tests.e2e.agent_harness._infra.judge_calibration import (  # noqa: E402
+from tests.e2e.agent_harness._infra.judge_calibration import (
     JudgeCalibrationError,
     load_calibration_report,
 )
-from tests.e2e.agent_harness._infra.report_input import ReportPolicyError, load_agent_reports  # noqa: E402
-from tests.e2e.agent_harness._infra.report_policy import (  # noqa: E402
+from tests.e2e.agent_harness._infra.report_input import ReportPolicyError, load_agent_reports
+from tests.e2e.agent_harness._infra.report_policy import (
     compare_report_cohorts,
     evaluate_characterization,
     evaluate_formal_acceptance,

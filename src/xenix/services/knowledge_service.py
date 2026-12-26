@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Iterable, Literal, Protocol, cast, get_args
 
-import jieba  # type: ignore[import-untyped]
+import jieba
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session
 

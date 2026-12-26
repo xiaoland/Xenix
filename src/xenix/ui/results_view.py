@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -21,9 +22,9 @@ from PySide6.QtWidgets import (
 from ..exceptions import NotFoundError, report_exception
 from ..services.artifact_service import ResolvedArtifact
 from ..services.audit_contracts import (
-    AuditDetail, AuditMembership, AuditReference, AuditScope, AuditSummary, CatalogScope, OutputFilter, ThreadScope,
+    AuditDetail, AuditMembership, AuditReader, AuditReference, AuditScope, AuditSummary,
+    CatalogScope, OutputFilter, ThreadScope,
 )
-from ..services.audit_service import AuditQueryService
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
 from .design import (
@@ -49,7 +50,7 @@ class ResultsView(QWidget):
     dataset_requested = Signal(int)
 
     def __init__(
-        self, *, service: AuditQueryService,
+        self, *, service: AuditReader,
         preview: Callable[[AuditReference, int | None, int], QWidget | None],
         thread_id: int | None = None, parent: QWidget | None = None,
     ) -> None:
@@ -108,6 +109,10 @@ class ResultsView(QWidget):
         self._detail_page.clear()
         self._list.hide()
 
+    @property
+    def loading(self) -> bool:
+        return self._list_loading or self._detail_loading
+
     def _build_catalog(self) -> None:
         self._category = new_combo(self)
         self._membership = identify(new_combo(self), "results.membership")
@@ -125,9 +130,9 @@ class ResultsView(QWidget):
         self._list = identify(QTableWidget(0, 1, self), "results.list")
         style_table(self._list)
         self._rows = CatalogRows(self._list, self._catalog_state)
-        self._list.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self._list.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self._list.setSelectionMode(QAbstractItemView.SingleSelection)
+        self._list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._list.horizontalHeader().hide()
         self._list.horizontalHeader().setStretchLastSection(True)
         self._list.verticalHeader().hide()
@@ -429,15 +434,15 @@ class ResultsView(QWidget):
         self._detail_page.retranslate_ui()
 
     def changeEvent(self, event: QEvent) -> None:
-        if event.type() == QEvent.LanguageChange:
+        if event.type() == QEvent.Type.LanguageChange:
             self.retranslate_ui()
         super().changeEvent(event)
 
-    def showEvent(self, event) -> None:
+    def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.refresh()
 
-    def hideEvent(self, event) -> None:
+    def hideEvent(self, event: QHideEvent) -> None:
         self._timer.stop()
         self._list_read.invalidate()
         self._detail_read.invalidate()

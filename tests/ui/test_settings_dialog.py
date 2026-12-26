@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
+from tests.ui.settings_fixture import build_settings_dialog
 from xenix import __version__
-from xenix.config import ensure_app_dirs, get_app_paths
+from xenix.config import get_app_paths
 from xenix.i18n import TranslationManager, resolve_startup_locale
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
@@ -35,29 +36,6 @@ def _overview(state: str, *, unit_count: int) -> KnowledgeIndexOverview:
     )
 
 
-def _build_dialog(
-    *,
-    qapp: QApplication,
-    monkeypatch,
-    tmp_path: Path,
-    index_service,
-) -> SettingsDialog:
-    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
-    paths = ensure_app_dirs(get_app_paths())
-    dialog = SettingsDialog(
-        SettingsEnvironment(
-            paths,
-            paths.logs / "xenix.log",
-            paths.state / "xenix.db",
-            TranslationManager(qapp, paths),
-        ),
-        AISettingsService(paths),
-        MLWorkerSettingsService(paths),
-        SettingsCapabilities(knowledge_index=index_service),
-    )
-    return dialog
-
-
 def test_settings_controls_have_stable_unique_semantic_identities(
     monkeypatch,
     tmp_path: Path,
@@ -66,7 +44,7 @@ def test_settings_controls_have_stable_unique_semantic_identities(
 ) -> None:
     from tests.support.ui_queries import find_control
 
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -88,13 +66,13 @@ def test_settings_controls_have_stable_unique_semantic_identities(
         "settings.llm.default-model",
     )
     for semantic_id in expected_ids:
-        assert find_control(dialog, semantic_id) is not None
+        assert find_control(dialog, semantic_id, QWidget) is not None
     dialog.show()
     assert dialog.height() >= 500
     dialog.show_tab(SettingsTab.ML_WORKERS)
-    assert not find_control(dialog, "settings.save").isVisible()
+    assert not find_control(dialog, "settings.save", QPushButton).isVisible()
     dialog.show_tab(SettingsTab.AI)
-    assert find_control(dialog, "settings.save").isVisible()
+    assert find_control(dialog, "settings.save", QPushButton).isVisible()
     dialog.close()
     dialog.shutdown()
 
@@ -102,7 +80,7 @@ def test_settings_controls_have_stable_unique_semantic_identities(
 def test_shortcut_tab_records_and_persists_a_key_combination(
     monkeypatch, tmp_path: Path, qapp: QApplication, qtbot: QtBot,
 ) -> None:
-    dialog = _build_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
+    dialog = build_settings_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
     qtbot.addWidget(dialog)
     dialog.show_tab(SettingsTab.SHORTCUTS)
     shortcut = dialog._shortcut_settings.alternate_editor
@@ -192,7 +170,7 @@ def test_settings_dialog_opens_before_index_status_finishes(
 
     indexes = BlockingIndexes()
     main_thread_id = threading.get_ident()
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -272,7 +250,7 @@ def test_settings_dialog_discards_status_from_previous_activation(
             return future
 
     indexes = SequencedIndexes()
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -334,7 +312,7 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
             return self.future
 
     indexes = RunningIndexes()
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,

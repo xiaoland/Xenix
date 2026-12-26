@@ -559,7 +559,7 @@ class ChatTimeline(QWidget):
         self._thinking_bubble = None
         return self._message_layout.count() - 1
 
-    def resizeEvent(self, event) -> None:  # type: ignore[override]
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._resize_user_messages()
         self._sync_scroll_to_bottom_button_geometry()

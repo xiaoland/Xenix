@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QLibraryInfo
 
@@ -36,8 +38,7 @@ def supported_translation_names(project_root: Path) -> frozenset[str]:
     )
 
 
-def main() -> int:
-    project_root = Path(__file__).resolve().parents[1]
+def compile_translations(project_root: Path) -> None:
     translations_root = project_root / "src" / "xenix" / "translations"
     ts_paths = sorted(translations_root.glob("*.ts"))
     if not ts_paths:
@@ -50,26 +51,21 @@ def main() -> int:
             + ", ".join(missing_names)
         )
 
-    command = _resolve_lrelease()
-
-    for ts_path in ts_paths:
-        qm_path = ts_path.with_suffix(".qm")
-        subprocess.run(
-            [
-                command,
-                str(ts_path),
-                "-qm",
-                str(qm_path),
-            ],
-            check=True,
-            cwd=project_root,
-        )
-        if not qm_path.is_file() or qm_path.stat().st_size == 0:
-            raise SystemExit(
-                f"Translation compiler did not produce a non-empty output: {qm_path}"
-            )
-    return 0
+    # lrelease accepts all source files in one invocation and emits a sibling
+    # .qm for each. Stage the batch before replacing any working translations.
+    with TemporaryDirectory(dir=project_root) as temp:
+        staged = [Path(shutil.copyfile(path, Path(temp) / path.name)) for path in ts_paths]
+        subprocess.run([_resolve_lrelease(), *staged], check=True, cwd=project_root, stdout=subprocess.DEVNULL)
+        outputs = [path.with_suffix(".qm") for path in staged]
+        for output in outputs:
+            if not output.is_file() or not output.stat().st_size:
+                raise SystemExit(f"Translation compiler did not produce a non-empty output: {output.name}")
+        for output in outputs:
+            target = translations_root / output.name
+            if not target.is_file() or target.read_bytes() != output.read_bytes():
+                output.replace(target)
+                print(f"Updated {target.name}")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    compile_translations(Path(__file__).resolve().parents[1])

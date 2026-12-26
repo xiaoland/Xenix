@@ -4,15 +4,16 @@ from collections.abc import Callable
 import os
 from pathlib import Path
 import sys
+from time import monotonic
 
-from PySide6.QtCore import QEventLoop, QLocale, QTimer
+from PySide6.QtCore import QAbstractAnimation, QEventLoop, QLocale, QTimer
 from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QRawFont
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
 from xenix.ui.design import WINDOWS_CJK_FAMILY, WINDOWS_UI_FAMILY, configure_application_theme
 
-from .contracts import ScenarioSpec
+from .contracts import ScenarioHandle, ScenarioSpec
 
 
 def configure_scenario_application(app: QApplication, scenario: ScenarioSpec) -> None:
@@ -62,33 +63,31 @@ def settle_scenario(
     *,
     timeout_ms: int = 2_000,
 ) -> None:
-    """Process Qt events until one scenario is visible and ready."""
+    """Wait for live content and finite transitions, leaving looping activity indicators running."""
     loop = QEventLoop()
-    poll = QTimer()
-    poll.setInterval(10)
-    timed_out = False
-    root_deleted = False
-
-    def inspect() -> None:
-        nonlocal root_deleted
+    deadline = monotonic() + timeout_ms / 1_000
+    while monotonic() < deadline:
+        # Only wake the loop from Qt. Run probes on the caller's stack so errors reach the host.
+        QTimer.singleShot(10, loop.quit)
+        loop.exec()
         if not isValid(root):
-            root_deleted = True
-            loop.quit()
-        elif root.isVisible() and readiness():
-            loop.quit()
+            raise RuntimeError("UI scenario root was deleted before it became ready")
+        if not root.isVisible() or not readiness():
+            continue
+        # An asynchronous status update can mark a scenario ready before its layout runs.
+        layout = root.layout()
+        if layout is not None and layout.activate():
+            continue
+        if monotonic() < deadline and not any(
+            animation.state() == QAbstractAnimation.State.Running and animation.totalDuration() >= 0
+            for animation in root.findChildren(QAbstractAnimation)
+        ):
+            return
+    raise TimeoutError("UI scenario did not become ready before timeout")
 
-    def timeout() -> None:
-        nonlocal timed_out
-        timed_out = True
-        loop.quit()
 
-    poll.timeout.connect(inspect)
-    QTimer.singleShot(timeout_ms, timeout)
-    poll.start()
-    inspect()
-    loop.exec()
-    poll.stop()
-    if root_deleted:
-        raise RuntimeError("UI scenario root was deleted before it became ready")
-    if timed_out:
-        raise TimeoutError("UI scenario did not become ready before timeout")
+def dispose_scenario(handle: ScenarioHandle) -> None:
+    """Release a host-owned scenario even if its window disappeared during capture."""
+    handle.close()
+    if isValid(handle.root):
+        handle.root.deleteLater()

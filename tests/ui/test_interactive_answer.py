@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import json
 import re
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
@@ -14,8 +15,8 @@ import pytest
 from sqlmodel import select
 
 from tests.support.ui_queries import find_control, find_controls
-from tests.ui.test_settings_dialog import _build_dialog
-from tests.ui.test_connected_conversation_acceptance import _build_connected_window, _model_switch_settings
+from tests.ui.connected_window import ConnectedWindows, completion, model_switch_settings
+from tests.ui.settings_fixture import build_settings_dialog
 from xenix.services import answer_ui
 from xenix.services.answer_script import ScriptFailure
 from xenix.services.agent.chat_projection import ChatProjection
@@ -197,7 +198,9 @@ def test_failed_control_leaves_the_answer_as_it_was(qtbot, runtime):
     assert "n=2" in _visible_text(panel)
 
 
-def test_desktop_answer_survives_snapshot_and_reopens_live(qtbot, runtime, storage, tmp_path, monkeypatch):
+def test_desktop_answer_survives_snapshot_and_reopens_live(
+    qtbot, runtime, storage, tmp_path, monkeypatch, connected_windows: ConnectedWindows,
+):
     responses = []
     initial = """Two lots cost 160.
 ~~~xenix-ui data=ID
@@ -211,20 +214,20 @@ function Answer() {
 }
 ~~~"""
 
-    def respond(self, payload):
+    def respond(request, *, timeout):
         nonlocal initial
-        responses.append(payload["messages"])
+        responses.append(json.loads(request.data)["messages"])
         if len(responses) == 1:
             dataset_id = re.search(r"dataset_id: (\d+)", responses[0][-1]["content"])[1]
             initial = initial.replace("data=ID", f"data={dataset_id}")
         content = initial if len(responses) == 1 else "Three lots cost 240."
-        return {"choices": [{"message": {"role": "assistant", "content": content}}]}
+        return completion(content)
 
-    monkeypatch.setattr(OpenAICompatibleChatProvider, "_post_json", respond)
+    monkeypatch.setattr("xenix.services.llm.providers.request.urlopen", respond)
     # A thread created before answer documents keeps its v1 prompt.
     monkeypatch.setattr(answer_ui, "INSTRUCTIONS", "\n" + answer_ui.RICH_MARKER)
-    llm = LLMService(FrozenLLMSettingsSource(_model_switch_settings()))
-    window = _build_connected_window(qtbot, storage=storage, tmp_path=tmp_path, llm_service=llm)
+    llm = LLMService(FrozenLLMSettingsSource(model_switch_settings()))
+    window = connected_windows.open("initial", llm)
     find_control(window, "main.history.new-thread", QPushButton).click()
     view = window._thread_detail_view
     file = tmp_path / "prices.csv"
@@ -269,7 +272,7 @@ function Answer() {
     monkeypatch.delenv("XENIX_GENERATIVE_UI")
     window.close()
 
-    reopened = _build_connected_window(qtbot, storage=storage, tmp_path=tmp_path, llm_service=llm)
+    reopened = connected_windows.open("reopened", llm)
     recent = find_control(reopened, "main.history.thread-list", QListWidget)
     qtbot.mouseClick(recent.viewport(), Qt.MouseButton.LeftButton, pos=recent.visualItemRect(next(recent.item(row) for row in range(recent.count()) if isinstance(recent.item(row).data(Qt.ItemDataRole.UserRole), int))).center())
     old = reopened.findChild(AnswerPanel)
@@ -440,7 +443,7 @@ def test_setting_defaults_on_and_persists_immediately(qapp, qtbot, runtime, monk
     dialogs = []
 
     def checkbox():
-        dialog = _build_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
+        dialog = build_settings_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
         qtbot.addWidget(dialog)
         dialogs.append(dialog)
         return find_control(dialog, "settings.general.interactive-answers", QCheckBox)
@@ -498,7 +501,7 @@ def test_split_stream_previews_prose_before_commit_and_withdraws_on_retry(qtbot,
         yield ProviderStreamEvent(response=ProviderResponse())
 
     monkeypatch.setattr(OpenAICompatibleChatProvider, "stream", stream)
-    settings = _model_switch_settings().model_copy(update={"retry_attempts": 2})
+    settings = model_switch_settings().model_copy(update={"retry_attempts": 2})
     llm = LLMService(FrozenLLMSettingsSource(settings))
     monkeypatch.setattr(llm, "_retry_backoff", lambda _: None)
     events = llm.stream(messages=[ProviderMessage(role="system", content=answer_ui.RICH_MARKER)], tools=[])
@@ -515,7 +518,10 @@ def test_split_stream_previews_prose_before_commit_and_withdraws_on_retry(qtbot,
     first = next(live)
     assert len(attempts) == 1 and first.kind == "text_preview" and first.text == "Result"
     apply(first)
-    shown = lambda: timeline.findChild(QTextBrowser).toPlainText()  # noqa: E731
+
+    def shown() -> str:
+        return timeline.findChild(QTextBrowser).toPlainText()
+
     assert "Result" in shown() and "xen" not in shown()
     progress = next(live)
     assert progress.kind == "answer_progress"
@@ -576,6 +582,7 @@ def test_document_preview_renders_finished_parts_and_hands_over_on_commit(qtbot,
     preview(text[: text.index("  value")])
     stream = timeline.findChild(AnswerStream)
     assert stream is not None
+    stream.update()  # An ordinary QWidget repaint must leave the in-flight answer intact.
     qtbot.waitUntil(lambda: bool(find_controls(timeline, "chat.answer.pending", QWidget)))
     preview(text)
     qtbot.waitUntil(lambda: not [w for w in find_controls(stream, "chat.answer.pending", QWidget) if w.isVisible()])

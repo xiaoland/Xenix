@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import secrets
+from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QHideEvent, QPainter, QTextDocument, QTextOption
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QHideEvent, QMouseEvent, QPainter, QPaintEvent, QResizeEvent, QTextDocument, QTextOption
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -25,9 +26,11 @@ from ...semantic_identity import identify
 from ..presentation import ArtifactResolver, ChatbotBlock, render_content_blocks
 from .artifacts import ArtifactPreviewDocument
 from .common import _propagate_geometry_change
-from ..answer_stream import AnswerStream
 from ..shimmer import PENDING_LINK, LinkReadiness, LinkShimmer, mark_pending_links
-from .text import AutoHeightTextBrowser
+from .text import AutoHeightTextBrowser, MarkdownView
+
+if TYPE_CHECKING:
+    from ..answer_stream import AnswerStream
 
 USER_MESSAGE_BACKGROUND = QColor(COLORS.user_message)
 USER_MESSAGE_DOCUMENT_STYLE_SHEET = f"""
@@ -44,7 +47,7 @@ class UserMessageCard(QWidget):
         self.setObjectName("chatMessageUser")
         self.setAutoFillBackground(False)
 
-    def paintEvent(self, event) -> None:  # type: ignore[override]
+    def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -78,7 +81,7 @@ class UserMessageBody(QWidget):
         self._document.setDefaultTextOption(text_option)
         self._document.contentsChanged.connect(self._sync_height)
         self.setMouseTracking(True)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def document(self) -> QTextDocument:
         return self._document
@@ -91,19 +94,19 @@ class UserMessageBody(QWidget):
         self._sync_height()
         self.update()
 
-    def sizeHint(self) -> QSize:  # type: ignore[override]
+    def sizeHint(self) -> QSize:
         width = max(1, int(self._document.idealWidth()))
         height = max(1, int(self._document.size().height()))
         return QSize(width, height)
 
-    def resizeEvent(self, event) -> None:  # type: ignore[override]
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._update_preview_context()
         self._sync_height()
 
-    def event(self, event) -> bool:  # type: ignore[override]
+    def event(self, event: QEvent) -> bool:
         result = super().event(event)
-        if event.type() == QEvent.DevicePixelRatioChange:
+        if event.type() == QEvent.Type.DevicePixelRatioChange:
             self._update_preview_context()
             self._sync_height()
         return result
@@ -113,20 +116,20 @@ class UserMessageBody(QWidget):
             available_width=self.width(), device_pixel_ratio=self.devicePixelRatioF(),
         )
 
-    def paintEvent(self, event) -> None:  # type: ignore[override]
+    def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         self._document.drawContents(painter)
         super().paintEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:  # type: ignore[override]
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._anchor_at_event(event):
-            self.setCursor(Qt.PointingHandCursor)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
         else:
             self.unsetCursor()
         super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
-        if event.button() == Qt.LeftButton:
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
             anchor = self._anchor_at_event(event)
             if anchor:
                 self.link_activated.emit(anchor)
@@ -141,41 +144,8 @@ class UserMessageBody(QWidget):
             self.setFixedHeight(height)
         _propagate_geometry_change(self)
 
-    def _anchor_at_event(self, event) -> str:
-        position = event.position() if hasattr(event, "position") else event.pos()
-        return self._document.documentLayout().anchorAt(position)
-
-
-class MarkdownView(AutoHeightTextBrowser):
-    """A Markdown run of an answer document. Links without a destination shimmer until they have one."""
-
-    def __init__(self, ready: LinkReadiness, artifact_resolver: ArtifactResolver | None) -> None:
-        super().__init__(artifact_resolver=artifact_resolver)
-        self.setOpenLinks(False)
-        self.setOpenExternalLinks(False)
-        self.setFrameShape(QFrame.NoFrame)
-        self.document().setDefaultStyleSheet(rich_text_style_sheet())
-        self._ready = ready
-        self._links = LinkShimmer(self)
-        self._markdown: tuple[str, bool] | None = None
-        self._recheck = QTimer(self)
-        self._recheck.setSingleShot(True)
-        self._recheck.setInterval(2000)
-        self._recheck.timeout.connect(self._render)
-
-    def set_markdown(self, text: str, *, partial: bool = False) -> None:
-        if self._markdown != (text, partial):
-            self._markdown = (text, partial)
-            self._render()
-
-    def _render(self) -> None:
-        if self._markdown is None:
-            return
-        markdown, waiting = mark_pending_links(self._markdown[0], self._ready, partial=self._markdown[1])
-        self.setHtml(render_chat_markdown(markdown, inline_artifact_images=True))
-        self._links.refresh()
-        if waiting:
-            self._recheck.start()
+    def _anchor_at_event(self, event: QMouseEvent) -> str:
+        return self._document.documentLayout().anchorAt(event.position())
 
 
 class ChatMessageBubble(QFrame):
@@ -213,12 +183,13 @@ class ChatMessageBubble(QFrame):
         self._copied: QTimer | None = None
         self.setObjectName("chatMessageRow")
 
+        card: QWidget
         if author == "You":
             card = UserMessageCard(self)
         else:
             card = QFrame(self)
             card.setObjectName(self._card_object_name(author, blocks))
-            card.setFrameShape(QFrame.StyledPanel)
+            card.setFrameShape(QFrame.Shape.StyledPanel)
             card.setAutoFillBackground(False)
             if author != "Xenix":
                 style_panel(card, "subtle" if author == "System" else "surface", outline=False)
@@ -226,38 +197,39 @@ class ChatMessageBubble(QFrame):
                 card.setFrameShape(QFrame.Shape.NoFrame)
         self._card = card
 
-        card_layout = QVBoxLayout(card)
-        card_layout.setObjectName("chatMessageCardLayout")
-        card_layout.setContentsMargins(14, 12, 14, 12)
-        card_layout.setSpacing(7)
+        self._card_layout = QVBoxLayout(card)
+        self._card_layout.setObjectName("chatMessageCardLayout")
+        self._card_layout.setContentsMargins(14, 12, 14, 12)
+        self._card_layout.setSpacing(7)
 
         if self._shows_author(author, blocks):
             author_label = QLabel(self._display_author())
             self._author_label = author_label
             author_label.setObjectName("chatMessageAuthor")
             style_text(author_label, "heading")
-            card_layout.addWidget(author_label)
+            self._card_layout.addWidget(author_label)
 
         self._blocks = list(blocks)
+        self._browser: UserMessageBody | AutoHeightTextBrowser
         if author == "You":
             body = UserMessageBody(artifact_resolver=artifact_resolver, parent=card)
             self._browser = body
             body.setObjectName("chatMessageBody")
             body.link_activated.connect(self._handle_link_activated)
             body.setHtml(self._render_blocks(blocks))
-            card_layout.addWidget(body)
+            self._card_layout.addWidget(body)
         else:
             browser = AutoHeightTextBrowser(artifact_resolver=artifact_resolver)
             self._browser = browser
             browser.setObjectName("chatMessageBody")
             browser.setOpenLinks(False)
             browser.setOpenExternalLinks(False)
-            browser.setFrameShape(QFrame.NoFrame)
+            browser.setFrameShape(QFrame.Shape.NoFrame)
             browser.document().setDefaultStyleSheet(rich_text_style_sheet())
             browser.anchorClicked.connect(self._handle_link_activated)
             self._links = LinkShimmer(browser)
             self._set_html(self._render_blocks(blocks))
-            card_layout.addWidget(browser)
+            self._card_layout.addWidget(browser)
 
         row_layout = QHBoxLayout(self)
         row_layout.setObjectName("chatMessageRowLayout")
@@ -414,7 +386,7 @@ class ChatMessageBubble(QFrame):
             progress.setTextVisible(False)
             progress.setFixedHeight(5)
             style_progress_bar(progress)
-            self._card.layout().addWidget(progress)
+            self._card_layout.addWidget(progress)
             self._answer_progress = progress
         if self._answer_progress is not None:
             self._answer_progress.setVisible(active)
@@ -428,7 +400,7 @@ class ChatMessageBubble(QFrame):
         self._set_html(title)
 
     def attach_answer(self, panel: QWidget) -> None:
-        self._card.layout().addWidget(panel)
+        self._card_layout.addWidget(panel)
         panel.show()
 
     def show_static_text(self, visible: bool) -> None:
@@ -437,9 +409,13 @@ class ChatMessageBubble(QFrame):
 
     def markdown_view(self, text: str) -> MarkdownView:
         """A paragraph run of an answer document, rendered and linked like this message's own text."""
+        view = self._new_markdown_view()
+        view.set_markdown(text)
+        return view
+
+    def _new_markdown_view(self) -> MarkdownView:
         view = MarkdownView(self._ready, self._artifact_resolver)
         view.anchorClicked.connect(self._handle_link_activated)
-        view.set_markdown(text)
         return view
 
     @property
@@ -453,10 +429,12 @@ class ChatMessageBubble(QFrame):
             self._answer_progress.setVisible(False)
         if document:
             if self._stream is None:
-                self._stream = AnswerStream(self.markdown_view, self._card)
-                self._card.layout().addWidget(self._stream)
+                from ..answer_stream import AnswerStream
+
+                self._stream = AnswerStream(self._new_markdown_view, self._card)
+                self._card_layout.addWidget(self._stream)
                 self._browser.setVisible(False)
-            self._stream.update(text)
+            self._stream.set_answer_text(text)
             return
         markdown, _ = mark_pending_links(text, self._ready, partial=True)
         self._set_html(render_chat_markdown(markdown, inline_artifact_images=True))
@@ -492,8 +470,8 @@ class ChatMessageBubble(QFrame):
         self._source_attachment_targets[token] = file_path
         return token
 
-    def _handle_link_activated(self, url) -> None:
-        target = url.toString() if hasattr(url, "toString") else str(url)
+    def _handle_link_activated(self, url: QUrl | str) -> None:
+        target = url.toString() if isinstance(url, QUrl) else url
         if target.startswith(PENDING_LINK):
             return
         source_path = self._source_attachment_targets.get(target)

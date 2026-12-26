@@ -1,107 +1,86 @@
+"""Verify every failure phase with one isolated pytest-qt session."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+import pytest
 
-def _probe_conftest() -> str:
-    repository_root = Path(__file__).resolve().parents[2]
-    return f"""
+
+def test_failure_evidence_survives_each_phase_and_stays_with_its_test(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = Path(__file__).resolve().parents[2]
+    output = pytester.path / "artifacts"
+    monkeypatch.setenv("XENIX_UI_ARTIFACT_DIR", str(output))
+    pytester.makeconftest(
+        f"""
 import os
 import sys
-sys.path.insert(0, {str(repository_root)!r})
-sys.path.insert(0, {str(repository_root / "src")!r})
+sys.path.insert(0, {str(repo)!r})
+sys.path.insert(0, {str(repo / "src")!r})
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest_plugins = ["tests.ui.pytest_plugin"]
 from tests.ui.conftest import ui_render_environment
 """
-
-
-def _artifact_manifests(output: Path) -> list[Path]:
-    return list(output.glob("*/*/manifest.json"))
-
-
-def test_assertion_failure_publishes_registered_root(pytester, monkeypatch) -> None:
-    output = pytester.path / "artifacts"
-    monkeypatch.setenv("XENIX_UI_ARTIFACT_DIR", str(output))
-    pytester.makeconftest(_probe_conftest())
-    pytester.makepyfile(
-        """
-from PySide6.QtWidgets import QLabel
-
-def test_failure(qtbot, ui_artifacts):
-    root = QLabel("synthetic failure")
-    root.resize(240, 60)
-    qtbot.addWidget(root)
-    ui_artifacts.register(root, name="probe")
-    assert False, "intentional probe"
-"""
     )
-
-    result = pytester.runpytest_subprocess("-q")
-
-    result.assert_outcomes(failed=1)
-    manifest_path = _artifact_manifests(output)[0]
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["reason"] == "pytest-call-failure"
-    assert manifest["capture_phase"] == "call"
-    assert (manifest_path.parent / "actual.png").stat().st_size > 0
-
-
-def test_qt_log_failure_is_visible_to_capture_wrapper(pytester, monkeypatch) -> None:
-    output = pytester.path / "artifacts"
-    monkeypatch.setenv("XENIX_UI_ARTIFACT_DIR", str(output))
-    pytester.makeconftest(_probe_conftest())
     pytester.makepyfile(
         """
 import pytest
 from PySide6.QtCore import qCritical
 from PySide6.QtWidgets import QLabel
 
-@pytest.mark.qt_log_level_fail("CRITICAL")
-def test_qt_log_failure(qtbot, ui_artifacts):
-    root = QLabel("synthetic qt log failure")
-    qtbot.addWidget(root)
-    ui_artifacts.register(root, name="probe")
-    qCritical("synthetic critical message")
-"""
-    )
-
-    result = pytester.runpytest_subprocess("-q")
-
-    result.assert_outcomes(failed=1)
-    manifest_path = _artifact_manifests(output)[0]
-    assert json.loads(manifest_path.read_text(encoding="utf-8"))["reason"] == "pytest-call-failure"
-    assert "synthetic critical message" in (manifest_path.parent / "qt.log").read_text(encoding="utf-8")
-
-
-def test_teardown_failure_promotes_pre_cleanup_snapshot(pytester, monkeypatch) -> None:
-    output = pytester.path / "artifacts"
-    monkeypatch.setenv("XENIX_UI_ARTIFACT_DIR", str(output))
-    pytester.makeconftest(_probe_conftest())
-    pytester.makepyfile(
-        """
-import pytest
-from PySide6.QtWidgets import QLabel
-
-@pytest.fixture()
-def fail_after_test():
-    yield
-    raise RuntimeError("intentional teardown probe")
-
-def test_teardown_failure(qtbot, ui_artifacts, fail_after_test):
-    root = QLabel("present before cleanup")
+@pytest.fixture
+def probe(qtbot, ui_artifacts, request):
+    root = QLabel(request.node.name)
     root.resize(240, 60)
     qtbot.addWidget(root)
     ui_artifacts.register(root, name="probe")
+    if request.node.name == "test_setup":
+        raise RuntimeError("intentional setup failure")
+    yield
+    if request.node.name == "test_teardown":
+        raise RuntimeError("intentional teardown failure")
+
+def test_setup(probe):
+    pass
+
+def test_assertion(probe):
+    assert False, "intentional assertion failure"
+
+@pytest.mark.qt_log_level_fail("CRITICAL")
+def test_log(probe):
+    qCritical("synthetic critical message")
+
+def test_teardown(probe):
+    pass
+
+def test_success(probe):
+    pass
 """
     )
 
     result = pytester.runpytest_subprocess("-q")
-
-    result.assert_outcomes(passed=1, errors=1)
-    manifest_path = _artifact_manifests(output)[0]
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["reason"] == "pytest-teardown-failure"
-    assert manifest["capture_phase"] == "pre-teardown"
-    assert (manifest_path.parent / "tree.json").stat().st_size > 0
+    result.assert_outcomes(failed=2, errors=2, passed=2)
+    expected = {
+        "test_setup": ("pytest-setup-failure", "setup"),
+        "test_assertion": ("pytest-call-failure", "call"),
+        "test_log": ("pytest-call-failure", "call"),
+        "test_teardown": ("pytest-teardown-failure", "pre-teardown"),
+    }
+    for index_path in output.glob("*/index.json"):
+        index = json.loads(index_path.read_bytes())
+        test = index["test_id"].split("::")[-1]
+        reason, phase = expected.pop(test)
+        assert index["roots"] == ["probe"]
+        folder = index_path.parent / "probe"
+        manifest = json.loads((folder / "manifest.json").read_bytes())
+        for record in (index, manifest):
+            assert record["reason"] == reason
+            assert record["capture_phase"] == phase
+        assert (folder / "actual.png").stat().st_size > 0
+        assert (folder / "tree.json").stat().st_size > 0
+        if test == "test_log":
+            assert "synthetic critical message" in (folder / "qt.log").read_text(encoding="utf-8")
+    assert not expected, f"Missing evidence for {sorted(expected)}"

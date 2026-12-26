@@ -40,10 +40,8 @@ def arrange(threads: Iterable[_Thread]) -> list[_Thread]:
 
 def rank_between(above: float | None, below: float | None) -> float | None:
     """A rank strictly between two neighbours, or None when floating point has run out of room."""
-    if above is None and below is None:
-        return None
     if above is None:
-        return float(below) + 1.0  # type: ignore[arg-type]
+        return None if below is None else float(below) + 1.0
     if below is None:
         return float(above) - 1.0
     middle = (above + below) / 2
