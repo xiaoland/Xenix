@@ -244,7 +244,7 @@ def test_dbscan_reports_noise_and_rejects_apply_before_estimator_access() -> Non
     )
     with pytest.raises(ValueError, match="does not support apply"):
         DBSCANClusteringService.predict_with_retained_labels(
-            object(),  # type: ignore[arg-type]
+            object(),
             dataframe,
             FEATURES,
         )

@@ -400,7 +400,8 @@ def _assert_current_round_trip(context, *, suffix: str) -> None:
         assert loaded is not None
         assert loaded.pipeline_payload == {"parser": "docling"}
         assert loaded.warnings_payload == ["legacy_safe"]
-        assert repository.get_derivation(session, retry.id).retry_of == first.id  # type: ignore[union-attr]
+        reloaded_retry = repository.get_derivation(session, retry.id)
+        assert reloaded_retry is not None and reloaded_retry.retry_of == first.id
         assert [row.id for row in repository.list_current_units(session, library_id="global") if row.document_id == document_id] == [unit_id]
         assert repository.search_unit_ids(
             session,

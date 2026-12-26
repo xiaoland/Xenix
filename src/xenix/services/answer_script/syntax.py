@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Never
 
 Node = tuple[Any, ...]
 
@@ -88,7 +89,7 @@ class _Parser:
 
     # Tokens. The parser reads one token ahead and re-reads from a position for JSX, templates and regexes.
 
-    def fail(self) -> Any:
+    def fail(self) -> Never:
         line = self.source.count("\n", 0, self.token.start) + 1
         raise ScriptSyntaxError(f"unexpected {self.token.value!r} on line {line}")
 
@@ -113,8 +114,8 @@ class _Parser:
             value = float(int(text, 0)) if text[1:2] in {"x", "X", "b", "B", "o", "O"} else float(text)
             return Token("number", value, position, match.end(), newline)
         if char in "\"'":
-            value, end = self.quoted(position)
-            return Token("string", value, position, end, newline)
+            quoted, end = self.quoted(position)
+            return Token("string", quoted, position, end, newline)
         if char == "`":
             return Token("template", None, position, position + 1, newline)
         if match := _PUNCTUATOR.match(source, position):
@@ -221,9 +222,9 @@ class _Parser:
         if token.kind == "keyword":
             if token.value in _UNSUPPORTED:
                 self.fail()
-            handler = getattr(self, f"_{token.value}_statement", None)
+            handler: Callable[[], Node] | None = getattr(self, f"_{token.value}_statement", None)
             if handler is not None:
-                return handler()  # type: ignore[no-any-return]
+                return handler()
             if token.value in {"const", "let", "var"}:
                 node = self.declaration()
                 self.end_statement()
@@ -482,7 +483,7 @@ class _Parser:
                     self.fail()
                 fields.append((item[1], *self.target_default(item[2])))
             return ("object_pattern", fields, None)
-        return self.fail()  # type: ignore[no-any-return]
+        self.fail()
 
     def target_default(self, node: Node) -> tuple[Node, Node | None]:
         if node[0] == "assign" and node[1] == "":
@@ -675,7 +676,7 @@ class _Parser:
             if match:
                 self.token = self.read(match.end())
                 return ("regex", match.group(1), match.group(2))
-        return self.fail()  # type: ignore[no-any-return]
+        self.fail()
 
     def object(self) -> Node:
         items: list[Node] = []

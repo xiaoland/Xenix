@@ -3,10 +3,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from sqlalchemy.engine import Engine
-from sqlmodel import SQLModel
 
 from ....exceptions import ValidationError
-from .. import models  # noqa: F401
+from ..models import schema_metadata
 from ._helpers import get_user_version, set_user_version
 from .legacy import (
     migrate_v1_to_v2,
@@ -91,7 +90,7 @@ _MIGRATION_STEPS: dict[int, Callable[[Engine], int]] = {
 
 
 def bootstrap_current_schema(engine: Engine) -> int:
-    SQLModel.metadata.create_all(engine)
+    schema_metadata.create_all(engine)
     _ensure_v15_triggers(engine)
     _ensure_v16_knowledge_fts(engine)
     set_user_version(engine, CURRENT_SCHEMA_VERSION)

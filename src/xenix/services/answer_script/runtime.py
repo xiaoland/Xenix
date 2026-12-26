@@ -359,7 +359,8 @@ class AnswerProgram:
     # Compilation: every node becomes a closure that takes the scope it runs in.
 
     def _compile(self, node: Node) -> Evaluate:
-        return getattr(self, f"_compile_{node[0]}")(*node[1:])  # type: ignore[no-any-return]
+        compiler: Callable[..., Evaluate] = getattr(self, f"_compile_{node[0]}")
+        return compiler(*node[1:])
 
     def _optional(self, node: Node | None) -> Evaluate | None:
         return None if node is None else self._compile(node)
@@ -747,10 +748,12 @@ class AnswerProgram:
 
     # Statements return a signal when they leave the code around them.
 
-    def _block(self, nodes: list[Node]) -> Evaluate:
+    def _block(self, nodes: list[Node]) -> Callable[[Scope], _Signal | None]:
         """Statements that run directly in the given scope, with its functions declared first."""
         functions = [(node[1], self._compile(node[2])) for node in nodes if node[0] == "function"]
-        steps = [self._compile(node) for node in nodes if node[0] != "function"]
+        steps: list[Callable[[Scope], _Signal | None]] = [
+            self._compile(node) for node in nodes if node[0] != "function"
+        ]
 
         def run(scope: Scope) -> _Signal | None:
             for name, create in functions:
@@ -758,7 +761,7 @@ class AnswerProgram:
             for step in steps:
                 signal = step(scope)
                 if signal is not None:
-                    return signal  # type: ignore[no-any-return]
+                    return signal
             return None
 
         return run

@@ -30,6 +30,9 @@ from .row_defaults import (
 from .row_defaults import utc_now as utc_now
 
 
+schema_metadata = SQLModel.metadata
+
+
 class MLTaskType(StrEnum):
     FIT = "fit"
     HYPERPARAMETER_TUNING = "hyperparameter_tuning"
