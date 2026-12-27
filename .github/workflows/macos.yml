@@ -50,8 +50,11 @@ jobs:
       - name: Freeze and validate both editions with a disposable update key
         env:
           RELEASES_OSS_PUBLIC_URL: https://mac-ci.example.invalid
+          XENIX_CONSUMER_API_URL: https://xenix-stg.hadream.ltd
+          XENIX_CONSUMER_GATEWAY_URL: https://xenix-stg-ai.hadream.ltd
         run: |
-          export XENIX_SPARKLE_PUBLIC_KEY="$(.venv/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; print(base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode())')"
+          XENIX_SPARKLE_PUBLIC_KEY="$(.venv/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; print(base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode())')"
+          export XENIX_SPARKLE_PUBLIC_KEY
           .venv/bin/python scripts/package_app.py
           .venv/bin/python scripts/package_dmg.py "dist/macos-$(uname -m)/Xenix.app"
           .venv/bin/python scripts/package_app.py --edition consumer

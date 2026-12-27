@@ -17,6 +17,7 @@ import { loopback, type Config } from './config'
 import type { Database, Transaction } from './db'
 import { body, fail, type ConnectionInfo, type Env } from './http'
 import { accounts, authChallenges, identities, sessions } from './schema'
+import { trace } from './traces'
 import { takeCall } from './budget'
 import type { Clock } from './clock'
 import { createWallet, grantSignupCredits } from './wallet'
@@ -112,9 +113,11 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthContext, identif
     }
 
     const sender = providers[kind === 'email' ? 'email' : 'sms']!
+    const started = Date.now()
     const delivery = await sender.send({ subject: subject!, code: code!, challengeId: challenge.id, expiresAt: challenge.expiresAt })
       .catch(() => 'unavailable' as const)
     const ready = await completeDelivery(auth, challenge, delivery)
+    trace(auth.config, challenge.id, started, { stage: 'auth.challenge', result: ready ? 'ok' : delivery })
     if (!ready) return fail(c, delivery === 'throttled' ? 'rate_limited' : 'delivery_unavailable', { retryAfter: retrySeconds })
     return c.json(response, 201)
   })

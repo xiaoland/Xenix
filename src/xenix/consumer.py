@@ -87,6 +87,8 @@ class ConsumerSession(QObject):
     ) -> None:
         super().__init__()
         self.api_url = normalize_consumer_url(api_url)
+        # The only implemented WeChat login provider is the loopback development double.
+        self.wechat_login = urlsplit(self.api_url).hostname in {"localhost", "127.0.0.1", "::1"}
         self.gateway_url = normalize_consumer_url(gateway_url) if gateway_url else self.api_url
         self.credentials = credentials
         self.active: AccountSession | None = None

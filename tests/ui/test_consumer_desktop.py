@@ -96,6 +96,21 @@ def sign_in(qtbot, backend, dialog):
     assert dialog.wallet.available == sample("GET /v1/wallet")["available"]
 
 
+def test_hosted_sign_in_does_not_offer_the_local_wechat_double(qtbot, qapp, app_paths):
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    session = ConsumerSession("https://account.example.invalid")
+    dialog = ConsumerAccountDialog(session, owner)
+    try:
+        dialog.show()
+        assert dialog.auth.wechat.isHidden()
+        assert dialog.auth.invite.isHidden()
+        assert dialog.auth.send.isVisible()
+    finally:
+        dialog.close()
+        session.shutdown()
+
+
 def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(qtbot, desktop):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)

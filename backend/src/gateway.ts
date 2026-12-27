@@ -250,7 +250,7 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
     transport.close()
     await response?.body?.cancel().catch(() => undefined)
     await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
-    return fail(c, 'model_failed')
+    return fail(c, response?.status === 429 ? 'rate_limited' : 'model_failed')
   }
   const chunks = decoded(response.body, transport.signal, wantsStream)
   if (wantsStream) {

@@ -126,7 +126,11 @@ function edge(runtime: RuntimeConfig, operation: Operation, account: Account, re
         kind: decision.kind, usage: decision.usage, charged: charge(rate, decision.usage),
       }
       const timing = { upstreamMs: Math.max(0, Date.now() - upstreamStart), status, revision: config.XENIX_REVISION }
-      const result = await internal('settle', { id, owner, decision: evidence, timing })
+      // Retry only the owner-bound, idempotent ledger receipt after an ambiguous network failure.
+      // Never retry the billable model request. A definitive client error is final.
+      const send = () => internal('settle', { id, owner, decision: evidence, timing })
+      const first = await send().catch(() => undefined)
+      const result = !first || first.status >= 500 ? await send() : first
       if (result.status !== 200) return
       const receipt = terminal.parse(result.value)
       if (receipt.charged !== ('charged' in evidence ? evidence.charged : 0)) return

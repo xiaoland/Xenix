@@ -303,7 +303,7 @@ class ConsumerAuth(QWidget):
         self.info.setVisible(bool(self.info.text()))
         self.method.setVisible(entry and bool(self.scope) and len(self.identities) > 1)
         self.address.setVisible(entry and not self.scope)
-        self.wechat.setVisible(entry and not self.scope)
+        self.wechat.setVisible(self.session.wechat_login and entry and not self.scope)
         self.invite.setVisible(self._prompt == "invite")
         self.password.setVisible(self._prompt == "legacy")
         entering_code = waiting and not wechat and self._prompt != "legacy"

@@ -66,6 +66,16 @@ export async function modelRequests({ call, fake, advance, sql, logins }) {
   ) facts where position($1 in record) > 0 or position('model response' in record) > 0
     or position('private-upstream' in record) > 0 or position('call_fixture' in record) > 0`, [markedText])
   assert.equal(found.rows[0].count, 0)
+  fake.mode('throttle')
+  const throttled = randomUUID()
+  const sent = fake.upstreamTraffic.length
+  await call(chatPath, { method: 'POST', token, id: throttled, body: chat, status: 429, code: 'rate_limited' })
+  const released = await call(aiPath + throttled, { token })
+  assert.equal(released.state, 'released')
+  assert.equal(released.charged, 0)
+  await call(chatPath, { method: 'POST', token, id: throttled, body: chat, status: 409, code: 'request_already_accepted' })
+  assert.equal(fake.upstreamTraffic.length, sent + 1)
+  fake.mode('normal')
 }
 
 export async function interruptedStreams({ call, fake, fetchApi, logins }) {

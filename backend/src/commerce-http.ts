@@ -6,6 +6,7 @@ import { administration } from './operations'
 import { Commerce, orderView } from './commerce'
 import type { Config } from './config'
 import { fail, requireAccount, type Env } from './http'
+import { trace } from './traces'
 import { orders } from './schema'
 import type { wechatDouble } from './wechat'
 
@@ -13,8 +14,12 @@ export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config
   const { db, clock } = service
   bind(app, 'GET /v1/catalog', () => service.catalog())
   app.use('/v1/orders/*', requireAccount(db, clock))
-  bind(app, 'POST /v1/orders', ({ body, headers }, c) =>
-    service.create(c.get('account'), headers['idempotency-key'], body.quoteId, body.channel))
+  bind(app, 'POST /v1/orders', async ({ body, headers }, c) => {
+    const start = Date.now()
+    const order = await service.create(c.get('account'), headers['idempotency-key'], body.quoteId, body.channel)
+    trace(config, order.id, start, { stage: 'commerce.order', result: order.status })
+    return order
+  })
   bind(app, 'GET /v1/orders/{id}', ({ params }, c) => service.get(c.get('account').id, params.id))
   bind(app, 'POST /v1/orders/{id}/close', ({ params }, c) => service.close(c.get('account'), params.id))
   bind(app, 'GET /v1/orders', async ({ query }, c) => {

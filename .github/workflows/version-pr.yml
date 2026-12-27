@@ -2,25 +2,25 @@ name: Version PR
 
 on:
   push:
-    branches: [acceptance/consumer-p0-1227]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: xenix-version-pr-acceptance
+  group: xenix-version-pr
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/acceptance/consumer-p0-1227'
+    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: acceptance/consumer-p0-1227
+          ref: develop
           fetch-depth: 0
           persist-credentials: false
       - name: Find pending changes
@@ -64,11 +64,10 @@ jobs:
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ steps.bot.outputs.token }}
-          branch: automation/versions-p0-1227
-          draft: true
-          base: acceptance/consumer-p0-1227
-          title: "chore(release): 验收独立组件升版（请勿合并）"
+          branch: automation/versions
+          base: develop
+          title: "chore(release): 更新待发布组件的版本和变更记录"
           commit-message: "chore(release): 汇总变更片段并独立更新组件版本"
           body: |
             Knope 根据待发布片段生成。请按组件核对版本和用户可见变更。
-            仅在独立分支验收自动升版，不合并，不发布。
+            合并只更新 develop。桌面版沿用受保护的主线提升和发布标签。

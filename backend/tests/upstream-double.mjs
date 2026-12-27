@@ -59,6 +59,7 @@ function modelRequest(req, res, send, payload, { upstreamTraffic, mode }) {
   const { url } = req
   const body = JSON.parse(payload)
   upstreamTraffic.push({ url, body, auth: req.headers.authorization })
+  if (mode === 'throttle') return res.writeHead(429).end(markedText + '_UPSTREAM_QUOTA')
   if (mode === 'unavailable') return res.writeHead(503).end(markedText + '_UPSTREAM_ERROR')
   if (url === '/v1/embeddings') {
     const input = Array.isArray(body.input) ? body.input : [body.input]
