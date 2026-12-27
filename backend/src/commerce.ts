@@ -36,8 +36,7 @@ async function activeQuotes(db: Database | Transaction, now: Date, productId?: s
     family: product.family, value: {
       quoteId: quote.id, productId: product.id, name: product.name, kind: product.kind,
       amount: quote.amount, currency: quote.currency, credits: quote.credits, validDays: quote.validDays,
-      channels: ['wechat'],
-    } satisfies Quote,
+    } satisfies Omit<Quote, 'channels'>,
   }))
 }
 
@@ -85,6 +84,8 @@ export async function freezeRefund(tx: Transaction, id: string, clock: Clock) {
   const order = await lockedOrder(tx, id)
   const now = clock()
   if (order.status !== 'fulfilled') throw new BusinessError('state_conflict')
+  // Ordinary MBD purchases have no programmatic refund. Never freeze credits on a nonexistent channel.
+  if (order.channel === 'mbd') throw new BusinessError('refund_ineligible')
   const [lot] = await tx.select().from(creditLots).where(orderLot(id))
   if (!lot || lot.accountId !== order.accountId || lot.available !== order.quote.credits
       || lot.granted !== lot.available || (lot.expiresAt && lot.expiresAt <= now)) throw new BusinessError('refund_ineligible')
@@ -199,11 +200,14 @@ export class Commerce {
   constructor(readonly db: Database, readonly clock: Clock, readonly providers: Partial<Record<Channel, PaymentProvider>>) {}
 
   async catalog() {
-    const active = this.providers.wechat ? await activeQuotes(this.db, this.clock()) : []
-    return { items: active.map(({ value }) => value) }
+    const channel = this.providers.mbd ? 'mbd' : 'wechat'
+    const provider = this.providers[channel]
+    const active = provider ? await activeQuotes(this.db, this.clock()) : []
+    return { items: active.filter(({ value }) => !provider?.quoteId ||
+      (provider.quoteId === value.quoteId && value.kind === 'pack')).map(({ value }): Quote => ({ ...value, channels: [channel] })) }
   }
 
-  async create(account: Account, key: string, quoteId: string, channel: 'wechat') {
+  async create(account: Account, key: string, quoteId: string, channel: 'wechat' | 'mbd') {
     const provider = this.providers[channel]
     const order = await this.db.transaction(async (tx) => {
       if (!await lockActiveSession(tx, account, this.clock)) {
@@ -214,15 +218,15 @@ export class Commerce {
         if (existing.quoteId !== quoteId || existing.channel !== channel) throw new BusinessError('idempotency_conflict')
         return existing
       }
-      if (!provider) throw new BusinessError('channel_unavailable')
+      if (!provider || (provider.quoteId && provider.quoteId !== quoteId)) throw new BusinessError('channel_unavailable')
       const [quote] = await tx.select().from(quotes).where(eq(quotes.id, quoteId))
       if (!quote) throw new BusinessError('quote_changed')
       await tx.select().from(products).where(eq(products.id, quote.productId)).for('share')
       const now = this.clock()
       const [active] = await activeQuotes(tx, now, quote.productId)
-      if (active?.value.quoteId !== quoteId) throw new BusinessError('quote_changed')
+      if (active?.value.quoteId !== quoteId || (channel === 'mbd' && active.value.kind !== 'pack')) throw new BusinessError('quote_changed')
       const [row] = await tx.insert(orders).values({
-        accountId: account.id, checkoutKey: key, quoteId, quote: active.value, family: active.family,
+        accountId: account.id, checkoutKey: key, quoteId, quote: { ...active.value, channels: [channel] }, family: active.family,
         status: 'pending_payment', channel, merchant: provider.merchant,
         createdAt: now, expiresAt: new Date(now.getTime() + 30 * 60_000), nextCheck: now,
       }).returning()
@@ -270,7 +274,8 @@ export class Commerce {
       const now = this.clock()
       const status = row.status === 'pending_payment' && row.expiresAt <= now ? 'closing' : row.status
       if (!['pending_payment', 'closing', 'paid', 'refund_pending'].includes(status)) return
-      await tx.update(orders).set({ status, nextCheck: new Date(now.getTime() + 2000),
+      const delay = this.providers[row.channel]?.checkIntervalMs ?? 2000
+      await tx.update(orders).set({ status, nextCheck: new Date(now.getTime() + delay),
         action: status === 'closing' ? null : row.action }).where(byId(id))
       if (status === 'paid') return fulfill(tx, row, now)
       return { ...row, status }

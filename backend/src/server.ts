@@ -3,6 +3,7 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import { createApp } from './app'
 import { loadConfig } from './config'
 import { openDatabase } from './db'
+import { createPrivateLedger } from './private-ledger'
 import { startRecovery } from './recovery'
 
 const config = loadConfig()
@@ -13,9 +14,15 @@ const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.POR
   console.log(`Xenix consumer API listening on ${config.HOST}:${info.port}`)
 })
 
+const internal = config.LEDGER_SERVICE_SECRET && serve({
+  fetch: createPrivateLedger(db, config, clock, config.LEDGER_SERVICE_SECRET).fetch,
+  hostname: '127.0.0.1', port: 8790,
+})
+
 const stopRecovery = startRecovery(app.commerce, config.WALLET_RECOVERY_INTERVAL_MS)
 
 function stop() {
+  if (internal) internal.close()
   const stopped = stopRecovery()
   server.close(() => void stopped.then(close))
 }

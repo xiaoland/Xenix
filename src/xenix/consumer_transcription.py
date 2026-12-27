@@ -32,8 +32,11 @@ class ConsumerTranscriber(QObject):
     def open(self, context: Callable[[], str]) -> SpeechStream:
         active = self._session.active
         assert active is not None
-        request = QNetworkRequest(QUrl(realtime_url(self._session.api_url, "transcription")))
-        request.setRawHeader(b"Authorization", f"Bearer {active.token}".encode())
+        request = QNetworkRequest(QUrl(realtime_url(self._session.gateway_url, "transcription")))
+        access = active.gateway.refreshed or active.account.gatewayAccess
+        if self._session.gateway_url != self._session.api_url and not access:
+            raise ValueError("Missing gateway access")
+        request.setRawHeader(b"Authorization", f"Bearer {access.jwt if access else active.token}".encode())
         request.setRawHeader(b"X-Request-ID", uuid4().hex.encode())
         stream = SpeechStream(request, context, self)
 

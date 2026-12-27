@@ -46,7 +46,7 @@ def account_error(code: str) -> str:
         "not_found": QCoreApplication.translate("Account", "Record not found. Refresh and try again."),
         "invalid_cursor": QCoreApplication.translate("Account", "The list changed. Refresh to see the latest records."),
         "quote_changed": QCoreApplication.translate("Account", "The price or terms changed. Refresh and review the new offer before buying."),
-        "channel_unavailable": QCoreApplication.translate("Account", "WeChat Pay is unavailable. Try again later."),
+        "channel_unavailable": QCoreApplication.translate("Account", "Payment is unavailable. Try again later."),
         "order_state_conflict": QCoreApplication.translate("Account", "The order changed. Refresh to check its status."),
         "idempotency_conflict": QCoreApplication.translate("Account", "Order conflict. Check Orders before buying again."),
         "credentials_unavailable": QCoreApplication.translate("Account", "Could not keep you signed in on this device. Sign in again next time."),

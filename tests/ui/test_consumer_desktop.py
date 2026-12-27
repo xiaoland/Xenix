@@ -132,6 +132,34 @@ def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(q
     assert any(label.isVisible() and order_id in label.text() for label in labels)
 
 
+@pytest.mark.parametrize("correct_link", [True, False])
+def test_storefront_with_wechat_and_alipay_only_opens_the_matching_order(qtbot, desktop, monkeypatch, correct_link):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    quote = sample("GET /v1/catalog", "available")["items"][0] | {"channels": ["mbd"]}
+    backend.respond("GET", "/v1/catalog", {"items": [quote]})
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    order = sample("POST /v1/orders", "pending") | {"quote": quote, "expiresAt": instant(600)}
+    ref = order["id"].replace("-", "") if correct_link else uuid4().hex
+    url = f"https://mbd.pub/o/bread/demo%3D?out_order_id={ref}"
+    order["payment"] = {"type": "qr", "codeUrl": url}
+    backend.respond("POST", "/v1/orders", order)
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "mbd"}
+    assert not dialog.payment_mark.isVisible()
+    assert not opened
+    if correct_link:
+        find_control(dialog, "account.open-checkout", QPushButton).click()
+        assert opened == [url]
+    else:
+        assert not find_controls(dialog, "account.open-checkout", QPushButton)
+        assert not find_controls(dialog, "account.payment-qr", QLabel)
+
+
 def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, desktop, monkeypatch):
     backend, session, dialog, credentials = desktop
     capture(dialog, "login")
@@ -516,6 +544,9 @@ def test_account_entry_keeps_the_balance_current_without_overlapping_requests(qt
     assert opened == [entry.window()]
     qtbot.waitUntil(lambda: balance.text() == "900 积分")
     assert [call.path for call in backend.calls].count("/v1/wallet") == 5
+    backend.get("/v1/wallet", available=-0.002003)
+    entry.refresh_balance()
+    qtbot.waitUntil(lambda: balance.text() == "-0.002003 积分")
 
 
 def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):

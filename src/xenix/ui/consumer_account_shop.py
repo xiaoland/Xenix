@@ -1,15 +1,16 @@
-"""Render purchase offers, order history, and WeChat payment codes."""
+"""Render purchase offers, order history, and checkout links."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 from io import BytesIO
 
 import segno
-from PySide6.QtCore import QCoreApplication, Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QCoreApplication, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QVBoxLayout,
 )
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (
 from ..consumer import ConsumerSession
 from ..consumer_api import models
 from .consumer_account_widgets import (
-    detailed,
+    _button, _credits, detailed,
     listing,
     _label, _price, _row, _time,
 )
@@ -40,13 +41,17 @@ def render_store(
         layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "No offers are available.")))
         return
     payment = QHBoxLayout()
-    mark = QLabel()
-    mark.setPixmap(payment_mark)
-    payment.addWidget(mark)
-    payment.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "Pay with WeChat"), "caption"), 1)
+    if quotes[0].channels == ("mbd",):
+        title = QCoreApplication.translate("ConsumerAccountDialog", "WeChat Pay or Alipay via Mianbaoduo")
+    else:
+        mark = QLabel()
+        mark.setPixmap(payment_mark)
+        payment.addWidget(mark)
+        title = QCoreApplication.translate("ConsumerAccountDialog", "Pay with WeChat")
+    payment.addWidget(_label(title, "caption"), 1)
     layout.addLayout(payment)
     for quote in quotes:
-        quantity = QCoreApplication.translate("ConsumerAccountDialog", "{credits} credits").format(credits=f"{quote.credits:,}")
+        quantity = QCoreApplication.translate("ConsumerAccountDialog", "{credits} credits").format(credits=_credits(quote.credits))
         title = detailed(quote.name, quantity)
         if quote.quoteId in session.checkout_keys:
             title = listing(QCoreApplication.translate("ConsumerAccountDialog", "Retry order"), title)
@@ -86,8 +91,15 @@ def render_payment_code(layout: QVBoxLayout, order: models.OrderResponse) -> int
     if order.payment is None:
         layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "Preparing payment code…")))
         return None
+    storefront = order.quote.channels == ("mbd",)
+    url = order.payment.codeUrl
+    if storefront and not re.fullmatch(
+        r"https://mbd[.]pub/o/bread/[a-zA-Z0-9_-]+(?:%3D){0,2}[?]out_order_id=" + order.id.replace("-", ""), url,
+    ):
+        layout.addWidget(_label(account_error("invalid_response")))
+        return None
     try:
-        qr = segno.make_qr(order.payment.codeUrl)
+        qr = segno.make_qr(url)
     except segno.DataOverflowError:
         layout.addWidget(_label(account_error("invalid_response")))
         return None
@@ -97,10 +109,17 @@ def render_payment_code(layout: QVBoxLayout, order: models.OrderResponse) -> int
     pixmap.loadFromData(image.getvalue())
     code = identify(QLabel(), "account.payment-qr")
     code.setPixmap(pixmap)
-    code.setAccessibleName(QCoreApplication.translate("ConsumerAccountDialog", "WeChat payment code"))
+    code.setAccessibleName(
+        QCoreApplication.translate("ConsumerAccountDialog", "Mianbaoduo checkout code") if storefront
+        else QCoreApplication.translate("ConsumerAccountDialog", "WeChat payment code")
+    )
     layout.addWidget(code, 0, Qt.AlignmentFlag.AlignHCenter)
     local_expiry = expires.astimezone()
     deadline = local_expiry.strftime("%H:%M" if local_expiry.date() == datetime.now().date() else "%Y-%m-%d %H:%M")
+    if storefront:
+        text = QCoreApplication.translate("ConsumerAccountDialog", "Open Mianbaoduo for WeChat Pay or Alipay")
+        button = _button(text, lambda: QDesktopServices.openUrl(QUrl(url)))
+        layout.addWidget(identify(button, "account.open-checkout"), 0, Qt.AlignmentFlag.AlignHCenter)
     hint = _label(QCoreApplication.translate("ConsumerAccountDialog", "Scan with WeChat before {time}").format(time=deadline), "caption")
     hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
     layout.addWidget(hint)

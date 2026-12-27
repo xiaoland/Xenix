@@ -1,3 +1,4 @@
+import OpenAI from 'openai'
 import { and, eq } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import type { z } from 'zod'
@@ -5,14 +6,14 @@ import {
   chatChunk, chatRequest, chatResponse, embeddingRequest, embeddingResponse, embeddingUsage, modelUsage, requestId,
   type aiRequestResponse,
 } from '../contract'
-import type { Config } from './config'
+import type { ModelConfig as Config } from './config'
 import type { Database } from './db'
 import { body, errorBody, fail, type Env } from './http'
 import { aiRequests } from './schema'
 import type { Clock } from './clock'
 import { finish, recordUsage, reserve, validUsage, type AIRequest, type Operation, type Usage } from './wallet'
 
-const responseLimit = 16 * 1024 * 1024
+const responseLimit = 32 * 1024 * 1024
 const eventLimit = 1024 * 1024
 const upstreamModel = (config: Config, operation: Operation) => operation === 'chat' ? config.CHAT_MODEL : config.EMBEDDING_MODEL
 type Failure = 'model_failed' | 'missing_usage' | 'invalid_usage'
@@ -26,8 +27,12 @@ export function requestSummary(request: AIRequest): z.output<typeof aiRequestRes
   }
 }
 
-function tokenUsage(usage: { prompt_tokens: number; completion_tokens?: number }) {
-  return { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens ?? 0 }
+function tokenUsage(usage: { prompt_tokens: number; completion_tokens?: number }, raw: unknown): Usage {
+  const source = usageField(raw) as { prompt_tokens_details?: { cached_tokens?: number }; prompt_cache_hit_tokens?: number }
+  const details = source?.prompt_tokens_details?.cached_tokens
+  const hits = source?.prompt_cache_hit_tokens
+  const cachedTokens = details !== undefined && hits !== undefined && hits !== details ? -1 : details ?? hits ?? 0
+  return { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens ?? 0, cachedTokens }
 }
 
 async function acceptedRequest(db: Database, accountId: string, id: string) {
@@ -54,8 +59,8 @@ function transportSignal(client: AbortSignal, timeout: number, grace: number) {
   }
 }
 
-// The limit applies to decompressed bytes and to each SSE event retained in memory.
-async function* decoded(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+// Bound buffered JSON and each SSE event in memory, never the cumulative stream.
+async function* decoded(body: ReadableStream<Uint8Array>, signal: AbortSignal, streaming: boolean) {
   const reader = body.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   // After fetch resolves, a pending body read can outlive the request signal.
@@ -68,7 +73,7 @@ async function* decoded(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
       const { done, value } = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > responseLimit) throw new Error('Upstream response exceeded its limit')
+      if (!streaming && size > responseLimit) throw new Error('Upstream response exceeded its limit')
       yield decoder.decode(value, { stream: true })
     }
     if (signal.aborted) throw signal.reason
@@ -123,9 +128,21 @@ function overlayModel(value: unknown, model: Operation) {
 export function createGateway(db: Database, config: Config, clock: Clock) {
   const routes = new Hono<Env>()
 
-  const gateway = { db, config, clock }
-  routes.post('/chat/completions', (c) => proxy(c, gateway, 'chat'))
-  routes.post('/embeddings', (c) => proxy(c, gateway, 'embedding'))
+  if (!config.LEDGER_SERVICE_SECRET) {
+    const gateway: Gateway = {
+      config, clock,
+      async alreadyAccepted(c, id) { return Boolean(await acceptedRequest(db, c.get('account').id, id)) },
+      admit(c, input) {
+        const account = c.get('account')
+        return reserve(db, {
+          ...input, accountId: account.id, sessionId: account.sessionId,
+          leaseMs: config.AI_TIMEOUT_MS + 5000, concurrency: config.AI_MAX_CONCURRENT,
+        }, clock)
+      },
+      settle: (request, decision) => settleLocal(db, clock, request, decision),
+    }
+    routes.route('/', inferenceRoutes(gateway))
+  }
   routes.get('/ai/requests/:requestId', async (c) => {
     const id = requestId.safeParse(c.req.param('requestId'))
     if (!id.success) return fail(c, 'not_found')
@@ -137,11 +154,30 @@ export function createGateway(db: Database, config: Config, clock: Clock) {
   return routes
 }
 
-type Gateway = { db: Database; config: Config; clock: Clock }
+export type Limits = Pick<AIRequest, 'inputLimit' | 'outputLimit' | 'operation' | 'requestId'>
+export type Reservation = Limits & Pick<AIRequest, 'budget' | 'id' | 'owner' | 'accountId' | 'deadline'>
+type Admission = Awaited<ReturnType<typeof reserve>>
+type Rejected = { error: NonNullable<Admission['error']> | 'invalid_request'; replay?: undefined }
+  | { replay: object; error?: undefined }
+export type Gateway = {
+  highReasoning?: boolean
+  config: Config
+  clock: Clock
+  alreadyAccepted(c: Context<Env>, id: string): Promise<boolean>
+  admit(c: Context<Env>, limits: Limits): Promise<Rejected | { request: Reservation; error?: undefined; replay?: undefined }>
+  settle(request: Reservation, decision: Settlement): Promise<Pick<AIRequest, 'state' | 'outcome'> | undefined>
+}
+
+export function inferenceRoutes(gateway: Gateway) {
+  const routes = new Hono<Env>()
+  routes.post('/chat/completions', (c) => proxy(c, gateway, 'chat'))
+  routes.post('/embeddings', (c) => proxy(c, gateway, 'embedding'))
+  return routes
+}
 type ModelInput = z.output<typeof chatRequest> | z.output<typeof embeddingRequest>
 type Transport = ReturnType<typeof transportSignal>
 
-function planUpstream(config: Config, model: string, payload: ModelInput) {
+export function planUpstream(config: Config, model: string, payload: ModelInput) {
   const upstream = { ...payload, model }
   const chat = 'messages' in payload ? payload : undefined
   const wantsStream = chat?.stream === true
@@ -150,8 +186,10 @@ function planUpstream(config: Config, model: string, payload: ModelInput) {
   // Byte-based upper bound for text tokenization, plus framing overhead for message/embedding items.
   const count = 'input' in payload && Array.isArray(payload.input) ? payload.input.length : 1
   const items = chat ? chat.messages.length + (chat.tools?.length ?? 0) : count
-  const inputLimit = Buffer.byteLength(JSON.stringify(payload)) + 32 + items * 16
-  if (inputLimit > config.AI_MAX_INPUT_TOKENS) return
+  if (!chat && config.EMBEDDING_BATCH_SIZE && count > config.EMBEDDING_BATCH_SIZE) return
+  const estimate = Buffer.byteLength(JSON.stringify(payload)) + 32 + items * 16
+  // Use bytes only for a conservative hold. The provider tokenizes and validates the actual prompt.
+  const inputLimit = Math.min(estimate, config.AI_MAX_INPUT_TOKENS * count)
   if (chat) {
     Object.assign(upstream, { stream: wantsStream })
     delete (upstream as Partial<typeof chat>).max_tokens
@@ -169,36 +207,35 @@ function isEventStream(response: Response) {
 
 async function fetchUpstream(config: Config, operation: Operation, upstream: NonNullable<ReturnType<typeof planUpstream>>['upstream'], client: AbortSignal, transport: Transport) {
   const path = operation === 'chat' ? '/chat/completions' : '/embeddings'
-  return client.aborted ? undefined : fetch(`${config.MODEL_API_URL!.replace(/\/+$/, '')}${path}`, {
-    method: 'POST', redirect: 'error', signal: transport.signal,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.MODEL_API_KEY}` },
-    body: JSON.stringify(upstream),
-  }).catch(() => undefined)
+  if (client.aborted) return
+  const provider = new OpenAI({
+    baseURL: config.MODEL_API_URL!.replace(/\/+$/, ''), apiKey: config.MODEL_API_KEY!,
+    maxRetries: 0, timeout: config.AI_TIMEOUT_MS, logLevel: 'off', fetchOptions: { redirect: 'error' },
+  })
+  // Keep the original stream intact until usage is validated and the ledger commits.
+  return provider.post(path, { body: upstream, signal: transport.signal }).asResponse().catch(() => undefined)
 }
 
-async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
-  const { db, config, clock } = gateway
+export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
+  const { config, clock } = gateway
   const id = requestId.safeParse(c.req.header('X-Request-ID'))
   if (!id.success) return fail(c, 'invalid_request')
   c.header('X-Request-ID', id.data)
-  const account = c.get('account')
   const statusUrl = `/v1/ai/requests/${id.data}`
   const model = upstreamModel(config, operation)
   const parsed = operation === 'chat' ? await body(c, chatRequest) : await body(c, embeddingRequest)
   if (!parsed.success) return fail(c, 'invalid_request')
-  if (!model) {
-    if (await acceptedRequest(db, account.id, id.data)) return fail(c, 'request_already_accepted', { statusUrl })
+  if (!model || (operation === 'chat' && parsed.data.model !== 'chat' && !gateway.highReasoning)) {
+    if (await gateway.alreadyAccepted(c, id.data)) return fail(c, 'request_already_accepted', { statusUrl })
     return fail(c, 'model_unavailable')
   }
   const payload = parsed.data
   const plan = planUpstream(config, model, payload)
   if (!plan) return fail(c, 'request_too_large')
   const { upstream, wantsStream, inputLimit, outputLimit, embeddingCount } = plan
+  if (operation === 'chat' && gateway.highReasoning) Object.assign(upstream, { reasoning_effort: 'high' })
   const client = c.req.raw.signal
-  const admission = await reserve(db, {
-    accountId: account.id, sessionId: account.sessionId, requestId: id.data, operation, inputLimit, outputLimit,
-    leaseMs: config.AI_TIMEOUT_MS + 5000, concurrency: config.AI_MAX_CONCURRENT,
-  }, clock)
+  const admission = await gateway.admit(c, { requestId: id.data, operation, inputLimit, outputLimit })
   if (admission.replay) return fail(c, 'request_already_accepted', { statusUrl })
   if (admission.error) return fail(c, admission.error)
   const request = admission.request
@@ -211,7 +248,7 @@ async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
     await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
     return fail(c, 'model_failed')
   }
-  const chunks = decoded(response.body, transport.signal)
+  const chunks = decoded(response.body, transport.signal, wantsStream)
   if (wantsStream) {
     return c.body(stream(gateway, sseData(chunks), request, client, transport), 200, {
       'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no',
@@ -224,7 +261,7 @@ async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
 }
 
 
-async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: AIRequest,
+async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: Reservation,
   { raw, client, embeddingCount, operation }: { raw: unknown; client: AbortSignal; embeddingCount: number; operation: Operation },
 ) {
   const value = overlayModel(raw, operation)
@@ -238,7 +275,7 @@ async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: AI
     await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
     return fail(c, 'model_failed')
   }
-  const usage = tokenUsage(result.usage)
+  const usage = tokenUsage(result.usage, raw)
   if (!validUsage(request, usage)) {
     await terminal(gateway, request, { kind: 'release', failure: 'invalid_usage' })
     return fail(c, 'model_failed')
@@ -265,9 +302,13 @@ function validEmbeddings(items: z.output<typeof embeddingResponse>['data'], coun
 }
 
 type Incomplete = { kind: 'release'; failure: Failure } | { kind: 'interrupted'; usage: Usage }
-type Settlement = { kind: 'completed'; usage: Usage } | Incomplete
+export type Settlement = { kind: 'completed'; usage: Usage } | Incomplete
 
-async function terminal({ db, clock }: Gateway, request: AIRequest, decision: Settlement) {
+function terminal(gateway: Gateway, request: Reservation, decision: Settlement) {
+  return gateway.settle(request, decision)
+}
+
+export async function settleLocal(db: Database, clock: Clock, request: Reservation, decision: Settlement) {
   if (decision.kind === 'release') return finish(db, request, clock, decision.failure)
   if (await recordUsage(db, request, decision.usage, decision.kind === 'interrupted', clock)) {
     return finish(db, request, clock)
@@ -287,7 +328,7 @@ function chatSettlement({ receipt, finishedChoice, forwarded, end }: ChatResult,
   return { kind: 'release', failure: end === 'done' ? 'missing_usage' : end }
 }
 
-function parseFrame(data: string, request: AIRequest, { receipt, finishedChoice }: ChatProgress) {
+function parseFrame(data: string, request: Reservation, { receipt, finishedChoice }: ChatProgress) {
   const decoded: unknown = JSON.parse(data)
   const frame = chatChunk.safeParse(overlayModel(decoded, 'chat'))
   if (!frame.success) {
@@ -296,7 +337,7 @@ function parseFrame(data: string, request: AIRequest, { receipt, finishedChoice 
   }
   const choice = frame.data.choices[0]
   if (frame.data.usage) {
-    const parsedUsage = tokenUsage(frame.data.usage)
+    const parsedUsage = tokenUsage(frame.data.usage, decoded)
     if (receipt || choice || !validUsage(request, parsedUsage)) return { kind: 'failure', failure: 'invalid_usage' } as const
     return { kind: 'usage', receipt: { usage: parsedUsage, frame: frame.data } } as const
   }
@@ -305,7 +346,7 @@ function parseFrame(data: string, request: AIRequest, { receipt, finishedChoice 
 }
 
 async function relayChat(
-  events: AsyncIterable<string>, request: AIRequest, send: (text: string) => Promise<boolean>,
+  events: AsyncIterable<string>, request: Reservation, send: (text: string) => Promise<boolean>,
 ): Promise<ChatResult> {
   const progress: ChatProgress = { finishedChoice: false, forwarded: false }
   try {
@@ -328,7 +369,7 @@ async function relayChat(
 }
 
 function stream(
-  gateway: Gateway, events: AsyncIterable<string>, request: AIRequest, client: AbortSignal,
+  gateway: Gateway, events: AsyncIterable<string>, request: Reservation, client: AbortSignal,
   transport: Transport,
 ) {
   const channel = new TransformStream<Uint8Array>()

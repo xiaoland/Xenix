@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm'
+import type { Tariff } from './gateway-pricing'
 import type { Action, Channel, Fact, OrderView, Quote, RefundFact } from './payments'
 import {
-  bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  bigserial, boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey,
   text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
+const credits = () => numeric({ precision: 16, scale: 6, mode: 'number' })
 const time = () => timestamp({ withTimezone: true })
 export const identityKind = pgEnum('identity_kind', ['email', 'sms', 'wechat'])
 export const challengePurpose = pgEnum('challenge_purpose', ['login', 'bind', 'reauth'])
@@ -90,7 +92,8 @@ export const authChallenges = pgTable('auth_challenges', {
 export const wallets = pgTable('wallets', {
   accountId: uuid().primaryKey().references(() => accounts.id),
   createdAt: time().defaultNow().notNull(),
-})
+  debt: credits().default(0).notNull(),
+}, (t) => [check('wallet_debt_nonnegative', sql`${t.debt} >= 0`)])
 
 export const creditLots = pgTable('credit_lots', {
   id: uuid().defaultRandom().primaryKey(),
@@ -98,12 +101,12 @@ export const creditLots = pgTable('credit_lots', {
   bucket: creditBucket().notNull(),
   sourceType: text().notNull(),
   sourceRef: text().notNull(),
-  granted: integer().notNull(),
-  available: integer().notNull(),
-  reserved: integer().notNull().default(0),
-  frozen: integer().notNull().default(0),
-  spent: integer().notNull().default(0),
-  expired: integer().notNull().default(0),
+  granted: credits().notNull(),
+  available: credits().notNull(),
+  reserved: credits().notNull().default(0),
+  frozen: credits().notNull().default(0),
+  spent: credits().notNull().default(0),
+  expired: credits().notNull().default(0),
   startsAt: time().notNull(),
   expiresAt: time(),
   createdAt: time().defaultNow().notNull(),
@@ -115,7 +118,7 @@ export const creditLots = pgTable('credit_lots', {
   check('credit_lots_conservation_check', sql`
     ${t.granted} > 0 and ${t.available} >= 0 and ${t.reserved} >= 0 and ${t.frozen} >= 0
     and ${t.spent} >= 0 and ${t.expired} >= 0
-    and ${t.granted} = ${t.available}::bigint + ${t.reserved} + ${t.frozen} + ${t.spent} + ${t.expired}
+    and ${t.granted} = ${t.available} + ${t.reserved} + ${t.frozen} + ${t.spent} + ${t.expired}
   `),
 ])
 
@@ -133,7 +136,7 @@ export const ledger = pgTable('credit_ledger', {
   reference: text().primaryKey(),
   id: bigserial({ mode: 'bigint' }).notNull().unique(),
   accountId: uuid().notNull().references(() => accounts.id),
-  amount: integer().notNull(),
+  amount: credits().notNull(),
   reason: text().notNull(),
   createdAt: time().defaultNow().notNull(),
   commandId: uuid().references(() => walletCommands.id),
@@ -164,7 +167,7 @@ export const creditGrantPolicies = pgTable('credit_grant_policies', {
   plan: text().notNull(),
   version: integer().notNull(),
   effectiveAt: time().notNull(),
-  credits: integer().notNull(),
+  credits: credits().notNull(),
   expiresAfterSeconds: integer(),
 }, (t) => [
   unique('credit_grant_policies_version_unique').on(t.plan, t.version),
@@ -178,8 +181,12 @@ export const aiRequests = pgTable('ai_requests', {
   requestId: text().notNull(),
   model: text().notNull(),
   operation: aiOperation().notNull(),
-  rateId: uuid().notNull().references(() => modelRates.id),
-  budget: integer().notNull(),
+  rateId: uuid().references(() => modelRates.id),
+  gatewayTariff: jsonb().$type<Tariff>(),
+  gatewayCharge: credits(),
+  cachedTokens: integer(),
+  budget: credits().notNull(),
+  finalDraw: boolean().notNull().default(false),
   inputLimit: integer().notNull(),
   outputLimit: integer().notNull(),
   inputPerMillion: integer().notNull(),
@@ -192,7 +199,7 @@ export const aiRequests = pgTable('ai_requests', {
   evidenceAt: time(),
   interrupted: boolean().notNull().default(false),
   outcome: text({ enum: ['completed', 'interrupted', 'model_failed', 'missing_usage', 'invalid_usage', 'deadline'] }),
-  charged: integer().notNull().default(0),
+  charged: credits().notNull().default(0),
   acceptedAt: time().notNull(),
   finishedAt: time(),
 }, (t) => [
@@ -201,6 +208,12 @@ export const aiRequests = pgTable('ai_requests', {
   index('ai_requests_usage_idx').on(t.accountId, t.finishedAt, t.id),
   index('ai_requests_active_account_idx').on(t.accountId).where(sql`${t.state} = 'reserved'`),
   check('ai_requests_charged_check', sql`${t.charged} >= 0 and ${t.charged} <= ${t.budget}`),
+  check('ai_requests_gateway_check', sql`
+    (${t.rateId} is null) = (${t.gatewayTariff} is not null)
+    and (${t.gatewayCharge} is not null) = (${t.gatewayTariff} is not null and ${t.evidenceAt} is not null)
+    and (${t.gatewayCharge} is null or ${t.gatewayCharge} between 0 and ${t.budget})
+    and (${t.cachedTokens} is null or ${t.cachedTokens} between 0 and ${t.inputTokens})
+  `),
   check('ai_requests_finished_check', sql`(${t.state} = 'reserved') = (${t.finishedAt} is null)`),
   check('ai_requests_evidence_check', sql`
     (${t.evidenceAt} is null and ${t.inputTokens} is null and ${t.outputTokens} is null)
@@ -213,7 +226,7 @@ export const aiReservationAllocations = pgTable('ai_reservation_allocations', {
   request: uuid().notNull().references(() => aiRequests.id),
   lotId: uuid().notNull().references(() => creditLots.id),
   position: integer().notNull(),
-  amount: integer().notNull(),
+  amount: credits().notNull(),
 }, (t) => [
   primaryKey({ columns: [t.request, t.lotId] }),
   unique('ai_reservation_allocations_order_unique').on(t.request, t.position),
@@ -242,7 +255,7 @@ export const quotes = pgTable('product_quotes', {
   effectiveAt: time().notNull(),
   amount: integer().notNull(),
   currency: text({ enum: ['CNY'] }).notNull(),
-  credits: integer().notNull(),
+  credits: credits().notNull(),
   validDays: integer(),
 }, (t) => [
   unique('quotes_product_version').on(t.productId, t.version),

@@ -1304,7 +1304,7 @@
         "operation": "chat",
         "model": "chat",
         "state": "settled",
-        "charged": 3,
+        "charged": 2.000002,
         "inputTokens": 2,
         "outputTokens": 2,
         "outcome": "completed",
@@ -1578,7 +1578,7 @@
             "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92",
             "action": "release",
             "reason": "release",
-            "amount": 1,
+            "amount": 0.109,
             "source": {
               "type": "signup",
               "reference": "afa28a62-eb9c-4e0f-b949-7349b02304f2",

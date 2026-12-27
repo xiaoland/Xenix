@@ -17,7 +17,7 @@ from ..consumer import AccountSession, ConsumerSession
 from ..consumer_api import models
 from ..consumer_api import operations as api
 from .consumer_account_widgets import (
-    detailed,
+    _credits, detailed,
     listing,
     CENTER, DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET,
     _button, _center, _details, _label, _price,
@@ -40,7 +40,7 @@ class ConsumerAccountButton(QPushButton):
         identify(self, "workbench.account")
         self._session = session
         self._account_id: str | None = None
-        self._available: int | None = None
+        self._available: float | None = None
         self._wallet_reply: QNetworkReply | None = None
         self._wallet_stale = False
         self._balance = QLabel(self)
@@ -86,8 +86,8 @@ class ConsumerAccountButton(QPushButton):
     def _render_balance(self) -> None:
         shown = self._session.active is not None and self._available is not None
         self._balance.setVisible(shown)
-        if shown:
-            self._balance.setText(self.tr("{credits} credits").format(credits=f"{self._available:,}"))
+        if shown and self._available is not None:
+            self._balance.setText(self.tr("{credits} credits").format(credits=_credits(self._available)))
 
     def _refresh(self) -> None:
         active = self._session.active
@@ -378,7 +378,9 @@ class ConsumerAccountDialog(QDialog):
         purchase_complete = self.page == STORE and self.order is not None and self.order.status == "fulfilled"
         self.back.setVisible(not home and not purchase_complete)
         self.heading.setVisible(not home and not purchase_complete)
-        self.payment_mark.setVisible(self.order is not None and self.order.status == "pending_payment")
+        self.payment_mark.setVisible(
+            self.order is not None and self.order.status == "pending_payment" and self.order.quote.channels == ("wechat",)
+        )
         name = me.email or detailed(self.tr("Xenix account"), me.id[:8])
         self.profile.setText(self.profile.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, 280) + "  ›")
         self.profile.setToolTip(listing(name, self.tr("Account and security")))
@@ -442,7 +444,7 @@ class ConsumerAccountDialog(QDialog):
             self._order_received(order)
 
         self._request(api.create_order(
-            body={"quoteId": quote.quoteId, "channel": "wechat"}, idempotency_key=key,
+            body={"quoteId": quote.quoteId, "channel": quote.channels[0]}, idempotency_key=key,
         ), created)
 
     def _open_order(self, order_id: str) -> None:
@@ -492,8 +494,9 @@ class ConsumerAccountDialog(QDialog):
     def _render_order(self, layout: QVBoxLayout, order: models.OrderResponse, complete: bool) -> None:
         quote = order.quote
         pending = order.status == "pending_payment"
-        self.heading.setText(self.tr("WeChat Pay") if pending else self.tr("Order details"))
-        quantity = self.tr("{credits} credits").format(credits=f"{quote.credits:,}")
+        checkout = self.tr("WeChat Pay or Alipay via Mianbaoduo") if quote.channels == ("mbd",) else self.tr("WeChat Pay")
+        self.heading.setText(checkout if pending else self.tr("Order details"))
+        quantity = self.tr("{credits} credits").format(credits=_credits(quote.credits))
         layout.addStretch()
         if complete:
             check = QLabel()
@@ -522,7 +525,7 @@ class ConsumerAccountDialog(QDialog):
         status = identify(_center(order_status(order), "title"), "account.order-status")
         layout.addWidget(status)
         if self.wallet and order.status in ("fulfilled", "refunded", "refund_pending"):
-            available = self.tr("{n} credits available").format(n=f"{self.wallet.available:,}")
+            available = self.tr("{n} credits available").format(n=_credits(self.wallet.available))
             layout.addWidget(_center(available, "caption"))
         if self.page == ORDERS:
             layout.addWidget(_center(listing(_price(quote), quote_terms(quote))))

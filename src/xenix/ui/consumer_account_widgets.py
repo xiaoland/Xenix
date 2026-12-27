@@ -23,6 +23,11 @@ def _time(value: str) -> str:
     return datetime.fromisoformat(value).astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def _credits(value: float, *, signed: bool = False) -> str:
+    text = f"{value:+,.6f}" if signed else f"{value:,.6f}"
+    return text.rstrip("0").rstrip(".")
+
+
 def _price(quote: models.QuoteResponse) -> str:
     return f"¥{quote.amount // 100:,}.{quote.amount % 100:02d}"
 

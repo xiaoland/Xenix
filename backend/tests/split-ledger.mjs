@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, randomUUID } from 'node:crypto'
+import {
+  charge, createApp, createPrivateLedger, gatewayAccount, issueGatewayAccess, loadConfig, runtimeConfig, selectRoute, tariff,
+} from '../dist/test-support.js'
+
+export async function splitLedger({ db, clock, login, databaseUrl, call }) {
+  const service = 'test-ledger-' + randomUUID()
+  const issuer = 'https://api.test'
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' },
+  })
+  const base = {
+    DATABASE_URL: databaseUrl, LEDGER_SERVICE_SECRET: service, AUTH_PUBLIC_ORIGIN: issuer,
+    GATEWAY_SIGNING_KEY: Buffer.from(privateKey).toString('base64'), EMBEDDING_DIMENSIONS: '1024', EMBEDDING_PROFILE: 'qa',
+  }
+  assert.throws(() => loadConfig({ ...base, HOST: '0.0.0.0' }), /local proxy/)
+  assert.throws(() => loadConfig({ ...base, EMAIL_PROVIDER: 'staging-mailbox' }), /Staging mailbox/)
+  assert.equal(loadConfig({ DATABASE_URL: databaseUrl, HOST: '0.0.0.0' }).SIGNUP_INVITE_CODE, undefined)
+  const config = loadConfig(base)
+  const app = createApp(db, config, { clock })
+  const ledger = createPrivateLedger(db, config, clock, service)
+  const { token, accountId } = await login('split-ledger@example.com')
+  const sessionId = (await call('/v1/auth/sessions', { token })).sessions[0].id
+  const identity = { id: accountId, sessionId }
+  // The fixture's business clock runs ahead of the JWT verifier's wall clock.
+  const access = await issueGatewayAccess(identity, issuer, privateKey, new Date())
+  const auth = 'Bearer ' + access.jwt
+  assert.deepEqual(await gatewayAccount(auth, issuer, publicKey), identity)
+  assert.equal(await gatewayAccount(auth, 'https://other.test', publicKey), undefined)
+  assert.equal(await gatewayAccount('Bearer ' + token, issuer, publicKey), undefined)
+  assert.equal(await gatewayAccount(auth + 'bad', issuer, publicKey), undefined)
+  const expired = await issueGatewayAccess(identity, issuer, privateKey, new Date(Date.now() - 700_000))
+  assert.equal(await gatewayAccount('Bearer ' + expired.jwt, issuer, publicKey), undefined)
+  const route = { model: 'qwen-flash', baseUrl: 'https://upstream.test/v1', apiKey: 'fixture', input: 0.15, output: 1.5, cached: 0.03 }
+  const runtime = runtimeConfig.parse({
+    revision: 'test', groups: { default: 1, premium: 1.5 }, assignments: { [accountId]: 'premium' }, chat: route, embedding: route,
+  })
+  const live = runtimeConfig.parse({
+    ...runtime, groups: { default: 1.2 }, assignments: {}, holidays: ['2027-01-01'],
+    chat: { ...route, model: 'deepseek-v4.1-flash-1214', label: 'DeepSeek-V4.1-Flash',
+      limits: { input: 1000000, context: 1000000, output: 393216 },
+      input: 1, cached: 0.02, output: 4, peak: { input: 2, cached: 0.04, output: 8 },
+      pool: [{ model: 'deepseek-flash', apiKey: 'other', baseUrl: 'https://api.deepseek.com' }] },
+    alternatives: [{ ...route, label: 'Qwen4-Max', model: 'qwen4-max', input: 10, cached: 0.5, output: 30 }],
+  })
+  assert.equal(selectRoute(live, 'Qwen4-Max', accountId).model, 'qwen4-max')
+  assert.equal(selectRoute(live, 'private-upstream', accountId), undefined)
+  assert.equal(selectRoute(live, 'chat', '00000001').model, 'deepseek-flash')
+  assert.equal(selectRoute(live, 'DeepSeek-V4.1-Flash', '00000002').model, 'deepseek-v4.1-flash-1214')
+  const estimate = (stamp) => charge(tariff(live, 'chat', accountId, live.chat, new Date(stamp + '+08:00')),
+    { inputTokens: 8000, outputTokens: 800 })
+  assert.equal(estimate('2026-12-28T09:00'), 0.2688)
+  for (const at of ['2026-12-28T12:00', '2026-12-28T18:00', '2026-12-27T09:00', '2027-01-01T09:00'])
+    assert.equal(estimate(at), 0.1344)
+  const standard = tariff(runtime, 'chat', randomUUID())
+  const premium = tariff(runtime, 'chat', accountId)
+  const usage = { inputTokens: 8000, outputTokens: 800, cachedTokens: 0 }
+  assert.equal(charge(standard, usage), 0.024)
+  assert.equal(charge(standard, { ...usage, cachedTokens: 4000 }), 0.0192)
+  assert.equal(charge(premium, usage), 0.036)
+  assert.throws(() => charge(standard, { ...usage, cachedTokens: 8001 }))
+  assert.ok(!('apiKey' in standard) && !('baseUrl' in standard))
+  const requestId = randomUUID()
+  const intent = { accountId, sessionId, requestId, operation: 'chat', inputLimit: 9000, outputLimit: 1000,
+    quote: { budget: 0.05, tariff: premium } }
+  function post(path, payload, key = service, endpoint = ledger) {
+    return endpoint.request(path, { method: 'POST', body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json', 'X-Xenix-Service': key,
+        ...(endpoint === app ? { Authorization: 'Bearer ' + token } : {}) } })
+  }
+  for (const path of ['/reserve', '/v1/chat/completions', '/v1/embeddings']) {
+    assert.equal((await post(path, intent, service, app)).status, 404)
+  }
+  assert.equal((await post('/reserve', intent, 'wrong')).status, 403)
+  assert.deepEqual(await (await post('/reserve', { ...intent, sessionId: randomUUID() })).json(), { error: 'session_invalid' })
+  assert.deepEqual(await (await post('/reserve', { ...intent, messages: [] })).json(), { error: 'invalid_request' })
+  const { request } = await (await post('/reserve', intent)).json()
+  const { id, owner } = request
+  assert.equal((await (await post('/reserve', intent)).json()).replay.id, id)
+  const decision = { kind: 'completed', usage, charged: charge(premium, usage) }
+  assert.equal((await post('/settle', { id, owner: randomUUID(), decision })).status, 404)
+  for (const bad of [{ charged: 0.051 }, { usage: { ...usage, outputTokens: 1001 } },
+    { usage: { ...usage, cachedTokens: 8001 } }, { charged: -0.01 }]) {
+    assert.equal((await post('/settle', { id, owner, decision: { ...decision, ...bad } })).status, 400)
+  }
+  assert.equal((await post('/status', { accountId: randomUUID(), requestId })).status, 404)
+  assert.equal((await (await post('/status', { accountId, requestId })).json()).state, 'reserved')
+  for (let i = 0; i < 2; i++) assert.equal((await post('/settle', { id, owner, decision })).status, 200)
+  const receipt = await call('/v1/ai/requests/' + requestId, { token })
+  assert.equal(receipt.state, 'settled')
+  assert.equal(receipt.charged, 0.036)
+  assert.deepEqual(await (await post('/status', { accountId, requestId })).json(), receipt)
+}

@@ -3,7 +3,7 @@ import type { orderResponse, quoteResponse } from '../contract'
 
 export type Quote = z.infer<typeof quoteResponse>
 export type OrderView = z.infer<typeof orderResponse>
-export type Channel = 'wechat' | 'stripe'
+export type Channel = 'wechat' | 'mbd' | 'stripe'
 export type Action = NonNullable<OrderView['payment']> | { type: 'redirect'; url: string }
 export type PaymentInput = {
   orderId: string; amount: number; currency: string; name: string; expiresAt: Date
@@ -31,6 +31,8 @@ export type Lookup<T> = T | 'unknown' | 'missing'
 export interface PaymentProvider {
   readonly channel: Channel
   readonly merchant: string
+  readonly quoteId?: string
+  readonly checkIntervalMs?: number
   createPayment(input: PaymentInput): Promise<Lookup<PaymentFact>>
   queryPayment(input: PaymentLookup): Promise<Lookup<PaymentFact>>
   closePayment(input: PaymentInput & PaymentLookup): Promise<Lookup<PaymentFact>>

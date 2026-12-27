@@ -48,6 +48,7 @@ async function disposableDatabase(t) {
   await parent.query('CREATE DATABASE "' + dbName + '" TEMPLATE template0')
   created = true
   pgClient = new pg.Client({ connectionString: databaseUrl.href })
+  pgClient.setTypeParser(1700, Number) // Match the number mode of the money columns in the disposable fixture.
   await pgClient.connect()
   service = openDatabase(databaseUrl.href)
   return { databaseUrl: databaseUrl.href, sql: (text, params) => pgClient.query(text, params), db: service.db, listeners }

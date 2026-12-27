@@ -2,6 +2,8 @@
 
 消费后端负责账号、会话、商品与报价、订单、支付与退款、套餐期、积分钱包、模型准入、用量和运营审计。客户端契约以 [Zod 导出](contract/index.ts) 和 [真实 HTTP 样例](contract/examples.json) 为准。
 
+深圳测试环境使用独立的业务与 AI 地址。见[部署与验收手册](../infra/staging/README.md)。设置 `LEDGER_SERVICE_SECRET` 后，业务进程关闭模型转发并在回环地址提供私有账务接口。只有网关进程需要上游模型密钥。本地单进程联调沿用默认设置。
+
 ## 本地联调
 
 在 `backend/` 使用 Node 22.12 以上、pnpm 10.28.1。开发机已有 PostgreSQL 专用实例 `127.0.0.1:55492/xenix_credits`。下列入口连接维护库只为创建和删除随机命名的测试库，迁移及所有业务写入均在临时库进行。不要对维护库运行 `db:migrate`。
@@ -49,9 +51,13 @@ The API defaults to `127.0.0.1:8788`. Development and test mode on loopback supp
 
 ## Configure credits and models
 
-Publish versioned rows in `credit_grant_policies` for the `signup` plan and in `model_rates` for each alias and operation. The newest effective row applies. Use integer credit units and price per million tokens. A request keeps its accepted fee version and rounds its total cost up once. Signup has zero credits until a policy is effective, and each model is unavailable until it has both upstream configuration and an effective rate.
+注册赠额由账号后台单独配置。未配置赠额时发放零积分。分离部署时由 AI 网关独立管理上游线路、价格与分组倍率，并向账本提交已计算的预占和实扣积分。业务服务不再查价或重算，详见[运行时配置](../infra/staging/README.md)。本地单进程兼容模式继续使用原有费率表。积分精确到百万分之一，按整数微单位计算，金额保持整数分。标准充值为 1 人民币元对应 10 积分。商品报价与模型费率分开管理。
 
-Set `MODEL_API_URL` and `MODEL_API_KEY` with `CHAT_MODEL` and/or `EMBEDDING_MODEL`. For embeddings set both `EMBEDDING_DIMENSIONS` and `EMBEDDING_PROFILE`. Rotate the profile whenever vector semantics or dimensions change. Validate the chosen upstream's text token accounting, enforced output limit, streaming usage and embedding response against the contract before serving traffic. `AI_OUTPUT_PARAMETER` selects the upstream output-limit field. Set `CHAT_CONTEXT_WINDOW` to the chat model's context window in tokens; `/v1/me` reports it, and the desktop summarizes older history as a conversation approaches it (128,000 is assumed when unset). `AI_MAX_INPUT_TOKENS` bounds each request by its byte size, so keep it at four bytes or more per window token. `AI_MAX_OUTPUT_TOKENS` caps answers and summaries alike and must not exceed what the model accepts; every chat request reserves credits for that full output until its actual usage settles.
+可用余额为当前可用批次之和扣除欠额。预占上限超过正余额时锁定全部可用积分，只允许这一笔超出余额。任何扣款都受已核定用量上限约束。缺少有效用量则释放预占。有证据时按实际用量结算，超出预占的部分在同一事务记入欠额及流水。欠额、零可用余额均不能继续发起收费调用。新到账和释放的可用积分先抵欠，抵欠不会产生第二笔消费。仍有欠额时不得合并到其他账号规避还款。
+
+验证码按收件目标限制，跨登录、绑定和二次验证共享 30 秒重发间隔与 15 分钟 5 次的额度。短信与邮箱不按出口 IP 共享发送额度。默认只取 TCP 对端。仅当后端只监听本机且唯一受控的前置代理把 `X-Forwarded-For` 覆写成单个连接地址时，才设置 `TRUST_LOCAL_PROXY=true`。伪造、多值及无效地址不能覆盖真实来源。来源在数据库中保留 HMAC 摘要。真实开放前另设短信通道的总预算、告警和熔断。
+
+本地单进程配置 `MODEL_API_URL`、`MODEL_API_KEY` 以及所需的 `CHAT_MODEL`、`EMBEDDING_MODEL`。向量需给出维数 `EMBEDDING_DIMENSIONS` 和向量空间标识 `EMBEDDING_PROFILE`，向量语义或维度改变时更换标识。`AI_OUTPUT_PARAMETER` 指定上游参数名。`CHAT_CONTEXT_WINDOW` 由账号接口告知桌面端，未给出时桌面端按 128,000 处理。分离网关从每条模型路由读取真实上限，桌面显示各线路共用的最小上下文窗口。请求字节数只用于保守预占，分词由上游完成，最终按实际用量结算。可选的 `AI_MAX_CONCURRENT` 限制单账号同时预占数，默认关闭。余额不足以覆盖预占时，仍然只允许最后一笔可能透支的请求在途。
 
 ## Stripe compatibility
 
@@ -66,3 +72,12 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 `GET /healthz` 检查迁移后的订单表。进程启动及每个 `WALLET_RECOVERY_INTERVAL_MS` 周期处理通知、未完订单、退款、超期预占、积分过期和认证清理。渠道请求在订单事务提交后执行。订单创建后 30 分钟进入关单流程，渠道确认前不视为已关闭。
 
 `WECHAT_PAY_PROVIDER` 默认 `disabled`，当前仅有隔离的 Native v3 double，未对接真实微信商户。生产配置及非回环监听拒绝 double。未开启微信支付时目录为空，Stripe 只保留兼容入口，不列为桌面购买渠道。真实渠道接入前还需验证商户身份、证书、签名、账单日界、退款、旧账迁移和运营策略。
+
+### 面包多普通作品查单（默认关闭）
+
+此适配器使用[普通作品独立订单号](https://mbd.pub/open_doc/#/out_order_id)和[创作者查询接口](https://mbd.pub/open_doc/#/通过订单号获取订单信息)。[面包多 Pay](https://doc.mbd.pub/fu-wu-kai-tong)和[购买回调](https://mbd.pub/open_doc/#/set_call_back_url)需要闪电结算。普通模式不配置回调。没有创建作品、配置真实商品或进行真实交易。
+
+- 运营需确认作品允许售卖 Xenix AI 服务额度、同一买家可重复购买、结算费率和退款方式。打通一笔真实小额订单，核对金额单位、独立订单号、到账、复购和退款之后方可开放。普通作品的购买链接无法远程撤销，须核对超时后付款与退款的人工处理流程。
+- 在受限服务环境同时配置 `MBD_TOKEN`、`MBD_CREATOR`、`MBD_WORK` 和 `MBD_QUOTE_ID`。分别指创作者开发者密钥、创作者标识、单品 urlkey 和后端已生效的积分包报价 UUID。不得使用 Pay 的 app key。商户密钥不随客户端下发。当前 staging 未注入这组配置。
+- 桌面扫码或打开面包多作品页，面包多负责实际支付方式。用户返回后客户端只查 Xenix 订单。服务端通过 HTTPS 查询 `out_order_id`，核验创作者、作品、金额、成功状态及交易号，沿用幂等账本。每笔待付订单的查询间隔至少 30 秒，插件[普通额度](https://mbd.pub/open_doc/#/limit)每天一万次，监控总量。网络失败、状态不明均不发货。
+- 不支持普通作品自动退款或全量对账。新报价需要更新映射。售卖前需补齐已关闭订单晚付款对账和渠道退款后的账本冲正。

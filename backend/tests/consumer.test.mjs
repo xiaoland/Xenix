@@ -1,4 +1,6 @@
 import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { challengeSource, loadConfig, planUpstream, stagingSms } from '../dist/test-support.js'
 import { finish, reserve } from '../dist/test-support.js'
 import { commerceTests } from './commerce.mjs'
 import { consumerFixture } from './consumer-fixture.mjs'
@@ -6,16 +8,64 @@ import { legacyMigration, deliveryAndInvitations, wechatCallback, identityAndSes
 import { modelRequests, interruptedStreams, walletSettlement } from './consumer-ai.mjs'
 import { legacyStripe, stripeOrders } from './consumer-stripe.mjs'
 import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
+import { splitLedger } from './split-ledger.mjs'
+
+test('仅显式信任的本机反代可提供单一的来源 IP', () => {
+  const ip = '203.0.113.8'
+  assert.equal(challengeSource('::ffff:127.0.0.1', ip, true), ip)
+  assert.equal(challengeSource('::1', '2001:db8::1', true), '2001:db8::1')
+  assert.equal(challengeSource('127.0.0.1', ip, false), '127.0.0.1')
+  assert.equal(challengeSource('127.0.0.1', ip + ', 10.0.0.1', true), '127.0.0.1')
+  assert.equal(challengeSource('192.0.2.3', ip, true), '192.0.2.3')
+  assert.throws(() => loadConfig({ DATABASE_URL: 'postgres://localhost/db', HOST: '0.0.0.0', TRUST_LOCAL_PROXY: 'true' }), /loopback/)
+})
+
+test('按模型的真实上限预占，长中文提示不按 UTF-8 字节数拒绝', () => {
+  const cfg = loadConfig({ DATABASE_URL: 'postgres://localhost/db', AI_MAX_INPUT_TOKENS: '1000000', AI_MAX_OUTPUT_TOKENS: '393216' })
+  const payload = { model: 'chat', messages: [{ role: 'user', content: '中'.repeat(340000) }] }
+  const plan = planUpstream(cfg, 'model', payload)
+  assert.equal(plan.inputLimit, 1000000)
+  assert.equal(plan.upstream.max_tokens, 393216)
+  assert.equal(planUpstream(cfg, 'model', { ...payload, max_completion_tokens: 4097 }).upstream.max_tokens, 4097)
+  assert.equal(planUpstream(cfg, 'model', { ...payload, max_tokens: 393217 }), undefined)
+  const embedding = { ...cfg, AI_MAX_INPUT_TOKENS: 8192, EMBEDDING_BATCH_SIZE: 10 }
+  assert.equal(planUpstream(embedding, 'embed', { input: Array(10).fill('中'.repeat(4096)) }).inputLimit, 81920)
+  assert.equal(planUpstream(embedding, 'embed', { input: Array(11).fill('a') }), undefined)
+})
+
+test('PNVS 只向受控号码发送一次当前挑战，禁用重试与验证码回传', async () => {
+  const sent = []
+  const sender = stagingSms(phone => phone === '+8613000000000', {
+    async sendSmsVerifyCode(request) {
+      sent.push(request)
+      return { body: { code: 'OK', success: true } }
+    },
+  })
+  const delivery = { subject: '+8613000000000', code: '012345', challengeId: 'test' }
+  assert.equal(await sender.send({ ...delivery, subject: '+8613000000001' }), 'rejected')
+  assert.equal(await sender.send(delivery), 'accepted')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].phoneNumber, '13000000000')
+  assert.deepEqual(JSON.parse(sent[0].templateParam), { code: delivery.code, min: '5' })
+  assert.equal(sent[0].autoRetry, 0)
+  assert.equal(sent[0].returnVerifyCode, false)
+})
 
 test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', { timeout: 150_000 }, async (t) => {
   const fixture = await consumerFixture(t)
   await t.test('0000 迁移保留历史、吊销旧会话，认领须双重证明', () => legacyMigration(fixture))
   await t.test('邮箱与短信验证码、邀请策略、重发、失败及尝试上限', () => deliveryAndInvitations(fixture))
+  await t.test('共享出口下不同收件人互不占用配额，切换 IP 仍受同一收件人重发限制', async () => {
+    const input = i => ({ purpose: 'login', identity: { kind: 'email', email: 'nat' + i + '@example.com' } })
+    for (let i = 0; i < 31; i++) await fixture.challenge(input(i))
+    await fixture.challenge(input(0), { headers: { 'X-Forwarded-For': '192.0.2.200' }, status: 429, code: 'rate_limited' })
+  })
   await t.test('微信领取凭据、回调单次消费、拒绝、取消与 provider 故障', () => wechatCallback(fixture))
   await t.test('身份绑定与解绑、二次验证用途及三类会话撤销', () => identityAndSessions(fixture))
   await t.test('请求已鉴权但仍在等待账号锁时撤销会话，不产生预占', () => revocationDuringAdmission(fixture))
   await t.test('模型 JSON、工具流、请求去重、用量、积分流水及内容隔离', () => modelRequests(fixture))
   await t.test('流中断后有证据结算，缺用量、超预算和失败释放', () => interruptedStreams(fixture))
+  await t.test('分离网关必须通过私网与会话鉴权，预占和结算按账号隔离', () => splitLedger(fixture))
   await t.test('并发预占、按最早到期扣款、预占跨到期、重试与恢复', () => walletSettlement(fixture))
   await t.test('Stripe 结账与门户可用，签名和旧流水去重接入新钱包', () => legacyStripe(fixture))
   const restart = await commerceTests(t, { ...fixture, commerce: fixture.application.commerce, reserve, finish })

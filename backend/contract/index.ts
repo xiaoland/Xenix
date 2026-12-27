@@ -3,6 +3,8 @@ import { z } from 'zod'
 const id = z.uuid()
 const instant = z.iso.datetime()
 const units = z.number().int().nonnegative()
+const creditBalance = z.number()
+const creditQuantity = creditBalance.nonnegative()
 const token = z.base64url().length(43)
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
@@ -79,9 +81,11 @@ export const sessionsResponse = z.object({ sessions: z.array(z.object({
   id, createdAt: instant, expiresAt: instant, current: z.boolean(),
 })) })
 export const meResponse = z.object({
-  id, email: z.string().nullable(), credits: units, subscription: z.string().nullable(),
+  gatewayAccess: z.object({ jwt: z.string().min(1).max(2048), expiresAt: units }).optional(),
+  id, email: z.string().nullable(), credits: creditBalance, subscription: z.string().nullable(),
   billing: z.boolean(), billingPortal: z.boolean(),
   entitlements: z.object({ byok: z.literal(false) }),
+  chatModels: z.array(z.enum(['DeepSeek-V4.1-Flash', 'Qwen4-Max'])).optional(),
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
   // Absent until the gateway serves realtime transcription. The desktop shows voice input only when true.
   transcription: z.boolean().optional(),
@@ -90,8 +94,8 @@ export const meResponse = z.object({
   planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
 })
 export const walletResponse = z.object({
-  available: units,
-  buckets: z.object({ free: units, purchase: units, subscription: units, opening: units }),
+  available: creditBalance,
+  buckets: z.object({ free: creditQuantity, purchase: creditQuantity, subscription: creditQuantity, opening: creditQuantity }),
   nextExpiryAt: instant.nullable(),
 })
 export const pageQuery = z.strictObject({
@@ -104,10 +108,10 @@ export const entriesResponse = page(z.object({
   source: z.object({ type: z.string(), reference: z.string(), bucket: z.enum(['free', 'purchase', 'subscription', 'opening']) }).nullable(),
   action: z.enum(['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'expire',
     'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke']),
-  reason: z.string(), amount: z.number().int(), createdAt: instant,
+  reason: z.string(), amount: creditBalance, createdAt: instant,
 }))
 export const aiRequestResponse = z.object({
-  requestId, operation, model: operation, state: z.enum(['reserved', 'settled', 'released']), charged: units,
+  requestId, operation, model: operation, state: z.enum(['reserved', 'settled', 'released']), charged: creditQuantity,
   inputTokens: units.nullable(), outputTokens: units.nullable(),
   outcome: z.enum(['completed', 'interrupted', 'model_failed', 'missing_usage', 'invalid_usage', 'deadline']).nullable(),
   acceptedAt: instant, finishedAt: instant.nullable(),
@@ -131,9 +135,9 @@ const tool = z.strictObject({
   }),
 })
 export const chatRequest = z.strictObject({
-  model: z.literal('chat'),
-  messages: z.array(message).min(1).max(1024),
-  tools: z.array(tool).max(128).optional(),
+  model: z.enum(['chat', 'DeepSeek-V4.1-Flash', 'Qwen4-Max']),
+  messages: z.array(message).min(1),
+  tools: z.array(tool).optional(),
   tool_choice: z.union([z.enum(['auto', 'none', 'required']), z.strictObject({
     type: z.literal('function'), function: z.strictObject({ name: z.string().min(1) }),
   })]).optional(),
@@ -173,7 +177,7 @@ export const transcriptionServerEvent = z.discriminatedUnion('type', [
 ])
 export const embeddingRequest = z.strictObject({
   model: z.literal('embedding'),
-  input: z.union([z.string().min(1).max(100_000), z.array(z.string().min(1).max(100_000)).min(1).max(128)]),
+  input: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
 })
 export const modelUsage = z.object({
   prompt_tokens: units, completion_tokens: units, total_tokens: units,
@@ -239,6 +243,7 @@ export const doubleWechatResponse = z.object({ callbackUrl: z.url() })
 
 const dbUnits = units.max(2_147_483_647)
 const positiveUnits = dbUnits.min(1)
+const configuredCredits = creditQuantity.max(2_147_483_647).multipleOf(0.000001)
 const productId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)
 const productName = z.string().trim().min(1).max(100)
 const reason = z.string().trim().min(1).max(500)
@@ -246,8 +251,8 @@ const validDays = z.number().int().min(1).max(3650)
 const currency = z.literal('CNY')
 export const quoteResponse = z.object({
   quoteId: id, productId, name: productName, kind: z.enum(['pack', 'plan']),
-  amount: positiveUnits, currency, credits: positiveUnits, validDays: validDays.nullable(),
-  channels: z.tuple([z.literal('wechat')]),
+  amount: positiveUnits, currency, credits: creditQuantity.positive(), validDays: validDays.nullable(),
+  channels: z.tuple([z.enum(['wechat', 'mbd'])]),
 })
 export const catalogResponse = z.object({ items: z.array(quoteResponse) })
 export const orderStatus = z.enum([
@@ -259,13 +264,13 @@ export const orderResponse = z.object({
 })
 export const ordersResponse = page(orderResponse)
 export const idempotencyKey = id
-export const orderRequest = z.strictObject({ quoteId: id, channel: z.literal('wechat') })
+export const orderRequest = z.strictObject({ quoteId: id, channel: z.enum(['wechat', 'mbd']) })
 export const productRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('pack'), name: productName, active: z.boolean(), reason }),
   z.strictObject({ kind: z.literal('plan'), name: productName, active: z.boolean(), family: productId, reason }),
 ])
 export const quoteRequest = z.strictObject({
-  version: positiveUnits, amount: positiveUnits, currency, credits: positiveUnits,
+  version: positiveUnits, amount: positiveUnits, currency, credits: configuredCredits.positive(),
   validDays: validDays.nullable(), effectiveAt: instant, reason,
 })
 export const modelRateRequest = z.strictObject({
@@ -274,7 +279,7 @@ export const modelRateRequest = z.strictObject({
 })
 export const grantPolicyRequest = z.strictObject({
   plan: z.literal('signup'), version: positiveUnits, effectiveAt: instant,
-  credits: dbUnits, expiresAfterSeconds: positiveUnits.nullable(), reason,
+  credits: configuredCredits, expiresAfterSeconds: positiveUnits.nullable(), reason,
 })
 export const refundRequest = z.strictObject({ reason })
 export const refundResponse = z.object({
@@ -286,9 +291,9 @@ export const accountMergeRequest = z.strictObject({
 export const accountMergeResponse = z.object({ accountId: id, revokedSessions: units, auditId: id })
 export const versionResponse = z.object({ id, auditId: id })
 export const productResponse = z.object({ id: productId, auditId: id })
-export const reconciliationRequest = z.strictObject({ channel: z.enum(['wechat', 'stripe']), date: z.iso.date(), reason })
+export const reconciliationRequest = z.strictObject({ channel: z.enum(['wechat', 'mbd', 'stripe']), date: z.iso.date(), reason })
 export const reconciliationItem = z.object({
-  id, channel: z.enum(['wechat', 'stripe']), kind: z.string(), reference: z.string(),
+  id, channel: z.enum(['wechat', 'mbd', 'stripe']), kind: z.string(), reference: z.string(),
   status: z.enum(['open', 'resolved']), createdAt: instant,
 })
 export const reconciliationScan = z.object({ checked: units, auditId: id })

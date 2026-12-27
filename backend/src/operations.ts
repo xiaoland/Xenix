@@ -15,7 +15,7 @@ import type { Transaction } from './db'
 import { BusinessError, fail, type Env } from './http'
 import {
   accounts, aiRequests, authChallenges, creditGrantPolicies, creditLots, discrepancies, identities, modelRates,
-  operationsAudit, orders, products, quotes, refunds, sessions, subscriptions,
+  operationsAudit, orders, products, quotes, refunds, sessions, subscriptions, wallets,
 } from './schema'
 import type { Clock } from './clock'
 import { moveCredits } from './wallet'
@@ -69,6 +69,8 @@ function mergeProofMatches(proof: typeof authChallenges.$inferSelect, accountId:
 }
 
 async function mergeableCredits(tx: Transaction, sourceId: string) {
+  const [source] = await tx.select({ debt: wallets.debt }).from(wallets).where(eq(wallets.accountId, sourceId))
+  if (source?.debt) throw new BusinessError('merge_ineligible')
   const [order] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.accountId, sourceId)).limit(1)
   const [subscription] = await tx.select().from(subscriptions).where(eq(subscriptions.accountId, sourceId)).limit(1)
   const [reservation] = await tx.select({ id: aiRequests.id }).from(aiRequests).where(and(

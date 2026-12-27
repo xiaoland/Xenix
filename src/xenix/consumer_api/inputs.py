@@ -50,7 +50,7 @@ type VerifyRequest = VerifyRequest1 | VerifyRequestClaimToken
 
 class OrderRequest(TypedDict, closed=True):
     quoteId: str
-    channel: Literal['wechat']
+    channel: Literal['wechat', 'mbd']
 
 
 type Input = str
@@ -124,7 +124,7 @@ class StreamOptions(TypedDict, closed=True):
 
 
 class ChatRequest(TypedDict, closed=True):
-    model: Literal['chat']
+    model: Literal['chat', 'DeepSeek-V4.1-Flash', 'Qwen4-Max']
     messages: list[Message]
     tools: NotRequired[list[Tool]]
     tool_choice: NotRequired[Literal['auto', 'none', 'required'] | ToolChoiceFunction]

@@ -1,12 +1,14 @@
+import { readFile } from 'node:fs/promises'
 import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { pageQuery, type entriesResponse, type meResponse, type usageResponse, type walletResponse } from '../contract'
+import { pageQuery, type entriesResponse, meResponse, type usageResponse, type walletResponse } from '../contract'
 import { verifiedEmail } from './accounts'
 import { planSummary } from './commerce'
 import type { Config } from './config'
 import type { Database } from './db'
 import { requestSummary } from './gateway'
+import { issueGatewayAccess } from './gateway-identity'
 import { fail, type Env } from './http'
 import { aiRequests, creditLots, ledger, subscriptions } from './schema'
 import type { Clock } from './clock'
@@ -22,6 +24,7 @@ function decodeCursor(cursor: string) {
 }
 
 type ModelAvailability = Pick<Config,
+  'LEDGER_SERVICE_SECRET' | 'GATEWAY_SIGNING_KEY' | 'GATEWAY_CATALOG_FILE' | 'AUTH_PUBLIC_ORIGIN' |
   'CHAT_MODEL' | 'CHAT_CONTEXT_WINDOW' | 'EMBEDDING_MODEL' | 'EMBEDDING_DIMENSIONS' | 'EMBEDDING_PROFILE'>
 
 function usagePosition(cursor?: string) {
@@ -85,20 +88,31 @@ function profileRoute(routes: Hono<Env>, db: Database, config: ModelAvailability
   routes.get('/me', async (c) => {
     const { id } = c.get('account')
     const now = clock()
-    const [email, balance, chatRate, embeddingRate, paymentProfiles, planPeriods] = await Promise.all([
+    const split = Boolean(config.LEDGER_SERVICE_SECRET)
+    const [email, balance, chatRate, embeddingRate, paymentProfiles, planPeriods, gatewayAccess] = await Promise.all([
       verifiedEmail(db, id), walletBalance(db, id, now),
-      config.CHAT_MODEL ? currentRate(db, 'chat', now) : undefined,
-      config.EMBEDDING_MODEL ? currentRate(db, 'embedding', now) : undefined,
+      split || (config.CHAT_MODEL ? currentRate(db, 'chat', now) : undefined),
+      split || (config.EMBEDDING_MODEL ? currentRate(db, 'embedding', now) : undefined),
       db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.accountId, id)),
       planSummary(db, id, now),
+      split && config.GATEWAY_SIGNING_KEY && config.AUTH_PUBLIC_ORIGIN
+        ? issueGatewayAccess(c.get('account'), config.AUTH_PUBLIC_ORIGIN, Buffer.from(config.GATEWAY_SIGNING_KEY, 'base64').toString(), now)
+        : undefined,
     ])
+    const catalog = split && config.GATEWAY_CATALOG_FILE
+      ? JSON.parse(await readFile(config.GATEWAY_CATALOG_FILE, 'utf8')) : undefined
+    // Older gateway revisions published a list of labels without the context window.
+    const models = meResponse.pick({ chatModels: true, chatContextWindow: true }).parse(
+      Array.isArray(catalog) ? { chatModels: catalog } : catalog ?? {},
+    )
     return c.json({
-      id, email: email ?? null, credits: balance.available,
+      id, email: email ?? null, credits: balance.available, gatewayAccess,
       subscription: paymentProfiles.find(({ status }) => ['active', 'trialing'].includes(status))?.status ?? null,
       billing: billingEnabled, billingPortal: billingEnabled && paymentProfiles.length > 0,
       entitlements: { byok: false }, planPeriods,
       chat: Boolean(chatRate),
-      chatContextWindow: chatRate ? config.CHAT_CONTEXT_WINDOW : undefined,
+      chatModels: models.chatModels,
+      chatContextWindow: chatRate ? models.chatContextWindow ?? config.CHAT_CONTEXT_WINDOW : undefined,
       embeddingDimensions: embeddingRate ? config.EMBEDDING_DIMENSIONS! : null,
       embeddingProfile: embeddingRate ? config.EMBEDDING_PROFILE! : null,
     } satisfies z.output<typeof meResponse>)

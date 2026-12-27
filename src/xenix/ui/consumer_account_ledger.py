@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
+from math import fsum
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import (
@@ -16,7 +17,7 @@ from .semantic_identity import identify
 
 from .design import separator
 from .consumer_account_widgets import (
-    detailed,
+    _credits, detailed,
     listing,
     CENTER, ORDERS, STORE, USAGE, _button, _center, _details, _label, _row, _time,
 )
@@ -27,7 +28,7 @@ def render_wallet(
 ) -> None:
     layout.addStretch()
     layout.addWidget(_center(QCoreApplication.translate("ConsumerAccountDialog", "Available credits"), "caption"))
-    amount = identify(_center(f"{wallet.available:,}", "title"), "account.balance")
+    amount = identify(_center(_credits(wallet.available), "title"), "account.balance")
     font = amount.font()
     font.setPointSizeF(27)
     amount.setFont(font)
@@ -84,9 +85,9 @@ def render_entries(
         order_id = entry.source.reference if entry.source and entry.source.type == "order" else None
         reference = entry.requestId or order_id or entry.reference
         if entry.action in {"reserve", "release", "refund_freeze", "refund_release"}:
-            holds.append(f"{_time(entry.createdAt)}    {actions[entry.action]}    {abs(entry.amount):,}\n{reference}")
+            holds.append(f"{_time(entry.createdAt)}    {actions[entry.action]}    {_credits(abs(entry.amount))}\n{reference}")
             continue
-        row = _row(actions[entry.action], f"{entry.amount:+,}", None, _time(entry.createdAt))
+        row = _row(actions[entry.action], _credits(entry.amount, signed=True), None, _time(entry.createdAt))
         _details(layout, identify(row, "account.entry"), QCoreApplication.translate("ConsumerAccountDialog", "Reference") + "  " + reference)
     if holds:
         button = identify(_button(QCoreApplication.translate("ConsumerAccountDialog", "Temporary holds"), None, "quiet"), "account.holds")
@@ -108,14 +109,14 @@ def render_usage(layout: QVBoxLayout, usages: list[models.AiRequestResponse], ne
             partial_day = next_cursor and date == _time(usages[-1].acceptedAt)[:10]
             layout.addWidget(_label(detailed(day, QCoreApplication.translate("ConsumerAccountDialog", "Partial day")) if partial_day else day, "caption"))
         title = QCoreApplication.translate("ConsumerAccountDialog", "Chat") if operation == "chat" else QCoreApplication.translate("ConsumerAccountDialog", "Embedding")
-        charge = sum(item.charged for item in items)
-        row = _row(QCoreApplication.translate("ConsumerAccountDialog", "{name} × {n}").format(name=title, n=len(items)), f"−{charge:,}", None)
+        charge = fsum(item.charged for item in items)
+        row = _row(QCoreApplication.translate("ConsumerAccountDialog", "{name} × {n}").format(name=title, n=len(items)), f"−{_credits(charge)}", None)
         rows = []
         for item in items:
             tokens = " / ".join(str(n) if n is not None else "–" for n in (item.inputTokens, item.outputTokens))
             status = QCoreApplication.translate("ConsumerAccountDialog", "Interrupted") + "    " if item.outcome == "interrupted" else ""
             rows.append(
-                f"{_time(item.acceptedAt)[11:]}    −{item.charged:,}    " + status + QCoreApplication.translate("ConsumerAccountDialog", "Tokens in / out") + "  " + tokens
+                f"{_time(item.acceptedAt)[11:]}    −{_credits(item.charged)}    " + status + QCoreApplication.translate("ConsumerAccountDialog", "Tokens in / out") + "  " + tokens
                 + "\n" + QCoreApplication.translate("ConsumerAccountDialog", "Request ID   {id}").format(id=item.requestId)
             )
         _details(layout, identify(row, "account.usage-group"), "\n\n".join(rows))

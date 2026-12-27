@@ -1,0 +1,2 @@
+[tools]
+"github:knope-dev/knope" = { version = "0.24.0", version_prefix = "knope/v" }

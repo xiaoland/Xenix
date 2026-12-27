@@ -97,7 +97,7 @@ class MainWindow(QMainWindow):
             ),
             parent=self,
         )
-        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if account is not None else None)
+        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model=None)
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = windows.inspector(self)
         self._inspector.hide()

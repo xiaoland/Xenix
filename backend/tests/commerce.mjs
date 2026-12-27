@@ -1,3 +1,4 @@
+import { mbdOrders } from './mbd.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
@@ -61,6 +62,7 @@ async function commerceFixture({ db, sql, call, login, wallet, prove, clock, adv
 export async function commerceTests(t, dependencies) {
   const fixture = await commerceFixture(dependencies)
   await t.test('独立运营权限、报价与策略版本、真实目录、幂等审计', () => catalogVersions(fixture))
+  await t.test('面包多普通作品查单限定报价与收款方，错误和重复交易不发放', () => mbdOrders(fixture))
   await t.test('并发下单、换价快照、跨账号隔离、签名原文及通知去重', () => orderIdempotency(fixture))
   await t.test('响应丢失、到期确认、关单和付款竞态、游标稳定', () => paymentRaces(fixture))
   await t.test('手动续期、末期资格、冻结、退款失败恢复及重复成功', () => refundRecovery(fixture))

@@ -29,6 +29,20 @@
       "when": 1797081377994,
       "tag": "0003_stripe_merge_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798372479873,
+      "tag": "0004_fractional_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798374561241,
+      "tag": "0005_gateway_metering",
+      "breakpoints": true
     }
   ]
 }
