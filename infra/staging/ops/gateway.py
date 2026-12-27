@@ -21,6 +21,8 @@ def deploy():
             "LEDGER_TLS_NAME": "xenix-stg.hadream.ltd",
         }
     )
+    edge = Path(__file__).resolve().parents[3] / "backend/dist/staging/edge.mjs"
+    conf["XENIX_REVISION"] = hashlib.sha256(edge.read_bytes()).hexdigest()[:16]
     cfg = outputs["gateway_vpc"]["value"]
     vpc = m.VPCConfig(vpc_id=cfg["vpcId"], v_switch_ids=cfg["vSwitchIds"], security_group_id=cfg["securityGroupId"])
     args = m.UpdateFunctionInput(
@@ -45,7 +47,7 @@ def deploy():
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=2) as z:
             z.write(node, "node")
-            z.write(Path(__file__).resolve().parents[3] / "backend/dist/staging/edge.mjs", "edge.mjs")
+            z.write(edge, "edge.mjs")
         args.code = m.InputCodeLocation(zip_file=base64.b64encode(stream.getvalue()).decode())
     result = c.update_function(fn, m.UpdateFunctionRequest(body=args))
     print("update", result.status_code, result.body.state, result.body.last_update_status)

@@ -19,7 +19,7 @@ R="$HOME/.local/state/xenix/terraform/staging"
 
 在 `email/` 执行 `wrangler deploy` 可更新 Worker，保留已上传秘密。首次配置用 `wrangler email sending enable auth-stg.xenix.cn`，再用 `wrangler deploy --secrets-file` 指定仓库外的受限 JSON。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。20:00:31 已确认服务端投递，收件人确认邮件进入收件箱。
 
-验证码接口由 Nginx 覆写单值 `X-Forwarded-For`。Hono 仅在信任本机代理时取其合法地址并记录来源摘要。发送按收件目标加锁，间隔 30 秒，15 分钟最多 5 次。认证挑战不使用 Nginx 的共享 IP 限速。公开开放前要补通道费用熔断及异常发送检测。
+验证码接口由 Nginx 覆写单值 `X-Forwarded-For`。Hono 仅在信任本机代理时取其合法地址并记录来源摘要。发送按收件目标加锁，邮箱间隔 30 秒，真实 PNVS 间隔 60 秒，15 分钟最多 5 次。受控短信每天最多尝试 5 次，按北京时间归零。认证挑战不使用 Nginx 的共享 IP 限速。公开开放前要补通道费用熔断及异常发送检测。
 
 ## 拓扑和费用
 
@@ -110,6 +110,23 @@ pg_restore --list "$R/restore-test/xenix.dump"
 3. 隔离实例完成恢复和整库逻辑导出。11 个账号、292 条流水、95 笔已结算请求、152.287178 积分实扣、35,251.908822 积分可用、4.196 积分欠额与 0 笔订单，七项汇总与源库一致。已关闭临时实例，清除临时副本、卸载并释放临时盘。云端复核只剩 1 块系统盘。
 4. 日快照只能退回快照时点。独立加密导出、密钥分开保管、WAL 连续归档和按指定时点恢复仍需在收款前验证。
 
+## staging 发布验收
+
+GitHub 的 Consumer Backend CI 使用 PostgreSQL 17 验证迁移、订单和生成的客户端契约，再发布 7 天有效的 `xenix-staging-services` 制品。CI 不持有云凭据。受信任的管理机在与 CI 一致的干净提交上执行下列命令。默认只校验，传入 `--deploy` 才依次更新测试主机、网关并执行真实模型验收。只允许本仓库的成功运行，核对提交、Git 树、GitHub ZIP 摘要和逐个服务的校验值。不要在未审查的拉取请求上运行有云权限的脚本。密钥和模型路由均不随制品分发。
+
+```bash
+R="$HOME/.local/state/xenix/terraform/staging"
+"$R/venv/bin/python" -B infra/staging/ops/promote.py "$RUN_ID" --deploy
+```
+
+## 排障与运营
+
+`ops/collector.py` 接受校验和匹配的 Linux AMD64 OpenTelemetry Collector 0.167.0 核心版压缩包，安装到同一 staging 主机。只接收回环地址 4318 端口的 OTLP/HTTP，日志按 8 MiB 轮转，最多 3 份历史文件，保留已轮转文件最长 7 天。当前活动文件不会自动按日期删除。云端集中查询与告警尚未接入。
+
+桌面上报应用版本、连接耗时及随机轮次号，网关通过现有私网请求传递状态、版本与耗时。账本服务只上报允许的结构化字段。用户提供的请求编号做 SHA-256 后取前 32 个十六进制字符，在受限目录 `/var/lib/xenix-otel/traces*.jsonl` 查询 traceId。先看预占、网关和结算终态，再查独立账本，不能凭遥测判断扣款成功。采集器不可用时允许丢弃诊断数据，交易不依赖遥测结果。
+
+[只读分析](../../analytics/README.md)使用独立的 `xenixbi` 身份。回填身份 `xenixbackfill` 仅能读取用于修正网关模型名的四列，只能更新 model。2026 年 12 月 28 日从旧费率证据分 20、20、19 条回填，重跑 0 条。日常发布不运行数据回填。
+
 ## 重发 staging
 
 使用 Windows 开发机的独立工作目录，按 [backend/README.md](../../backend/README.md) 在临时数据库上执行 `pnpm check` 和 `pnpm test`。从 backend 运行 `node scripts/bundle.mjs`，按 SHA-256 校验并复制 server、migrate、edge 和 gateway-pricing 四个模块到管理机的 `backend/dist/staging/`。迁移文件使用与制品一致的 backend/drizzle。构建产物不入 Git。
@@ -141,4 +158,4 @@ bash infra/staging/ops/release.sh deploy
 "$py" infra/staging/ops/certificate.py
 ```
 
-上线前仍需独立验收短信、商业准入、收款退款、实时语音、客户端发布包、迁移保护、故障接管、异机恢复、OTLP、独立分析查询和自动发布。不要将测试邮箱或 staging 凭据带入生产。
+上线前仍需完成真实手机注册、商业准入、实付退款、实时语音、签名更新包、故障接管、按时点恢复、遥测集中检索和自动部署保护。不要将测试邮箱或 staging 凭据带入生产。

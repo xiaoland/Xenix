@@ -11,7 +11,7 @@ from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnec
 from socket import SHUT_RDWR, socket
 from socket import close as close_socket
 import sys
-from time import time
+from time import monotonic, time
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -19,6 +19,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 from PySide6.QtCore import QCoreApplication
 
+from .build_info import APP_VERSION
 from .consumer import ConsumerSession, error_code
 from .consumer_api import inputs, models
 from .consumer_api import operations as api
@@ -203,6 +204,7 @@ class _Gateway:
         connection = HTTPSConnection if self.origin.scheme == "https" else HTTPConnection
         client = connection(self.origin.netloc, timeout=timeout)
         try:
+            connecting = monotonic()
             if turn:
                 client.connect()
                 turn.connection = client.sock
@@ -214,7 +216,11 @@ class _Gateway:
                 operation.body,
                 {
                     **operation.headers,
-                    **({"X-Xenix-Turn-ID": turn.trace_id} if turn else {}),
+                    **({
+                        "X-Xenix-Turn-ID": turn.trace_id,
+                        "X-Xenix-Version": APP_VERSION,
+                        "X-Xenix-Connect-Ms": str(round((monotonic() - connecting) * 1000)),
+                    } if turn else {}),
                     "Content-Type": "application/json",
                     "Accept": operation.accept,
                     "Authorization": "Bearer " + access,

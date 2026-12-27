@@ -46,7 +46,7 @@ export async function planSummary(db: Database, accountId: string, now: Date) {
   return rows.map(({ name, startsAt, endsAt }) => ({ name, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }))
 }
 
-async function lockedOrder(tx: Transaction, id: string, caller?: { account: Account; clock: Clock }) {
+export async function lockedOrder(tx: Transaction, id: string, caller?: { account: Account; clock: Clock }) {
   const [owner] = await tx.select({ id: orders.accountId }).from(orders).where(byId(id))
   if (!owner || (caller && caller.account.id !== owner.id)) throw new BusinessError('not_found')
   if (caller) {
@@ -80,12 +80,12 @@ async function fulfill(tx: Transaction, order: Order, now: Date) {
   await tx.update(orders).set({ status: 'fulfilled', fulfilledAt: now }).where(byId(id))
 }
 
-export async function freezeRefund(tx: Transaction, id: string, clock: Clock) {
+export async function freezeRefund(tx: Transaction, id: string, clock: Clock, review?: 'reviewed-mbd') {
   const order = await lockedOrder(tx, id)
   const now = clock()
   if (order.status !== 'fulfilled') throw new BusinessError('state_conflict')
   // Ordinary MBD purchases have no programmatic refund. Never freeze credits on a nonexistent channel.
-  if (order.channel === 'mbd') throw new BusinessError('refund_ineligible')
+  if (order.channel === 'mbd' && review !== 'reviewed-mbd') throw new BusinessError('refund_ineligible')
   const [lot] = await tx.select().from(creditLots).where(orderLot(id))
   if (!lot || lot.accountId !== order.accountId || lot.available !== order.quote.credits
       || lot.granted !== lot.available || (lot.expiresAt && lot.expiresAt <= now)) throw new BusinessError('refund_ineligible')
@@ -130,7 +130,7 @@ async function claimExternalId(tx: Transaction, order: Order, externalId: string
 }
 
 // Called for verified callbacks, merchant lookups and bill rows. Never infer a terminal outcome from a timeout.
-async function applyFact(tx: Transaction, scope: Scope, fact: Fact, now: Date, expected?: { orderId: string; refundId?: string }) {
+export async function applyFact(tx: Transaction, scope: Scope, fact: Fact, now: Date, expected?: { orderId: string; refundId?: string }) {
   const recordIssue = discrepanciesFor(tx, scope, now)
   if (fact.kind === 'external_refund') return recordIssue('external_refund', fact.providerRefundId, fact)
   const refundId = fact.kind === 'refund' ? fact.refundId : undefined
@@ -327,6 +327,7 @@ export class Commerce {
     const now = this.clock()
     const due = await this.db.select({ id: orders.id }).from(orders).where(and(
       inArray(orders.status, ['pending_payment', 'closing', 'paid', 'refund_pending']),
+      or(ne(orders.channel, 'mbd'), ne(orders.status, 'refund_pending')),
       or(lte(orders.nextCheck, now), and(eq(orders.status, 'pending_payment'), lte(orders.expiresAt, now))),
     )).orderBy(orders.nextCheck, orders.id).limit(100)
     for (const { id } of due) await this.advance(id)

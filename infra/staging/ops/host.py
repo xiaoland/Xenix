@@ -22,6 +22,8 @@ def config():
     ).decode()
     attrs = {
         "NODE_ENV": "production",
+        "XENIX_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:4318/v1/traces",
+        "XENIX_ENVIRONMENT": "staging",
         "AUTH_PUBLIC_ORIGIN": "https://xenix-stg.hadream.ltd",
         "EMAIL_PROVIDER": "staging-mailbox",
         "SMS_PROVIDER": "staging-pnvs",
@@ -68,7 +70,7 @@ def deploy():
 
     with tarfile.open(fileobj=archive, mode="w:gz") as tar:
         md = hashlib.sha256()
-        for p in ("server.mjs", "migrate.mjs"):
+        for p in ("server.mjs", "migrate.mjs", "review.mjs"):
             raw = (release / p).read_bytes()
             md.update(raw)
             add("app/dist/" + p, raw)
@@ -79,7 +81,8 @@ def deploy():
         add("release-id", md.hexdigest()[:16].encode())
         add("fullchain.pem", cert.read_bytes())
         add("tls.key", cert.with_suffix(".key").read_bytes())
-        add("backend.env", config())
+        add("backend.env", config() + b"XENIX_REVISION=" + md.hexdigest()[:16].encode() + b"\n")
+        add("analytics.sql", (src / "analytics/consumer.sql").read_bytes())
         for n in ("nginx.conf", "xenix.service"):
             add(n, (host / n).read_bytes())
     deliver(archive.getvalue())

@@ -51,3 +51,21 @@ export async function checkBackfill({ sql }) {
   assert.equal((await sql(batch, [1])).rowCount, 0)
   assert.deepEqual(await get(), original)
 }
+
+export async function checkAnalytics({ sql }) {
+  const definition = await readFile(new URL('../../analytics/consumer.sql', import.meta.url), 'utf8')
+  await sql(definition)
+  await sql(definition)
+  const result = await sql(`
+    select (select sum(requests) from xenix_bi.inference) = (select count(*) from ai_requests) calls,
+    (select sum(charged_credits) from xenix_bi.inference) = (select sum(charged) from ai_requests) billed,
+    (select sum(turns) from xenix_bi.inference) >= 1 turns,
+    (select sum(accounts) from xenix_bi.activation) = (select count(*) from accounts where status='active') signups,
+    (select sum(net_fen) from xenix_bi.cashflow) =
+      (select sum((quote->>'amount')::int) from orders where "paidAt" is not null)
+        - (select sum(amount) from refunds where status='succeeded') net,
+    (select count(*) from information_schema.columns where table_schema='xenix_bi'
+        and column_name in ('id','accountId','requestId','turnId','email','subject','merchant','transactionId')) = 0 safe
+  `)
+  assert.deepEqual(result.rows, [{ calls:true, billed:true, turns:true, signups:true, net:true, safe:true }])
+}

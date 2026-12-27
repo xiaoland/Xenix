@@ -161,6 +161,7 @@ type Rejected = { error: NonNullable<Admission['error']> | 'invalid_request'; re
   | { replay: object; error?: undefined }
 export type Gateway = {
   highReasoning?: boolean
+  upstreamStatus?(status: number): void
   config: Config
   clock: Clock
   alreadyAccepted(c: Context<Env>, id: string): Promise<boolean>
@@ -213,7 +214,9 @@ async function fetchUpstream(config: Config, operation: Operation, upstream: Non
     maxRetries: 0, timeout: config.AI_TIMEOUT_MS, logLevel: 'off', fetchOptions: { redirect: 'error' },
   })
   // Keep the original stream intact until usage is validated and the ledger commits.
-  return provider.post(path, { body: upstream, signal: transport.signal }).asResponse().catch(() => undefined)
+  return provider.post(path, { body: upstream, signal: transport.signal }).asResponse().catch((error: unknown) => {
+    if (error instanceof OpenAI.APIError && error.status) return new Response(null, { status: error.status })
+  })
 }
 
 export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
@@ -242,6 +245,7 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   const transport = transportSignal(client, Math.max(0, request.deadline.getTime() - clock().getTime() - 5000),
     config.AI_DISCONNECT_GRACE_MS)
   const response = await fetchUpstream(config, operation, upstream, client, transport)
+  gateway.upstreamStatus?.(response?.status ?? 0)
   if (!response?.ok || !response.body || (wantsStream && !isEventStream(response))) {
     transport.close()
     await response?.body?.cancel().catch(() => undefined)

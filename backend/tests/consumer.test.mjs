@@ -1,4 +1,4 @@
-import { checkBackfill, checkBudgets, checkHistory } from './governance.mjs'
+import { checkAnalytics, checkBackfill, checkBudgets, checkHistory } from './governance.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { challengeSource, loadConfig, planUpstream, pnvsSms } from '../dist/test-support.js'
@@ -74,6 +74,22 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
   await t.test('Stripe 结账与门户可用，签名和旧流水去重接入新钱包', () => legacyStripe(fixture))
   const restart = await commerceTests(t, { ...fixture, commerce: fixture.application.commerce, reserve, finish })
   await t.test('Stripe SDK 对本地回环替身执行统一支付、关单、退款和账单操作', () => stripeOrders(fixture))
+  await t.test('独立分析视图聚合与业务账本一致，不包含用户与交易标识', () => checkAnalytics(fixture))
   await t.test('生产双重禁用和样例覆盖', () => productionContracts(fixture))
   await t.test('构建入口启动后自动恢复超期预占并清理过期会话', () => runtimeRecovery(fixture, restart))
+})
+
+test('遥测只上报阶段白名单字段，请求编号和分析轮次只保留摘要', async () => {
+  const { tracePayload } = await import('../dist/test-support.js')
+  const cfg = loadConfig({ DATABASE_URL: 'postgres://localhost/db', XENIX_ENVIRONMENT: 'staging', XENIX_REVISION: 'a1234567' })
+  const key = 'private-user-controlled-id'
+  const turn = 'private-opaque-turn'
+  const payload = tracePayload(cfg, key, 100, 142, { stage: 'ledger.reserve', result: 'insufficient_credits',
+    prompt: 'secret-prompt', headers: { authorization: 'Bearer secret-token' } }, turn)
+  assert.doesNotMatch(JSON.stringify(payload), /private-|secret-|Bearer|prompt/)
+  const span = payload.resourceSpans[0].scopeSpans[0].spans[0]
+  assert.match(span.traceId, /^[0-9a-f]{32}$/)
+  assert.equal(span.status.code, 2)
+  assert.equal(span.endTimeUnixNano, '142000000')
+  assert.throws(() => loadConfig({ DATABASE_URL: 'postgres://localhost/db', XENIX_OTLP_TRACES_ENDPOINT: 'https://legacy.invalid' }))
 })

@@ -9,6 +9,7 @@ import type { Account } from './accounts'
 import { proxy, type Gateway } from './gateway'
 import { gatewayAccount } from './gateway-identity'
 import { charge, runtimeConfig, selectRoute, tariff, type RuntimeConfig } from './gateway-pricing'
+import { desktopTiming } from './traces'
 import { fail, type Env } from './http'
 import { loadGatewayConfig } from './config'
 import type { Operation } from './wallet'
@@ -81,6 +82,8 @@ const terminal = z.object({
 })
 
 function edge(runtime: RuntimeConfig, operation: Operation, account: Account, requested: string): Gateway {
+  let upstreamStart = 0
+  let status = 0
   const selected = selectRoute(runtime, requested, account.id)
   const route = selected ?? runtime[operation]
   const rate = tariff(runtime, operation, account.id, route)
@@ -96,28 +99,34 @@ function edge(runtime: RuntimeConfig, operation: Operation, account: Account, re
   })
   return {
     config, highReasoning: Boolean(selected?.label), clock: () => new Date(),
+    upstreamStatus(code) { status = code },
     async alreadyAccepted(_, id) {
       return (await internal('status', { accountId: account.id, requestId: id })).status === 200
     },
     async admit(c, limits) {
       const turn = z.uuid().optional().safeParse(c.req.header('X-Xenix-Turn-ID'))
       if (!turn.success) return { error: 'invalid_request' as const }
+      const desktop = desktopTiming.safeParse({
+        version: c.req.header('X-Xenix-Version'), connectMs: Number(c.req.header('X-Xenix-Connect-Ms')),
+      })
       const budget = charge(rate, { inputTokens: limits.inputLimit, outputTokens: limits.outputLimit })
       const res = await internal('reserve', {
-        ...limits, turnId: turn.data, accountId: account.id, sessionId: account.sessionId, quote: { budget, tariff: rate },
+        ...limits, desktop: desktop.data, turnId: turn.data, accountId: account.id, sessionId: account.sessionId, quote: { budget, tariff: rate },
       })
       if (res.status !== 200) throw new Error('admission unavailable')
       const result = admitted.parse(res.value)
       if (!('request' in result)) return result
       if (result.request.deadline.getTime() <= Date.now() + 5000 || result.request.accountId !== account.id
         || result.request.budget !== budget) throw new Error('invalid reservation')
+      upstreamStart = Date.now()
       return { request: { ...result.request, ...limits } }
     },
     async settle({ id, owner }, decision) {
       const evidence = decision.kind === 'release' ? decision : {
         kind: decision.kind, usage: decision.usage, charged: charge(rate, decision.usage),
       }
-      const result = await internal('settle', { id, owner, decision: evidence })
+      const timing = { upstreamMs: Math.max(0, Date.now() - upstreamStart), status, revision: config.XENIX_REVISION }
+      const result = await internal('settle', { id, owner, decision: evidence, timing })
       if (result.status !== 200) return
       const receipt = terminal.parse(result.value)
       if (receipt.charged !== ('charged' in evidence ? evidence.charged : 0)) return

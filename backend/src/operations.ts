@@ -88,7 +88,7 @@ const issueView = ({ id, channel, kind, reference, status, createdAt }: Issue) =
 type Command = { headers: { 'idempotency-key': string }; body: { reason: string } }
 type Change<T> = { result: T; before?: unknown; after: unknown }
 
-function auditCommands({ db, clock }: Commerce, config: Config) {
+export function auditCommands({ db, clock }: Commerce, config: Config) {
   return async function command<T>(action: string, reference: string, input: Command, response: z.ZodType<T>,
     apply: (tx: Transaction, auditId: string) => Promise<Change<T>>,
   ): Promise<T> {

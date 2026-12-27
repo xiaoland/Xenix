@@ -80,7 +80,13 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 - 运营需确认作品允许售卖 Xenix AI 服务额度、同一买家可重复购买、结算费率和退款方式。打通一笔真实小额订单，核对金额单位、独立订单号、到账、复购和退款之后方可开放。普通作品的购买链接无法远程撤销，须核对超时后付款与退款的人工处理流程。
 - 在受限服务环境同时配置 `MBD_TOKEN`、`MBD_CREATOR`、`MBD_WORK` 和 `MBD_QUOTE_ID`。分别指创作者开发者密钥、创作者标识、单品 urlkey 和后端已生效的积分包报价 UUID。不得使用 Pay 的 app key。商户密钥不随客户端下发。当前 staging 未注入这组配置。
 - 桌面扫码或打开面包多作品页，面包多负责实际支付方式。用户返回后客户端只查 Xenix 订单。服务端通过 HTTPS 查询 `out_order_id`，核验创作者、作品、金额、成功状态及交易号，沿用幂等账本。每笔待付订单的查询间隔至少 30 秒，插件[普通额度](https://mbd.pub/open_doc/#/limit)每天一万次，监控总量。网络失败、状态不明均不发货。
-- 不支持普通作品自动退款或全量对账。新报价需要更新映射。售卖前需补齐已关闭订单晚付款对账和渠道退款后的账本冲正。
+- 普通作品没有自动退款或全量对账。新报价需要更新映射。迟付和整单人工退款通过受限管理命令核对，已消费、抵欠和部分退款需独立复核，禁止直接修改余额。
+
+在受信环境中运行 `node dist/review.js`（打包制品 `review.mjs`），从标准输入读取 JSON。必须持有运营和商户配置以及数据库权限。禁止向公网开放此入口。每次操作必须包含 action、原 orderId、幂等 UUID key、reason、平台 transactionId、分为单位的 amount 和 CNY currency。重试时原样提交。凭据保存在受限环境，避免向云助手的命令历史粘贴客户信息。
+
+1. `check-payment` 向面包多查询订单，仅在外部证据与原订单相符时恢复晚付款。不同订单不可复用交易号。
+2. `freeze-refund` 在操作平台退款前冻结未使用的完整购买批次，保留返回的 refundId。此命令本身不向平台发起退款。
+3. 在平台核实实际退款终态后，调用 `confirm-refund`，另外提供 refundId、平台 providerRefundId 及 result（succeeded 或 failed）。未确认时保持冻结。核对操作审计、退款和账本。
 
 ## 发布前数据变更
 

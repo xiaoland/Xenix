@@ -236,7 +236,8 @@ async function refundRecovery({
   assert.equal((await get(queued.id)).status, 'fulfilled')
   assert.equal((await wallet(token)).buckets.subscription, 100)
   assert.equal((await sql('select expired from credit_lots where "sourceRef"=$1', [a])).rows[0].expired, 100)
-  assert.equal((await sql(`select count(*)::int n from credit_ledger where action='refund_revoke'`)).rows[0].n, 1)
+  assert.equal((await sql(`select count(*)::int n from credit_ledger where action='refund_revoke'
+    and "accountId"=(select "accountId" from orders where id=$1)`, [b])).rows[0].n, 1)
   const queuedRefund = await request(refund, { id: queued.id, body: { reason } })
   await returnMoney(queuedRefund.id, 'succeeded')
   await recover()

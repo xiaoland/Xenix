@@ -8,7 +8,7 @@ py="$R/venv/bin/python"
 ops=infra/staging/ops
 export PYTHONDONTWRITEBYTECODE=1
 test -x "$py"
-for part in server migrate edge gateway-pricing; do
+for part in server migrate review edge gateway-pricing; do
   test -s "backend/dist/staging/$part.mjs"
 done
 for asset in auth admin ledger mailbox.pem email-recipient email-service sms-recipient.mac jwt-private.pem jwt-public.pem config-key runtime/node tls/certificates/xenix-stg-ai.hadream.ltd.{crt,key}; do
@@ -31,7 +31,7 @@ if [p.function_name for p in c.get_custom_domain(dom).body.route_config.routes] 
 config()
 if command("findmnt -n -o TARGET -T /var/lib/postgresql/17/main").strip() != "/":
     raise SystemExit("Expected the staging PostgreSQL cluster on the root filesystem")
-for name in ("server", "migrate", "edge"):
+for name in ("server", "migrate", "review", "edge"):
     print(name, hashlib.sha256((Path("../../../backend/dist/staging") / (name + ".mjs")).read_bytes()).hexdigest())
 PY
 )

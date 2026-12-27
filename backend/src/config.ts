@@ -9,6 +9,9 @@ export const loopback = (host: string) => ['127.0.0.1', '::1', 'localhost', '[::
 const serviceSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   HOST: z.string().default('127.0.0.1'),
+  XENIX_OTLP_TRACES_ENDPOINT: z.literal('http://127.0.0.1:4318/v1/traces').optional(),
+  XENIX_ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
+  XENIX_REVISION: z.string().regex(/^[a-f0-9]{8,64}$/).default('00000000'),
   TRUST_LOCAL_PROXY: z.stringbool().default(false),
   PORT: integer(1, 65535).default(8788),
   LEDGER_SERVICE_SECRET: z.string().min(43).optional(),

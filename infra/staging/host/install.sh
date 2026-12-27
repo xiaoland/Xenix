@@ -11,7 +11,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 tar xzf deploy.tar.gz -C "$tmp"
 rm deploy.tar.gz
-for u in xenix xenixowner; do
+for u in xenix xenixowner xenixbi xenixbackfill; do
   id "$u" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$u"
 done
 install -d -m 0755 /opt/xenix/releases
@@ -28,7 +28,10 @@ SELECT 'CREATE ROLE xenixowner LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHE
 SELECT 'CREATE ROLE xenix LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='xenix') \gexec
 SELECT 'CREATE DATABASE xenix OWNER xenixowner' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='xenix') \gexec
 REVOKE ALL ON DATABASE xenix FROM PUBLIC;
-GRANT CONNECT ON DATABASE xenix TO xenix, xenixowner;
+SELECT 'CREATE ROLE xenixbi LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='xenixbi') \gexec
+SELECT 'CREATE ROLE xenixbackfill LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='xenixbackfill') \gexec
+ALTER ROLE xenixbi SET default_transaction_read_only = on;
+GRANT CONNECT ON DATABASE xenix TO xenix, xenixowner, xenixbi, xenixbackfill;
 SQL
 revision=$(cat "$tmp/release-id")
 [[ $revision =~ ^[a-f0-9]{16}$ ]]
@@ -45,6 +48,14 @@ GRANT USAGE ON SCHEMA public TO xenix;
 GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO xenix;
 GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO xenix;
 REVOKE UPDATE,DELETE ON credit_ledger FROM xenix;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM xenixbi, xenixbackfill;
+GRANT USAGE ON SCHEMA public TO xenixbackfill;
+GRANT SELECT (id, model, operation, "gatewayTariff"), UPDATE (model) ON ai_requests TO xenixbackfill;
+SQL
+runuser -u xenixowner -- psql -X -v ON_ERROR_STOP=1 -d xenix < "$tmp/analytics.sql"
+as_db xenix <<'SQL'
+GRANT USAGE ON SCHEMA xenix_bi TO xenixbi;
+GRANT SELECT ON xenix_bi.activation, xenix_bi.cashflow, xenix_bi.inference TO xenixbi;
 SQL
 ln -sfn "$dest" /opt/xenix/candidate
 mv -Tf /opt/xenix/candidate /opt/xenix/current

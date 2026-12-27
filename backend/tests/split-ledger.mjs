@@ -4,7 +4,7 @@ import {
   charge, createApp, createPrivateLedger, gatewayAccount, issueGatewayAccess, loadConfig, runtimeConfig, selectRoute, tariff,
 } from '../dist/test-support.js'
 
-export async function splitLedger({ db, clock, login, databaseUrl, call }) {
+export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) {
   const service = 'test-ledger-' + randomUUID()
   const issuer = 'https://api.test'
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {
@@ -62,7 +62,7 @@ export async function splitLedger({ db, clock, login, databaseUrl, call }) {
   assert.throws(() => charge(standard, { ...usage, cachedTokens: 8001 }))
   assert.ok(!('apiKey' in standard) && !('baseUrl' in standard))
   const requestId = randomUUID()
-  const intent = { accountId, sessionId, requestId, operation: 'chat', inputLimit: 9000, outputLimit: 1000,
+  const intent = { accountId, sessionId, requestId, turnId: randomUUID(), operation: 'chat', inputLimit: 9000, outputLimit: 1000,
     quote: { budget: 0.05, tariff: premium } }
   function post(path, payload, key = service, endpoint = ledger) {
     return endpoint.request(path, { method: 'POST', body: JSON.stringify(payload),
@@ -88,6 +88,8 @@ export async function splitLedger({ db, clock, login, databaseUrl, call }) {
   assert.equal((await (await post('/status', { accountId, requestId })).json()).state, 'reserved')
   for (let i = 0; i < 2; i++) assert.equal((await post('/settle', { id, owner, decision })).status, 200)
   const receipt = await call('/v1/ai/requests/' + requestId, { token })
+  const trace = await sql('select "turnId", model from ai_requests where id=$1', [id])
+  assert.deepEqual(trace.rows, [{ turnId: intent.turnId, model: premium.model }])
   assert.equal(receipt.state, 'settled')
   assert.equal(receipt.charged, 0.036)
   assert.deepEqual(await (await post('/status', { accountId, requestId })).json(), receipt)

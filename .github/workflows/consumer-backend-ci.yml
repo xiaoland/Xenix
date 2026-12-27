@@ -1,8 +1,13 @@
 name: Consumer Backend CI
 
 on:
+  push:
+    branches: [develop]
+    paths: ['backend/**', 'analytics/**', 'infra/staging/**', '.github/workflows/consumer-backend-ci.yml']
   pull_request:
     paths:
+      - analytics/**
+      - infra/staging/**
       - backend/**
       - scripts/generate_consumer_api.py
       - scripts/check_consumer_api.py
@@ -64,6 +69,19 @@ jobs:
           node --experimental-strip-types backend/scripts/export-openapi.mjs | uvx --from openapi-spec-validator==0.9.0 openapi-spec-validator -
           python scripts/generate_consumer_api.py --check
           python scripts/check_consumer_api.py
+      - name: Bundle tested Node services without cloud credentials
+        run: |
+          set -euo pipefail
+          node scripts/bundle.mjs
+          git rev-parse 'HEAD^{tree}' >dist/staging/source-tree
+          cd dist/staging
+          sha256sum -- *.mjs source-tree > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xenix-staging-services
+          path: backend/dist/staging/
+          if-no-files-found: error
+          retention-days: 7
       - name: Build backend candidate image
         if: github.event_name == 'workflow_dispatch'
         run: |

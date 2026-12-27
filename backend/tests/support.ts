@@ -1,3 +1,5 @@
+export { reviewStore } from '../src/store-review'
+export { tracePayload } from '../src/traces'
 export { takeCall } from '../src/budget'
 export { challengeSource } from '../src/auth'
 export { planUpstream } from '../src/gateway'
