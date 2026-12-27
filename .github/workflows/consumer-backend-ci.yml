@@ -33,6 +33,9 @@ jobs:
       DATABASE_URL: postgres://xenix:xenix-ci@127.0.0.1:55482/xenix_consumer
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: backend/package.json
@@ -42,6 +45,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check forward-only migration history
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/check-history.mjs "$BASE"
       - run: pnpm check
       - run: pnpm build
       - run: pnpm db:migrate

@@ -1,6 +1,7 @@
+import { checkBackfill, checkBudgets, checkHistory } from './governance.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { challengeSource, loadConfig, planUpstream, stagingSms } from '../dist/test-support.js'
+import { challengeSource, loadConfig, planUpstream, pnvsSms } from '../dist/test-support.js'
 import { finish, reserve } from '../dist/test-support.js'
 import { commerceTests } from './commerce.mjs'
 import { consumerFixture } from './consumer-fixture.mjs'
@@ -35,7 +36,7 @@ test('按模型的真实上限预占，长中文提示不按 UTF-8 字节数拒�
 
 test('PNVS 只向受控号码发送一次当前挑战，禁用重试与验证码回传', async () => {
   const sent = []
-  const sender = stagingSms(phone => phone === '+8613000000000', {
+  const sender = pnvsSms('fixture', phone => phone === '+8613000000000', {
     async sendSmsVerifyCode(request) {
       sent.push(request)
       return { body: { code: 'OK', success: true } }
@@ -60,12 +61,15 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
     for (let i = 0; i < 31; i++) await fixture.challenge(input(i))
     await fixture.challenge(input(0), { headers: { 'X-Forwarded-For': '192.0.2.200' }, status: 429, code: 'rate_limited' })
   })
+  await t.test('并发迁移、历史文件或时间戳漂移时拒绝执行', () => checkHistory(fixture))
+  await t.test('跨目标的并发短信预算、停发及跨日复位', () => checkBudgets(fixture))
   await t.test('微信领取凭据、回调单次消费、拒绝、取消与 provider 故障', () => wechatCallback(fixture))
   await t.test('身份绑定与解绑、二次验证用途及三类会话撤销', () => identityAndSessions(fixture))
   await t.test('请求已鉴权但仍在等待账号锁时撤销会话，不产生预占', () => revocationDuringAdmission(fixture))
   await t.test('模型 JSON、工具流、请求去重、用量、积分流水及内容隔离', () => modelRequests(fixture))
   await t.test('流中断后有证据结算，缺用量、超预算和失败释放', () => interruptedStreams(fixture))
   await t.test('分离网关必须通过私网与会话鉴权，预占和结算按账号隔离', () => splitLedger(fixture))
+  await t.test('按原始费率证据独立回填，仅处理遗留行，允许重跑', () => checkBackfill(fixture))
   await t.test('并发预占、按最早到期扣款、预占跨到期、重试与恢复', () => walletSettlement(fixture))
   await t.test('Stripe 结账与门户可用，签名和旧流水去重接入新钱包', () => legacyStripe(fixture))
   const restart = await commerceTests(t, { ...fixture, commerce: fixture.application.commerce, reserve, finish })

@@ -20,10 +20,13 @@ const serviceSchema = z.object({
   STAGING_EMAIL_RECIPIENT: z.email().optional(),
   STAGING_EMAIL_SECRET: z.string().min(43).optional(),
   EMAIL_PROVIDER: z.enum(['disabled', 'double', 'staging-mailbox']).default('disabled'),
-  SMS_PROVIDER: z.enum(['disabled', 'double', 'staging-pnvs']).default('disabled'),
+  SMS_PROVIDER: z.enum(['disabled', 'double', 'staging-pnvs', 'pnvs']).default('disabled'),
+  SMS_DAILY_LIMIT: integer(0, 2_147_483_647).optional(),
+  PNVS_ROLE: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(),
   STAGING_SMS_RECIPIENT_MAC: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   WECHAT_LOGIN_PROVIDER: provider,
   WECHAT_PAY_PROVIDER: provider,
+  MBD_DAILY_LIMIT: integer(0, 10_000).default(10_000),
   MBD_TOKEN: z.string().regex(/^\S{16,256}$/).optional(),
   MBD_CREATOR: z.string().regex(/^[a-zA-Z0-9_=-]{2,128}$/).optional(),
   MBD_WORK: z.string().regex(/^[a-zA-Z0-9_=-]{2,128}$/).optional(),
@@ -82,6 +85,11 @@ function validateBilling(config: Config, issue: ConfigIssue) {
 }
 
 function validateLogin(config: Config, issue: ConfigIssue) {
+  if (config.SMS_PROVIDER === 'pnvs' && (!config.PNVS_ROLE || !config.AUTH_SECRET ||
+      config.SMS_DAILY_LIMIT === undefined || config.EMAIL_PROVIDER !== 'disabled' || config.WECHAT_LOGIN_PROVIDER !== 'disabled' ||
+      config.STAGING_SMS_RECIPIENT_MAC || config.SIGNUP_INVITE_CODE || !config.AUTH_PUBLIC_ORIGIN?.startsWith('https://')
+      || config.AUTH_PUBLIC_ORIGIN === 'https://xenix-stg.hadream.ltd' || config.PNVS_ROLE === 'XenixStagingSms'))
+    issue('SMS_PROVIDER', 'Public PNVS requires a dedicated role, HTTPS origin, auth secret and explicit SMS budget')
   if (config.SMS_PROVIDER === 'staging-pnvs' && (!config.STAGING_SMS_RECIPIENT_MAC || config.EMAIL_PROVIDER !== 'staging-mailbox'))
     issue('SMS_PROVIDER', 'PNVS staging requires a single approved phone and the isolated staging service')
   if (Boolean(config.STAGING_EMAIL_SECRET) !== Boolean(config.STAGING_EMAIL_RECIPIENT))

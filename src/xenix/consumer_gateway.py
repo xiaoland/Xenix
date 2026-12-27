@@ -69,7 +69,7 @@ class ConsumerConversationSettings:
         titles = self._titles_off is None or not self._titles_off.exists()
         window = self.session.active.account.chatContextWindow if self.session.active else None
         offered = self.session.active.account.chatModels if self.session.active else None
-        models = list(offered or ["chat"])
+        models: list[str] = list(offered) if offered else ["chat"]
         default = f"xenix-cloud/{models[0]}"
         return LLMSettings(
             providers=[
@@ -130,6 +130,7 @@ class ConsumerTurn:
 
     def __init__(self, thread_id: int) -> None:
         self.thread_id = thread_id
+        self.trace_id = str(uuid4())
         self.stopped = False
         self.connection: socket | None = None
         self.request_id = ""
@@ -213,6 +214,7 @@ class _Gateway:
                 operation.body,
                 {
                     **operation.headers,
+                    **({"X-Xenix-Turn-ID": turn.trace_id} if turn else {}),
                     "Content-Type": "application/json",
                     "Accept": operation.accept,
                     "Authorization": "Bearer " + access,
@@ -319,7 +321,8 @@ class ConsumerLLMService(LLMService):
         if key == "xenix-cloud/chat":
             key = settings.default_fq_model_key
         model = key.removeprefix("xenix-cloud/")
-        if key != f"xenix-cloud/{model}" or model not in (active.account.chatModels or ["chat"]):
+        available = tuple(active.account.chatModels or ()) or ("chat",)
+        if key != f"xenix-cloud/{model}" or model not in available:
             raise ValidationError(gateway_message("model_unavailable"), error_code="model_unavailable")
         return _ConsumerChat(self.session, active.token, model)
 

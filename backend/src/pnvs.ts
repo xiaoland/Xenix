@@ -8,9 +8,9 @@ function sdkDefault<T>(value: T): T {
   return (value as { default?: T }).default ?? value
 }
 
-function ecsClient() {
+function ecsClient(roleName: string) {
   const credential = new (sdkDefault(Credential))(new CredentialConfig({
-    type: 'ecs_ram_role', roleName: 'XenixStagingSms', enableIMDSv2: true, disableIMDSv1: true,
+    type: 'ecs_ram_role', roleName, enableIMDSv2: true, disableIMDSv1: true,
   }))
   return new (sdkDefault(Client))(new $OpenApiUtil.Config({
     credential, endpoint: 'dypnsapi.aliyuncs.com', regionId: 'cn-hangzhou',
@@ -20,8 +20,10 @@ function ecsClient() {
 
 // Delivery only. The challenge digest, single-use check, expiration and attempt limits
 // belong to Xenix. Do not request a second provider-generated code or retry a send.
-export function stagingSms(allowed: (phone: string) => boolean, client: Pick<Client, 'sendSmsVerifyCode'> = ecsClient()): SmsCodeSender {
+export function pnvsSms(roleName: string, allowed: (phone: string) => boolean,
+  client: Pick<Client, 'sendSmsVerifyCode'> = ecsClient(roleName)): SmsCodeSender {
   return {
+    allowed,
     async send({ subject, code, challengeId }) {
       if (!allowed(subject)) return 'rejected'
       const result = await client.sendSmsVerifyCode(new SendSmsVerifyCodeRequest({

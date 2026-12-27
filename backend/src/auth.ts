@@ -17,6 +17,7 @@ import { loopback, type Config } from './config'
 import type { Database, Transaction } from './db'
 import { body, fail, type ConnectionInfo, type Env } from './http'
 import { accounts, authChallenges, identities, sessions } from './schema'
+import { takeCall } from './budget'
 import type { Clock } from './clock'
 import { createWallet, grantSignupCredits } from './wallet'
 
@@ -93,7 +94,7 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthContext, identif
     const target = await challengeTarget(db, providers, input, account)
     if (!target) return fail(c, 'not_found')
     const { kind, subject } = target
-    if (!providerAvailable(providers, target)) return fail(c, 'delivery_unavailable')
+    if (!providerAvailable(providers, target) || (kind === 'sms' && providers.sms?.allowed?.(subject!) === false)) return fail(c, 'delivery_unavailable')
 
     const source = challengeSource(connInfo?.(c).remote.address ?? 'local', c.req.header('X-Forwarded-For'), auth.config.TRUST_LOCAL_PROXY)
     const draft = challengeDraft(sign, input, target, account, source)
@@ -153,7 +154,7 @@ type ChallengeDraft = {
   code?: string
 }
 
-async function reserveChallenge({ db, clock, sign }: AuthContext, input: ChallengeInput, draft: ChallengeDraft) {
+async function reserveChallenge({ db, clock, sign, config }: AuthContext, input: ChallengeInput, draft: ChallengeDraft) {
   const { account, targetKey, state } = draft
   return db.transaction(async (tx) => {
     // Serialize sends across purposes and replicas by recipient. Many users can share a NAT.
@@ -168,7 +169,13 @@ async function reserveChallenge({ db, clock, sign }: AuthContext, input: Challen
       if (!identity) return rejected('not_found')
     }
     const id = randomUUID()
-    const [created] = await tx.insert(authChallenges).values(challengeRecord(input, draft, { id, now, sign })).returning()
+    const sms = draft.target.kind === 'sms'
+    if (sms && config.SMS_DAILY_LIMIT !== undefined && !await takeCall(tx, 'sms', config.SMS_DAILY_LIMIT, now)) {
+      const seconds = Math.ceil((86400_000 - (now.getTime() + 8 * 3600_000) % 86400_000) / 1000)
+      return rejected('rate_limited', seconds)
+    }
+    const interval = sms && config.SMS_PROVIDER.endsWith('pnvs') ? 60 : retrySeconds
+    const [created] = await tx.insert(authChallenges).values(challengeRecord(input, draft, { id, now, sign }, interval)).returning()
     if (state) await replaceChallenges(tx, created!, now)
     return created!
   })
@@ -186,7 +193,7 @@ async function checkChallengeCapacity(tx: Transaction, targetKey: string, now: D
   }
 }
 
-function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now, sign }: { id: string; now: Date; sign: Sign }) {
+function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now, sign }: { id: string; now: Date; sign: Sign }, interval: number) {
   const { target: { kind, namespace, subject }, account, sourceKey, targetKey, scopeKey, state, claimToken, code } = draft
   return {
     id, purpose: input.purpose, kind, namespace, subject, sourceKey, targetKey, scopeKey,
@@ -199,7 +206,7 @@ function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now
     stateDigest: state ? sign('state', state) : undefined,
     claimDigest: claimToken ? sign('claim', claimToken) : undefined,
     delivery: state ? 'ready' : 'pending',
-    createdAt: now, expiresAt: new Date(now.getTime() + challengeMs), retryAt: new Date(now.getTime() + retrySeconds * 1000),
+    createdAt: now, expiresAt: new Date(now.getTime() + challengeMs), retryAt: new Date(now.getTime() + interval * 1000),
   } satisfies typeof authChallenges.$inferInsert
 }
 

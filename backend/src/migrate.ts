@@ -1,12 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import 'dotenv/config'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { z } from 'zod'
-import { openDatabase } from './db'
+import { migrateForward } from './migrations'
 
-const { db, close } = openDatabase(z.url().parse(process.env.DATABASE_URL))
-try {
-  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) })
-} finally {
-  await close()
-}
+await migrateForward(z.url().parse(process.env.DATABASE_URL), fileURLToPath(new URL('../drizzle', import.meta.url)))

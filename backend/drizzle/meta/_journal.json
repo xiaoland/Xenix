@@ -43,6 +43,13 @@
       "when": 1798374561241,
       "tag": "0005_gateway_metering",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798386814121,
+      "tag": "0006_provider_budget_and_turns",
+      "breakpoints": true
     }
   ]
 }

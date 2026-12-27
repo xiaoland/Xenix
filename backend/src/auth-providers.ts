@@ -2,12 +2,12 @@ import { createHmac, publicEncrypt, randomBytes } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import type { Config } from './config'
 import { loopback } from './config'
-import { stagingSms } from './pnvs'
+import { pnvsSms } from './pnvs'
 import type { Clock } from './clock'
 
 type Delivery = { subject: string; code: string; challengeId: string; expiresAt: Date }
 type DeliveryResult = 'accepted' | 'throttled' | 'unavailable' | 'rejected'
-export interface SmsCodeSender { send(input: Delivery): Promise<DeliveryResult> }
+export interface SmsCodeSender { allowed?(phone: string): boolean; send(input: Delivery): Promise<DeliveryResult> }
 export interface EmailCodeSender { send(input: Delivery): Promise<DeliveryResult> }
 
 type WechatResult =
@@ -83,6 +83,9 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const host = HOST === '::1' ? '[::1]' : HOST
   const origin = AUTH_PUBLIC_ORIGIN ?? `http://${host}:${PORT}`
   const callbackUrl = new URL('/v1/auth/wechat/callback', origin).toString()
+  if (SMS_PROVIDER === 'pnvs') {
+    return { callbackUrl, sms: pnvsSms(config.PNVS_ROLE!, () => true), controls: undefined }
+  }
   if (EMAIL_PROVIDER === 'staging-mailbox') {
     const email: EmailCodeSender = {
       async send({ subject, challengeId, code, expiresAt }) {
@@ -104,7 +107,7 @@ export function createAuthProviders(config: Config, clock: Clock) {
         return 'accepted'
       },
     }
-    const sms = config.SMS_PROVIDER === 'staging-pnvs' ? stagingSms(phone =>
+    const sms = config.SMS_PROVIDER === 'staging-pnvs' ? pnvsSms('XenixStagingSms', phone =>
       createHmac('sha256', config.AUTH_SECRET!).update('pnvs-staging:' + phone).digest('hex') === config.STAGING_SMS_RECIPIENT_MAC
     ) : undefined
     return { callbackUrl, email, sms, controls: undefined }

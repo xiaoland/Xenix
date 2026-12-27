@@ -17,7 +17,7 @@ const receipt = z.object({
 const missing = z.object({ code: z.literal(400), error_info: z.literal('无此订单') })
 const reference = (id: string) => id.replaceAll('-', '')
 
-export function mbdProvider(config: Config, transport = fetch): PaymentProvider | undefined {
+export function mbdProvider(config: Config, acquire: () => Promise<boolean>, transport = fetch): PaymentProvider | undefined {
   const { MBD_TOKEN: token, MBD_CREATOR: creator, MBD_WORK: work, MBD_QUOTE_ID: quoteId } = config
   if (!token || !creator || !work || !quoteId) return
   return {
@@ -33,6 +33,7 @@ export function mbdProvider(config: Config, transport = fetch): PaymentProvider 
       if (!providerId) return 'missing'
       const ref = reference(orderId)
       try {
+        if (!await acquire()) return 'unknown'
         const response = await transport('https://x.mbd.pub/api/order-detail?out_order_id=' + ref, {
           headers: { 'x-token': token }, signal: AbortSignal.timeout(5000), redirect: 'error',
         })

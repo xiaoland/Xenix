@@ -173,6 +173,7 @@ type Reserve = {
   inputLimit: number
   outputLimit: number
   leaseMs: number
+  turnId?: string
   concurrency?: number
 }
 
@@ -218,8 +219,8 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
       if (!allocations.length) return { error: 'insufficient_credits' } as const
     }
     const [request] = await tx.insert(aiRequests).values({
-      accountId, requestId, operation, model: operation, rateId: rate?.id, budget, inputLimit, outputLimit, finalDraw: remaining > 0,
-      gatewayTariff: input.quote?.tariff,
+      accountId, requestId, operation, model: input.quote?.tariff.model ?? operation, rateId: rate?.id, budget, inputLimit, outputLimit, finalDraw: remaining > 0,
+      gatewayTariff: input.quote?.tariff, turnId: input.turnId,
       inputPerMillion: rate?.inputPerMillion ?? 0, outputPerMillion: rate?.outputPerMillion ?? 0, owner: randomUUID(),
       deadline: new Date(now.getTime() + input.leaseMs), acceptedAt: now,
     }).returning()

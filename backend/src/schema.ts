@@ -52,6 +52,13 @@ export const sessions = pgTable('sessions', {
   index('sessions_expiry_idx').on(t.expiresAt),
 ])
 
+// Counters outlive short-lived auth challenges. Only aggregate provider calls, never recipients.
+export const providerCalls = pgTable('provider_calls', {
+  provider: text().notNull(),
+  day: text().notNull(),
+  attempts: integer().notNull(),
+}, t => [primaryKey({ columns: [t.provider, t.day] }), check('provider_calls_positive', sql`${t.attempts} > 0`)])
+
 export const authChallenges = pgTable('auth_challenges', {
   id: uuid().defaultRandom().primaryKey(),
   purpose: challengePurpose().notNull(),
@@ -182,6 +189,7 @@ export const aiRequests = pgTable('ai_requests', {
   model: text().notNull(),
   operation: aiOperation().notNull(),
   rateId: uuid().references(() => modelRates.id),
+  turnId: uuid(),
   gatewayTariff: jsonb().$type<Tariff>(),
   gatewayCharge: credits(),
   cachedTokens: integer(),

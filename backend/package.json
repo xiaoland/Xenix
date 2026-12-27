@@ -15,6 +15,7 @@
     "check": "tsc --noEmit && drizzle-kit check",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/migrate.js",
+    "db:backfill": "node scripts/backfill.mjs",
     "test": "vite build --mode test && node --test tests/*.test.mjs"
   },
   "dependencies": {

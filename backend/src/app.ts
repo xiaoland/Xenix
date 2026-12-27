@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type Stripe from 'stripe'
+import { takeCall } from './budget'
 import { checkoutRequest } from '../contract'
 import { accountQueries } from './account-queries'
 import { verifiedEmail } from './accounts'
@@ -29,7 +30,7 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
   const wechat = config.WECHAT_PAY_PROVIDER === 'double' && process.env.NODE_ENV !== 'production'
     && config.NODE_ENV !== 'production' && loopback(config.HOST) ? wechatDouble(db, clock) : undefined
   const commerce = new Commerce(db, clock, {
-    wechat: wechat?.provider, stripe: billing?.provider, mbd: mbdProvider(config, options.mbdFetch),
+    wechat: wechat?.provider, stripe: billing?.provider, mbd: mbdProvider(config, () => takeCall(db, 'mbd', config.MBD_DAILY_LIMIT, clock()), options.mbdFetch),
   })
   const providers = createAuthProviders(config, clock)
   const auth = createAuthRoutes(db, config, providers, clock, options.connectionInfo)

@@ -25,6 +25,7 @@ def config():
         "AUTH_PUBLIC_ORIGIN": "https://xenix-stg.hadream.ltd",
         "EMAIL_PROVIDER": "staging-mailbox",
         "SMS_PROVIDER": "staging-pnvs",
+        "SMS_DAILY_LIMIT": "5",
         "STAGING_SMS_RECIPIENT_MAC": (priv / "sms-recipient.mac").read_text().strip(),
         "STAGING_MAILBOX_KEY": key,
         "STAGING_EMAIL_RECIPIENT": (priv / "email-recipient").read_text().strip(),

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { migrateForward } from '../dist/test-support.js'
 import { chat, emailInput, invite, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
 
 
-export async function legacyMigration({ call, db, sql, legacy, challenge, outbox, verify, wallet, clock, logins }) {
+export async function legacyMigration({ call, databaseUrl, sql, legacy, challenge, outbox, verify, wallet, clock, logins }) {
   await call('/healthz', { status: 503, code: 'service_unavailable', ...sample('health', 'unavailable') })
   await call('/v1/catalog', { status: 503, code: 'service_unavailable', sample: ['GET /v1/catalog', 'unavailable'] })
-  await migrate(db, { migrationsFolder: 'drizzle' })
-  await migrate(db, { migrationsFolder: 'drizzle' })
+  await migrateForward(databaseUrl, 'drizzle')
+  await migrateForward(databaseUrl, 'drizzle')
   await call('/healthz', sample('health', 'ok'))
   assert.equal((await sql('select status from accounts where id = $1', [legacy.accountId])).rows[0].status, 'legacy_pending')
   assert.equal((await sql('select count(*)::int as count from identities')).rows[0].count, 0)

@@ -31,7 +31,7 @@ const tariff = z.strictObject({
 export function createPrivateLedger(db: Database, config: Config, clock: Clock, secret: string) {
   const app = new Hono()
   const admission = z.strictObject({
-    accountId: z.uuid(), sessionId: z.uuid(), requestId, operation: z.enum(['chat', 'embedding']),
+    accountId: z.uuid(), sessionId: z.uuid(), requestId, turnId: z.uuid().optional(), operation: z.enum(['chat', 'embedding']),
     inputLimit: z.int32().positive(),
     outputLimit: z.int32().nonnegative(),
     quote: z.strictObject({ budget: credits, tariff }),

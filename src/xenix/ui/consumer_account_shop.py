@@ -118,7 +118,10 @@ def render_payment_code(layout: QVBoxLayout, order: models.OrderResponse) -> int
     deadline = local_expiry.strftime("%H:%M" if local_expiry.date() == datetime.now().date() else "%Y-%m-%d %H:%M")
     if storefront:
         text = QCoreApplication.translate("ConsumerAccountDialog", "Open Mianbaoduo for WeChat Pay or Alipay")
-        button = _button(text, lambda: QDesktopServices.openUrl(QUrl(url)))
+        def open_checkout() -> None:
+            QDesktopServices.openUrl(QUrl(url))
+
+        button = _button(text, open_checkout)
         layout.addWidget(identify(button, "account.open-checkout"), 0, Qt.AlignmentFlag.AlignHCenter)
     hint = _label(QCoreApplication.translate("ConsumerAccountDialog", "Scan with WeChat before {time}").format(time=deadline), "caption")
     hint.setAlignment(Qt.AlignmentFlag.AlignCenter)

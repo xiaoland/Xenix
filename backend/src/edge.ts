@@ -99,10 +99,12 @@ function edge(runtime: RuntimeConfig, operation: Operation, account: Account, re
     async alreadyAccepted(_, id) {
       return (await internal('status', { accountId: account.id, requestId: id })).status === 200
     },
-    async admit(_, limits) {
+    async admit(c, limits) {
+      const turn = z.uuid().optional().safeParse(c.req.header('X-Xenix-Turn-ID'))
+      if (!turn.success) return { error: 'invalid_request' as const }
       const budget = charge(rate, { inputTokens: limits.inputLimit, outputTokens: limits.outputLimit })
       const res = await internal('reserve', {
-        ...limits, accountId: account.id, sessionId: account.sessionId, quote: { budget, tariff: rate },
+        ...limits, turnId: turn.data, accountId: account.id, sessionId: account.sessionId, quote: { budget, tariff: rate },
       })
       if (res.status !== 200) throw new Error('admission unavailable')
       const result = admitted.parse(res.value)

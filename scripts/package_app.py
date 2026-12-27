@@ -96,7 +96,7 @@ def _resolve_app_version(project_root: Path) -> str:
 
 
 def _write_generated_build_info(
-    project_root: Path, app_version: str, build_commit: str, *, consumer_api_url: str = "",
+    project_root: Path, app_version: str, build_commit: str, *, consumer_api_url: str = "", consumer_gateway_url: str = "",
 ) -> Path:
     build_info_path = project_root / "src" / "xenix" / "_generated_build_info.py"
     build_info_path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,6 +109,7 @@ def _write_generated_build_info(
                 f'APP_VERSION = "{app_version}"',
                 f'BUILD_COMMIT = "{build_commit}"',
                 f"CONSUMER_API_URL = {consumer_api_url!r}",
+                f"CONSUMER_GATEWAY_URL = {consumer_gateway_url!r}",
                 "",
             )
         ),
@@ -309,17 +310,27 @@ def main() -> int:
     release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
     app = release["application"] | release["editions"][args.edition]
     release_environment = dict(os.environ)
-    consumer_url = ""
+    consumer_url = gateway_url = ""
     if args.edition == "consumer":
-        from xenix.consumer import CONSUMER_API_ENV, LOCAL_CONSUMER_API, normalize_consumer_url
+        from xenix.consumer import CONSUMER_API_ENV, CONSUMER_GATEWAY_ENV, LOCAL_CONSUMER_API, normalize_consumer_url
 
         consumer_url = normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
+        gateway_url = normalize_consumer_url(os.environ.get(CONSUMER_GATEWAY_ENV) or consumer_url)
+        # Never embed a workstation's OTLP credentials, legacy endpoint or unrestricted logs.
+        for name in tuple(release_environment):
+            if name.startswith(("OTEL_", "XENIX_OTEL_")):
+                del release_environment[name]
+        if os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
+            from scripts.release_urls import validate_consumer_api
+            validate_consumer_api(consumer_url, os.environ)
+            validate_consumer_api(gateway_url, os.environ)
+            if consumer_url != LOCAL_CONSUMER_API and consumer_url == gateway_url:
+                raise ValueError("Set a separate XENIX_CONSUMER_GATEWAY_URL for the consumer distribution")
         release_environment["RELEASES_OSS_PUBLIC_URL"] = os.environ.get("XENIX_CONSUMER_UPDATE_FEED", "")
         if sys.platform == "win32" and os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
-            from scripts.release_urls import public_url, validate_consumer_api
+            from scripts.release_urls import public_url
             from scripts.windows_release import windows_release
 
-            validate_consumer_api(consumer_url, os.environ)
             origin = public_url(os.environ.get("RELEASES_OSS_PUBLIC_URL", ""))
             target = windows_release(args.edition)
             release_environment["RELEASES_OSS_PUBLIC_URL"] = f"{origin}/{target.subdirectory}".rstrip("/")
@@ -348,7 +359,9 @@ def main() -> int:
                 stage,
                 required=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
             )
-        _write_generated_build_info(stage, app_version, build_commit, consumer_api_url=consumer_url)
+        _write_generated_build_info(
+            stage, app_version, build_commit, consumer_api_url=consumer_url, consumer_gateway_url=gateway_url,
+        )
         if not macos:
             _write_windows_version_info(stage, app_version, title=app["title"], executable=app["main_exe"])
         _write_generated_release_config(stage, release_config)
