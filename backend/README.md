@@ -88,6 +88,32 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 2. `freeze-refund` 在操作平台退款前冻结未使用的完整购买批次，保留返回的 refundId。此命令本身不向平台发起退款。
 3. 在平台核实实际退款终态后，调用 `confirm-refund`，另外提供 refundId、平台 providerRefundId 及 result（succeeded 或 failed）。未确认时保持冻结。核对操作审计、退款和账本。
 
+### 金数据小金商户（人工核款，默认关闭）
+
+- 只接一个固定总价、单件、无优惠的积分包和一个独立的收款表单。确认商户和商品准入后，在商家端核实付款时能从[交易订单](https://help.jinshuju.net/next/articles/Transaction/)跳到这一笔表单数据并看见[扩展属性](https://help.jinshuju.net/next/articles/track-date-source)。无法确认关联时停止核款。不要把付款截图、用户报出的单号、表单提交成功或二维码当作付款凭据。
+- 后端配置 `JINSHUJU_FORM`（官方链接 `https://jinshuju.net/f/<form>` 的表单标识）、`JINSHUJU_MERCHANT`（稳定的商户标识）、`JINSHUJU_QUOTE_ID`（该积分包的报价 UUID）及独立运营身份。设置 `JINSHUJU_ACCEPT_NEW=true` 且报价在售才接收新订单。不得同时开通另一收银入口。停单时改回 `false` 并保留绑定，用于处理在途交易和退款。旧链接仍可能在金数据收款，需要在平台另行关闭表单。
+- 下单时生成随机订单号。提交给金数据的链接只传去掉连字符的订单号 `x_field_1`。该值可编辑，只用于匹配。核对商户、表单、关联码、订单、买家实付人民币和交易状态。实付用分，不能扣除渠道手续费。以同一种金数据单号为唯一交易号，不要交替录入微信交易号或其他订单号。只接收已支付且无退款的整单。
+- 受信运营端运行 `node dist/review.js`，仅从标准输入读取一笔 JSON。用以下合成数据说明字段。时间须带时区，重试保持原请求与原幂等键。操作员对渠道事实负责，命令无法联网证明所填交易存在。订单可从已关闭状态补发，商户内同一交易号不能发给两笔订单。
+
+```json
+{
+  "action": "confirm-jinshuju-payment",
+  "key": "<本次操作的新 UUID，重试时沿用>",
+  "reason": "已核对交易中心及关联表单，实付一致，无退款",
+  "orderId": "27c7377d-1e76-44e3-807c-96b127102db1",
+  "x_field_1": "27c7377d1e7644e3807c96b127102db1",
+  "merchant": "example-shop",
+  "form": "QaPack",
+  "transactionId": "JSJ-EXAMPLE-001",
+  "amount": 1000,
+  "currency": "CNY",
+  "status": "paid",
+  "paidAt": "2026-12-28T12:00:00+08:00"
+}
+```
+
+退款复用上面的 `freeze-refund` 和 `confirm-refund`。只传两种操作的公共字段和各自要求的退款字段，分别使用新幂等键。先确认原单整批未使用、未预占，冻结成功后在金数据原路全额退款，确认渠道终态后再冲正或解冻。未知、部分退款、重复实付或异常订单须保留外部证据人工处理。命令不会划转资金。
+
 ## 发布前数据变更
 
 只追加新迁移。CI 对比 PR 基准中的 SQL、快照和 journal，`pnpm db:migrate` 先在独立连接获取会话锁，再逐条核对目标库的顺序、时间和 SHA-256。碰到冲突先停止，查明环境和发布制品版本。不要重写历史或修改目标库记录以跳过校验。

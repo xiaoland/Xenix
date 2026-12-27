@@ -34,6 +34,10 @@ const serviceSchema = z.object({
   MBD_CREATOR: z.string().regex(/^[a-zA-Z0-9_=-]{2,128}$/).optional(),
   MBD_WORK: z.string().regex(/^[a-zA-Z0-9_=-]{2,128}$/).optional(),
   MBD_QUOTE_ID: z.uuid().optional(),
+  JINSHUJU_FORM: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
+  JINSHUJU_MERCHANT: z.string().trim().min(1).max(128).optional(),
+  JINSHUJU_QUOTE_ID: z.uuid().optional(),
+  JINSHUJU_ACCEPT_NEW: z.enum(['true', 'false']).default('false'),
   ADMIN_TOKEN: z.string().regex(/^\S{32,}$/).optional(),
   ADMIN_ACTOR: z.string().trim().min(1).max(100).optional(),
   MODEL_API_URL: httpUrl.optional(),
@@ -120,6 +124,11 @@ const configSchema = envSchema.superRefine((config, ctx) => {
   const mbd = [config.MBD_TOKEN, config.MBD_CREATOR, config.MBD_WORK, config.MBD_QUOTE_ID]
   if (mbd.some(Boolean) && (!mbd.every(Boolean) || config.WECHAT_PAY_PROVIDER !== 'disabled'))
     issue('MBD_QUOTE_ID', 'Configure a single MBD work and its quote together, with payment doubles disabled')
+  const store = [config.JINSHUJU_FORM, config.JINSHUJU_MERCHANT, config.JINSHUJU_QUOTE_ID]
+  if ((store.some(Boolean) || config.JINSHUJU_ACCEPT_NEW === 'true') && (!store.every(Boolean) || !config.ADMIN_ACTOR))
+    issue('JINSHUJU_FORM', 'Configure the Jinshuju form, merchant, quote and offline operator together')
+  if (config.JINSHUJU_ACCEPT_NEW === 'true' && (config.WECHAT_PAY_PROVIDER !== 'disabled' || mbd.some(Boolean)))
+    issue('JINSHUJU_ACCEPT_NEW', 'Only one storefront can accept new orders')
   validateModels(config, issue)
   validateBilling(config, issue)
   if (config.TRUST_LOCAL_PROXY && !loopback(config.HOST)) {

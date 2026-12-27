@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import { lockAccount, lockActiveSession, type Account } from './accounts'
 import type { Database, Transaction } from './db'
 import { BusinessError } from './http'
-import type { Channel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote, PaymentFact, RefundFact } from './payments'
+import { formLink, type JinshujuStore } from './jinshuju'
+import type { Channel, CheckoutChannel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote, PaymentFact, RefundFact } from './payments'
 import { creditLots, discrepancies, orders, paymentEvents, planPeriods, products, quotes, refunds } from './schema'
 import type { Clock } from './clock'
 import { grantCredits, moveCredits } from './wallet'
@@ -15,11 +17,13 @@ const byId = (id: string) => eq(orders.id, id)
 const orderLot = (id: string) => and(eq(creditLots.sourceType, 'order'), eq(creditLots.sourceRef, id))
 const day = 86400_000
 
-export function orderView(order: Order, now: Date): OrderView {
+export function orderView(order: Order, now: Date, store?: JinshujuStore): OrderView {
   const { id, status, quote, createdAt, expiresAt, action } = order
+  const enabled = order.channel !== 'jinshuju' || (store?.accepting && order.providerId === store.form &&
+    order.merchant === store.merchant && order.quoteId === store.quoteId)
   return {
     id, status, quote, createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
-    payment: status === 'pending_payment' && expiresAt > now && action?.type === 'qr' ? action : null,
+    payment: enabled && status === 'pending_payment' && expiresAt > now && action?.type === 'qr' ? action : null,
   }
 }
 
@@ -80,12 +84,13 @@ async function fulfill(tx: Transaction, order: Order, now: Date) {
   await tx.update(orders).set({ status: 'fulfilled', fulfilledAt: now }).where(byId(id))
 }
 
-export async function freezeRefund(tx: Transaction, id: string, clock: Clock, review?: 'reviewed-mbd') {
+export async function freezeRefund(tx: Transaction, id: string, clock: Clock, review?: 'reviewed-store') {
   const order = await lockedOrder(tx, id)
   const now = clock()
   if (order.status !== 'fulfilled') throw new BusinessError('state_conflict')
-  // Ordinary MBD purchases have no programmatic refund. Never freeze credits on a nonexistent channel.
-  if (order.channel === 'mbd' && review !== 'reviewed-mbd') throw new BusinessError('refund_ineligible')
+  // These storefronts have no programmatic refund. Only the audited offline review can freeze a lot.
+  if ((order.channel === 'mbd' || order.channel === 'jinshuju') && review !== 'reviewed-store')
+    throw new BusinessError('refund_ineligible')
   const [lot] = await tx.select().from(creditLots).where(orderLot(id))
   if (!lot || lot.accountId !== order.accountId || lot.available !== order.quote.credits
       || lot.granted !== lot.available || (lot.expiresAt && lot.expiresAt <= now)) throw new BusinessError('refund_ineligible')
@@ -154,7 +159,7 @@ async function applyPayment(tx: Transaction, { order, now, issue }: OrderUpdate,
     if (order.transactionId === fact.transactionId) return true
     if (!open || !await claimExternalId(tx, order, fact.transactionId)) return issue('payment_conflict')
     await tx.update(orders).set({
-      status: 'paid', transactionId: fact.transactionId, paidAt: now, action: null, nextCheck: now,
+      status: 'paid', transactionId: fact.transactionId, paidAt: fact.paidAt ?? now, action: null, nextCheck: now,
     }).where(byId(order.id))
   } else if (fact.status === 'closed') {
     if (order.transactionId) return issue('close_after_payment')
@@ -197,18 +202,24 @@ async function settleRefund(tx: Transaction, { order, now, issue }: OrderUpdate,
 }
 
 export class Commerce {
-  constructor(readonly db: Database, readonly clock: Clock, readonly providers: Partial<Record<Channel, PaymentProvider>>) {}
+  constructor(readonly db: Database, readonly clock: Clock, readonly providers: Partial<Record<Channel, PaymentProvider>>,
+    readonly jinshuju?: JinshujuStore) {}
+
+  private checkout(channel: CheckoutChannel) {
+    if (channel === 'jinshuju') return this.jinshuju?.accepting ? this.jinshuju : undefined
+    return this.providers[channel]
+  }
 
   async catalog() {
-    const channel = this.providers.mbd ? 'mbd' : 'wechat'
-    const provider = this.providers[channel]
+    const channel = this.jinshuju?.accepting ? 'jinshuju' : this.providers.mbd ? 'mbd' : 'wechat'
+    const provider = this.checkout(channel)
     const active = provider ? await activeQuotes(this.db, this.clock()) : []
     return { items: active.filter(({ value }) => !provider?.quoteId ||
       (provider.quoteId === value.quoteId && value.kind === 'pack')).map(({ value }): Quote => ({ ...value, channels: [channel] })) }
   }
 
-  async create(account: Account, key: string, quoteId: string, channel: 'wechat' | 'mbd') {
-    const provider = this.providers[channel]
+  async create(account: Account, key: string, quoteId: string, channel: CheckoutChannel) {
+    const provider = this.checkout(channel)
     const order = await this.db.transaction(async (tx) => {
       if (!await lockActiveSession(tx, account, this.clock)) {
         throw new BusinessError('session_invalid')
@@ -224,11 +235,16 @@ export class Commerce {
       await tx.select().from(products).where(eq(products.id, quote.productId)).for('share')
       const now = this.clock()
       const [active] = await activeQuotes(tx, now, quote.productId)
-      if (active?.value.quoteId !== quoteId || (channel === 'mbd' && active.value.kind !== 'pack')) throw new BusinessError('quote_changed')
+      if (active?.value.quoteId !== quoteId || (provider.quoteId && active.value.kind !== 'pack')) throw new BusinessError('quote_changed')
+      const expiresAt = new Date(now.getTime() + 30 * 60_000)
+      // The hosted form has no remote order creation step. Persist its link and binding atomically.
+      const id = randomUUID()
+      const form = 'form' in provider ? provider.form : undefined
       const [row] = await tx.insert(orders).values({
-        accountId: account.id, checkoutKey: key, quoteId, quote: { ...active.value, channels: [channel] }, family: active.family,
+        id, accountId: account.id, checkoutKey: key, quoteId, quote: { ...active.value, channels: [channel] }, family: active.family,
         status: 'pending_payment', channel, merchant: provider.merchant,
-        createdAt: now, expiresAt: new Date(now.getTime() + 30 * 60_000), nextCheck: now,
+        createdAt: now, expiresAt, nextCheck: form ? expiresAt : now,
+        ...(form && { providerId: form, action: formLink(form, id) }),
       }).returning()
       return row!
     })
@@ -239,7 +255,7 @@ export class Commerce {
   async get(accountId: string, id: string) {
     const [order] = await this.db.select().from(orders).where(and(byId(id), eq(orders.accountId, accountId)))
     if (!order) throw new BusinessError('not_found')
-    return orderView(order, this.clock())
+    return orderView(order, this.clock(), this.jinshuju)
   }
 
   async close(account: Account, id: string) {
@@ -274,6 +290,10 @@ export class Commerce {
       const now = this.clock()
       const status = row.status === 'pending_payment' && row.expiresAt <= now ? 'closing' : row.status
       if (!['pending_payment', 'closing', 'paid', 'refund_pending'].includes(status)) return
+      if (row.channel === 'jinshuju' && status !== 'paid') {
+        if (status === 'closing') await tx.update(orders).set({ status: 'closed', action: null }).where(byId(id))
+        return
+      }
       const delay = this.providers[row.channel]?.checkIntervalMs ?? 2000
       await tx.update(orders).set({ status, nextCheck: new Date(now.getTime() + delay),
         action: status === 'closing' ? null : row.action }).where(byId(id))
@@ -327,7 +347,7 @@ export class Commerce {
     const now = this.clock()
     const due = await this.db.select({ id: orders.id }).from(orders).where(and(
       inArray(orders.status, ['pending_payment', 'closing', 'paid', 'refund_pending']),
-      or(ne(orders.channel, 'mbd'), ne(orders.status, 'refund_pending')),
+      or(ne(orders.status, 'refund_pending'), and(ne(orders.channel, 'mbd'), ne(orders.channel, 'jinshuju'))),
       or(lte(orders.nextCheck, now), and(eq(orders.status, 'pending_payment'), lte(orders.expiresAt, now))),
     )).orderBy(orders.nextCheck, orders.id).limit(100)
     for (const { id } of due) await this.advance(id)

@@ -438,7 +438,7 @@ class ConsumerAccountDialog(QDialog):
         key = self.session.checkout_keys.setdefault(quote.quoteId, str(uuid4()))
 
         def created(order: models.OrderResponse) -> None:
-            if order.quote.quoteId != quote.quoteId:
+            if order.quote.quoteId != quote.quoteId or order.quote.channels != quote.channels:
                 self._message(account_error("invalid_response"), retry=True)
                 return
             self._order_received(order)
@@ -452,7 +452,7 @@ class ConsumerAccountDialog(QDialog):
 
     def _order_received(self, order: models.OrderResponse) -> None:
         previous = self.order
-        if previous and previous.id != order.id:
+        if previous and (previous.id != order.id or previous.quote != order.quote):
             self._message(account_error("invalid_response"), retry=True)
             return
         self._poll.stop()
@@ -483,7 +483,8 @@ class ConsumerAccountDialog(QDialog):
         self._cancel(keep_expiry=True)
         if confirm_action(
             self, self.tr("Cancel this order?"),
-            self.tr("The final status will reflect any payment already received."),
+            self.tr("Closing this order cannot cancel a Jinshuju payment. If you paid, please wait for review.")
+            if order.quote.channels == ("jinshuju",) else self.tr("The final status will reflect any payment already received."),
             destructive=True, cancel_button=True,
         ):
             if self.order is order:
@@ -494,7 +495,11 @@ class ConsumerAccountDialog(QDialog):
     def _render_order(self, layout: QVBoxLayout, order: models.OrderResponse, complete: bool) -> None:
         quote = order.quote
         pending = order.status == "pending_payment"
-        checkout = self.tr("WeChat Pay or Alipay via Mianbaoduo") if quote.channels == ("mbd",) else self.tr("WeChat Pay")
+        checkout = {
+            "jinshuju": self.tr("Jinshuju checkout"),
+            "mbd": self.tr("WeChat Pay or Alipay via Mianbaoduo"),
+            "wechat": self.tr("WeChat Pay"),
+        }[quote.channels[0]]
         self.heading.setText(checkout if pending else self.tr("Order details"))
         quantity = self.tr("{credits} credits").format(credits=_credits(quote.credits))
         layout.addStretch()
@@ -518,7 +523,8 @@ class ConsumerAccountDialog(QDialog):
             cancel = _button(self.tr("Cancel order"), self._close_order, "destructive")
             actions.addWidget(identify(cancel, "account.cancel-order"))
             actions.addStretch()
-            later = _button(self.tr("Pay later"), partial(self._open, ORDERS), "quiet")
+            later_label = self.tr("View orders") if quote.channels == ("jinshuju",) else self.tr("Pay later")
+            later = _button(later_label, partial(self._open, ORDERS), "quiet")
             actions.addWidget(identify(later, "account.orders"))
             layout.addLayout(actions)
             return

@@ -11,6 +11,7 @@ import { createAuthRoutes } from './auth'
 import { BillingUnavailable, createBilling } from './billing'
 import { InvalidWebhook } from './payments'
 import { Commerce } from './commerce'
+import { jinshujuStore } from './jinshuju'
 import { mbdProvider } from './mbd'
 import { commerceRoutes } from './commerce-http'
 import { wechatDouble } from './wechat'
@@ -31,7 +32,7 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
     && config.NODE_ENV !== 'production' && loopback(config.HOST) ? wechatDouble(db, clock) : undefined
   const commerce = new Commerce(db, clock, {
     wechat: wechat?.provider, stripe: billing?.provider, mbd: mbdProvider(config, () => takeCall(db, 'mbd', config.MBD_DAILY_LIMIT, clock()), options.mbdFetch),
-  })
+  }, jinshujuStore(config))
   const providers = createAuthProviders(config, clock)
   const auth = createAuthRoutes(db, config, providers, clock, options.connectionInfo)
   app.use('*', async (c, next) => {

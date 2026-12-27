@@ -15,7 +15,7 @@
 - 从 `GET /v1/me` 的 `chatModels` 选择模型。列表为空时使用 `chat`，该别名始终代表网关默认路由。推理强度仅在网关设置。响应保留 `chat` 兼容标识。
 - 每次模型调用生成随机 `X-Request-ID`。收到 409 后按 `error.statusUrl` 查询。流内错误使用 `event: error`，正常成功以 `data: [DONE]` 结束。
 - 钱包流水的 `amount` 表示对应动作的积分量。余额以 `GET /v1/wallet` 为准。命令同一批次中的预占、结算、释放和到期分录描述各自的动作。迁移批次标为 `opening`，原流水标为 `legacy`。
-- `GET /v1/catalog` 返回当前可买报价。客户端用随机 UUID 作 `Idempotency-Key`，向 `POST /v1/orders` 提交报价 ID 和该报价的 `channels[0]`，微信联调为 `wechat`，面包多普通作品为 `mbd`。传输结果未知时重用原键和原参数，收到 `quote_changed` 时重新展示报价并在确认后换键。金额为分，积分与钱包同单位，套餐按天手动续购。
+- `GET /v1/catalog` 返回当前可买报价。客户端用随机 UUID 作 `Idempotency-Key`，向 `POST /v1/orders` 提交报价 ID 和该报价的 `channels[0]`，微信联调为 `wechat`，面包多普通作品为 `mbd`，金数据人工核款为 `jinshuju`。金数据付款入口只接受 `https://jinshuju.net/f/<form>?x_field_1=<订单号去掉连字符>`，已付款用户须等待人工核对，禁止客户端自行确认到账。传输结果未知时重用原键和原参数，收到 `quote_changed` 时重新展示报价并在确认后换键。金额为分，积分与钱包同单位，套餐按天手动续购。
 - 下单、订单详情及关单响应均为订单对象。只有未过期的待付订单可能带有 `payment.codeUrl`。客户端本地渲染二维码，轮询只读详情。创建结果未知时仍有订单 ID，`payment` 为空。列表和详情按会话账号隔离。已付款尚未履约时等待 `fulfilled`，不要据此自行更新余额。
 - `GET /v1/me` 的 `planPeriods` 列出未结束且未冻结或撤回的服务期，含将来生效的续购。积分可用性以钱包投影为准。退款期间隐藏被冻结的服务期。阶段内始终返回 `entitlements.byok=false`。
 

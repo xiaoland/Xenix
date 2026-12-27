@@ -158,4 +158,8 @@ bash infra/staging/ops/release.sh deploy
 "$py" infra/staging/ops/certificate.py
 ```
 
+### 金数据小金商户
+
+管理机的 `$R/private/jinshuju.json` 缺省不存在，收款关闭。获准后可在受限目录放置单个配置对象，格式为 `{"merchant":"example-shop","form":"QaPack","quoteId":"<当前报价 UUID>","acceptNew":false}`。标识只允许字母、数字、下划线和连字符。随 staging 后端配置发布，不下发给 FC。首次验收前保持关闭，核对表单固定金额和报价后才允许手动开启商品及新单。暂停收款时保留商户和表单，开关设回 false，平台同时停止表单收款。按[核款说明](../../backend/README.md#金数据小金商户人工核款默认关闭)在受信进程加载服务配置，以 xenix 身份运行 `/opt/xenix/node/bin/node /opt/xenix/current/dist/review.mjs`，订单证据仅经标准输入传递。不得把真实客户支付信息写入 Git 或云助手命令历史。
+
 上线前仍需完成真实手机注册、商业准入、实付退款、实时语音、签名更新包、故障接管、按时点恢复、遥测集中检索和自动部署保护。不要将测试邮箱或 staging 凭据带入生产。

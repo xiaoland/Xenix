@@ -50,7 +50,7 @@ type VerifyRequest = VerifyRequest1 | VerifyRequestClaimToken
 
 class OrderRequest(TypedDict, closed=True):
     quoteId: str
-    channel: Literal['wechat', 'mbd']
+    channel: Literal['wechat', 'mbd', 'jinshuju']
 
 
 type Input = str

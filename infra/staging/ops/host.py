@@ -1,6 +1,8 @@
 import base64
 import hashlib
 import io
+import json
+import re
 import tarfile
 from pathlib import Path
 
@@ -8,6 +10,28 @@ from cryptography.hazmat.primitives import serialization
 from delivery import command, deliver, priv
 
 cert = priv / "tls/certificates/xenix-stg-ai.hadream.ltd.crt"
+
+
+def jinshuju_settings(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    values = json.loads(path.read_text())
+    if not isinstance(values, dict) or set(values) != {"form", "merchant", "quoteId", "acceptNew"}:
+        raise ValueError("Expected one Jinshuju form, merchant ID, quote ID and explicit acceptance switch")
+    # Only these values may enter the systemd environment file.
+    if not all(isinstance(values[k], str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", values[k]) for k in ("form", "merchant")):
+        raise ValueError("Invalid Jinshuju form or merchant identifier")
+    quote = values["quoteId"]
+    if not isinstance(quote, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", quote):
+        raise ValueError("Invalid Jinshuju quote ID")
+    if not isinstance(values["acceptNew"], bool):
+        raise ValueError("Jinshuju acceptNew must be a boolean")
+    return {
+        "JINSHUJU_FORM": values["form"],
+        "JINSHUJU_MERCHANT": values["merchant"],
+        "JINSHUJU_QUOTE_ID": quote,
+        "JINSHUJU_ACCEPT_NEW": "true" if values["acceptNew"] else "false",
+    }
 
 
 def config():
@@ -44,6 +68,7 @@ def config():
         "WALLET_RECOVERY_INTERVAL_MS": "30000",
     }
     attrs.update(shared())
+    attrs.update(jinshuju_settings(priv / "jinshuju.json"))
     return "".join(k + "=" + v + "\n" for k, v in attrs.items()).encode()
 
 

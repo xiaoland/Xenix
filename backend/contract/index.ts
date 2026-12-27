@@ -249,10 +249,11 @@ const productName = z.string().trim().min(1).max(100)
 const reason = z.string().trim().min(1).max(500)
 const validDays = z.number().int().min(1).max(3650)
 const currency = z.literal('CNY')
+const checkoutChannel = z.enum(['wechat', 'mbd', 'jinshuju'])
 export const quoteResponse = z.object({
   quoteId: id, productId, name: productName, kind: z.enum(['pack', 'plan']),
   amount: positiveUnits, currency, credits: creditQuantity.positive(), validDays: validDays.nullable(),
-  channels: z.tuple([z.enum(['wechat', 'mbd'])]),
+  channels: z.tuple([checkoutChannel]),
 })
 export const catalogResponse = z.object({ items: z.array(quoteResponse) })
 export const orderStatus = z.enum([
@@ -264,7 +265,7 @@ export const orderResponse = z.object({
 })
 export const ordersResponse = page(orderResponse)
 export const idempotencyKey = id
-export const orderRequest = z.strictObject({ quoteId: id, channel: z.enum(['wechat', 'mbd']) })
+export const orderRequest = z.strictObject({ quoteId: id, channel: checkoutChannel })
 export const productRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('pack'), name: productName, active: z.boolean(), reason }),
   z.strictObject({ kind: z.literal('plan'), name: productName, active: z.boolean(), family: productId, reason }),
@@ -293,7 +294,7 @@ export const versionResponse = z.object({ id, auditId: id })
 export const productResponse = z.object({ id: productId, auditId: id })
 export const reconciliationRequest = z.strictObject({ channel: z.enum(['wechat', 'mbd', 'stripe']), date: z.iso.date(), reason })
 export const reconciliationItem = z.object({
-  id, channel: z.enum(['wechat', 'mbd', 'stripe']), kind: z.string(), reference: z.string(),
+  id, channel: z.enum(['wechat', 'mbd', 'jinshuju', 'stripe']), kind: z.string(), reference: z.string(),
   status: z.enum(['open', 'resolved']), createdAt: instant,
 })
 export const reconciliationScan = z.object({ checked: units, auditId: id })

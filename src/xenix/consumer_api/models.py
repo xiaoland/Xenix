@@ -494,7 +494,7 @@ class QuoteResponse(BaseModel):
     currency: Literal['CNY']
     credits: Annotated[float, Field(gt=0.0)]
     validDays: ValidDays | None
-    channels: tuple[Literal['wechat', 'mbd']]
+    channels: tuple[Literal['wechat', 'mbd', 'jinshuju']]
 
 
 class IdentityResponse(BaseModel):

@@ -3,7 +3,8 @@ import type { orderResponse, quoteResponse } from '../contract'
 
 export type Quote = z.infer<typeof quoteResponse>
 export type OrderView = z.infer<typeof orderResponse>
-export type Channel = 'wechat' | 'mbd' | 'stripe'
+export type CheckoutChannel = Quote['channels'][number]
+export type Channel = CheckoutChannel | 'stripe'
 export type Action = NonNullable<OrderView['payment']> | { type: 'redirect'; url: string }
 export type PaymentInput = {
   orderId: string; amount: number; currency: string; name: string; expiresAt: Date
@@ -17,7 +18,7 @@ export type PaymentFact = {
 } & (
   | { status: 'pending'; providerId: string; action: Action | null }
   | { status: 'closed' }
-  | { status: 'paid'; transactionId: string }
+  | { status: 'paid'; transactionId: string; paidAt?: Date }
 )
 export type RefundFact = RefundInput & {
   kind: 'refund'; providerRefundId: string; status: 'pending' | 'succeeded' | 'failed' | 'abnormal'

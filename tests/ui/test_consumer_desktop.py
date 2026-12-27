@@ -147,27 +147,39 @@ def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(q
     assert any(label.isVisible() and order_id in label.text() for label in labels)
 
 
-@pytest.mark.parametrize("correct_link", [True, False])
-def test_storefront_with_wechat_and_alipay_only_opens_the_matching_order(qtbot, desktop, monkeypatch, correct_link):
+@pytest.mark.parametrize(("channel", "prefix"), [
+    ("mbd", "https://mbd.pub/o/bread/demo%3D?out_order_id="),
+    ("jinshuju", "https://jinshuju.net/f/QaPack?x_field_1="),
+])
+@pytest.mark.parametrize("fault", ["", "wrong-order", "wrong-host", "extra-query"])
+def test_storefront_only_opens_the_matching_order(qtbot, desktop, monkeypatch, channel, prefix, fault):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
-    quote = sample("GET /v1/catalog", "available")["items"][0] | {"channels": ["mbd"]}
+    quote = sample("GET /v1/catalog", "available")["items"][0] | {"channels": [channel]}
     backend.respond("GET", "/v1/catalog", {"items": [quote]})
     find_control(dialog, "account.store", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.loaded == STORE)
     order = sample("POST /v1/orders", "pending") | {"quote": quote, "expiresAt": instant(600)}
-    ref = order["id"].replace("-", "") if correct_link else uuid4().hex
-    url = f"https://mbd.pub/o/bread/demo%3D?out_order_id={ref}"
+    ref = uuid4().hex if fault == "wrong-order" else order["id"].replace("-", "")
+    url = prefix + ref
+    if fault == "wrong-host":
+        url = url.replace("/f/", ".invalid/f/").replace("/o/", ".invalid/o/")
+    if fault == "extra-query":
+        url += "&next=unknown"
     order["payment"] = {"type": "qr", "codeUrl": url}
     backend.respond("POST", "/v1/orders", order)
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     find_controls(dialog, "account.buy", QPushButton)[0].click()
     qtbot.waitUntil(lambda: dialog.order is not None)
-    assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "mbd"}
+    assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": channel}
     assert not dialog.payment_mark.isVisible()
     assert not opened
-    if correct_link:
+    if not fault:
+        if channel == "jinshuju":
+            assert dialog.heading.text() == dialog.tr("Jinshuju checkout")
+            warning = dialog.tr("Pay before {time}. Credits are added after manual review. Please pay only once.")
+            assert any(label.text().endswith(warning.split("{time}")[-1]) for label in dialog.findChildren(QLabel))
         find_control(dialog, "account.open-checkout", QPushButton).click()
         assert opened == [url]
     else:

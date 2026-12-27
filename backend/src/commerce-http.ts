@@ -27,7 +27,7 @@ export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config
     const rows = await db.select().from(orders).where(and(eq(orders.accountId, c.get('account').id), before))
       .orderBy(desc(orders.createdAt), desc(orders.id)).limit(limit + 1)
     const now = clock()
-    return pageResult(rows, limit, (row) => orderView(row, now))
+    return pageResult(rows, limit, (row) => orderView(row, now, service.jinshuju))
   })
   if (wechat) bind(app, 'POST /__dev/payments/wechat', async ({ body }) => await wechat.control(body) ?? null)
 
