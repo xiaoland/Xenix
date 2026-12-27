@@ -39,7 +39,9 @@ async function disposableDatabase(t) {
       await pgClient?.end()
     } finally {
       try {
-        if (created) await parent.query('DROP DATABASE "' + dbName + '" WITH (FORCE)')
+        // pg-pool can finish end() before its last socket closes. Let PostgreSQL
+        // wait for disconnects and report leaked clients instead of killing them.
+        if (created) await parent.query('DROP DATABASE "' + dbName + '"')
       } finally {
         await parent.end()
       }
