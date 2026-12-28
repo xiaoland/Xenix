@@ -1,5 +1,4 @@
 """Immutable FC runtime layers and code-only gateway packages shared by CD and recovery."""
-import base64
 import hashlib
 import io
 import json
@@ -79,11 +78,11 @@ def runtime_layers(client, account, source):
     return result
 
 
-def gateway_input(code, layers):
+def gateway_input(code, layers, source):
     package = archive("edge.mjs", code, 0o644)
     print(f"FC application ZIP: {len(package)} bytes", flush=True)
     return fc.UpdateFunctionInput(
-        code=fc.InputCodeLocation(zip_file=base64.b64encode(package).decode("ascii")),
+        code=source("edge", package),
         layers=layers,
         custom_runtime_config=fc.CustomRuntimeConfig(command=["/opt/bin/node"], args=["/code/edge.mjs"], port=9000),
     )

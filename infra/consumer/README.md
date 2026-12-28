@@ -139,7 +139,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 ### FC 运行时与版本
 
-[版本清单](gateway-runtime.json) 固定 Node、AgentGateway 的下载来源、二进制 SHA-256、运行时及公网别名。每个函数使用自己的两个私有层。常规 CD 从本次检出构建 `edge.mjs`，只上传这个文件的压缩包，不下载上个函数代码包。云端配置仍走独立的运行时配置接口。
+[版本清单](gateway-runtime.json) 固定 Node、AgentGateway 的下载来源、二进制 SHA-256、运行时及公网别名。每个函数使用自己的两个私有层。常规 CD 从本次检出构建 `edge.mjs`，把仅含该文件的压缩包暂存至私有 OSS。FC 更新请求只携带对象位置和层版本，发布完成后清理临时文件。云端配置仍走独立的运行时配置接口。
 
 - 升级二进制时同步修改清单中的版本、来源、压缩包成员路径和摘要。CD 按目标函数、层名、摘要与运行环境查找已有版本。缺失时校验原始二进制并以可执行权限发布，未变的层直接复用。函数同时绑定两个具体版本，启动命令为 `/opt/bin/node /code/edge.mjs`，AgentGateway 位于 Node 同目录。
 - 首次把已有网关从 LATEST 迁到版本管理时，以运维身份在选定目标上运行 `"$py" -B infra/consumer/ops/bootstrap_alias.py`。它先保存原函数快照，核对代码与运行配置，再把原域名的单条路由绑定到别名。已迁移时只读取当前别名。证书更新、并发观测与恢复均使用同一别名。

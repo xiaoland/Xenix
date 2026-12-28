@@ -61,7 +61,7 @@ def deploy():
                 raise RuntimeError("A different build is staged. Restore from the intended revision.")
             args = m.UpdateFunctionInput()
         else:
-            args = gateway_input(edge.read_bytes(), runtime_layers(c, account, stage))
+            args = gateway_input(edge.read_bytes(), runtime_layers(c, account, stage), stage)
         args.description = f"Xenix {name} | Agentgateway + voice + wallet adapter"
         args.environment_variables = conf
         args.internet_access = True

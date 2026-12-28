@@ -170,13 +170,13 @@ class Delivery:
             return
         raise RuntimeError("Host did not confirm delivery")
 
-    def layer_source(self, name, package):
+    def fc_source(self, name, package):
         key = self.upload(name + ".zip", package)
         return fc.InputCodeLocation(oss_bucket_name=self.bucket, oss_object_name=key)
 
     def stage_gateway(self, commit, code):
-        layers = runtime_layers(self.fc, self.account, self.layer_source)
-        body = gateway_input(code, layers)
+        layers = runtime_layers(self.fc, self.account, self.fc_source)
+        body = gateway_input(code, layers, self.fc_source)
         self.fc.update_function(FUNCTION, fc.UpdateFunctionRequest(body=body))
         version = publish_version(self.fc, "Xenix " + commit)
         print("FC published version", version, flush=True)
@@ -243,7 +243,9 @@ def main():
     except Exception as exc:
         frames = [f"{frame.name}:{frame.lineno}" for frame in traceback.extract_tb(exc.__traceback__)
                   if Path(frame.filename).name in {"deploy.py", "fc_release.py"}]
-        print("Deployment failed", type(exc).__name__, " → ".join(frames), file=sys.stderr)
+        cause = getattr(exc, "inner_exception", None)
+        print("Deployment failed", type(exc).__name__, type(cause).__name__ if cause else "",
+              " → ".join(frames), file=sys.stderr)
         raise SystemExit(1) from None
     finally:
         logging.disable(logging.NOTSET)

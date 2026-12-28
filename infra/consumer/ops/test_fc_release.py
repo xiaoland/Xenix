@@ -1,5 +1,4 @@
 """Exercise version selection and archive contents without cloud access."""
-import base64
 import io
 import unittest
 import zipfile
@@ -52,10 +51,14 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(layer.getinfo("bin/node").external_attr >> 16 & 0o777, 0o755)
 
     def test_gateway_update_only_contains_the_entry_point(self):
-        body = release.gateway_input(b"entry point", ["node-ref", "gateway-ref"])
+        source = MagicMock(return_value=fc.InputCodeLocation(oss_bucket_name="example", oss_object_name="edge.zip"))
+        body = release.gateway_input(b"entry point", ["node-ref", "gateway-ref"], source)
+        self.assertIsNone(body.code.zip_file)
+        self.assertEqual(body.code.oss_object_name, "edge.zip")
+        self.assertEqual(source.call_args.args[0], "edge")
         self.assertEqual(body.layers, ["node-ref", "gateway-ref"])
         self.assertEqual(body.custom_runtime_config.command, ["/opt/bin/node"])
-        with zipfile.ZipFile(io.BytesIO(base64.b64decode(body.code.zip_file))) as bundle:
+        with zipfile.ZipFile(io.BytesIO(source.call_args.args[1])) as bundle:
             self.assertEqual(bundle.namelist(), ["edge.mjs"])
             self.assertEqual(bundle.read("edge.mjs"), b"entry point")
 
