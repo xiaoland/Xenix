@@ -1,0 +1,17 @@
+{
+  "alias": "live",
+  "runtime": "custom.debian12",
+  "binaries": {
+    "node": {
+      "version": "22.22.3",
+      "url": "https://nodejs.org/dist/v22.22.3/node-v22.22.3-linux-x64.tar.xz",
+      "member": "node-v22.22.3-linux-x64/bin/node",
+      "sha256": "e6ec2c188d83d813f81f2de8aea084d74dce603ac1abedd0a30ad941b10087b2"
+    },
+    "agentgateway": {
+      "version": "1.8.1",
+      "url": "https://github.com/agentgateway/agentgateway/releases/download/v1.8.1/agentgateway-linux-amd64",
+      "sha256": "69ed119d794b772eaeab84e7384043a8557c3b336c7a1988284ad682549bb191"
+    }
+  }
+}

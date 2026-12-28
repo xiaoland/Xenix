@@ -9,7 +9,6 @@ umask 077
 cd "$(dirname "$0")/../../.."
 source infra/consumer/ops/env.sh
 ops=infra/consumer/ops
-test -s "$tools/runtime/node"
 test -x "$py"
 for part in server migrate review edge gateway-pricing jinshuju-reader; do
   test -s "backend/dist/services/$part.mjs"
@@ -23,13 +22,14 @@ done
 import hashlib
 from delivery import command, outputs
 from fc import c, dom, fn, m
+from fc_release import ALIAS
 from host import config
 from pathlib import Path
 
-cfg = c.get_function(fn, m.GetFunctionRequest()).body
+cfg = c.get_function(fn, m.GetFunctionRequest(qualifier=ALIAS)).body
 if cfg.vpc_config.vpc_id != outputs["gateway_vpc"]["value"]["vpcId"]:
     raise SystemExit("Wrong VPC")
-if [p.function_name for p in c.get_custom_domain(dom).body.route_config.routes] != [fn]:
+if [(p.function_name, p.qualifier) for p in c.get_custom_domain(dom).body.route_config.routes] != [(fn, ALIAS)]:
     raise SystemExit("Wrong route")
 config()
 if command("findmnt -n -o TARGET -T /var/lib/postgresql/17/main").strip() != "/":

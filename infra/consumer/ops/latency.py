@@ -6,11 +6,12 @@ import uuid
 from urllib.request import Request, urlopen
 
 from fc import c, fn, m
+from fc_release import ALIAS
 from smoke import AI, call, check, login
 
 
 def active():
-    req = m.ListInstancesRequest(qualifier="LATEST", with_all_active=True)
+    req = m.ListInstancesRequest(qualifier=ALIAS, with_all_active=True)
     return len(c.list_instances(fn, req).body.instances or [])
 
 

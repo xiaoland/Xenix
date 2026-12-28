@@ -1,7 +1,8 @@
 import { WebSocketServer } from 'ws'
 import { speechSession } from './voice'
 import { providerCost, speechTariff } from './gateway-pricing'
-import { agent, alias } from './agentgateway'
+import { agent, agentBinary, alias } from './agentgateway'
+import { accessSync, constants } from 'node:fs'
 import { createDecipheriv } from 'node:crypto'
 import { request } from 'node:https'
 import { serve } from '@hono/node-server'
@@ -17,6 +18,8 @@ import { desktopTiming } from './traces'
 import { fail, type Env } from './http'
 import { loadGatewayConfig } from './config'
 
+// Do not advertise a healthy gateway if the runtime layer is missing or not executable.
+accessSync(agentBinary, constants.X_OK)
 const secrets = z.object({
   LEDGER_HOST: z.ipv4(), LEDGER_TLS_NAME: z.hostname(), LEDGER_SERVICE_SECRET: z.string().min(43),
   GATEWAY_VERIFY_KEY: z.string().min(1), GATEWAY_CONFIG_KEY: z.string().min(1),

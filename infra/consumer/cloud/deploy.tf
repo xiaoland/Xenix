@@ -44,6 +44,16 @@ resource "alicloud_ecs_command" "deploy" {
   lifecycle { create_before_destroy = true }
 }
 
+locals {
+  fc_base         = "acs:fc:${local.target.region}:${data.alicloud_account.deploy.id}"
+  gateway_arn     = "${local.fc_base}:functions/${local.target.function}"
+  gateway_runtime = jsondecode(file("${path.module}/../gateway-runtime.json"))
+  gateway_layers = [
+    for binary in keys(local.gateway_runtime.binaries) :
+    "${local.fc_base}:layers/${local.target.function}-${binary}"
+  ]
+}
+
 resource "alicloud_ram_policy" "deploy" {
   policy_name = "${local.target.rolePrefix}Delivery"
   policy_document = jsonencode({
@@ -64,8 +74,18 @@ resource "alicloud_ram_policy" "deploy" {
       },
       {
         Effect   = "Allow"
-        Action   = ["fc:GetFunctionCode", "fc:UpdateFunction"]
-        Resource = ["acs:fc:${local.target.region}:${data.alicloud_account.deploy.id}:functions/${local.target.function}"]
+        Action   = ["fc:UpdateFunction", "fc:PublishFunctionVersion"]
+        Resource = [local.gateway_arn]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["fc:GetAlias", "fc:UpdateAlias"]
+        Resource = [local.gateway_arn, "${local.gateway_arn}/aliases/${local.gateway_runtime.alias}"]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["fc:ListLayerVersions", "fc:CreateLayerVersion", "fc:GetLayerVersion"]
+        Resource = concat(local.gateway_layers, [for layer in local.gateway_layers : "${layer}/versions/*"])
       },
     ]
   })

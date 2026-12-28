@@ -1,4 +1,5 @@
 from target import gateway_domain, region as reg, target
+from fc_release import ALIAS
 import json
 import subprocess
 
@@ -20,11 +21,11 @@ cfg = Config(
 c = Client(cfg)
 fn = target["function"]
 dom = gateway_domain
-rt = m.RouteConfig(routes=[m.PathConfig(function_name=fn, methods=["GET", "POST"], path="/*", qualifier="LATEST")])
+rt = m.RouteConfig(routes=[m.PathConfig(function_name=fn, methods=["GET", "POST"], path="/*", qualifier=ALIAS)])
 
 
 def status():
-    f = c.get_function(fn, m.GetFunctionRequest()).body
+    f = c.get_function(fn, m.GetFunctionRequest(qualifier=ALIAS)).body
     print("function", f.function_name, f.runtime, f.cpu, f.memory_size)
     d = c.get_custom_domain(dom).body
     print("domain", d.domain_name, d.protocol, [p.function_name for p in d.route_config.routes])

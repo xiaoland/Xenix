@@ -1,38 +1,19 @@
 from target import api_domain, region, name
 import base64
 import hashlib
-import io
-import sys
 import json
-import subprocess
-import secrets
-import urllib.request
-import alibabacloud_oss_v2 as oss
-import zipfile
+import logging
 from pathlib import Path
+import secrets
+import subprocess
+import sys
+
+import alibabacloud_oss_v2 as oss
 
 from delivery import outputs, priv
-from fc import c, fn, m, status
+from fc import account, c, fn, m, status
+from fc_release import active_version, gateway_input, publish_version, runtime_layers, switch
 from host import shared
-from locations import tools_dir
-
-
-AGENT_DIGEST = "69ed119d794b772eaeab84e7384043a8557c3b336c7a1988284ad682549bb191"
-
-
-def agent_runtime():
-    binary = tools_dir() / "runtime" / "agentgateway-1.8.1"
-    if not binary.is_file():
-        url = "https://github.com/agentgateway/agentgateway/releases/download/v1.8.1/agentgateway-linux-amd64"
-        with urllib.request.urlopen(url, timeout=90) as response:
-            data = response.read(110_000_000)
-        if hashlib.sha256(data).hexdigest() != AGENT_DIGEST:
-            raise ValueError("Unexpected Agentgateway download")
-        binary.write_bytes(data)
-        binary.chmod(0o700)
-    if hashlib.sha256(binary.read_bytes()).hexdigest() != AGENT_DIGEST:
-        raise ValueError("Unexpected Agentgateway binary")
-    return binary
 
 
 def upload(payload):
@@ -50,6 +31,7 @@ def upload(payload):
 
 
 def deploy():
+    previous = active_version(c)
     conf = shared()
     conf.update(
         {
@@ -64,47 +46,44 @@ def deploy():
     conf["XENIX_REVISION"] = hashlib.sha256(edge.read_bytes()).hexdigest()[:16]
     cfg = outputs["gateway_vpc"]["value"]
     vpc = m.VPCConfig(vpc_id=cfg["vpcId"], v_switch_ids=cfg["vSwitchIds"], security_group_id=cfg["securityGroupId"])
-    args = m.UpdateFunctionInput(
-        description=f"Xenix {name} | Agentgateway 1.8.1 + voice + wallet adapter",
-        environment_variables=conf,
-        internet_access=True,
-        cpu=0.5,
-        memory_size=512,
-        instance_concurrency=5,
-        timeout=620,
-        vpc_config=vpc,
-        custom_runtime_config=m.CustomRuntimeConfig(command=["/code/node"], args=["/code/edge.mjs"], port=9000),
-    )
-    uploaded = None
-    if "--settings-only" not in sys.argv:
-        # The Node binary is pinned locally and included in the FC package, with no database credentials.
-        node = tools_dir() / "runtime/node"
-        if (
-            hashlib.sha256(node.read_bytes()).hexdigest()
-            != "e6ec2c188d83d813f81f2de8aea084d74dce603ac1abedd0a30ad941b10087b2"
-        ):
-            raise ValueError("Unexpected Node runtime digest")
-        stream = io.BytesIO()
-        with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=2) as z:
-            z.write(node, "node")
-            z.write(edge, "edge.mjs")
-            z.write(agent_runtime(), "agentgateway")
-        uploaded = upload(stream.getvalue())
-        args.code = m.InputCodeLocation(oss_bucket_name=uploaded[1], oss_object_name=uploaded[2])
+    uploads = []
+
+    def stage(_name, payload):
+        client, bucket, key = upload(payload)
+        uploads.append((client, bucket, key))
+        return m.InputCodeLocation(oss_bucket_name=bucket, oss_object_name=key)
+
     try:
-        result = c.update_function(fn, m.UpdateFunctionRequest(body=args))
+        if "--settings-only" in sys.argv:
+            live = c.get_function(fn, m.GetFunctionRequest(qualifier=previous)).body
+            latest = c.get_function(fn, m.GetFunctionRequest()).body
+            if live.code_checksum != latest.code_checksum or live.to_map().get("layers") != latest.to_map().get("layers"):
+                raise RuntimeError("A different build is staged. Restore from the intended revision.")
+            args = m.UpdateFunctionInput()
+        else:
+            args = gateway_input(edge.read_bytes(), runtime_layers(c, account, stage))
+        args.description = f"Xenix {name} | Agentgateway + voice + wallet adapter"
+        args.environment_variables = conf
+        args.internet_access = True
+        args.cpu, args.memory_size = 0.5, 512
+        args.instance_concurrency, args.timeout = 5, 620
+        args.vpc_config = vpc
+        c.update_function(fn, m.UpdateFunctionRequest(body=args))
+        version = publish_version(c, "Recovered gateway " + conf["XENIX_REVISION"])
+        if active_version(c) != previous:
+            raise RuntimeError("FC alias changed during recovery")
+        switch(c, version)
     finally:
-        if uploaded:
-            client, bucket, key = uploaded
+        for client, bucket, key in uploads:
             client.delete_object(oss.DeleteObjectRequest(bucket=bucket, key=key))
-    print("update", result.status_code, result.body.state, result.body.last_update_status)
     status()
     c.put_concurrency_config(fn, m.PutConcurrencyConfigRequest(body=m.PutConcurrencyInput(reserved_concurrency=10)))
 
 
 if __name__ == "__main__":
+    logging.disable(logging.CRITICAL)
     try:
         deploy()
     except Exception as exc:
-        print(type(exc).__name__, getattr(exc, "code", "unknown"), file=sys.stderr)
+        print("Gateway recovery failed", type(exc).__name__, file=sys.stderr)
         raise SystemExit(1) from None

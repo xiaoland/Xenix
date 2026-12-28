@@ -15,9 +15,7 @@ import tarfile
 import time
 from datetime import timedelta
 from urllib.error import HTTPError
-from urllib.parse import urlparse
 from urllib.request import Request, urlopen
-import zipfile
 
 import alibabacloud_oss_v2 as oss
 from alibabacloud_ecs20140526 import models as ecs
@@ -25,6 +23,8 @@ from alibabacloud_ecs20140526.client import Client as ECS
 from alibabacloud_fc20230330 import models as fc
 from alibabacloud_fc20230330.client import Client as FC
 from alibabacloud_tea_openapi.models import Config
+
+from fc_release import FUNCTION, active_version, gateway_input, publish_version, runtime_layers, switch
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO = "xiaoland/Xenix"
@@ -35,12 +35,7 @@ def output(*args):
     return subprocess.check_output(args, cwd=ROOT, stderr=subprocess.DEVNULL)
 
 
-FUNCTION = target["function"]
 HOST = ROOT / "infra/consumer/host"
-RUNTIME = {
-    "node": "e6ec2c188d83d813f81f2de8aea084d74dce603ac1abedd0a30ad941b10087b2",
-    "agentgateway": "69ed119d794b772eaeab84e7384043a8557c3b336c7a1988284ad682549bb191",
-}
 
 
 def require(ok, message):
@@ -90,18 +85,6 @@ def host_package(commit, files, operation):
     return buf.getvalue()
 
 
-def gateway_package(previous, code):
-    # Preserve only the two pinned executables. No live config, credentials or old JS enter the candidate.
-    out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(previous)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=2) as new:
-        for name, digest in RUNTIME.items():
-            data = old.read(name)
-            require(hashlib.sha256(data).hexdigest() == digest, "Unexpected FC runtime")
-            new.writestr(old.getinfo(name), data)
-        new.writestr("edge.mjs", code)
-    return out.getvalue()
-
-
 def probe(origin, revision):
     for attempt in range(16):
         try:
@@ -128,7 +111,7 @@ class Delivery:
         self.bucket = os.environ["DEPLOY_BUCKET"]
         self.prefix = "actions/" + secrets.token_hex(16) + "/"
         self.keys = set()
-        account = os.environ["DEPLOY_ROLE"].split(":")[3]
+        self.account = os.environ["DEPLOY_ROLE"].split(":")[3]
         auth = dict(access_key_id=os.environ["ALIBABA_CLOUD_ACCESS_KEY_ID"],
                     access_key_secret=os.environ["ALIBABA_CLOUD_ACCESS_KEY_SECRET"],
                     security_token=os.environ["ALIBABA_CLOUD_SECURITY_TOKEN"])
@@ -145,7 +128,7 @@ class Delivery:
         self.store = store(False)
         self.vpc = store(True)
         self.ecs = ECS(Config(**auth, region_id=REGION, endpoint=f"ecs.{REGION}.aliyuncs.com"))
-        self.fc = FC(Config(**auth, region_id=REGION, endpoint=f"{account}.{REGION}.fc.aliyuncs.com", read_timeout=60000))
+        self.fc = FC(Config(**auth, region_id=REGION, endpoint=f"{self.account}.{REGION}.fc.aliyuncs.com", read_timeout=60000))
 
     def upload(self, name, body):
         key = self.prefix + name
@@ -187,59 +170,66 @@ class Delivery:
             return
         raise RuntimeError("Host did not confirm delivery")
 
-    def previous(self):
-        url = self.fc.get_function_code(FUNCTION, fc.GetFunctionCodeRequest()).body.url
-        ref = urlparse(url)
-        require(ref.scheme == "https" and ref.hostname.endswith(f".oss-{REGION}.aliyuncs.com"), "Unexpected code origin")
-        with urlopen(url, timeout=120) as res:
-            return res.read(150_000_000)
+    def layer_source(self, name, package):
+        key = self.upload(name + ".zip", package)
+        return fc.InputCodeLocation(oss_bucket_name=self.bucket, oss_object_name=key)
 
-    def gateway(self, key):
-        code = fc.InputCodeLocation(oss_bucket_name=self.bucket, oss_object_name=key)
-        self.fc.update_function(FUNCTION, fc.UpdateFunctionRequest(body=fc.UpdateFunctionInput(code=code)))
+    def stage_gateway(self, commit, code):
+        layers = runtime_layers(self.fc, self.account, self.layer_source)
+        body = gateway_input(code, layers)
+        self.fc.update_function(FUNCTION, fc.UpdateFunctionRequest(body=body))
+        version = publish_version(self.fc, "Xenix " + commit)
+        print("FC published version", version, flush=True)
+        return version
 
     def close(self):
         for key in self.keys:
             self.store.delete_object(oss.DeleteObjectRequest(bucket=self.bucket, key=key))
 
 
+def require_head(commit):
+    ref = json.loads(output("gh", "api", f"repos/{REPO}/git/ref/heads/" + target["branch"]))
+    require(ref["object"]["sha"] == commit, "A newer target branch revision supersedes this run")
+
+
+def activate(delivery, commit, previous, candidate):
+    require_head(commit)
+    require(active_version(delivery.fc) == previous, "FC alias changed during release")
+    try:
+        switch(delivery.fc, candidate)
+        probe(AI, commit[:16])
+        probe(API, commit[:16])
+    except Exception:
+        # A lost UpdateAlias response may still mean the switch succeeded.
+        if active_version(delivery.fc) == candidate:
+            print("Restoring prior FC version", previous, flush=True)
+            switch(delivery.fc, previous)
+        raise
+
+
 def publish():
     commit = os.environ["GITHUB_SHA"]
     require(re.fullmatch("[a-f0-9]{40}", commit), "Invalid Git revision")
     files = local_bundle(commit)
-    print("Deploying from the current build of", commit, flush=True)
+    require_head(commit)
     delivery = Delivery()
-    host_changed = gateway_changed = False
     try:
-        previous = delivery.previous()
-        candidate = gateway_package(previous, files["edge.mjs"])
-        # Stage the largest upload before changing either live service.
-        print("Uploading verified FC package", flush=True)
-        candidate_key = delivery.upload("candidate.zip", candidate)
-        require(json.loads(output("gh", "api", f"repos/{REPO}/git/ref/heads/" + target["branch"]))["object"]["sha"] == commit,
-                "A newer target branch revision supersedes this run")
+        previous = active_version(delivery.fc)
+        print("FC serving version", previous, flush=True)
+        # Only the alias receives public traffic. Prepare the complete candidate before touching the host.
+        candidate = delivery.stage_gateway(commit, files["edge.mjs"])
+        require_head(commit)
         print("Applying forward-only migrations and host release", flush=True)
         delivery.host(host_package(commit, files, "deploy"), "deploy")
-        host_changed = True
-        probe(API, commit[:16])
-        print("Updating existing FC code only", flush=True)
-        delivery.gateway(candidate_key)
-        gateway_changed = True
-        probe(AI, commit[:16])
-        probe(API, commit[:16])
-    except Exception:
         try:
-            if gateway_changed:
-                print("Restoring previous FC package", flush=True)
-                delivery.gateway(delivery.upload("restore.zip", previous))
-        finally:
-            if host_changed:
-                print("Restoring previous host release without reversing schema", flush=True)
-                delivery.host(host_package(commit, files, "rollback"), "rollback")
-        raise
+            probe(API, commit[:16])
+            activate(delivery, commit, previous, candidate)
+        except Exception:
+            print("Restoring previous host release without reversing schema", flush=True)
+            delivery.host(host_package(commit, files, "rollback"), "rollback")
+            raise
     finally:
         delivery.close()
-
 
 
 def main():
@@ -252,7 +242,7 @@ def main():
         publish()
     except Exception as exc:
         frames = [f"{frame.name}:{frame.lineno}" for frame in traceback.extract_tb(exc.__traceback__)
-                  if Path(frame.filename).name == "deploy.py"]
+                  if Path(frame.filename).name in {"deploy.py", "fc_release.py"}]
         print("Deployment failed", type(exc).__name__, " → ".join(frames), file=sys.stderr)
         raise SystemExit(1) from None
     finally:

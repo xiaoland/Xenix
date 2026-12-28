@@ -132,10 +132,19 @@ pg_restore --list "$R/restore-test/xenix.dump"
 仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。前者用于日常构建和预演，后者只用于已启用的正式发布。设置目标与启用生产发布是两个独立操作。
 
 1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 50 分钟的阿里云身份。环境变量 `DEPLOY_PROVIDER`、`DEPLOY_ROLE`、`DEPLOY_BUCKET`、`DEPLOY_COMMAND`、`DEPLOY_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `deployment` 输出。更换云助手命令后需同步命令 ID。
-2. [部署程序](ops/deploy.py) 核对当前提交、未修改的受控源文件及 CD 构建结果中的版本标记。通过私有 OSS 临时交付代码，云助手在现有 ECS 上运行迁移、切换应用和已安装的查单程序，随后更新现有 FC 的代码。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。
+2. [部署程序](ops/deploy.py) 核对当前提交、未修改的受控源文件及 CD 构建结果中的版本标记。先把网关代码及锁定的运行时层发布为 FC 候选版本，公网别名保持不动。云助手通过私有 OSS 接收本次 CD 构建的主机包，在现有 ECS 上运行迁移、切换应用和查单程序。主机探测成功后再更新网关别名。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。
 3. 通过两个公网入口检查健康状态、响应头 `X-Xenix-Revision` 与提交前 16 位一致、匿名请求返回 401。主机安装失败会尝试本地回退。若更新后探测失败，流水线尝试恢复已切换的应用和网关。数据库只做正向迁移，迁移需要兼容上一版应用。
 
 需要重试时，从 GitHub Actions 重跑失败的任务。已有新提交时对最新 `develop` 运行整个工作流。若主机回执丢失，先比对公网版本和云助手执行结果。不要根据超时推断主机没有切换。不要在日志或工单里粘贴签名 URL 或访问凭据。
+
+### FC 运行时与版本
+
+[版本清单](gateway-runtime.json) 固定 Node、AgentGateway 的下载来源、二进制 SHA-256、运行时及公网别名。每个函数使用自己的两个私有层。常规 CD 从本次检出构建 `edge.mjs`，只上传这个文件的压缩包，不下载上个函数代码包。云端配置仍走独立的运行时配置接口。
+
+- 升级二进制时同步修改清单中的版本、来源、压缩包成员路径和摘要。CD 按目标函数、层名、摘要与运行环境查找已有版本。缺失时校验原始二进制并以可执行权限发布，未变的层直接复用。函数同时绑定两个具体版本，启动命令为 `/opt/bin/node /code/edge.mjs`，AgentGateway 位于 Node 同目录。
+- 首次把已有网关从 LATEST 迁到版本管理时，以运维身份在选定目标上运行 `"$py" -B infra/consumer/ops/bootstrap_alias.py`。它先保存原函数快照，核对代码与运行配置，再把原域名的单条路由绑定到别名。已迁移时只读取当前别名。证书更新、并发观测与恢复均使用同一别名。
+- [发布流程](ops/deploy.py) 使用发布接口直接返回的版本号。部署前记录现网版本，验证两端健康和匿名拒绝。失败时若别名仍然指向本轮候选，切回原版本并回退主机应用。失败候选可以保留在 LATEST，不能将其作为现网判断依据。数据库迁移只前进，模型路由和计费配置独立管理。
+- 普通 CD 无需读取函数代码或环境变量。部署角色不授予删除层、删除版本、创建别名或更新域名的权限。清理旧版本前需先核实别名、触发器和回退引用。不要把云 SDK 响应、下载链接、远端函数配置或密钥打印到日志。
 
 ## 排障与运营
 
@@ -162,7 +171,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 - `cloud/` 管理 VPC、交换机、安全组、主机及系统盘、每日快照策略及绑定、恢复公钥与临时制品桶。`dns/` 仅管理 hadream.ltd 下这两条记录。FC 代码、函数运行参数和 TLS 更新由 ops 脚本执行。ECS 实例角色及短信、百炼账单策略归 cloud 管理。首次系统初始化、函数和域名创建未完全自动化。
 - 管理机运行 `"$py" infra/consumer/ops/plan.py` 可只读复核两组 Terraform。脚本按项目分别读取阿里云 CLI 和已有 DNS 凭据，返回码 0 表示无变化，2 表示需要复核。该检查不覆盖 FC 配置。
 - 两组本地 Terraform 状态及输入位于管理机 `$R/{cloud,dns}/`。在对应目录带上云身份，使用 `terraform init -backend-config="$R/cloud/backend.hcl"`、`terraform plan -var-file="$R/cloud/inputs.tfvars.json"`。DNS 目录相应替换 cloud 为 dns。不要在没有原状态的工作区直接 apply。变更后将 `terraform output -json` 写入受限的 `$R/cloud/outputs.json`。
-- `$R/private/` 只允许管理用户访问，包括服务密钥、验证码解密私钥、恢复凭据、ACME。网关运行时和 lego 存在 `$tools/runtime/`。主机持有归档解封私钥。禁止将秘密写进 Terraform、Git、终端日志或云助手命令。首次安装需有位于根文件系统的 PostgreSQL 17 主集群、Nginx、Node 22.22.3、Python cryptography 和主机独立 RSA 解封密钥。
+- `$R/private/` 只允许管理用户访问，包括服务密钥、验证码解密私钥、恢复凭据、ACME。本机恢复工具存放在 `$tools/runtime/`，网关二进制由私有层提供。主机持有归档解封私钥。禁止将秘密写进 Terraform、Git、终端日志或云助手命令。首次安装需有位于根文件系统的 PostgreSQL 17 主集群、Nginx、Node 22.22.3、Python cryptography 和主机独立 RSA 解封密钥。
 - 两域名共用证书，首张有效期到 2027 年 3 月 27 日。尚未自动续期。管理机临时加载有权限的腾讯云 DNS 凭据后运行下述命令。签发后用 `ops/host.py` 与 `ops/certificate.py` 分别更新主机和 FC，并复查两域名证书。续期前确保制品与当前部署一致。
 
 ```bash

@@ -2,10 +2,11 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { RuntimeConfig } from './gateway-pricing'
 
+export const agentBinary = process.env.AGENTGATEWAY_BIN ?? join(dirname(process.execPath), 'agentgateway')
 type Route = RuntimeConfig['chat']
 type Target = Pick<Route, 'model' | 'baseUrl' | 'apiKey'>
 export function alias(runtime: RuntimeConfig, route: Route) {
@@ -67,7 +68,7 @@ async function start(runtime: RuntimeConfig): Promise<Instance> {
   const dir = await mkdtemp(join(tmpdir(), 'xenix-agent-'))
   const file = join(dir, 'gateway.json')
   await writeFile(file, JSON.stringify(agentConfig(runtime, port, secret)), { mode: 0o600 })
-  const child = spawn(process.env.AGENTGATEWAY_BIN ?? '/code/agentgateway', ['-f', file], {
+  const child = spawn(agentBinary, ['-f', file], {
     cwd: dir, env: { HOME: dir, RUST_LOG: 'warn', TOKIO_WORKER_THREADS: '2' }, stdio: 'ignore',
   })
   const instance: Instance = {
