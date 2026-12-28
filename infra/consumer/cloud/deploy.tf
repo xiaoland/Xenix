@@ -74,8 +74,13 @@ resource "alicloud_ram_policy" "deploy" {
       },
       {
         Effect   = "Allow"
-        Action   = ["fc:UpdateFunction", "fc:PublishFunctionVersion"]
+        Action   = ["fc:UpdateFunction"]
         Resource = [local.gateway_arn]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["fc:PublishFunctionVersion"]
+        Resource = ["${local.gateway_arn}/versions/*"]
       },
       {
         Effect   = "Allow"
