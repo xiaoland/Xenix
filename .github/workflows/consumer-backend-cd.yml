@@ -9,10 +9,6 @@ on:
       - 'backend/**'
       - 'analytics/**'
       - 'infra/consumer/**'
-      - '.github/workflows/consumer-*.yml'
-      - '.github/scripts/await_workflow.py'
-      - '.github/scripts/release_versions.py'
-      - '.github/scripts/check_delivery.sh'
   workflow_dispatch:
 
 permissions:
@@ -31,7 +27,7 @@ jobs:
       checks: read
       actions: read
     outputs:
-      backend: ${{ steps.versions.outputs.backend }}
+      deploy: ${{ steps.preview.outputs.deploy || steps.versions.outputs.backend }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
@@ -41,6 +37,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/await_workflow.py consumer-backend-ci.yml
+      - name: Determine whether service inputs changed
+        id: preview
+        if: github.ref == 'refs/heads/develop'
+        run: python3 .github/scripts/service_revision.py plan
       - name: Determine independently versioned releases
         id: versions
         if: github.ref == 'refs/heads/main'
@@ -49,7 +49,7 @@ jobs:
   deploy:
     name: Build and deploy services
     needs: plan
-    if: github.ref == 'refs/heads/develop' || needs.plan.outputs.backend == 'true'
+    if: needs.plan.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:

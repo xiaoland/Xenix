@@ -1,12 +1,16 @@
 """CI may verify a revision. Only CD may turn that revision into a deployment."""
 from pathlib import Path
 import unittest
+import subprocess
+import tempfile
+from contextlib import chdir
 from unittest.mock import patch
 
 import yaml
 
 from await_workflow import select
 from release_versions import changed
+import service_revision
 
 FOLDER = Path(__file__).resolve().parents[1] / "workflows"
 
@@ -46,6 +50,31 @@ class WorkflowTests(unittest.TestCase):
                 if file.stem.endswith("-cd") or "deploy-" in file.stem or file.stem == "consumer-mail":
                     for action in ["download-artifact", "gh run download", "/actions/artifacts/"]:
                         self.assertNotIn(action, raw)
+
+    def test_docs_and_checks_do_not_redeploy_the_gateway(self):
+        with tempfile.TemporaryDirectory() as temp, chdir(temp):
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.org", *args],
+                               check=True, capture_output=True)
+            git("init", "-q")
+            git("commit", "--allow-empty", "-qm", "base")
+            for path, result in (("backend/tests/payment.mjs", False), ("infra/consumer/README.md", False),
+                                 (".github/workflows/consumer-backend-ci.yml", False),
+                                 ("backend/src/server.ts", True), ("infra/consumer/host/install.sh", True)):
+                file = Path(path)
+                file.parent.mkdir(exist_ok=True, parents=True)
+                file.write_text("fixture")
+                git("add", path)
+                git("commit", "-qm", path)
+                self.assertEqual(service_revision.changed("HEAD~1"), result)
+
+    def test_only_the_mailbox_secret_crosses_the_journey_boundary(self):
+        caller = yaml.load((FOLDER / "consumer-backend-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        callee = yaml.load((FOLDER / "consumer-journey.yml").read_text(), Loader=yaml.BaseLoader)
+        name = "CONSUMER_IMAP_PASSWORD"
+        self.assertEqual(caller["jobs"]["journey"]["secrets"], {name: "${{ secrets.CONSUMER_IMAP_PASSWORD }}"})
+        self.assertEqual(callee["on"]["workflow_call"]["secrets"][name]["required"], "true")
+        self.assertIn("environment", callee["jobs"]["journey"])
 
     def test_backend_builds_locally_before_receiving_cloud_credentials(self):
         source = (FOLDER / "consumer-backend-cd.yml").read_text(encoding="utf-8")

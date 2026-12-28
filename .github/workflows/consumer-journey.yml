@@ -1,6 +1,9 @@
 name: Consumer journey
 on:
   workflow_call:
+    secrets:
+      CONSUMER_IMAP_PASSWORD:
+        required: true
     inputs:
       revision:
         required: true
@@ -29,10 +32,8 @@ jobs:
       - name: Verify requested revision and running services
         env:
           REQUESTED: ${{ inputs.revision }}
-        shell: bash
-        run: bash .github/scripts/check_journey.sh
+        run: python .github/scripts/service_revision.py verify
       - uses: ./.github/actions/setup-native
-
       - run: pdm run prepare
       - name: Exercise desktop registration, repeat login, billing, voice and unpaid checkout
         env:

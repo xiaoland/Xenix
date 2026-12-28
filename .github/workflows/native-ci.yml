@@ -32,7 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
           CANDIDATE_BRANCH: ${{ github.head_ref }}
-        run: bash .github/scripts/wait_services.sh
+        run: python3 .github/scripts/service_revision.py wait
       - name: Require the actual candidate's deployed consumer journey
         env:
           GH_TOKEN: ${{ github.token }}
