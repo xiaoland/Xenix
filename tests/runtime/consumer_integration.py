@@ -122,6 +122,7 @@ def _checkout_with_email(dialog, qtbot, port):
     index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "pack")
     quote = dialog.quotes[index]
     find_controls(dialog, "account.buy", QPushButton)[index].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     assert dialog.order.status == "pending_payment"
     assert not find_control(dialog, "account.payment-qr", QLabel).pixmap().isNull()
@@ -187,6 +188,7 @@ def _check_usage_and_buy_plan(dialog, qtbot, port, session, monkeypatch):
     qtbot.waitUntil(lambda: dialog.loaded == STORE)
     index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "plan")
     find_controls(dialog, "account.buy", QPushButton)[index].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     control(port, "payments/wechat", {"action": "payment", "result": "pay_on_close", "orderId": dialog.order.id})
     monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)

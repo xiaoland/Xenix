@@ -39,7 +39,9 @@ async function disposableDatabase(t) {
       await pgClient?.end()
     } finally {
       try {
-        if (created) await parent.query('DROP DATABASE "' + dbName + '" WITH (FORCE)')
+        // pg-pool can finish end() before its last socket closes. Let PostgreSQL
+        // wait for disconnects and report leaked clients instead of killing them.
+        if (created) await parent.query('DROP DATABASE "' + dbName + '"')
       } finally {
         await parent.end()
       }
@@ -48,6 +50,7 @@ async function disposableDatabase(t) {
   await parent.query('CREATE DATABASE "' + dbName + '" TEMPLATE template0')
   created = true
   pgClient = new pg.Client({ connectionString: databaseUrl.href })
+  pgClient.setTypeParser(1700, Number) // Match the number mode of the money columns in the disposable fixture.
   await pgClient.connect()
   service = openDatabase(databaseUrl.href)
   return { databaseUrl: databaseUrl.href, sql: (text, params) => pgClient.query(text, params), db: service.db, listeners }

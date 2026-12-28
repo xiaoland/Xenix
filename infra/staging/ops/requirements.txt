@@ -1,0 +1,4 @@
+alibabacloud-fc20230330==4.8.6
+alibabacloud-oss-v2==1.4.2
+alibabacloud-tea-openapi==0.4.9
+cryptography==50.0.2

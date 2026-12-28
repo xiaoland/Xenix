@@ -532,7 +532,7 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
     try:
         consumer_session = None
         if consumer:
-            from .consumer import ConsumerSession, consumer_api_url
+            from .consumer import ConsumerSession, consumer_api_url, consumer_gateway_url
             from .consumer_credentials import user_credentials
             from .runtime_profile import is_isolated_home_path
 
@@ -540,7 +540,7 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
             credentials = None
             if not smoke_test and not is_isolated_home_path(get_app_paths().home):
                 credentials = user_credentials(api_url)
-            consumer_session = ConsumerSession(api_url, credentials)
+            consumer_session = ConsumerSession(api_url, credentials, gateway_url=consumer_gateway_url(api_url))
         app, window = build_main_window(
             show=not smoke_test,
             show_splash=not smoke_test,

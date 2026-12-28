@@ -212,8 +212,10 @@ def test_hosted_gateway_uses_the_reported_window_and_its_own_output_limit(storag
         return _chunks(requests, payload)
 
     monkeypatch.setattr(_ConsumerChat, "_post_stream", post_stream)
-    account = SimpleNamespace(chat=True, chatContextWindow=WINDOW)
-    session = SimpleNamespace(api_url="http://gateway.invalid", active=SimpleNamespace(token="t", account=account))
+    account = SimpleNamespace(chat=True, chatContextWindow=WINDOW, chatModels=None)
+    session = SimpleNamespace(
+        api_url="http://gateway.invalid", gateway_url="http://gateway.invalid", active=SimpleNamespace(token="t", account=account)
+    )
     _two_turns(storage, ConsumerLLMService(session))
     assert not any("max_completion_tokens" in request for request in requests)
     assert {request["model"] for request in requests} == {"chat"}

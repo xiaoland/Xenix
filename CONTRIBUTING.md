@@ -18,6 +18,24 @@
 
 When monitoring asynchronous workflows such as GitHub Actions, prefer a completion or failure notification when the environment supports one. Otherwise, wait at least 60 seconds between status checks, including checks through different commands or tools; use a longer interval for slow builds and uploads. Batch checks for independent active runs. Notify the user only when a phase changes, an actionable failure or approval requirement appears, or the workflow completes; an unchanged queued/running state is not a progress update. Workflow monitoring is separate from a build or transfer process's own diagnostic heartbeat.
 
+### Change fragments and Version PRs
+
+[项目内的 mise 配置](mise.toml) 固定 Knope 版本，[锁文件](mise.lock) 校验 Linux、Windows 和 Mac 的发行包。首次使用先检查配置，再执行 `mise trust` 和 `mise install github:knope-dev/knope`。日常仍用 `pdm run fragment` 创建片段，`pdm run version-preview` 在本地预览。无需安装全局 Knope。
+
+用户可见改动在 `.changeset/` 添加独立 Markdown 文件。按实际受影响组件声明补丁、功能或不兼容变更。仅内部维护可以没有片段。组件名和版本文件以 [knope.toml](knope.toml) 为准。以下示例只影响后端和桌面，不改变官网版本。
+
+```md
+---
+backend: minor
+desktop: patch
+---
+
+支持查看本次调用的积分结算结果。
+```
+
+[Version PR](.github/workflows/version-pr.yml) 在 develop 接收变更后汇总片段，只改对应组件的版本和 CHANGELOG。没有待发片段时不创建 PR。首次配置需要为仅安装到本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，在仓库设置变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。合并版本 PR 不执行部署。保留 `vX.Y.Z` 给桌面发布，不要为后端或官网变更创建桌面标签。官网继续按路径触发，后端镜像单独记录版本和提交。
+
+
 ## Regression Postmortems
 
 Use these cases during the [release review](docs/40-deployment/windows-distribution.md#one-tag-release-procedure). Each entry should tell the Coding Agent when to revisit a failure and where to verify the affected behavior.

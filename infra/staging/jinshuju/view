@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+root=$(dirname "$(realpath "$0")")
+extra=()
+case "$1" in
+  read)
+    exec python3 -B "$root/read.py" "${2:-full}"
+    ;;
+  login)
+    systemctl stop xenix-jsj-viewer.socket xenix-jsj-viewer.service
+    timeout=1900
+    extra=(-p "LoadCredential=session:/run/xenix-jsj-temporary/session" -p "BindReadOnlyPaths=$root/runtime-libs/usr/bin/xkbcomp:/usr/bin/xkbcomp" -p IPAddressAllow=127.0.0.1/32)
+    args=("$root/desk")
+    ;;
+  *) exit 64;;
+esac
+exec systemd-run --quiet --wait --collect --pipe --unit=xenix-jsj-reader \
+  -p User=xenix-jsj-view -p DynamicUser=yes -p StateDirectory=xenix-jsj-view -p StateDirectoryMode=0700 \
+  -p RuntimeDirectory=xenix-jsj-view -p RuntimeDirectoryMode=0700 -p UMask=0077 \
+  -p PrivateDevices=true -p PrivateTmp=true -p PrivateIPC=true -p NoNewPrivileges=true \
+  -p ProtectHome=true -p ProtectSystem=strict -p ProtectKernelTunables=true -p ProtectControlGroups=true \
+  -p 'InaccessiblePaths=-/opt/xenix/current -/opt/xenix/releases -/var/lib/postgresql -/etc/xenix -/run/postgresql -/run/xenix -/etc/letsencrypt' \
+  -p MemoryHigh=800M -p MemoryMax=1024M -p MemorySwapMax=0 -p CPUQuota=90% -p TasksMax=170 -p "RuntimeMaxSec=$timeout" -p LimitCORE=0 \
+  -p IPAddressDeny=127.0.0.0/8 -p IPAddressDeny=::1/128 -p IPAddressDeny=169.254.0.0/16 -p IPAddressDeny=10.0.0.0/8 -p IPAddressDeny=172.16.0.0/12 -p IPAddressDeny=192.168.0.0/16 -p IPAddressDeny=100.100.100.200/32 \
+  -p IPAddressAllow=127.0.0.53/32 -p IPAddressAllow=127.0.0.54/32 \
+  --setenv=LD_LIBRARY_PATH="$root/runtime-libs/usr/lib/x86_64-linux-gnu" \
+  --setenv=HOME=/var/lib/xenix-jsj-view --setenv=JSJ_FORM="${JSJ_FORM:?}" \
+  --setenv=FONTCONFIG_FILE="$root/fontconfig.xml" \
+  "${extra[@]}" -- "${args[@]}"

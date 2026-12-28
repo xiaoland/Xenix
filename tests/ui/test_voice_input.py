@@ -304,6 +304,15 @@ def test_lost_connection_does_not_interrupt_the_speaker(harness: Harness) -> Non
     assert harness.text == "先看销售额"
 
 
+def test_metered_speech_does_not_silently_resend_audio(harness: Harness) -> None:
+    harness.start()
+    harness.transcriber.stream.allow_automatic_replay = False
+    harness.voice.toggle()
+    harness.transcriber.fail("interrupted")
+    assert harness.state is VoiceState.FAILED
+    assert len(harness.transcriber.streams) == 1
+
+
 def test_connection_lost_while_finishing_is_replayed_once(harness: Harness) -> None:
     harness.start()
     harness.voice.toggle()

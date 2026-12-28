@@ -28,12 +28,13 @@ class SpeechStream(QObject):
     Exactly one of finished and failed is emitted, unless the stream is aborted first.
     """
 
+    allow_automatic_replay = True
     opened = Signal()
     heard = Signal(str, str)
     finished = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, request: QNetworkRequest, context: Callable[[], str], parent: QObject | None = None) -> None:
+    def __init__(self, request: QNetworkRequest | None, context: Callable[[], str], parent: QObject | None = None, *, server_segments: bool = False) -> None:
         super().__init__(parent)
         self.ready = False
         self._context = context
@@ -56,7 +57,16 @@ class SpeechStream(QObject):
         self._socket.errorOccurred.connect(self._socket_failed)
         self._socket.connected.connect(self._opened)
         self._socket.disconnected.connect(self._dropped)
-        self._socket.open(request)
+        self._server_segments = server_segments
+        if request is not None:
+            self.start(request)
+
+    def start(self, request: QNetworkRequest) -> None:
+        if not self._over:
+            self._socket.open(request)
+
+    def reject(self, code: str) -> None:
+        self._fail(code)
 
     def send(self, pcm: bytes) -> None:
         self._outbox.extend(pcm)
@@ -116,7 +126,7 @@ class SpeechStream(QObject):
             return
         match event.get("type"):
             case "session.created":
-                if self._finishing:
+                if self._finishing and not self._server_segments:
                     self._recording = recording_events(bytes(self._outbox))
                 self._post(session_update(self._context(), live=self._recording is None))
             case "session.updated":

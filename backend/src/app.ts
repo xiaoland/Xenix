@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type Stripe from 'stripe'
+import { takeCall } from './budget'
 import { checkoutRequest } from '../contract'
 import { accountQueries } from './account-queries'
 import { verifiedEmail } from './accounts'
@@ -10,6 +11,8 @@ import { createAuthRoutes } from './auth'
 import { BillingUnavailable, createBilling } from './billing'
 import { InvalidWebhook } from './payments'
 import { Commerce } from './commerce'
+import { jinshujuStore } from './jinshuju'
+import { mbdProvider } from './mbd'
 import { commerceRoutes } from './commerce-http'
 import { wechatDouble } from './wechat'
 import { loopback, type Config } from './config'
@@ -19,7 +22,7 @@ import { body, BusinessError, fail, requireAccount, type ConnectionInfo, type En
 import { accounts, orders } from './schema'
 import type { Clock } from './clock'
 
-type Options = { clock?: Clock; connectionInfo?: ConnectionInfo; stripe?: Stripe }
+type Options = { clock?: Clock; connectionInfo?: ConnectionInfo; stripe?: Stripe; mbdFetch?: typeof fetch }
 
 export function createApp(db: Database, config: Config, options: Options = {}) {
   const clock = options.clock ?? (() => new Date())
@@ -27,7 +30,9 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
   const billing = createBilling(db, config, options.stripe)
   const wechat = config.WECHAT_PAY_PROVIDER === 'double' && process.env.NODE_ENV !== 'production'
     && config.NODE_ENV !== 'production' && loopback(config.HOST) ? wechatDouble(db, clock) : undefined
-  const commerce = new Commerce(db, clock, { wechat: wechat?.provider, stripe: billing?.provider })
+  const commerce = new Commerce(db, clock, {
+    wechat: wechat?.provider, stripe: billing?.provider, mbd: mbdProvider(config, () => takeCall(db, 'mbd', config.MBD_DAILY_LIMIT, clock()), options.mbdFetch),
+  }, jinshujuStore(config))
   const providers = createAuthProviders(config, clock)
   const auth = createAuthRoutes(db, config, providers, clock, options.connectionInfo)
   app.use('*', async (c, next) => {

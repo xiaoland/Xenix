@@ -11,6 +11,7 @@ from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnec
 from socket import SHUT_RDWR, socket
 from socket import close as close_socket
 import sys
+from time import monotonic, time
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -18,6 +19,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 from PySide6.QtCore import QCoreApplication
 
+from .build_info import APP_VERSION
 from .consumer import ConsumerSession, error_code
 from .consumer_api import inputs, models
 from .consumer_api import operations as api
@@ -67,18 +69,21 @@ class ConsumerConversationSettings:
         # Xenix AI names new conversations unless the user turned it off; then the first message names them.
         titles = self._titles_off is None or not self._titles_off.exists()
         window = self.session.active.account.chatContextWindow if self.session.active else None
+        offered = self.session.active.account.chatModels if self.session.active else None
+        models: list[str] = list(offered) if offered else ["chat"]
+        default = f"xenix-cloud/{models[0]}"
         return LLMSettings(
             providers=[
                 AIProviderConfig(
                     key="xenix-cloud",
                     display_name=MODEL_NAME,
-                    base_url=self.session.api_url,
-                    models=["chat"],
-                    context_windows={"chat": window} if window else {},
+                    base_url=self.session.gateway_url,
+                    models=models,
+                    context_windows={model: window for model in models} if window else {},
                 )
             ],
-            default_fq_model_key="xenix-cloud/chat",
-            thread_title_fq_model_key="xenix-cloud/chat" if titles else "",
+            default_fq_model_key=default,
+            thread_title_fq_model_key=default if titles else "",
             retry_attempts=1,
         )
 
@@ -99,7 +104,7 @@ class ConsumerEmbeddingSettings:
         return EmbeddingSettings(
             enabled=True,
             provider_key=f"xenix-cloud-{sha256(profile.encode()).hexdigest()}",
-            base_url=self.session.api_url,
+            base_url=self.session.gateway_url,
             api_key=active.token,
             model="embedding",
             dimensions=dimensions,
@@ -126,6 +131,7 @@ class ConsumerTurn:
 
     def __init__(self, thread_id: int) -> None:
         self.thread_id = thread_id
+        self.trace_id = str(uuid4())
         self.stopped = False
         self.connection: socket | None = None
         self.request_id = ""
@@ -155,7 +161,36 @@ class _Gateway:
     def __init__(self, session: ConsumerSession, token: str) -> None:
         self.session = session
         self.token = token
-        self.origin = urlsplit(session.api_url)
+        self.origin = urlsplit(session.gateway_url)
+
+    def _access_token(self) -> str:
+        if self.session.gateway_url == self.session.api_url:
+            return self.token
+        active = self.session.active
+        if active is None or active.token != self.token:
+            raise ValueError("Signed out")
+        with active.gateway.lock:
+            access = active.gateway.refreshed or active.account.gatewayAccess
+            if access and access.expiresAt > time() + 30:
+                return access.jwt
+            # Refresh before sending any inference body. Never replay an accepted model request.
+            origin = urlsplit(self.session.api_url)
+            connection = HTTPSConnection if origin.scheme == "https" else HTTPConnection
+            client = connection(origin.netloc, timeout=6)
+            try:
+                query = api.get_me()
+                client.request(query.method, origin.path + query.path, headers={"Authorization": "Bearer " + self.token})
+                with client.getresponse() as response:
+                    if response.status == 401:
+                        self.session.invalidated.emit(self.token)
+                    profile = query.parse(response.status, response.read(65536))
+            finally:
+                client.close()
+            access = profile.gatewayAccess
+            if self.session.active is not active or not access or access.expiresAt <= time() or profile.id != active.account.id:
+                raise ValueError("Missing gateway access")
+            active.gateway.refreshed = access
+            return access.jwt
 
     @contextmanager
     def _open(
@@ -165,9 +200,11 @@ class _Gateway:
         timeout: int,
         turn: ConsumerTurn | None = None,
     ) -> Iterator[HTTPResponse]:
+        access = self._access_token()
         connection = HTTPSConnection if self.origin.scheme == "https" else HTTPConnection
         client = connection(self.origin.netloc, timeout=timeout)
         try:
+            connecting = monotonic()
             if turn:
                 client.connect()
                 turn.connection = client.sock
@@ -179,9 +216,14 @@ class _Gateway:
                 operation.body,
                 {
                     **operation.headers,
+                    **({
+                        "X-Xenix-Turn-ID": turn.trace_id,
+                        "X-Xenix-Version": APP_VERSION,
+                        "X-Xenix-Connect-Ms": str(round((monotonic() - connecting) * 1000)),
+                    } if turn else {}),
                     "Content-Type": "application/json",
                     "Accept": operation.accept,
-                    "Authorization": "Bearer " + self.token,
+                    "Authorization": "Bearer " + access,
                 },
             )
             with client.getresponse() as response:
@@ -219,7 +261,7 @@ class _Gateway:
         self._require_session(failure)
         code = "interrupted"
         try:
-            with self._open(operation, timeout=120, turn=turn) as response:
+            with self._open(operation, timeout=620, turn=turn) as response:
                 if response.status != 200:
                     code = error_code(response.status, response.read(65536))
                 elif response.getheader("X-Request-ID") == request_id:
@@ -271,6 +313,13 @@ class ConsumerLLMService(LLMService):
         super().__init__(ConsumerConversationSettings(session, titles_off))
         self.session = session
 
+    def thread_title_fq_model_key(self) -> str | None:
+        configured = super().thread_title_fq_model_key()
+        active = self.session.active
+        if configured and active and active.account.title:
+            return "xenix-cloud/title"
+        return configured
+
     def _build_provider_from_settings(
         self,
         settings: LLMSettings,
@@ -281,12 +330,21 @@ class ConsumerLLMService(LLMService):
             raise ValidationError(gateway_message("session_invalid"), error_code="session_invalid")
         if not active.account.chat:
             raise ValidationError(gateway_message("model_unavailable"), error_code="model_unavailable")
-        return _ConsumerChat(self.session, active.token)
+        key = fq_model_key or settings.default_fq_model_key
+        if key == "xenix-cloud/title" and active.account.title:
+            return _ConsumerChat(self.session, active.token, "title")
+        if key == "xenix-cloud/chat":
+            key = settings.default_fq_model_key
+        model = key.removeprefix("xenix-cloud/")
+        available = tuple(active.account.chatModels or ()) or ("chat",)
+        if key != f"xenix-cloud/{model}" or model not in available:
+            raise ValidationError(gateway_message("model_unavailable"), error_code="model_unavailable")
+        return _ConsumerChat(self.session, active.token, model)
 
 
 class _ConsumerChat(OpenAICompatibleChatProvider):
-    def __init__(self, session: ConsumerSession, token: str) -> None:
-        super().__init__(provider_key="xenix-cloud", base_url=session.api_url, api_key=token, model="chat")
+    def __init__(self, session: ConsumerSession, token: str, model: str = "chat") -> None:
+        super().__init__(provider_key="xenix-cloud", base_url=session.gateway_url, api_key=token, model=model)
         self._gateway = _Gateway(session, token)
 
     def _build_messages(self, rows: list[ProviderMessage]) -> list[dict[str, Any]]:
@@ -299,13 +357,18 @@ class _ConsumerChat(OpenAICompatibleChatProvider):
 
     def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
         request_id = str(uuid4())
+        if payload["model"] == "title":
+            payload = {**payload, "stream": False}
+            payload.pop("reasoning_effort", None)
+        else:
+            payload = {**payload, "reasoning_effort": "high"}
         operation = api.chat_completions(x_request_id=request_id, body=_chat_request(payload))
         with self._gateway.attempt(operation, request_id) as response:
             return operation.parse(response.status, response.read()).model_dump(exclude_none=True)
 
     def _post_stream(self, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
         request_id = str(uuid4())
-        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request(payload))
+        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request({**payload, "reasoning_effort": "high"}))
         with self._gateway.attempt(operation, request_id) as response:
             yield from _metered_chunks(response)
 

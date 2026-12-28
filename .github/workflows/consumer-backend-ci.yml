@@ -1,8 +1,13 @@
 name: Consumer Backend CI
 
 on:
+  push:
+    branches: [develop]
+    paths: ['backend/**', 'analytics/**', 'infra/staging/**', '.github/workflows/consumer-backend-ci.yml']
   pull_request:
     paths:
+      - analytics/**
+      - infra/staging/**
       - backend/**
       - scripts/generate_consumer_api.py
       - scripts/check_consumer_api.py
@@ -33,6 +38,9 @@ jobs:
       DATABASE_URL: postgres://xenix:xenix-ci@127.0.0.1:55482/xenix_consumer
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: backend/package.json
@@ -42,6 +50,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check forward-only migration history
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/check-history.mjs "$BASE"
       - run: pnpm check
       - run: pnpm build
       - run: pnpm db:migrate
@@ -56,6 +69,19 @@ jobs:
           node --experimental-strip-types backend/scripts/export-openapi.mjs | uvx --from openapi-spec-validator==0.9.0 openapi-spec-validator -
           python scripts/generate_consumer_api.py --check
           python scripts/check_consumer_api.py
+      - name: Bundle tested Node services without cloud credentials
+        run: |
+          set -euo pipefail
+          node scripts/bundle.mjs
+          git rev-parse 'HEAD^{tree}' >dist/staging/source-tree
+          cd dist/staging
+          sha256sum -- *.mjs source-tree > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xenix-staging-services
+          path: backend/dist/staging/
+          if-no-files-found: error
+          retention-days: 7
       - name: Build backend candidate image
         if: github.event_name == 'workflow_dispatch'
         run: |

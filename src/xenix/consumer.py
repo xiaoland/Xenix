@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
+from threading import Lock
 from urllib.parse import urlsplit
 
 from pydantic import ValidationError as InvalidResponse
@@ -18,6 +19,7 @@ from .consumer_credentials import Credential, CredentialStore
 
 
 CONSUMER_API_ENV = "XENIX_CONSUMER_API_URL"
+CONSUMER_GATEWAY_ENV = "XENIX_CONSUMER_GATEWAY_URL"
 LOCAL_CONSUMER_API = "http://127.0.0.1:8788"
 
 
@@ -42,10 +44,28 @@ def consumer_api_url() -> str:
     return normalize_consumer_url(build_info.CONSUMER_API_URL)
 
 
+def consumer_gateway_url(api_url: str) -> str:
+    """Never let an environment override redirect a packaged account's bearer token."""
+    try:
+        build_info = import_module("xenix._generated_build_info")
+    except ModuleNotFoundError as exc:
+        if exc.name != "xenix._generated_build_info":
+            raise
+        return normalize_consumer_url(os.environ.get(CONSUMER_GATEWAY_ENV) or api_url)
+    return normalize_consumer_url(getattr(build_info, "CONSUMER_GATEWAY_URL", None) or api_url)
+
+
+@dataclass
+class GatewayCredentials:
+    lock: Lock = field(default_factory=Lock)
+    refreshed: models.GatewayAccess | None = field(default=None, repr=False)
+
+
 @dataclass(frozen=True)
 class AccountSession:
-    account: models.MeResponse
+    account: models.MeResponse = field(repr=False)
     token: str = field(repr=False)
+    gateway: GatewayCredentials = field(default_factory=GatewayCredentials, repr=False, compare=False)
 
 
 def error_code(status: int, data: bytes) -> str:
@@ -59,12 +79,18 @@ class ConsumerSession(QObject):
     """Own authentication on the GUI thread. Workers can invalidate only their own token."""
 
     changed = Signal()
+    wallet_updated = Signal(float)
     signed_out = Signal()
     invalidated = Signal(str)
 
-    def __init__(self, api_url: str, credentials: CredentialStore | None = None) -> None:
+    def __init__(
+        self, api_url: str, credentials: CredentialStore | None = None, *, gateway_url: str | None = None
+    ) -> None:
         super().__init__()
         self.api_url = normalize_consumer_url(api_url)
+        # The only implemented WeChat login provider is the loopback development double.
+        self.wechat_login = urlsplit(self.api_url).hostname in {"localhost", "127.0.0.1", "::1"}
+        self.gateway_url = normalize_consumer_url(gateway_url) if gateway_url else self.api_url
         self.credentials = credentials
         self.active: AccountSession | None = None
         self.notice = ""
@@ -72,7 +98,7 @@ class ConsumerSession(QObject):
         self._generation = 0
         self._network: QNetworkAccessManager | None = None
         self._pending: set[QNetworkReply] = set()
-        self.checkout_keys: dict[str, str] = {}
+        self.checkout_keys: dict[tuple[str, str], str] = {}
         self.invalidated.connect(self.invalidate)
 
     def send[T](

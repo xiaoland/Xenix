@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from time import time
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtNetwork import QNetworkRequest
 
 from .consumer import ConsumerSession
+from .consumer_api import models
+from .consumer_api import operations as api
 from .consumer_gateway import gateway_message
 from .services.transcription import realtime_url
 from .ui.voice.realtime import SpeechStream
@@ -32,16 +35,36 @@ class ConsumerTranscriber(QObject):
     def open(self, context: Callable[[], str]) -> SpeechStream:
         active = self._session.active
         assert active is not None
-        request = QNetworkRequest(QUrl(realtime_url(self._session.api_url, "transcription")))
-        request.setRawHeader(b"Authorization", f"Bearer {active.token}".encode())
+        request = QNetworkRequest(QUrl(realtime_url(self._session.gateway_url, "transcription")))
         request.setRawHeader(b"X-Request-ID", uuid4().hex.encode())
-        stream = SpeechStream(request, context, self)
+        # Capture can begin during JWT renewal. SpeechStream buffers until session.updated.
+        stream = SpeechStream(None, context, self, server_segments=True)
+        # The previous stream can still have a billable receipt after a disconnect.
+        stream.allow_automatic_replay = False
 
-        def failed(code: str) -> None:
-            if code in {"unauthorized", "session_invalid"}:
-                self._session.invalidate(active.token)
+        def start(jwt: str) -> None:
+            if self._session.active is not active:
+                stream.reject("session_invalid")
+                return
+            request.setRawHeader(b"Authorization", f"Bearer {jwt}".encode())
+            stream.start(request)
 
-        stream.failed.connect(failed)
+        def renewed(profile: models.MeResponse) -> None:
+            access = profile.gatewayAccess
+            if not access or profile.id != active.account.id or access.expiresAt <= time():
+                stream.reject("unavailable")
+                return
+            active.gateway.refreshed = access
+            start(access.jwt)
+
+        access = active.gateway.refreshed or active.account.gatewayAccess
+        if self._session.gateway_url == self._session.api_url:
+            start(active.token)
+        elif access and access.expiresAt > time() + 30:
+            start(access.jwt)
+        else:
+            # A gateway JWT expiring does not end the desktop login.
+            self._session.send(api.get_me(), renewed, stream.reject, token=active.token, timeout_ms=6000)
         return stream
 
     def explain(self, code: str) -> str:

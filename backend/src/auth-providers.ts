@@ -1,11 +1,13 @@
-import { randomBytes } from 'node:crypto'
+import { createHmac, publicEncrypt, randomBytes } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
 import type { Config } from './config'
 import { loopback } from './config'
+import { pnvsSms } from './pnvs'
 import type { Clock } from './clock'
 
 type Delivery = { subject: string; code: string; challengeId: string; expiresAt: Date }
 type DeliveryResult = 'accepted' | 'throttled' | 'unavailable' | 'rejected'
-export interface SmsCodeSender { send(input: Delivery): Promise<DeliveryResult> }
+export interface SmsCodeSender { allowed?(phone: string): boolean; send(input: Delivery): Promise<DeliveryResult> }
 export interface EmailCodeSender { send(input: Delivery): Promise<DeliveryResult> }
 
 type WechatResult =
@@ -81,6 +83,35 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const host = HOST === '::1' ? '[::1]' : HOST
   const origin = AUTH_PUBLIC_ORIGIN ?? `http://${host}:${PORT}`
   const callbackUrl = new URL('/v1/auth/wechat/callback', origin).toString()
+  if (SMS_PROVIDER === 'pnvs') {
+    return { callbackUrl, sms: pnvsSms(config.PNVS_ROLE!, () => true), controls: undefined }
+  }
+  if (EMAIL_PROVIDER === 'staging-mailbox') {
+    const email: EmailCodeSender = {
+      async send({ subject, challengeId, code, expiresAt }) {
+        if (config.STAGING_EMAIL_SECRET && subject === config.STAGING_EMAIL_RECIPIENT) {
+          const response = await fetch('https://stg-mailer.xenix.cn/login', {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+            headers: { Authorization: 'Bearer ' + config.STAGING_EMAIL_SECRET, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ to: subject, code }),
+          }).catch(() => undefined)
+          if (response?.status === 429) return 'throttled'
+          return response?.status === 204 ? 'accepted' : 'unavailable'
+        }
+        if (!/^qa(?:\+[a-z0-9-]{1,24})?@xenix\.test$/.test(subject)) return 'rejected'
+        const payload = Buffer.from(JSON.stringify({ challengeId, subject, code, expiresAt }))
+        const encrypted = publicEncrypt({
+          key: Buffer.from(config.STAGING_MAILBOX_KEY!, 'base64'), oaepHash: 'sha256',
+        }, payload)
+        await writeFile('/run/xenix/mailbox', encrypted, { mode: 0o600 })
+        return 'accepted'
+      },
+    }
+    const sms = config.SMS_PROVIDER === 'staging-pnvs' ? pnvsSms('XenixStagingSms', phone =>
+      createHmac('sha256', config.AUTH_SECRET!).update('pnvs-staging:' + phone).digest('hex') === config.STAGING_SMS_RECIPIENT_MAC
+    ) : undefined
+    return { callbackUrl, email, sms, controls: undefined }
+  }
   if (process.env.NODE_ENV === 'production' || NODE_ENV === 'production'
       || !loopback(HOST) || !loopback(new URL(origin).hostname)) {
     return { callbackUrl, controls: undefined }

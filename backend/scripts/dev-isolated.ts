@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createServer } from 'node:http'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { migrateForward } from '../src/migrations'
 import pg from 'pg'
 import {
   catalogResponse, challengeResponse, chatResponse, doubleDelivery, orderResponse, refundResponse, usageResponse,
@@ -152,11 +152,11 @@ async function run() {
   })
   const service = openDatabase(database.href)
   try {
-    await migrate(service.db, { migrationsFolder: 'drizzle' })
+    await migrateForward(database.href, 'drizzle')
     const app = createApp(service.db, config, { connectionInfo: getConnInfo })
     const server = serve({ fetch: app.fetch, hostname: host, port: smoke ? 0 : config.PORT })
     if (!server.listening) await once(server, 'listening')
-    const stop = startRecovery(app.commerce, config.WALLET_RECOVERY_INTERVAL_MS)
+    const stop = startRecovery(app.commerce, config)
     try {
       const bound = server.address()
       if (!bound || typeof bound === 'string') throw new Error('Missing API port')

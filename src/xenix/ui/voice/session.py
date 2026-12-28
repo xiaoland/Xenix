@@ -167,7 +167,7 @@ class VoiceSession(QObject):
         def failed(code: str) -> None:
             self._timeout.stop()
             self._stream = None
-            if live and stream.ready:
+            if live and stream.ready and stream.allow_automatic_replay:
                 # Keep listening.
                 if self.state is VoiceState.TRANSCRIBING:
                     self._replay()

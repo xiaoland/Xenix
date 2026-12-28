@@ -77,6 +77,9 @@ release = [
 distribution = false
 
 [tool.pdm.scripts]
+fragment = "mise exec -- knope fragment"
+fragment-check = "python scripts/check_changes.py"
+version-preview = { composite = ["fragment-check", "mise exec -- knope prepare-version --dry-run"] }
 agent-skills-check = "python scripts/agent_skills.py check"
 agent-skills-generate = "python scripts/agent_skills.py generate"
 prepare = "python -m scripts.prepare"
@@ -114,7 +117,7 @@ benchmark-agent-harness = "python scripts/run_agent_harness_benchmark.py"
 benchmark-agent-harness-headed = "python scripts/run_agent_harness_headed_benchmark.py"
 benchmark-agent-harness-evaluate = "python scripts/evaluate_agent_harness_reports.py"
 benchmark-agent-harness-calibrate-judge = "python scripts/calibrate_agent_harness_judge.py"
-check = { composite = ["agent-skills-check", "lint", "boundaries", "typecheck", "knowledge-ocr-lock-check", "python -m compileall -q src tests scripts"] }
+check = { composite = ["fragment-check", "agent-skills-check", "lint", "boundaries", "typecheck", "knowledge-ocr-lock-check", "python -m compileall -q src tests scripts"] }
 verify = { composite = ["prepare", "check", "python scripts/run_pytest.py --check-feedback-routes {args}", "python scripts/run_dev.py --smoke-test --isolated"], env = { PYTEST_ADDOPTS = "" } }
 diagnostic-bundle = "python scripts/create_diagnostic_bundle.py"
 ui-lab = { cmd = "python -m scripts.ui_lab", env = { PYTHONPATH = "src" } }

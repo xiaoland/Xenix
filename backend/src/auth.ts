@@ -1,5 +1,6 @@
 import { createHmac, randomInt, randomUUID } from 'node:crypto'
-import { and, asc, count, desc, eq, gt, inArray, isNull, lt, ne, notExists, sql } from 'drizzle-orm'
+import { isIP } from 'node:net'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notExists, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -12,10 +13,12 @@ import {
   opaqueToken, sessionAccount, sessionIsActive, verifyLegacyPassword, type Account,
 } from './accounts'
 import type { AuthProviders } from './auth-providers'
-import type { Config } from './config'
+import { loopback, type Config } from './config'
 import type { Database, Transaction } from './db'
 import { body, fail, type ConnectionInfo, type Env } from './http'
 import { accounts, authChallenges, identities, sessions } from './schema'
+import { trace } from './traces'
+import { takeCall } from './budget'
 import type { Clock } from './clock'
 import { createWallet, grantSignupCredits } from './wallet'
 
@@ -74,6 +77,12 @@ export function createAuthRoutes(db: Database, config: Config, providers: AuthPr
   return { publicRoutes, privateRoutes, controls: providers.controls ? controls : undefined }
 }
 
+// The local proxy must overwrite X-Forwarded-For with a single connection address.
+export function challengeSource(peer: string, forwarded: string | undefined, trusted: boolean) {
+  if (trusted && loopback(peer.replace(/^::ffff:/i, '')) && forwarded && isIP(forwarded)) return forwarded
+  return peer
+}
+
 function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthContext, identify: Identify, connInfo?: ConnectionInfo) {
   const { db, providers, sign } = auth
   publicRoutes.post('/auth/challenges', async (c) => {
@@ -86,9 +95,10 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthContext, identif
     const target = await challengeTarget(db, providers, input, account)
     if (!target) return fail(c, 'not_found')
     const { kind, subject } = target
-    if (!providerAvailable(providers, target)) return fail(c, 'delivery_unavailable')
+    if (!providerAvailable(providers, target) || (kind === 'sms' && providers.sms?.allowed?.(subject!) === false)) return fail(c, 'delivery_unavailable')
 
-    const draft = challengeDraft(sign, input, target, account, connInfo?.(c).remote.address ?? 'local')
+    const source = challengeSource(connInfo?.(c).remote.address ?? 'local', c.req.header('X-Forwarded-For'), auth.config.TRUST_LOCAL_PROXY)
+    const draft = challengeDraft(sign, input, target, account, source)
     const { state, claimToken, code } = draft
     const challenge = await reserveChallenge(auth, input, draft)
     if ('error' in challenge) return fail(c, challenge.error, { retryAfter: challenge.retryAfter })
@@ -103,9 +113,11 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthContext, identif
     }
 
     const sender = providers[kind === 'email' ? 'email' : 'sms']!
+    const started = Date.now()
     const delivery = await sender.send({ subject: subject!, code: code!, challengeId: challenge.id, expiresAt: challenge.expiresAt })
       .catch(() => 'unavailable' as const)
     const ready = await completeDelivery(auth, challenge, delivery)
+    trace(auth.config, challenge.id, started, { stage: 'auth.challenge', result: ready ? 'ok' : delivery })
     if (!ready) return fail(c, delivery === 'throttled' ? 'rate_limited' : 'delivery_unavailable', { retryAfter: retrySeconds })
     return c.json(response, 201)
   })
@@ -145,15 +157,14 @@ type ChallengeDraft = {
   code?: string
 }
 
-async function reserveChallenge({ db, clock, sign }: AuthContext, input: ChallengeInput, draft: ChallengeDraft) {
-  const { target: { kind }, account, sourceKey, targetKey, state } = draft
+async function reserveChallenge({ db, clock, sign, config }: AuthContext, input: ChallengeInput, draft: ChallengeDraft) {
+  const { account, targetKey, state } = draft
   return db.transaction(async (tx) => {
-    // Source and destination limits are shared across replicas and across challenge purposes.
-    await advisoryLock(tx, `auth-source:${kind}:${sourceKey}`)
+    // Serialize sends across purposes and replicas by recipient. Many users can share a NAT.
     await advisoryLock(tx, `auth-target:${targetKey}`)
     const now = clock()
     if (account && !await sessionIsActive(tx, account.id, account.sessionId, now)) return rejected('session_invalid')
-    const throttled = await checkChallengeCapacity(tx, draft, now)
+    const throttled = await checkChallengeCapacity(tx, targetKey, now)
     if (throttled) return throttled
     if (input.purpose === 'reauth') {
       const [identity] = await tx.select({ id: identities.id }).from(identities)
@@ -161,28 +172,31 @@ async function reserveChallenge({ db, clock, sign }: AuthContext, input: Challen
       if (!identity) return rejected('not_found')
     }
     const id = randomUUID()
-    const [created] = await tx.insert(authChallenges).values(challengeRecord(input, draft, { id, now, sign })).returning()
+    const sms = draft.target.kind === 'sms'
+    if (sms && config.SMS_DAILY_LIMIT !== undefined && !await takeCall(tx, 'sms', config.SMS_DAILY_LIMIT, now)) {
+      const seconds = Math.ceil((86400_000 - (now.getTime() + 8 * 3600_000) % 86400_000) / 1000)
+      return rejected('rate_limited', seconds)
+    }
+    const interval = sms && config.SMS_PROVIDER.endsWith('pnvs') ? 60 : retrySeconds
+    const [created] = await tx.insert(authChallenges).values(challengeRecord(input, draft, { id, now, sign }, interval)).returning()
     if (state) await replaceChallenges(tx, created!, now)
     return created!
   })
 }
 
-async function checkChallengeCapacity(tx: Transaction, { target: { kind }, sourceKey, targetKey }: ChallengeDraft, now: Date) {
+async function checkChallengeCapacity(tx: Transaction, targetKey: string, now: Date) {
   const windowStart = new Date(now.getTime() - windowMs)
-  const [source] = await tx.select({ total: count() }).from(authChallenges).where(and(
-    eq(authChallenges.kind, kind), eq(authChallenges.sourceKey, sourceKey), gt(authChallenges.createdAt, windowStart),
-  ))
   const recent = await tx.select().from(authChallenges).where(and(
     eq(authChallenges.targetKey, targetKey), gt(authChallenges.createdAt, windowStart),
   )).orderBy(desc(authChallenges.createdAt), desc(authChallenges.id)).limit(5)
-  if (source!.total >= 30 || recent.length >= 5) return rejected('rate_limited', windowMs / 1000)
+  if (recent.length >= 5) return rejected('rate_limited', windowMs / 1000)
   const latest = recent[0]
   if (latest && latest.retryAt > now) {
     return rejected('rate_limited', Math.ceil((latest.retryAt.getTime() - now.getTime()) / 1000))
   }
 }
 
-function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now, sign }: { id: string; now: Date; sign: Sign }) {
+function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now, sign }: { id: string; now: Date; sign: Sign }, interval: number) {
   const { target: { kind, namespace, subject }, account, sourceKey, targetKey, scopeKey, state, claimToken, code } = draft
   return {
     id, purpose: input.purpose, kind, namespace, subject, sourceKey, targetKey, scopeKey,
@@ -195,7 +209,7 @@ function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now
     stateDigest: state ? sign('state', state) : undefined,
     claimDigest: claimToken ? sign('claim', claimToken) : undefined,
     delivery: state ? 'ready' : 'pending',
-    createdAt: now, expiresAt: new Date(now.getTime() + challengeMs), retryAt: new Date(now.getTime() + retrySeconds * 1000),
+    createdAt: now, expiresAt: new Date(now.getTime() + challengeMs), retryAt: new Date(now.getTime() + interval * 1000),
   } satisfies typeof authChallenges.$inferInsert
 }
 

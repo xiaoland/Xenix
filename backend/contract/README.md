@@ -12,9 +12,10 @@
 
 - 创建登录或绑定挑战后，邮箱和短信提交 `code`，微信打开 `authorizationUrl` 并在发起端保留 `claimToken`。轮询返回 202 时继续等待。认领 0000 账号需要在验证码提交中附上 `legacyPassword`。
 - 删除身份、撤销其他设备或全端退出前，创建 `reauth` 挑战，并指定已绑定的 `identityId` 和操作 `scope`。验证后在目标 DELETE 请求的 `X-Reauth-Proof` 头提交一次性凭据。
+- 从 `GET /v1/me` 的 `chatModels` 选择模型。列表为空时使用 `chat`，该别名始终代表网关默认路由。普通对话由桌面发送 `reasoning_effort=high`。当 `title` 开启时，自动命名使用单独的 `title` 路由、关闭思考并使用非流式响应。语音结算在用量中返回 `audioSeconds`。响应保留 `chat` 兼容标识。
 - 每次模型调用生成随机 `X-Request-ID`。收到 409 后按 `error.statusUrl` 查询。流内错误使用 `event: error`，正常成功以 `data: [DONE]` 结束。
-- 钱包流水的 `amount` 表示对应动作的积分量。余额以 `GET /v1/wallet` 为准。命令同一批次中的预占、结算、释放和到期分录描述各自的动作。迁移批次标为 `opening`，原流水标为 `legacy`。
-- `GET /v1/catalog` 返回当前可买报价。客户端用随机 UUID 作 `Idempotency-Key`，向 `POST /v1/orders` 提交 `{"quoteId":"…","channel":"wechat"}`。传输结果未知时重用原键和原参数，收到 `quote_changed` 时重新展示报价并在确认后换键。金额为分，积分与钱包同单位，套餐按天手动续购。
+- 钱包流水的 `amount` 表示对应动作的积分量。托管请求的 `precharge` 立即扣减，`precharge_return` 退回差额，`settle` 只列补扣。用量中的 `charged` 是整笔金额，不能和预扣叠加。可选的 `billingBasis` 区分上游用量 `metered`、估算 `estimated`、仅保留预扣 `precharge`。历史请求可能没有该字段。余额以 `GET /v1/wallet` 为准。`validity` 按实际到期时刻升序返回可用积分及各来源的剩余数量，同一时刻合并，长期有效项的 `expiresAt` 为空且排在最后。没有可用积分时列表为空，欠额仍体现在 `available`。命令同一批次中的预占、结算、释放和到期分录描述各自的动作。迁移批次标为 `opening`，原流水标为 `legacy`。
+- `GET /v1/catalog` 返回当前可买报价。收银台列出报价的 `channels`，用户确认后才向 `POST /v1/orders` 提交报价 ID 与选中的 `channel`。同一报价的不同渠道分别使用随机 UUID 作 `Idempotency-Key`。订单的报价只保留成交渠道。微信联调为 `wechat`，面包多普通作品为 `mbd`，金数据托管表单为 `jinshuju`。金数据付款入口只接受 `https://jinshuju.net/f/<form>?x_field_1=<订单号去掉连字符>`，服务端主动查到实付或收到专用已支付通知后自动发放，客户端只读订单状态。传输结果未知时重用原键和原参数，收到 `quote_changed` 时重新展示报价并在确认后换键。金额为分，积分与钱包同单位，套餐按天手动续购。
 - 下单、订单详情及关单响应均为订单对象。只有未过期的待付订单可能带有 `payment.codeUrl`。客户端本地渲染二维码，轮询只读详情。创建结果未知时仍有订单 ID，`payment` 为空。列表和详情按会话账号隔离。已付款尚未履约时等待 `fulfilled`，不要据此自行更新余额。
 - `GET /v1/me` 的 `planPeriods` 列出未结束且未冻结或撤回的服务期，含将来生效的续购。积分可用性以钱包投影为准。退款期间隐藏被冻结的服务期。阶段内始终返回 `entitlements.byok=false`。
 

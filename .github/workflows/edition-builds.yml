@@ -63,8 +63,9 @@ jobs:
       - name: Build edition
         env:
           EDITION: ${{ matrix.edition }}
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL || 'http://127.0.0.1:8788' }}
-          XENIX_CONSUMER_UPDATE_FEED: ${{ vars.XENIX_CONSUMER_UPDATE_FEED }}
+          XENIX_CONSUMER_API_URL: https://xenix-stg.hadream.ltd
+          XENIX_CONSUMER_GATEWAY_URL: https://xenix-stg-ai.hadream.ltd
+          XENIX_CONSUMER_UPDATE_FEED: ''
         shell: bash
         run: |
           extra=()

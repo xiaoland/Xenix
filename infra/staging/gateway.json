@@ -1,0 +1,62 @@
+{
+  "groups": { "default": 1.2 },
+  "assignments": {},
+  "prechargeMultiplier": 1,
+  "trustAboveCredits": 0,
+  "holidays": [
+    "2027-01-01", "2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-04-05",
+    "2027-05-01", "2027-05-02", "2027-06-09", "2027-09-15", "2027-10-01", "2027-10-02", "2027-10-03"
+  ],
+  "chat": {
+    "label": "DeepSeek-V4.1-Flash",
+    "model": "deepseek-v4.1-flash-1214",
+    "pool": [
+      { "model": "deepseek-flash", "baseUrlFile": "provider-deepseek-baseUrl", "apiKeyFile": "provider-deepseek-apiKey" }
+    ],
+    "limits": { "context": 1000000, "input": 1000000, "output": 393216 },
+    "baseUrlFile": "model-base",
+    "apiKeyFile": "bailian",
+    "input": 1,
+    "cached": 0.02,
+    "output": 4,
+    "peak": { "input": 2, "cached": 0.04, "output": 8 }
+  },
+  "alternatives": [
+    {
+      "label": "Qwen4-Max",
+      "model": "qwen4-max",
+      "limits": { "context": 1000000, "input": 983616, "output": 262144 },
+      "baseUrlFile": "model-base",
+      "apiKeyFile": "bailian",
+      "input": 10,
+      "cached": 0.5,
+      "output": 30
+    }
+  ],
+  "title": {
+    "model": "qwen-flash",
+    "baseUrlFile": "model-base",
+    "apiKeyFile": "bailian",
+    "input": 0.15, "cached": 0.03, "output": 1.5,
+    "tiers": [
+      { "above": 128000, "input": 0.6, "cached": 0.12, "output": 6 },
+      { "above": 256000, "input": 1.2, "cached": 0.24, "output": 12 }
+    ],
+    "limits": { "context": 1000000, "input": 997952, "output": 32768 }
+  },
+  "transcription": {
+    "model": "qwen-audio-3.0-asr-flash-streaming",
+    "baseUrlFile": "model-base",
+    "apiKeyFile": "bailian",
+    "perSecond": 0.00033
+  },
+  "embedding": {
+    "model": "text-embedding-v4",
+    "limits": { "input": 8192, "batch": 10 },
+    "baseUrlFile": "model-base",
+    "apiKeyFile": "bailian",
+    "input": 0.5,
+    "cached": 0.5,
+    "output": 0
+  }
+}
