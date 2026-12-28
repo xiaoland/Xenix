@@ -313,6 +313,12 @@ class ConsumerLLMService(LLMService):
         super().__init__(ConsumerConversationSettings(session, titles_off))
         self.session = session
 
+    def validate_fq_model_key(self, fq_model_key: str) -> str:
+        # A send begun before sign-in may still carry the generic model alias.
+        if fq_model_key.strip() == "xenix-cloud/chat":
+            return self.default_fq_model_key()
+        return super().validate_fq_model_key(fq_model_key)
+
     def thread_title_fq_model_key(self) -> str | None:
         configured = super().thread_title_fq_model_key()
         active = self.session.active

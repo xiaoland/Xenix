@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def read(name):
     if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
         raise ValueError("Select a deployment with XENIX_TARGET")
-    cfg = json.loads((ROOT / "targets" / (name + ".json")).read_text())
+    cfg = json.loads((ROOT / "targets" / (name + ".json")).read_text(encoding="utf-8"))
     if cfg["name"] != name or not re.fullmatch(r"/opt/[a-z0-9-]+", cfg["readerDir"]):
         raise ValueError("Invalid deployment name or reader installation directory")
     for key in ("api", "gateway", "zone", "function", "region", "rolePrefix", "providerKey", "githubEnvironment"):
@@ -37,7 +37,7 @@ gateway = "https://" + gateway_domain
 
 
 def render(path):
-    data = path.read_text()
+    data = path.read_text(encoding="utf-8")
     for marker, value in (("API_DOMAIN", api_domain), ("READER_DIR", target["readerDir"]),
                           ("NETWORK", target["network"]), ("REGION", region), ("NAME", name)):
         data = data.replace("@@" + marker + "@@", value)

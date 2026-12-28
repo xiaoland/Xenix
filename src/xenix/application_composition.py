@@ -99,6 +99,7 @@ def build_workbench_window(
     lifetime.add_cleanup("main window", window.close)
     if consumer_session is not None:
         consumer_session.signed_out.connect(window.pause_hosted_chats)
+        consumer_session.changed.connect(window.refresh_hosted_models)
         consumer_session.restore()
     runtime.start()
     if on_services_ready is not None:

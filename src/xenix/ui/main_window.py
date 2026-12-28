@@ -161,6 +161,9 @@ class MainWindow(QMainWindow):
 
     # Public delegations (Widget Lab and headed harness) ---------------------
 
+    def refresh_hosted_models(self) -> None:
+        self._chat_workspace.sync_model_options()
+
     def pause_hosted_chats(self) -> None:
         self._chat_workspace.pause_hosted_chats()
 

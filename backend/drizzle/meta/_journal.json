@@ -78,6 +78,13 @@
       "when": 1798453020761,
       "tag": "0010_ai_precharge",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798460543580,
+      "tag": "0011_retire_signup_invitation",
+      "breakpoints": true
     }
   ]
 }
