@@ -1,5 +1,9 @@
 #!/bin/bash
-# Promote a previously built and checked staging bundle. Do not build on the live ECS.
+# Read-only preflight for disaster recovery. Application releases run in GitHub Actions.
+if [[ ${1:-} != check ]]; then
+  echo "Use Consumer Backend CI on develop for staging releases." >&2
+  exit 2
+fi
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../../.."
@@ -34,12 +38,3 @@ for name in ("server", "migrate", "review", "edge"):
     print(name, hashlib.sha256((Path("../../../backend/dist/staging") / (name + ".mjs")).read_bytes()).hexdigest())
 PY
 )
-case "${1:-}" in
-  check) exit 0 ;;
-  deploy) ;;
-  *) echo "Usage: bash infra/staging/ops/release.sh check|deploy" >&2; exit 2 ;;
-esac
-"$py" "$ops/host.py"
-"$py" "$ops/gateway.py"
-"$py" "$ops/runtime_config.py"
-"$py" "$ops/smoke.py"

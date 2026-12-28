@@ -42,15 +42,16 @@ def validate(archive, digest, tree):
         return {key: body[key] for key in FILES}
 
 
-def promote(run_id: int, deploy: bool):
+def promote(run_id: int, provision: bool):
     if output("git", "status", "--porcelain", "--untracked-files=all"):
         raise ValueError("Use a clean checkout of the reviewed revision")
     head = output("git", "rev-parse", "HEAD").decode().strip()
     tree = output("git", "rev-parse", "HEAD^{tree}").decode().strip()
     run = github(f"runs/{run_id}")
     if (run["path"] != WORKFLOW or run["head_sha"] != head or run["conclusion"] != "success"
+            or run["head_branch"] != "develop" or run["event"] not in ("push", "workflow_dispatch")
             or run["head_repository"]["full_name"].lower() != REPO.lower()):
-        raise ValueError("Expected successful same-repository backend CI on the current commit")
+        raise ValueError("Expected successful develop backend CI on the current commit")
     items = github(f"runs/{run_id}/artifacts")["artifacts"]
     item, = [x for x in items if x["name"] == "xenix-staging-services" and not x["expired"]]
     payload = output("gh", "api", f"repos/{REPO}/actions/artifacts/{item['id']}/zip")
@@ -69,14 +70,19 @@ def promote(run_id: int, deploy: bool):
         dest.mkdir(parents=True)
         for name, content in files.items():
             (dest / name).write_bytes(content)
-        subprocess.run(["bash", "infra/staging/ops/release.sh", "deploy" if deploy else "check"],
-                       cwd=stage, check=True)
+        subprocess.run(["bash", "infra/staging/ops/release.sh", "check"], cwd=stage, check=True)
+        if provision:
+            # Infrastructure recovery includes credentials and configuration. Routine CD only replaces code.
+            for name in ("host", "gateway", "runtime_config", "smoke"):
+                subprocess.run([tools / "venv/bin/python", "-B", f"infra/staging/ops/{name}.py"],
+                               cwd=stage, check=True)
 
 
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id", type=int)
-    parser.add_argument("--deploy", action="store_true")
+    parser.add_argument("--provision", action="store_true",
+                        help="Restore host and FC including secrets and routing from the private state")
     args = parser.parse_args()
-    promote(args.run_id, args.deploy)
+    promote(args.run_id, args.provision)

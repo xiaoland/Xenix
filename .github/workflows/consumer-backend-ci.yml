@@ -85,6 +85,11 @@ jobs:
           for entry in infra/staging/host/*.sh; do bash -n "$entry"; done
           python -m compileall -q infra/staging/ops
           (cd backend/dist/staging && sha256sum --check SHA256SUMS)
+      - name: Test artifact delivery, delayed receipts and rollback without credentials
+        working-directory: .
+        run: |
+          uv run --no-project --python 3.12 --with-requirements infra/staging/ops/deploy-requirements.txt \
+            python -B -m unittest discover -s infra/staging/ops -p 'test_deploy*.py'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         id: bundle
         with:

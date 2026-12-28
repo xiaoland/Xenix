@@ -62,7 +62,7 @@ Windows 的旧测试账号是 `qa@xenix.test`。若需要重新登录，在客�
 - 模型、上游地址文件和 API 密钥文件通过各自路由配置。普通地址和密钥引用 `$R/private/` 下的文件，新增线路用 `provider-名称-baseUrl` 和 `provider-名称-apiKey`。DeepSeek 密钥引用 `~/.local/state/xenix/providers/deepseek/xenix-staging`。更换供应商密钥后通过 `host.py` 更新后端查询凭据，更新路由和价格无需重发网关。改变向量维度或语义还需更新向量配置标识并重新建索引。
 - `input`、`cached`、`output` 以人民币元每百万 Token 计价。按上游返回的实际输入、缓存命中与输出分项定价，再乘账户分组倍率和每元 10 积分。统一舍入到百万分之一积分。倍率属于网关，`assignments` 将账号 UUID 映射到 `groups` 的组名，未匹配时用 default。默认倍率为 1.2。使用每次请求的原价格结算。有有效文本或向量输出但缺少用量时单列估算结算。明确失败退回预扣。网关异常退出且没有结算决定时只保留原预扣额。
 - `prechargeMultiplier` 只影响预扣，默认 1，和默认商业倍率 1.2 独立。`trustAboveCredits` 按积分配置，0 表示关闭免预扣。大于 0 时，可用余额超过门槛且能覆盖预扣的账号免预扣，正常完成仍按用量计费。相关规则见[钱包与账本](../../docs/20-prd-tdd/consumer-wallet-ledger.md)。
-- 初始发布要有本地校验模块 `backend/dist/staging/gateway-pricing.mjs`。脚本先校验配置，再加密并原子替换 VPC 内的密文文件。FC 仅持解密密钥和 JWT 公钥等运行凭据，按请求刷新，最多缓存 10 秒。刷新失败会阻断新推理，避免按旧渠道或旧费率继续服务。回退时用原配置和原凭据重新发布。更新配置后，新请求切换到新进程，在途请求保留原快照。完整发布脚本会重新发布仓库内的配置，单独发布配置时应让仓库记录与运行状态同步。
+- 初始发布要有本地校验模块 `backend/dist/staging/gateway-pricing.mjs`。脚本先校验配置，再加密并原子替换 VPC 内的密文文件。FC 仅持解密密钥和 JWT 公钥等运行凭据，按请求刷新，最多缓存 10 秒。刷新失败会阻断新推理，避免按旧渠道或旧费率继续服务。回退时用原配置和原凭据重新发布。更新配置后，新请求切换到新进程，在途请求保留原快照。日常 CI 部署不重发配置。只有显式执行灾难恢复时才会重发仓库中的配置，恢复前需核对运行中的配置版本。
 - 已实测同一测试账号的 6 个向量 Token 在倍率 1、2、1 下分别扣 0.000030、0.000060、0.000030 积分。函数部署时间和代码校验值均不变。旧版业务费率只用于本地单进程兼容和历史账务，不参与分离网关的新请求。
 
 ### 成本与余额核对
@@ -130,14 +130,15 @@ pg_restore --list "$R/restore-test/xenix.dump"
 3. 隔离实例完成恢复和整库逻辑导出。11 个账号、292 条流水、95 笔已结算请求、152.287178 积分实扣、35,251.908822 积分可用、4.196 积分欠额与 0 笔订单，七项汇总与源库一致。已关闭临时实例，清除临时副本、卸载并释放临时盘。云端复核只剩 1 块系统盘。
 4. 日快照只能退回快照时点。应评估如何恢复快照之后的收款记录及账号映射。WAL 连续归档是可选方案，当前未启用。
 
-## staging 发布验收
+## 自动发布到 staging
 
-GitHub 的 Consumer Backend CI 使用 PostgreSQL 17 验证迁移、订单和生成的客户端契约，再发布 7 天有效的 `xenix-staging-services` 制品。CI 不持有云凭据。受信任的管理机在与 CI 一致的干净提交上执行下列命令。默认只校验，传入 `--deploy` 才依次更新测试主机、网关、配置并执行真实模型检查。默认发布流程不创建或更新对账函数。只允许本仓库的成功运行，核对提交、Git 树、GitHub ZIP 摘要和逐个服务的校验值。不要在未审查的拉取请求上运行有云权限的脚本。密钥和模型路由均不随制品分发。
+[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 在 `develop` 收到后端、分析 SQL、staging 目录或该工作流的变更时运行。普通 PR 只执行检查。构建任务用 PostgreSQL 17 验证正向迁移、订单、积分和客户端契约，生成保存 7 天的 `xenix-staging-services`。合并版本 PR 和生产发布都不在这个流程内。
 
-```bash
-. infra/staging/ops/env.sh
-"$py" -B infra/staging/ops/promote.py "$RUN_ID" --deploy
-```
+1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 30 分钟的阿里云身份。环境变量 `STAGING_PROVIDER`、`STAGING_ROLE`、`STAGING_BUCKET`、`STAGING_COMMAND`、`STAGING_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `staging_deployment` 输出。更换云助手命令后需同步命令 ID。
+2. [部署程序](ops/deploy_ci.py) 校验同一次运行的制品 ID、提交、Git 树、压缩包和逐文件摘要。通过私有 OSS 临时交付代码，云助手在现有 ECS 上运行迁移、切换应用和已安装的查单程序，随后更新现有 FC 的代码。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。
+3. 通过两个公网入口检查健康状态、响应头 `X-Xenix-Revision` 与提交前 16 位一致、匿名请求返回 401。主机安装失败会尝试本地回退。若更新后探测失败，流水线尝试恢复已切换的应用和网关。数据库只做正向迁移，迁移需要兼容上一版应用。
+
+需要重试时，从 GitHub Actions 重跑失败的任务。已有新提交时对最新 `develop` 运行整个工作流。若主机回执丢失，先比对公网版本和云助手执行结果。不要根据超时推断主机没有切换。不要在日志或工单里粘贴签名 URL 或访问凭据。
 
 ## 排障与运营
 
@@ -147,20 +148,17 @@ GitHub 的 Consumer Backend CI 使用 PostgreSQL 17 验证迁移、订单和生�
 
 [只读分析](../../analytics/README.md)使用独立的 `xenixbi` 身份。回填身份 `xenixbackfill` 仅能读取用于修正网关模型名的四列，只能更新 model。2026 年 12 月 28 日从旧费率证据分 20、20、19 条回填，重跑 0 条。日常发布不运行数据回填。
 
-## 重发 staging
+## 灾难恢复与配置重建
 
-使用 Windows 开发机的独立工作目录，按 [backend/README.md](../../backend/README.md) 在临时数据库上执行 `pnpm check` 和 `pnpm test`。从 backend 运行 `node scripts/bundle.mjs`，按 SHA-256 校验并复制 server、migrate、review、edge、gateway-pricing 和 jinshuju-reader 六个模块到管理机的 `backend/dist/staging/`。迁移文件使用与制品一致的 backend/drizzle。构建产物不入 Git。
+日常发布无需管理机。重建已有 staging 环境中的服务、凭据和路由时，先核对 Terraform 输出、运行配置、数据库备份及已验证的 `develop` 提交。使用该提交的干净检出和成功运行 ID。
 
 从仓库根目录执行 `. infra/staging/ops/env.sh`。私钥、证书、备份和 Terraform 状态保存在 `XENIX_STAGING_STATE`，默认位于用户主目录的 `.local/state/xenix/terraform/staging`。Node、lego、虚拟环境、uv 缓存和构建临时文件在 `XENIX_STAGING_TOOLS`。macOS 外置工作盘默认共用该卷下的 `.dev-cache/xenix/staging`，其他环境需显式指定工具路径。管理机需要已登录的阿里云 CLI。首次准备 Python 依赖时执行 `uv venv "$tools/venv" --python 3.12`，再执行 `uv pip install --python "$py" -r infra/staging/ops/requirements.txt`。当前管理机已准备好。
 
 ```bash
-bash infra/staging/ops/release.sh check
-bash infra/staging/ops/release.sh deploy
+"$py" -B infra/staging/ops/promote.py "$RUN_ID"
 ```
 
-第一条检查环境、私网、路由、系统盘上的 PostgreSQL 目录和本地制品。第二条通过私有 OSS 发送临时加密归档，云助手在主机验证、加锁迁移、切换版本和重启服务，再更新 FC 并执行公网复测。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。失败时先查当前版本、迁移和账本，保护现有集群目录。仅回退与当前 schema 兼容的应用制品，数据库向前修复。脚本用于已有环境，尚未接入受保护的 CI 部署。
-
-已用同一版本 `45dbe1b3a60b801d` 重发并通过复测。前后账号数保持 7 个，已结算请求由 18 增至 22，与复测四次调用相符。当前发布过程会短暂重启业务进程，未提供蓝绿切换。
+默认仅校验制品、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。确认需要恢复时才追加 `--provision`，会重新安装应用、FC、密钥与运行配置并调用真实模型复查。该命令不还原数据库和支付浏览器登录态。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
 
 ## 状态、密钥与证书
 
