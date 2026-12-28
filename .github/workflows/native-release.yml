@@ -33,7 +33,7 @@ jobs:
       - name: Verify the public consumer origins against the intended deployment
         if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true'
         env:
-          XENIX_TARGET: production
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
           XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
           XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
         shell: bash

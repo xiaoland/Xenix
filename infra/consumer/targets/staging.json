@@ -13,6 +13,7 @@
   "providerKey": "xenix-staging",
   "rolePrefix": "XenixStaging",
   "mail": "https://stg-mailer.xenix.cn/login",
+  "mailWorker": {"name": "xenix-staging-mail", "sender": "login@auth-stg.xenix.cn"},
   "delivery": {
     "PNVS_SIGN": "恒创联众",
     "PNVS_TEMPLATE": "100001",

@@ -66,7 +66,7 @@ jobs:
       - name: Build edition
         env:
           EDITION: ${{ matrix.edition }}
-          XENIX_TARGET: staging
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
           XENIX_CONSUMER_UPDATE_FEED: ''
         shell: bash
         run: |

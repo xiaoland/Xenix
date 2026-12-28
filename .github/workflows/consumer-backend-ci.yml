@@ -147,11 +147,11 @@ jobs:
       ((github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
        (needs.backend.outputs.production == 'true' && vars.CONSUMER_PRODUCTION_READY == 'true'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 29
     environment:
-      name: ${{ needs.backend.outputs.production == 'true' && 'consumer-production' || 'staging' }}
+      name: ${{ fromJSON(needs.backend.outputs.production == 'true' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
     env:
-      XENIX_TARGET: ${{ needs.backend.outputs.production == 'true' && 'production' || 'staging' }}
+      XENIX_TARGET: ${{ fromJSON(needs.backend.outputs.production == 'true' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).name }}
     concurrency:
       group: xenix-deploy-${{ github.ref_name }}
       cancel-in-progress: false
@@ -197,7 +197,7 @@ jobs:
       github.ref == 'refs/heads/develop' && inputs.journey_only
     runs-on: windows-2022
     timeout-minutes: 28
-    environment: staging
+    environment: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
     permissions:
       contents: read
       id-token: write
@@ -205,7 +205,7 @@ jobs:
       group: xenix-deploy-${{ github.ref_name }}
       cancel-in-progress: false
     env:
-      XENIX_TARGET: staging
+      XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6

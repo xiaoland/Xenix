@@ -50,7 +50,7 @@ jobs:
       - name: Freeze and validate both editions with a disposable update key
         env:
           RELEASES_OSS_PUBLIC_URL: https://mac-ci.example.invalid
-          XENIX_TARGET: staging
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
         run: |
           XENIX_SPARKLE_PUBLIC_KEY="$(.venv/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; print(base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode())')"
           export XENIX_SPARKLE_PUBLIC_KEY

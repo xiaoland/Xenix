@@ -49,6 +49,27 @@ def render(path):
     return data.encode()
 
 
+def mail_config():
+    worker = target.get("mailWorker")
+    if not worker:
+        raise ValueError("Configure the verified sender and Worker before deploying email")
+    sender = worker["sender"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", worker["name"]) or not re.fullmatch(r"[A-Za-z0-9._+-]+@[a-zA-Z0-9.-]+", sender):
+        raise ValueError("Invalid email deployment")
+    url = urlparse(target["mail"])
+    if url.path != "/login" or url.netloc != url.hostname or url.query or url.fragment:
+        raise ValueError("Expected the login route on a custom domain")
+    template = ROOT / "email" / "worker.json"
+    config = json.loads(template.read_text(encoding="utf-8"))
+    config.update(
+        main=str(template.parent / config["main"]), name=worker["name"],
+        routes=[dict(pattern=url.hostname, custom_domain=True)],
+        vars=dict(SENDER=sender, DELIVERY="restricted" if target["rehearsal"] else "public"),
+        send_email=[dict(name="MAIL", allowed_sender_addresses=[sender])],
+    )
+    return config
+
+
 def settings():
     role = target["rolePrefix"] + "Sms"
     values = dict(target["delivery"], XENIX_ENVIRONMENT=name, AUTH_PUBLIC_ORIGIN=api,
@@ -60,4 +81,8 @@ def settings():
 
 
 if __name__ == "__main__":
-    print({"api": api, "gateway": gateway, "certificate": gateway_domain, "name": name}[sys.argv[1]])
+    if sys.argv[1] == "mail-config":
+        print(json.dumps(mail_config()))
+    else:
+        # The output is also consumed by Git Bash on Windows.
+        sys.stdout.write({"api": api, "gateway": gateway, "certificate": gateway_domain, "name": name}[sys.argv[1]])

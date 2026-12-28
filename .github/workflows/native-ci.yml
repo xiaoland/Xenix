@@ -16,9 +16,10 @@ jobs:
     name: Consumer promotion rehearsal
     if: github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       # Only dispatch the protected develop revision. Never execute PR code in this job.

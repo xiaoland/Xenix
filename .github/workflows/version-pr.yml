@@ -78,6 +78,7 @@ jobs:
   promote:
     permissions:
       actions: read
+      checks: read
       contents: read
     if: >-
       github.event_name == 'pull_request' && github.event.pull_request.merged &&
