@@ -22,12 +22,13 @@ def gateway_events(key, hours):
     data = json.loads(response.stdout)
     if data["meta"]["progress"] != "Complete" or len(data["data"]) >= query["line"]:
         raise RuntimeError("Incomplete search")
-    return [event for row in data["data"] if (event := extract(row, key))]
+    return [event for row in data["data"] for event in extract(row, key)]
 
 
 def extract(row, key):
-    for text in row.values():
-        if not isinstance(text, str) or key not in text or "xenix.gateway" not in text:
+    # FC can merge stdout from several concurrent requests in one Logstore message.
+    for text in row.get("message", "").splitlines():
+        if key not in text or "xenix.gateway" not in text:
             continue
         try:
             event, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
@@ -38,7 +39,7 @@ def extract(row, key):
         if (event.get("stage") in ("reserve", "upstream", "provider-receipt", "settle", "failed")
                 and isinstance(event.get("status"), int) and isinstance(event.get("durationMs"), int)
                 and re.fullmatch("[a-f0-9]{16}", str(event.get("revision")))):
-            return {field: event[field] for field in ("revision", "stage", "status", "durationMs")}
+            yield {field: event[field] for field in ("revision", "stage", "status", "durationMs")}
 
 
 def host_events(key):

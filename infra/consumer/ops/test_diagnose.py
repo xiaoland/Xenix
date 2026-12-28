@@ -11,9 +11,17 @@ class DiagnosticTests(unittest.TestCase):
         event = dict(event="xenix.gateway", traceId=key, revision="b" * 16, stage="settle",
                      status=200, durationMs=7, token="private", payload="sensitive")
         row = {"message": "FC prefix " + json.dumps(event), "headers": "secret"}
-        self.assertEqual(diagnose.extract(row, key), dict(stage="settle", revision="b" * 16, status=200, durationMs=7))
-        self.assertIsNone(diagnose.extract(row, "b" * 32))
-        self.assertIsNone(diagnose.extract({"message": json.dumps(dict(event, stage="payload"))}, key))
+        self.assertEqual(list(diagnose.extract(row, key)), [dict(stage="settle", revision="b" * 16, status=200, durationMs=7)])
+        self.assertEqual(list(diagnose.extract(row, "b" * 32)), [])
+        self.assertEqual(list(diagnose.extract({"message": json.dumps(dict(event, stage="payload"))}, key)), [])
+
+    def test_interleaved_fc_messages_preserve_every_matching_stage(self):
+        key = "a" * 32
+        event = dict(event="xenix.gateway", traceId=key, revision="b" * 16, stage="reserve", status=200, durationMs=7)
+        rows = [event, dict(event, traceId="c" * 32, stage="upstream"),
+                dict(event, stage="provider-receipt"), dict(event, stage="settle")]
+        row = {"message": "\n".join(map(json.dumps, rows))}
+        self.assertEqual([e["stage"] for e in diagnose.extract(row, key)], ["reserve", "provider-receipt", "settle"])
 
     def test_partial_search_is_not_reported_as_no_events(self):
         with patch.object(diagnose.subprocess, "run") as run:
