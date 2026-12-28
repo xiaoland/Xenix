@@ -143,7 +143,10 @@ class Delivery:
     def upload(self, name, body):
         key = self.prefix + name
         self.keys.add(key)
-        self.store.put_object(oss.PutObjectRequest(bucket=self.bucket, key=key, body=body))
+        if len(body) > 6 * 1024 * 1024:
+            self.store.uploader().upload_from(oss.PutObjectRequest(bucket=self.bucket, key=key), io.BytesIO(body))
+        else:
+            self.store.put_object(oss.PutObjectRequest(bucket=self.bucket, key=key, body=body))
         return key
 
     def host(self, data, operation):
@@ -184,8 +187,7 @@ class Delivery:
         with urlopen(url, timeout=120) as res:
             return res.read(150_000_000)
 
-    def gateway(self, data, name):
-        key = self.upload(name, data)
+    def gateway(self, key):
         code = fc.InputCodeLocation(oss_bucket_name=self.bucket, oss_object_name=key)
         self.fc.update_function(FUNCTION, fc.UpdateFunctionRequest(body=fc.UpdateFunctionInput(code=code)))
 
@@ -204,6 +206,9 @@ def publish():
     try:
         previous = delivery.previous()
         candidate = gateway_package(previous, files["edge.mjs"])
+        # Stage the largest upload before changing either live service.
+        print("Uploading verified FC package", flush=True)
+        candidate_key = delivery.upload("candidate.zip", candidate)
         require(json.loads(output("gh", "api", f"repos/{REPO}/git/ref/heads/" + target["branch"]))["object"]["sha"] == commit,
                 "A newer target branch revision supersedes this run")
         print("Applying forward-only migrations and host release", flush=True)
@@ -211,7 +216,7 @@ def publish():
         host_changed = True
         probe(API, commit[:16])
         print("Updating existing FC code only", flush=True)
-        delivery.gateway(candidate, "candidate.zip")
+        delivery.gateway(candidate_key)
         gateway_changed = True
         probe(AI, commit[:16])
         probe(API, commit[:16])
@@ -219,7 +224,7 @@ def publish():
         try:
             if gateway_changed:
                 print("Restoring previous FC package", flush=True)
-                delivery.gateway(previous, "restore.zip")
+                delivery.gateway(delivery.upload("restore.zip", previous))
         finally:
             if host_changed:
                 print("Restoring previous host release without reversing schema", flush=True)

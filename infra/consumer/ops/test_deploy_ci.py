@@ -61,6 +61,7 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.client = self.enterContext(patch.object(cd, "Delivery")).return_value
         self.client.previous.return_value = b"previous"
+        self.client.upload.side_effect = lambda name, body: "test/" + name
         self.enterContext(patch.object(cd, "artifact", return_value=FILES_BY_NAME))
         self.enterContext(patch.object(cd, "gateway_package", return_value=b"candidate"))
         self.probe = self.enterContext(patch.object(cd, "probe"))
@@ -71,12 +72,20 @@ class ReleaseTests(unittest.TestCase):
         cd.publish()
         self.assertEqual(self.probe.call_args_list,
                          [call(cd.API, SHA[:16]), call(cd.AI, SHA[:16]), call(cd.API, SHA[:16])])
-        self.client.gateway.assert_called_once_with(b"candidate", "candidate.zip")
+        self.client.gateway.assert_called_once_with("test/candidate.zip")
         self.client.close.assert_called_once()
         with tarfile.open(fileobj=io.BytesIO(self.client.host.call_args.args[0])) as bundle:
             self.assertEqual(bundle.extractfile("app/source-commit").read(), SHA.encode())
             self.assertIn("app/dist/jinshuju-reader.mjs", bundle.getnames())
             self.assertFalse(any(n.endswith((".key", ".pem")) or n == "backend.env" for n in bundle.getnames()))
+
+    def test_upload_failure_leaves_both_services_alone(self):
+        self.client.upload.side_effect = TimeoutError("transfer")
+        with self.assertRaises(TimeoutError):
+            cd.publish()
+        self.client.host.assert_not_called()
+        self.client.gateway.assert_not_called()
+        self.client.close.assert_called_once()
 
     def test_superseded_release_cannot_replace_active_services(self):
         self.output.return_value = json.dumps({"object": {"sha": "b" * 40}}).encode()
@@ -91,7 +100,7 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "gateway not ready"):
             cd.publish()
         self.assertEqual(self.client.gateway.call_args_list,
-                         [call(b"candidate", "candidate.zip"), call(b"previous", "restore.zip")])
+                         [call("test/candidate.zip"), call("test/restore.zip")])
         self.assertEqual([c.args[1] for c in self.client.host.call_args_list], ["deploy", "rollback"])
         with tarfile.open(fileobj=io.BytesIO(self.client.host.call_args.args[0])) as rollback:
             self.assertEqual(set(rollback.getnames()), {"apply.sh", "operation", "release-id"})

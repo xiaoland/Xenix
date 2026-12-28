@@ -51,7 +51,7 @@ resource "alicloud_ram_policy" "deploy" {
     Statement = [
       {
         Effect   = "Allow"
-        Action   = ["oss:PutObject", "oss:GetObject", "oss:DeleteObject"]
+        Action   = ["oss:PutObject", "oss:GetObject", "oss:DeleteObject", "oss:AbortMultipartUpload"]
         Resource = ["acs:oss:*:${data.alicloud_account.deploy.id}:${alicloud_oss_bucket.delivery.id}/actions/*"]
       },
       {
