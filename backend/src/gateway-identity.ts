@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Account } from './accounts'
 
 const audience = 'xenix-inference'
-const lifetime = 600
+const lifetime = 30 * 60
 const claims = z.object({
   sub: z.uuid(), sid: z.uuid(), aud: z.literal(audience), iss: z.string().min(1),
   iat: z.int(), exp: z.int(),

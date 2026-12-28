@@ -1,0 +1,1 @@
+ALTER TABLE "ai_cost_snapshots" ADD COLUMN "models" text[];

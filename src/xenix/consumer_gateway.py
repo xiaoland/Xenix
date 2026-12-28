@@ -313,6 +313,13 @@ class ConsumerLLMService(LLMService):
         super().__init__(ConsumerConversationSettings(session, titles_off))
         self.session = session
 
+    def thread_title_fq_model_key(self) -> str | None:
+        configured = super().thread_title_fq_model_key()
+        active = self.session.active
+        if configured and active and active.account.title:
+            return "xenix-cloud/title"
+        return configured
+
     def _build_provider_from_settings(
         self,
         settings: LLMSettings,
@@ -324,6 +331,8 @@ class ConsumerLLMService(LLMService):
         if not active.account.chat:
             raise ValidationError(gateway_message("model_unavailable"), error_code="model_unavailable")
         key = fq_model_key or settings.default_fq_model_key
+        if key == "xenix-cloud/title" and active.account.title:
+            return _ConsumerChat(self.session, active.token, "title")
         if key == "xenix-cloud/chat":
             key = settings.default_fq_model_key
         model = key.removeprefix("xenix-cloud/")
@@ -348,13 +357,18 @@ class _ConsumerChat(OpenAICompatibleChatProvider):
 
     def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
         request_id = str(uuid4())
+        if payload["model"] == "title":
+            payload = {**payload, "stream": False}
+            payload.pop("reasoning_effort", None)
+        else:
+            payload = {**payload, "reasoning_effort": "high"}
         operation = api.chat_completions(x_request_id=request_id, body=_chat_request(payload))
         with self._gateway.attempt(operation, request_id) as response:
             return operation.parse(response.status, response.read()).model_dump(exclude_none=True)
 
     def _post_stream(self, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
         request_id = str(uuid4())
-        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request(payload))
+        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request({**payload, "reasoning_effort": "high"}))
         with self._gateway.attempt(operation, request_id) as response:
             yield from _metered_chunks(response)
 

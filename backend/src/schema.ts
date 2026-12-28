@@ -11,7 +11,7 @@ const time = () => timestamp({ withTimezone: true })
 export const identityKind = pgEnum('identity_kind', ['email', 'sms', 'wechat'])
 export const challengePurpose = pgEnum('challenge_purpose', ['login', 'bind', 'reauth'])
 export const creditBucket = pgEnum('credit_bucket', ['free', 'purchase', 'subscription', 'opening'])
-export const aiOperation = pgEnum('ai_operation', ['chat', 'embedding'])
+export const aiOperation = pgEnum('ai_operation', ['chat', 'embedding', 'title', 'transcription'])
 export const aiState = pgEnum('ai_state', ['reserved', 'settled', 'released'])
 
 export const accounts = pgTable('accounts', {
@@ -149,7 +149,7 @@ export const ledger = pgTable('credit_ledger', {
   commandId: uuid().references(() => walletCommands.id),
   lotId: uuid().references(() => creditLots.id),
   requestId: text(),
-  action: text({ enum: ['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'expire', 'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke'] }).default('legacy').notNull(),
+  action: text({ enum: ['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'precharge', 'precharge_return', 'expire', 'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke'] }).default('legacy').notNull(),
 }, (t) => [
   index('credit_ledger_account_page_idx').on(t.accountId, t.id),
   unique('credit_ledger_command_action_lot_unique').on(t.commandId, t.action, t.lotId),
@@ -193,6 +193,14 @@ export const aiRequests = pgTable('ai_requests', {
   gatewayTariff: jsonb().$type<Tariff>(),
   gatewayCharge: credits(),
   cachedTokens: integer(),
+  audioSeconds: integer(),
+  providerRequestId: text(),
+  provider: text(),
+  providerCost: numeric({ precision: 22, scale: 12 }),
+  reconcileUntil: time(),
+  // Null identifies legacy holds. New hosted requests debit the wallet before forwarding.
+  billingBasis: text({ enum: ['precharge', 'estimated', 'metered'] }),
+  held: credits(),
   budget: credits().notNull(),
   finalDraw: boolean().notNull().default(false),
   inputLimit: integer().notNull(),
@@ -212,6 +220,9 @@ export const aiRequests = pgTable('ai_requests', {
   finishedAt: time(),
 }, (t) => [
   unique('ai_requests_account_request_unique').on(t.accountId, t.requestId),
+  unique('ai_requests_provider_receipt').on(t.providerRequestId),
+  check('ai_requests_held_check', sql`${t.held} is null or ${t.held} between 0 and ${t.budget}`),
+  check('ai_requests_audio_check', sql`${t.audioSeconds} is null or (${t.audioSeconds} >= 0 and ${t.operation}::text = 'transcription')`),
   index('ai_requests_recovery_idx').on(t.deadline).where(sql`${t.state} = 'reserved'`),
   index('ai_requests_usage_idx').on(t.accountId, t.finishedAt, t.id),
   index('ai_requests_active_account_idx').on(t.accountId).where(sql`${t.state} = 'reserved'`),
@@ -395,3 +406,14 @@ export const doubleRefunds = pgTable('double_refunds', {
 }, (t) => [
   uniqueIndex('double_refunds_one_live').on(t.orderId).where(sql`${t.fact}->>'status' <> 'failed'`),
 ])
+
+// Provider-owned account balances and explicitly key-scoped billing totals are different measures.
+export const costSnapshots = pgTable('ai_cost_snapshots', {
+  provider: text().notNull(),
+  scope: text({ enum: ['account', 'staging_key'] }).notNull(),
+  period: time().notNull(),
+  currency: text().notNull(),
+  amount: numeric({ precision: 24, scale: 12 }).notNull(),
+  models: text().array(),
+  observedAt: time().notNull(),
+}, t => [primaryKey({ columns: [t.provider, t.scope, t.period, t.currency] })])

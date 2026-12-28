@@ -19,8 +19,8 @@ const day = 86400_000
 
 export function orderView(order: Order, now: Date, store?: JinshujuStore): OrderView {
   const { id, status, quote, createdAt, expiresAt, action } = order
-  const enabled = order.channel !== 'jinshuju' || (store?.accepting && order.providerId === store.form &&
-    order.merchant === store.merchant && order.quoteId === store.quoteId)
+  const enabled = order.channel !== 'jinshuju' || (store?.accepting && order.providerId === store.forms.get(order.quoteId) &&
+    order.merchant === store.merchant)
   return {
     id, status, quote, createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
     payment: enabled && status === 'pending_payment' && expiresAt > now && action?.type === 'qr' ? action : null,
@@ -156,11 +156,16 @@ type OrderUpdate = { order: Order; now: Date; issue: (kind: string) => Promise<b
 async function applyPayment(tx: Transaction, { order, now, issue }: OrderUpdate, fact: PaymentFact) {
   const open = order.status === 'pending_payment' || order.status === 'closing'
   if (fact.status === 'paid') {
+    const hosted = order.channel === 'jinshuju'
+    if (hosted && (!order.providerId || fact.sourceForm !== order.providerId)) return issue('provider_id_mismatch')
     if (order.transactionId === fact.transactionId) return true
-    if (!open || !await claimExternalId(tx, order, fact.transactionId)) return issue('payment_conflict')
-    await tx.update(orders).set({
-      status: 'paid', transactionId: fact.transactionId, paidAt: fact.paidAt ?? now, action: null, nextCheck: now,
-    }).where(byId(order.id))
+    // Closing the local checkout cannot retract a hosted form already opened by a buyer.
+    if (!(open || (hosted && order.status === 'closed')) || !await claimExternalId(tx, order, fact.transactionId))
+      return issue('payment_conflict')
+    const [paid] = await tx.update(orders).set({
+      status: 'paid', transactionId: fact.transactionId, paidAt: now, action: null, nextCheck: now,
+    }).where(byId(order.id)).returning()
+    if (hosted) await fulfill(tx, paid!, now)
   } else if (fact.status === 'closed') {
     if (order.transactionId) return issue('close_after_payment')
     if (open) await tx.update(orders).set({ status: 'closed', action: null }).where(byId(order.id))
@@ -211,11 +216,20 @@ export class Commerce {
   }
 
   async catalog() {
-    const channel = this.jinshuju?.accepting ? 'jinshuju' : this.providers.mbd ? 'mbd' : 'wechat'
-    const provider = this.checkout(channel)
-    const active = provider ? await activeQuotes(this.db, this.clock()) : []
-    return { items: active.filter(({ value }) => !provider?.quoteId ||
-      (provider.quoteId === value.quoteId && value.kind === 'pack')).map(({ value }): Quote => ({ ...value, channels: [channel] })) }
+    const methods: CheckoutChannel[] = ['jinshuju', 'mbd', 'wechat']
+    const enabled = methods.filter(channel => this.checkout(channel))
+    if (!enabled.length) return { items: [] }
+    const items: Quote[] = []
+    for (const { value } of await activeQuotes(this.db, this.clock())) {
+      const channels = enabled.filter(channel => {
+        const provider = this.checkout(channel)!
+        if ('forms' in provider) return value.kind === 'pack' && provider.forms.has(value.quoteId)
+        return !provider.quoteId || (provider.quoteId === value.quoteId && value.kind === 'pack')
+      })
+      if (channels.length) items.push({ ...value, channels })
+    }
+    if (this.jinshuju?.accepting) items.sort((a, b) => a.amount - b.amount)
+    return { items }
   }
 
   async create(account: Account, key: string, quoteId: string, channel: CheckoutChannel) {
@@ -229,17 +243,19 @@ export class Commerce {
         if (existing.quoteId !== quoteId || existing.channel !== channel) throw new BusinessError('idempotency_conflict')
         return existing
       }
-      if (!provider || (provider.quoteId && provider.quoteId !== quoteId)) throw new BusinessError('channel_unavailable')
+      if (!provider) throw new BusinessError('channel_unavailable')
+      const form = 'forms' in provider ? provider.forms.get(quoteId) : undefined
+      if ('forms' in provider ? !form : provider.quoteId && provider.quoteId !== quoteId)
+        throw new BusinessError('channel_unavailable')
       const [quote] = await tx.select().from(quotes).where(eq(quotes.id, quoteId))
       if (!quote) throw new BusinessError('quote_changed')
       await tx.select().from(products).where(eq(products.id, quote.productId)).for('share')
       const now = this.clock()
       const [active] = await activeQuotes(tx, now, quote.productId)
-      if (active?.value.quoteId !== quoteId || (provider.quoteId && active.value.kind !== 'pack')) throw new BusinessError('quote_changed')
+      if (active?.value.quoteId !== quoteId || (channel !== 'wechat' && active.value.kind !== 'pack')) throw new BusinessError('quote_changed')
       const expiresAt = new Date(now.getTime() + 30 * 60_000)
       // The hosted form has no remote order creation step. Persist its link and binding atomically.
       const id = randomUUID()
-      const form = 'form' in provider ? provider.form : undefined
       const [row] = await tx.insert(orders).values({
         id, accountId: account.id, checkoutKey: key, quoteId, quote: { ...active.value, channels: [channel] }, family: active.family,
         status: 'pending_payment', channel, merchant: provider.merchant,
@@ -269,7 +285,7 @@ export class Commerce {
     return this.get(account.id, id)
   }
 
-  async accept(provider: PaymentProvider, { eventId, fact }: PaymentEvent) {
+  async accept(provider: Scope, { eventId, fact }: PaymentEvent) {
     const { channel, merchant } = provider
     await this.db.transaction(async (tx) => {
       const [inserted] = await tx.insert(paymentEvents).values({ channel, merchant, eventId, fact, createdAt: this.clock() })
@@ -280,6 +296,10 @@ export class Commerce {
         if (!isDeepStrictEqual(existing!.fact, fact)) {
           await discrepanciesFor(tx, provider, this.clock())('event_conflict', eventId, fact)
         }
+      } else if (channel === 'jinshuju') {
+        // Commit the event and the credit lot together before acknowledging delivery.
+        await applyFact(tx, provider, fact, this.clock())
+        await tx.update(paymentEvents).set({ processedAt: this.clock() }).where(eq(paymentEvents.id, inserted.id))
       }
     })
   }

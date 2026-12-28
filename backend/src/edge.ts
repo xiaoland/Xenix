@@ -1,3 +1,7 @@
+import { WebSocketServer } from 'ws'
+import { speechSession } from './voice'
+import { providerCost, speechTariff } from './gateway-pricing'
+import { agent, alias } from './agentgateway'
 import { createDecipheriv } from 'node:crypto'
 import { request } from 'node:https'
 import { serve } from '@hono/node-server'
@@ -8,11 +12,10 @@ import { aiRequestResponse, requestId } from '../contract'
 import type { Account } from './accounts'
 import { proxy, type Gateway } from './gateway'
 import { gatewayAccount } from './gateway-identity'
-import { charge, runtimeConfig, selectRoute, tariff, type RuntimeConfig } from './gateway-pricing'
+import { charge, precharge, runtimeConfig, tariff, type RuntimeConfig, type Tariff } from './gateway-pricing'
 import { desktopTiming } from './traces'
 import { fail, type Env } from './http'
 import { loadGatewayConfig } from './config'
-import type { Operation } from './wallet'
 
 const secrets = z.object({
   LEDGER_HOST: z.ipv4(), LEDGER_TLS_NAME: z.hostname(), LEDGER_SERVICE_SECRET: z.string().min(43),
@@ -22,7 +25,7 @@ const issuer = 'https://' + secrets.LEDGER_TLS_NAME
 const publicKey = Buffer.from(secrets.GATEWAY_VERIFY_KEY, 'base64').toString()
 const configKey = Buffer.from(secrets.GATEWAY_CONFIG_KEY, 'base64')
 
-async function internal(path: 'reserve' | 'settle' | 'status' | 'gateway-config', payload?: object) {
+async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'status' | 'gateway-config', payload?: object) {
   return new Promise<{ status: number; value: unknown }>((resolve, reject) => {
     const req = request({
       host: secrets.LEDGER_HOST, port: 8789, servername: secrets.LEDGER_TLS_NAME,
@@ -81,15 +84,18 @@ const terminal = z.object({
   outcome: z.enum(['completed','interrupted','model_failed','missing_usage','invalid_usage','deadline']),
 })
 
-function edge(runtime: RuntimeConfig, operation: Operation, account: Account, requested: string): Gateway {
+function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: Account, requested: string, endpoint: Awaited<ReturnType<typeof agent>>): Gateway {
   let upstreamStart = 0
   let status = 0
-  const selected = selectRoute(runtime, requested, account.id)
+  const selected = operation === 'embedding' ? runtime.embedding : requested === 'title' ? runtime.title
+    : requested === 'chat' ? runtime.chat : [runtime.chat, ...runtime.alternatives ?? []].find(r => r.label === requested)
   const route = selected ?? runtime[operation]
-  const rate = tariff(runtime, operation, account.id, route)
+  const rate: Tariff = { ...tariff(runtime, operation, account.id, route),
+    source: new URL(route.baseUrl).hostname === 'api.deepseek.com' ? 'deepseek' : 'bailian' }
+  let provider = rate.source
   const config = loadGatewayConfig({
-    ...process.env, CHAT_MODEL: operation === 'chat' ? selected?.model : runtime.chat.model, EMBEDDING_MODEL: runtime.embedding.model,
-    MODEL_API_URL: route.baseUrl, MODEL_API_KEY: route.apiKey,
+    ...process.env, CHAT_MODEL: selected && alias(runtime, selected), EMBEDDING_MODEL: 'embedding',
+    MODEL_API_URL: endpoint.url, MODEL_API_KEY: endpoint.secret,
     ...(route.limits && {
       AI_MAX_INPUT_TOKENS: String(route.limits.input),
       ...('output' in route.limits
@@ -98,20 +104,25 @@ function edge(runtime: RuntimeConfig, operation: Operation, account: Account, re
     }),
   })
   return {
-    config, highReasoning: Boolean(selected?.label), clock: () => new Date(),
-    upstreamStatus(code) { status = code },
+    config, hosted: true, clock: () => new Date(),
+    upstreamStatus(code, source) {
+      status = code
+      if (source === 'bailian' || source === 'deepseek') provider = source
+    },
     async alreadyAccepted(_, id) {
       return (await internal('status', { accountId: account.id, requestId: id })).status === 200
     },
-    async admit(c, limits) {
+    async admit(c, limits, estimatedInput) {
       const turn = z.uuid().optional().safeParse(c.req.header('X-Xenix-Turn-ID'))
       if (!turn.success) return { error: 'invalid_request' as const }
       const desktop = desktopTiming.safeParse({
         version: c.req.header('X-Xenix-Version'), connectMs: Number(c.req.header('X-Xenix-Connect-Ms')),
       })
+      const prompt = charge(rate, { inputTokens: estimatedInput, outputTokens: 0 })
       const budget = charge(rate, { inputTokens: limits.inputLimit, outputTokens: limits.outputLimit })
+      const hold = precharge(runtime, prompt, budget)
       const res = await internal('reserve', {
-        ...limits, desktop: desktop.data, turnId: turn.data, accountId: account.id, sessionId: account.sessionId, quote: { budget, tariff: rate },
+        ...limits, desktop: desktop.data, turnId: turn.data, accountId: account.id, sessionId: account.sessionId, quote: { budget, hold, trustAboveCredits: runtime.trustAboveCredits, tariff: rate },
       })
       if (res.status !== 200) throw new Error('admission unavailable')
       const result = admitted.parse(res.value)
@@ -124,6 +135,7 @@ function edge(runtime: RuntimeConfig, operation: Operation, account: Account, re
     async settle({ id, owner }, decision) {
       const evidence = decision.kind === 'release' ? decision : {
         kind: decision.kind, usage: decision.usage, charged: charge(rate, decision.usage),
+        provider, ...(decision.estimated ? { estimated: true } : { providerCost: providerCost(rate, decision.usage) }),
       }
       const timing = { upstreamMs: Math.max(0, Date.now() - upstreamStart), status, revision: config.XENIX_REVISION }
       // Retry only the owner-bound, idempotent ledger receipt after an ambiguous network failure.
@@ -162,7 +174,55 @@ app.get('/v1/ai/requests/:id', async c => {
 app.post('/v1/chat/completions', async c => {
   const payload = await c.req.json<{ model?: unknown }>().catch(() => null)
   if (typeof payload?.model !== 'string') return fail(c, 'invalid_request')
-  return proxy(c, edge(await snapshot(), 'chat', c.get('account'), payload.model), 'chat')
+  const runtime = await snapshot()
+  return proxy(c, edge(runtime, 'chat', c.get('account'), payload.model, await agent(runtime)), 'chat')
 })
-app.post('/v1/embeddings', async c => proxy(c, edge(await snapshot(), 'embedding', c.get('account'), 'embedding'), 'embedding'))
-serve({ fetch: app.fetch, hostname: '0.0.0.0', port: 9000 })
+app.post('/v1/embeddings', async c => {
+  const runtime = await snapshot()
+  return proxy(c, edge(runtime, 'embedding', c.get('account'), 'embedding', await agent(runtime)), 'embedding')
+})
+const server = serve({ fetch: app.fetch, hostname: '0.0.0.0', port: 9000 })
+
+// FC forwards WebSocket upgrades to the same custom runtime as ordinary HTTP.
+const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 32 * 1024 })
+server.on('upgrade', (req, socket, head) => {
+  const reject = (code: number) => socket.end('HTTP/1.1 ' + code + ' Rejected\r\nConnection: close\r\n\r\n')
+  socket.on('error', () => socket.destroy())
+  void (async () => {
+    const url = new URL(req.url ?? '', 'http://localhost')
+    if (url.pathname !== '/v1/realtime' || url.searchParams.get('model') !== 'transcription') return reject(404)
+    const account = await gatewayAccount(req.headers.authorization, issuer, publicKey)
+    if (!account) return reject(401)
+    const id = requestId.safeParse(req.headers['x-request-id'])
+    if (!id.success) return reject(400)
+    const runtime = await snapshot()
+    if (!runtime.transcription) return reject(404)
+    const rate = speechTariff(runtime, account.id)
+    const secondsLimit = Math.ceil(Number(process.env.AI_TIMEOUT_MS ?? 120000) / 1000)
+    sockets.handleUpgrade(req, socket, head, ws => speechSession(ws, runtime, account.id, {
+      async admit(budget, estimate) {
+        const hold = precharge(runtime, estimate, budget)
+        const res = await internal('reserve', {
+          accountId: account.id, sessionId: account.sessionId, requestId: id.data,
+          operation: 'transcription', inputLimit: 1, outputLimit: 0, quote: { budget, hold, trustAboveCredits: runtime.trustAboveCredits, tariff: rate },
+        })
+        if (res.status !== 200) return { error: 'service_unavailable' }
+        const decision = admitted.parse(res.value)
+        if ('request' in decision) return decision.request
+        return { error: 'error' in decision ? decision.error : 'request_already_accepted' }
+      },
+      async bind({ id, owner }, reference) {
+        return (await internal('provider-receipt', { id, owner, reference })).status === 204
+      },
+      async settle({ id, owner }, seconds, interrupted, failure = 'model_failed') {
+        const usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0, audioSeconds: seconds }
+        const decision = seconds === undefined ? { kind: 'release', failure } : {
+          kind: interrupted ? 'interrupted' : 'completed', usage, charged: charge(rate, usage), provider: 'bailian', providerCost: providerCost(rate, usage),
+        }
+        const send = () => internal('settle', { id, owner, decision })
+        const result = await send().catch(() => undefined)
+        if (!result || result.status >= 500) await send()
+      },
+    }, secondsLimit))
+  })().catch(() => reject(503))
+})

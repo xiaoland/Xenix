@@ -18,7 +18,7 @@ export type PaymentFact = {
 } & (
   | { status: 'pending'; providerId: string; action: Action | null }
   | { status: 'closed' }
-  | { status: 'paid'; transactionId: string; paidAt?: Date }
+  | { status: 'paid'; transactionId: string; sourceForm?: string }
 )
 export type RefundFact = RefundInput & {
   kind: 'refund'; providerRefundId: string; status: 'pending' | 'succeeded' | 'failed' | 'abnormal'

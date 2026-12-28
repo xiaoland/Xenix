@@ -95,6 +95,11 @@ class Entitlements(BaseModel):
     byok: Literal[False]
 
 
+type ChatModel = Annotated[
+    str, Field(max_length=160, pattern='^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+]
+
+
 type EmbeddingDimensions = Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
@@ -397,11 +402,12 @@ class MeResponse(BaseModel):
     billing: bool
     billingPortal: bool
     entitlements: Entitlements
-    chatModels: list[Literal['DeepSeek-V4.1-Flash', 'Qwen4-Max']] | None = None
+    chatModels: list[ChatModel] | None = None
     chat: bool
     embeddingDimensions: EmbeddingDimensions | None
     embeddingProfile: str | None
     transcription: bool | None = None
+    title: bool | None = None
     chatContextWindow: Annotated[int | None, Field(gt=0, le=9007199254740991)] = None
     planPeriods: list[PlanPeriod] | None = None
 
@@ -423,12 +429,22 @@ class SessionsResponse(BaseModel):
     sessions: list[Session]
 
 
+class ValidityItem(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    expiresAt: Timestamp | None
+    available: Annotated[float, Field(ge=0.0)]
+    buckets: Buckets
+
+
 class WalletResponse(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
     available: Units
     buckets: Buckets
+    validity: list[ValidityItem]
     nextExpiryAt: Timestamp | None
 
 
@@ -439,12 +455,14 @@ class AiRequestResponse(BaseModel):
     requestId: Annotated[
         str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
     ]
-    operation: Literal['chat', 'embedding']
-    model: Literal['chat', 'embedding']
+    operation: Literal['chat', 'embedding', 'title', 'transcription']
+    model: Literal['chat', 'embedding', 'title', 'transcription']
     state: Literal['reserved', 'settled', 'released']
     charged: Annotated[float, Field(ge=0.0)]
     inputTokens: InputTokens | None
     outputTokens: OutputTokens | None
+    audioSeconds: Annotated[int | None, Field(ge=0, le=9007199254740991)] = None
+    billingBasis: Literal['precharge', 'estimated', 'metered'] | None = None
     outcome: (
         Literal[
             'completed',
@@ -494,7 +512,7 @@ class QuoteResponse(BaseModel):
     currency: Literal['CNY']
     credits: Annotated[float, Field(gt=0.0)]
     validDays: ValidDays | None
-    channels: tuple[Literal['wechat', 'mbd', 'jinshuju']]
+    channels: Annotated[list[Literal['wechat', 'mbd', 'jinshuju']], Field(min_length=1)]
 
 
 class IdentityResponse(BaseModel):
@@ -523,6 +541,8 @@ class WalletEntry(BaseModel):
         'reserve',
         'settle',
         'release',
+        'precharge',
+        'precharge_return',
         'expire',
         'refund_freeze',
         'refund_release',

@@ -48,6 +48,8 @@ GRANT USAGE ON SCHEMA public TO xenix;
 GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO xenix;
 GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO xenix;
 REVOKE UPDATE,DELETE ON credit_ledger FROM xenix;
+REVOKE DELETE,SELECT ON ai_cost_snapshots FROM xenix;
+GRANT SELECT(provider, scope, period, currency) ON ai_cost_snapshots TO xenix;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM xenixbi, xenixbackfill;
 GRANT USAGE ON SCHEMA public TO xenixbackfill;
 GRANT SELECT (id, model, operation, "gatewayTariff"), UPDATE (model) ON ai_requests TO xenixbackfill;
@@ -55,7 +57,8 @@ SQL
 runuser -u xenixowner -- psql -X -v ON_ERROR_STOP=1 -d xenix < "$tmp/analytics.sql"
 as_db xenix <<'SQL'
 GRANT USAGE ON SCHEMA xenix_bi TO xenixbi;
-GRANT SELECT ON xenix_bi.activation, xenix_bi.cashflow, xenix_bi.inference TO xenixbi;
+GRANT SELECT ON xenix_bi.activation, xenix_bi.cashflow, xenix_bi.inference, xenix_bi.ai_reconciliation TO xenixbi;
+REVOKE ALL ON xenix_bi.provider_balances FROM xenix, xenixbi;
 SQL
 ln -sfn "$dest" /opt/xenix/candidate
 mv -Tf /opt/xenix/candidate /opt/xenix/current

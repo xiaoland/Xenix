@@ -14,6 +14,9 @@ importers:
       '@alicloud/dypnsapi20170525':
         specifier: 3.0.0
         version: 3.0.0
+      '@alicloud/modelstudio20260210':
+        specifier: 2.3.0
+        version: 2.3.0
       '@alicloud/openapi-core':
         specifier: 1.0.11
         version: 1.0.11
@@ -26,6 +29,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.0
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      gpt-tokenizer:
+        specifier: 4.1.2
+        version: 4.1.2
       hono:
         specifier: 5.0.1
         version: 5.0.1
@@ -38,6 +44,9 @@ importers:
       stripe:
         specifier: ^22.0.0
         version: 22.6.2(@types/node@22.20.7)
+      ws:
+        specifier: 8.23.4
+        version: 8.23.4
       zod:
         specifier: ^4.2.0
         version: 4.6.7
@@ -48,6 +57,9 @@ importers:
       '@types/pg':
         specifier: ^8.15.0
         version: 8.23.1
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       drizzle-kit:
         specifier: ^0.31.0
         version: 0.31.11
@@ -101,6 +113,9 @@ packages:
 
   '@alicloud/gateway-spi@0.0.8':
     resolution: {integrity: sha512-KM7fu5asjxZPmrz9sJGHJeSU+cNQNOxW+SFmgmAIrITui5hXL2LB+KNRuzWmlwPjnuA2X3/keq9h6++S9jcV5g==}
+
+  '@alicloud/modelstudio20260210@2.3.0':
+    resolution: {integrity: sha512-gG6KshS0ajxAu81AtdEGMZv14DDozFANay+JlWBSkxwO2+DA3/8uzptbhacnzPwtstgsxu/fAZAb9+ubdfqAlg==}
 
   '@alicloud/openapi-core@1.0.11':
     resolution: {integrity: sha512-dWl7vw1KTbnivexgDq7I8wqknONvYAHjOo52fkIEnLaKSP9jRNmg2fafMjJWxoF9RIiFuiFoQZYWhqJ87MN1Sw==}
@@ -879,6 +894,9 @@ packages:
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
 
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
+
   agent-base@6.0.2:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
     engines: {node: '>= 6.0.0'}
@@ -1041,6 +1059,9 @@ packages:
 
   get-tsconfig@4.14.3:
     resolution: {integrity: sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA==}
+
+  gpt-tokenizer@4.1.2:
+    resolution: {integrity: sha512-5GwcLcZd6IqCdrGTTPcoKqbJk8cCWHHsoTHR/uQGZKT29CFcnJEg69qisGbKesQpzxRq9yQO4lBgsaZ8SawcGQ==}
 
   hono@5.0.1:
     resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
@@ -1420,6 +1441,16 @@ snapshots:
       '@alicloud/tea-typescript': 1.8.0
     transitivePeerDependencies:
       - supports-color
+
+  '@alicloud/modelstudio20260210@2.3.0':
+    dependencies:
+      '@alicloud/gateway-pop': 0.0.8
+      '@alicloud/openapi-core': 1.0.11
+      '@darabonba/typescript': 1.0.7
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
 
   '@alicloud/openapi-core@1.0.11':
     dependencies:
@@ -1888,6 +1919,10 @@ snapshots:
       pg-protocol: 1.16.1
       pg-types: 2.2.0
 
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 22.20.7
+
   agent-base@6.0.2:
     dependencies:
       debug: 4.4.3
@@ -2040,6 +2075,8 @@ snapshots:
   get-tsconfig@4.14.3:
     dependencies:
       resolve-pkg-maps: 1.0.0
+
+  gpt-tokenizer@4.1.2: {}
 
   hono@5.0.1: {}
 

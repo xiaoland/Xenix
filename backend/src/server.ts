@@ -19,7 +19,7 @@ const internal = config.LEDGER_SERVICE_SECRET && serve({
   hostname: '127.0.0.1', port: 8790,
 })
 
-const stopRecovery = startRecovery(app.commerce, config.WALLET_RECOVERY_INTERVAL_MS)
+const stopRecovery = startRecovery(app.commerce, config)
 
 function stop() {
   if (internal) internal.close()

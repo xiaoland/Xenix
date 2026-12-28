@@ -70,6 +70,9 @@ def exercise(token):
     jwt = profile["gatewayAccess"]["jwt"]
     call("/v1/ai/requests/" + str(uuid.uuid4()), token=token, gateway=True, expected=401)
     cases = [("embedding", {"model": "embedding", "input": ["staging smoke"]})]
+    if profile.get("title"):
+        cases.append(("title", {"model": "title", "stream": False,
+                     "messages": [{"role": "user", "content": "请给销售周报取一个标题。"}]}))
     for label in profile.get("chatModels") or ["chat"]:
         cases.extend([
             ("chat", {**chat, "model": label}),
@@ -84,8 +87,11 @@ def exercise(token):
         duration = time.monotonic() - start
         if name == "embedding":
             check(len(value["data"][0]["embedding"]) == 1024, name)
-        elif name == "chat":
-            check(value["choices"][0]["message"]["content"], name)
+        elif name in ("chat", "title"):
+            message = value["choices"][0]["message"]
+            check(message["content"], name)
+            if name == "title":
+                check(not message.get("reasoning_content"), "title reasoning disabled")
         elif name == "tools":
             check(
                 any(tool["function"].get("name") == "inspect" for d in value for tool in d.get("tool_calls") or []),
@@ -95,9 +101,12 @@ def exercise(token):
             check(any(delta.get("content") for delta in value), name)
         status_path = "/v1/ai/requests/" + rid
         receipt = call(status_path, token=token)
+        if name == "title":
+            check(receipt["operation"] == "title", "title accounted separately")
         check(receipt == call(status_path, token=jwt, gateway=True), "consistent ledger")
         check(
-            receipt["state"] == "settled" and receipt["outcome"] == "completed" and receipt["charged"] > 0, "settlement"
+            receipt["state"] == "settled" and receipt["outcome"] == "completed"
+            and receipt.get("billingBasis") == "metered" and receipt["charged"] > 0, "metered settlement"
         )
         balance -= receipt["charged"]
         call(path, payload, token=jwt, rid=rid, gateway=True, expected=409)

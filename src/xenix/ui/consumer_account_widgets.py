@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import QCoreApplication, QSize, Qt
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
 )
@@ -15,7 +15,7 @@ from .design import ButtonRole, TextRole, style_button, style_text
 from .icons import icon
 from .motion import reveal
 
-WALLET, STORE, ORDERS, USAGE, SECURITY, METHODS, DEVICES, ENTRIES = range(8)
+WALLET, STORE, ORDERS, USAGE, SECURITY, METHODS, DEVICES, ENTRIES, VALIDITY = range(9)
 CENTER = Qt.AlignmentFlag.AlignHCenter
 
 
@@ -66,8 +66,23 @@ def detailed(item: str, detail: str) -> str:
     return QCoreApplication.translate("ConsumerAccountDialog", "{item} ({detail})").format(item=item, detail=detail)
 
 
+class _AccountRow(QPushButton):
+    """A fixed-height row gets its size from the labels, not the empty button text."""
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        layout = self.layout()
+        if layout is not None:
+            hint.setHeight(max(48, layout.sizeHint().height()))
+        return hint
+
+
 def _row(title: str, value: str, action: Callable[[], None] | None, caption: str = "") -> QPushButton:
-    button = _button("", action, "quiet")
+    button = _AccountRow()
+    button.setAutoDefault(False)
+    style_button(button, "quiet")
+    if action is not None:
+        button.clicked.connect(lambda: action())
     button.setAccessibleName(listing(title, caption, value))
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     line = QHBoxLayout(button)
@@ -90,7 +105,6 @@ def _row(title: str, value: str, action: Callable[[], None] | None, caption: str
     for label in button.findChildren(QLabel):
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-    button.setMinimumHeight(max(48, line.sizeHint().height()))
     return button
 
 

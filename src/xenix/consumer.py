@@ -79,6 +79,7 @@ class ConsumerSession(QObject):
     """Own authentication on the GUI thread. Workers can invalidate only their own token."""
 
     changed = Signal()
+    wallet_updated = Signal(float)
     signed_out = Signal()
     invalidated = Signal(str)
 
@@ -97,7 +98,7 @@ class ConsumerSession(QObject):
         self._generation = 0
         self._network: QNetworkAccessManager | None = None
         self._pending: set[QNetworkReply] = set()
-        self.checkout_keys: dict[str, str] = {}
+        self.checkout_keys: dict[tuple[str, str], str] = {}
         self.invalidated.connect(self.invalidate)
 
     def send[T](

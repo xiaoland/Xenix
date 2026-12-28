@@ -124,7 +124,8 @@ class StreamOptions(TypedDict, closed=True):
 
 
 class ChatRequest(TypedDict, closed=True):
-    model: Literal['chat', 'DeepSeek-V4.1-Flash', 'Qwen4-Max']
+    model: str
+    reasoning_effort: NotRequired[str]
     messages: list[Message]
     tools: NotRequired[list[Tool]]
     tool_choice: NotRequired[Literal['auto', 'none', 'required'] | ToolChoiceFunction]

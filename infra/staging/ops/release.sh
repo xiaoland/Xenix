@@ -3,15 +3,14 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../../.."
-R="$HOME/.local/state/xenix/terraform/staging"
-py="$R/venv/bin/python"
+source infra/staging/ops/env.sh
 ops=infra/staging/ops
-export PYTHONDONTWRITEBYTECODE=1
+test -s "$tools/runtime/node"
 test -x "$py"
-for part in server migrate review edge gateway-pricing; do
+for part in server migrate review edge gateway-pricing jinshuju-reader; do
   test -s "backend/dist/staging/$part.mjs"
 done
-for asset in auth admin ledger mailbox.pem email-recipient email-service sms-recipient.mac jwt-private.pem jwt-public.pem config-key runtime/node tls/certificates/xenix-stg-ai.hadream.ltd.{crt,key}; do
+for asset in auth admin ledger mailbox.pem email-recipient email-service sms-recipient.mac jwt-private.pem jwt-public.pem config-key tls/certificates/xenix-stg-ai.hadream.ltd.{crt,key}; do
   test -s "$R/private/$asset"
 done
 (
@@ -42,4 +41,5 @@ case "${1:-}" in
 esac
 "$py" "$ops/host.py"
 "$py" "$ops/gateway.py"
+"$py" "$ops/runtime_config.py"
 "$py" "$ops/smoke.py"

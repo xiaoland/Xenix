@@ -19,7 +19,7 @@ from .design import separator
 from .consumer_account_widgets import (
     _credits, detailed,
     listing,
-    CENTER, ORDERS, STORE, USAGE, _button, _center, _details, _label, _row, _time,
+    CENTER, ORDERS, STORE, USAGE, VALIDITY, _button, _center, _details, _label, _row, _time,
 )
 
 
@@ -33,9 +33,16 @@ def render_wallet(
     font.setPointSizeF(27)
     amount.setFont(font)
     layout.addWidget(amount)
-    if wallet.nextExpiryAt:
-        expiry = QCoreApplication.translate("ConsumerAccountDialog", "Next expiry {date}").format(date=_time(wallet.nextExpiryAt))
-        layout.addWidget(_center(expiry, "caption"))
+    if wallet.validity:
+        first = wallet.validity[0]
+        if first.expiresAt:
+            summary = QCoreApplication.translate("ConsumerAccountDialog", "{n} credits expire on {date}").format(
+                n=_credits(first.available), date=_time(first.expiresAt),
+            )
+        else:
+            summary = QCoreApplication.translate("ConsumerAccountDialog", "No expiry")
+        link = _button(summary + "  ›", partial(open_page, VALIDITY), "quiet")
+        layout.addWidget(identify(link, "account.validity"), 0, CENTER)
     if not me.chat:
         layout.addWidget(_center(QCoreApplication.translate("ConsumerAccountDialog", "Xenix AI is unavailable."), "caption"))
     layout.addSpacing(10)
@@ -54,25 +61,47 @@ def render_wallet(
         links.addWidget(identify(link, role), 1)
     layout.addLayout(links)
 
+
+def _breakdown(buckets: models.Buckets) -> str:
+    return listing(
+        QCoreApplication.translate("ConsumerAccountDialog", "Free {n}").format(n=_credits(buckets.free)) if buckets.free else "",
+        QCoreApplication.translate("ConsumerAccountDialog", "Purchased {n}").format(n=_credits(buckets.purchase)) if buckets.purchase else "",
+        QCoreApplication.translate("ConsumerAccountDialog", "Plan {n}").format(n=_credits(buckets.subscription)) if buckets.subscription else "",
+        QCoreApplication.translate("ConsumerAccountDialog", "Opening balance {n}").format(n=_credits(buckets.opening)) if buckets.opening else "",
+    )
+
+
+def render_validity(layout: QVBoxLayout, wallet: models.WalletResponse) -> None:
+    if not wallet.validity:
+        layout.addWidget(_label(QCoreApplication.translate("ConsumerAccountDialog", "No available credits."), "caption"))
+        return
+    for index, item in enumerate(wallet.validity):
+        if index:
+            layout.addWidget(separator())
+        row = QHBoxLayout()
+        when = (QCoreApplication.translate("ConsumerAccountDialog", "Expires on {date}").format(date=_time(item.expiresAt))
+                if item.expiresAt else QCoreApplication.translate("ConsumerAccountDialog", "No expiry"))
+        row.addWidget(_label(when), 1)
+        amount = QCoreApplication.translate("ConsumerAccountDialog", "{credits} credits").format(credits=_credits(item.available))
+        row.addWidget(identify(_label(amount, "heading"), "account.validity-amount"))
+        layout.addLayout(row)
+        layout.addWidget(identify(_label(_breakdown(item.buckets), "caption"), "account.validity-source"))
+        layout.addSpacing(6)
+
+
 def render_entries(
     layout: QVBoxLayout, me: models.MeResponse, wallet: models.WalletResponse | None,
     entries: list[models.WalletEntry],
 ) -> None:
-    if wallet:
-        buckets = wallet.buckets
-        breakdown = [
-            QCoreApplication.translate("ConsumerAccountDialog", "Free {n}").format(n=f"{buckets.free:,}") if buckets.free else "",
-            QCoreApplication.translate("ConsumerAccountDialog", "Purchased {n}").format(n=f"{buckets.purchase:,}") if buckets.purchase else "",
-            QCoreApplication.translate("ConsumerAccountDialog", "Plan {n}").format(n=f"{buckets.subscription:,}") if buckets.subscription else "",
-            QCoreApplication.translate("ConsumerAccountDialog", "Opening balance {n}").format(n=f"{buckets.opening:,}") if buckets.opening else "",
-        ]
-        if any(breakdown):
-            layout.addWidget(_label(listing(*breakdown), "caption"))
+    if wallet and (breakdown := _breakdown(wallet.buckets)):
+        layout.addWidget(_label(breakdown, "caption"))
     for period in me.planPeriods or []:
         layout.addWidget(_label(f"{period.name}    {_time(period.startsAt)} – {_time(period.endsAt)}", "caption"))
     actions = {
         "grant": QCoreApplication.translate("ConsumerAccountDialog", "Granted"), "reserve": QCoreApplication.translate("ConsumerAccountDialog", "Reserved"), "settle": QCoreApplication.translate("ConsumerAccountDialog", "Charged"),
         "release": QCoreApplication.translate("ConsumerAccountDialog", "Released"), "expire": QCoreApplication.translate("ConsumerAccountDialog", "Expired"), "opening": QCoreApplication.translate("ConsumerAccountDialog", "Opening balance"),
+        "precharge": QCoreApplication.translate("ConsumerAccountDialog", "AI precharge"),
+        "precharge_return": QCoreApplication.translate("ConsumerAccountDialog", "Precharge returned"),
         "legacy": QCoreApplication.translate("ConsumerAccountDialog", "Previous record"), "refund_freeze": QCoreApplication.translate("ConsumerAccountDialog", "Held for refund"),
         "refund_release": QCoreApplication.translate("ConsumerAccountDialog", "Refund hold released"), "refund_revoke": QCoreApplication.translate("ConsumerAccountDialog", "Refunded"),
         "merge_revoke": QCoreApplication.translate("ConsumerAccountDialog", "Removed on merge"),
@@ -108,15 +137,30 @@ def render_usage(layout: QVBoxLayout, usages: list[models.AiRequestResponse], ne
             day = date
             partial_day = next_cursor and date == _time(usages[-1].acceptedAt)[:10]
             layout.addWidget(_label(detailed(day, QCoreApplication.translate("ConsumerAccountDialog", "Partial day")) if partial_day else day, "caption"))
-        title = QCoreApplication.translate("ConsumerAccountDialog", "Chat") if operation == "chat" else QCoreApplication.translate("ConsumerAccountDialog", "Embedding")
+        title = {
+            "chat": QCoreApplication.translate("ConsumerAccountDialog", "Chat"),
+            "embedding": QCoreApplication.translate("ConsumerAccountDialog", "Embedding"),
+            "transcription": QCoreApplication.translate("ConsumerAccountDialog", "Voice input"),
+            "title": QCoreApplication.translate("ConsumerAccountDialog", "Conversation title"),
+        }[operation]
         charge = fsum(item.charged for item in items)
         row = _row(QCoreApplication.translate("ConsumerAccountDialog", "{name} × {n}").format(name=title, n=len(items)), f"−{_credits(charge)}", None)
         rows = []
         for item in items:
-            tokens = " / ".join(str(n) if n is not None else "–" for n in (item.inputTokens, item.outputTokens))
+            if item.billingBasis == "precharge":
+                detail = QCoreApplication.translate("ConsumerAccountDialog", "No final usage received. Precharge retained.")
+            elif operation == "transcription":
+                detail = QCoreApplication.translate("ConsumerAccountDialog", "{n} seconds").format(
+                    n=item.audioSeconds if item.audioSeconds is not None else "–"
+                )
+            else:
+                tokens = " / ".join(str(n) if n is not None else "–" for n in (item.inputTokens, item.outputTokens))
+                detail = QCoreApplication.translate("ConsumerAccountDialog", "Tokens in / out") + "  " + tokens
+            if item.billingBasis == "estimated":
+                detail = QCoreApplication.translate("ConsumerAccountDialog", "Estimated usage") + "    " + detail
             status = QCoreApplication.translate("ConsumerAccountDialog", "Interrupted") + "    " if item.outcome == "interrupted" else ""
             rows.append(
-                f"{_time(item.acceptedAt)[11:]}    −{_credits(item.charged)}    " + status + QCoreApplication.translate("ConsumerAccountDialog", "Tokens in / out") + "  " + tokens
+                f"{_time(item.acceptedAt)[11:]}    −{_credits(item.charged)}    " + status + detail
                 + "\n" + QCoreApplication.translate("ConsumerAccountDialog", "Request ID   {id}").format(id=item.requestId)
             )
         _details(layout, identify(row, "account.usage-group"), "\n\n".join(rows))

@@ -9,7 +9,8 @@ const token = z.base64url().length(43)
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
 const identityKind = z.enum(['email', 'sms', 'wechat'])
-const operation = z.enum(['chat', 'embedding'])
+export const modelLabel = z.string().max(160).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/)
+const operation = z.enum(['chat', 'embedding', 'title', 'transcription'])
 const opaqueCursor = z.string().max(200)
 export const requestId = z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/)
 export const bearerHeader = z.string().regex(/^Bearer [A-Za-z0-9_-]{43}$/)
@@ -85,17 +86,19 @@ export const meResponse = z.object({
   id, email: z.string().nullable(), credits: creditBalance, subscription: z.string().nullable(),
   billing: z.boolean(), billingPortal: z.boolean(),
   entitlements: z.object({ byok: z.literal(false) }),
-  chatModels: z.array(z.enum(['DeepSeek-V4.1-Flash', 'Qwen4-Max'])).optional(),
+  chatModels: z.array(modelLabel).optional(),
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
   // Absent until the gateway serves realtime transcription. The desktop shows voice input only when true.
-  transcription: z.boolean().optional(),
+  transcription: z.boolean().optional(), title: z.boolean().optional(),
   // The chat model's context window in tokens. The desktop assumes 128,000 without one.
   chatContextWindow: z.number().int().positive().optional(),
   planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
 })
+const creditBuckets = z.object({ free: creditQuantity, purchase: creditQuantity, subscription: creditQuantity, opening: creditQuantity })
 export const walletResponse = z.object({
   available: creditBalance,
-  buckets: z.object({ free: creditQuantity, purchase: creditQuantity, subscription: creditQuantity, opening: creditQuantity }),
+  buckets: creditBuckets,
+  validity: z.array(z.object({ expiresAt: instant.nullable(), available: creditQuantity, buckets: creditBuckets })),
   nextExpiryAt: instant.nullable(),
 })
 export const pageQuery = z.strictObject({
@@ -106,13 +109,14 @@ const page = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), 
 export const entriesResponse = page(z.object({
   id: z.string().regex(/^[1-9]\d*$/), reference: z.string(), lotId: id.nullable(), requestId: requestId.nullable(),
   source: z.object({ type: z.string(), reference: z.string(), bucket: z.enum(['free', 'purchase', 'subscription', 'opening']) }).nullable(),
-  action: z.enum(['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'expire',
+  action: z.enum(['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'precharge', 'precharge_return', 'expire',
     'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke']),
   reason: z.string(), amount: creditBalance, createdAt: instant,
 }))
 export const aiRequestResponse = z.object({
   requestId, operation, model: operation, state: z.enum(['reserved', 'settled', 'released']), charged: creditQuantity,
-  inputTokens: units.nullable(), outputTokens: units.nullable(),
+  inputTokens: units.nullable(), outputTokens: units.nullable(), audioSeconds: units.optional(),
+  billingBasis: z.enum(['precharge', 'estimated', 'metered']).optional(),
   outcome: z.enum(['completed', 'interrupted', 'model_failed', 'missing_usage', 'invalid_usage', 'deadline']).nullable(),
   acceptedAt: instant, finishedAt: instant.nullable(),
 })
@@ -135,7 +139,8 @@ const tool = z.strictObject({
   }),
 })
 export const chatRequest = z.strictObject({
-  model: z.enum(['chat', 'DeepSeek-V4.1-Flash', 'Qwen4-Max']),
+  model: modelLabel,
+  reasoning_effort: z.string().optional(),
   messages: z.array(message).min(1),
   tools: z.array(tool).optional(),
   tool_choice: z.union([z.enum(['auto', 'none', 'required']), z.strictObject({
@@ -147,7 +152,7 @@ export const chatRequest = z.strictObject({
   max_tokens: z.number().int().positive().optional(),
   max_completion_tokens: z.number().int().positive().optional(),
 }).refine((input) => !(input.max_tokens && input.max_completion_tokens))
-// GET /v1/realtime?model=transcription upgrades to a WebSocket that carries Qwen3-ASR's realtime events as JSON text.
+// GET /v1/realtime?model=transcription upgrades to a WebSocket that carries desktop transcription events as JSON text.
 // corpus.text is recognition context (names and terms), never an instruction.
 export const transcriptionClientEvent = z.discriminatedUnion('type', [
   z.strictObject({
@@ -253,7 +258,7 @@ const checkoutChannel = z.enum(['wechat', 'mbd', 'jinshuju'])
 export const quoteResponse = z.object({
   quoteId: id, productId, name: productName, kind: z.enum(['pack', 'plan']),
   amount: positiveUnits, currency, credits: creditQuantity.positive(), validDays: validDays.nullable(),
-  channels: z.tuple([checkoutChannel]),
+  channels: z.array(checkoutChannel).min(1),
 })
 export const catalogResponse = z.object({ items: z.array(quoteResponse) })
 export const orderStatus = z.enum([

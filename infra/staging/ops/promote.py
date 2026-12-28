@@ -10,10 +10,12 @@ import subprocess
 import tempfile
 import zipfile
 
+from locations import tools_dir
+
 ROOT = Path(__file__).resolve().parents[3]
 REPO = "xiaoland/Xenix"
 WORKFLOW = ".github/workflows/consumer-backend-ci.yml"
-FILES = {name + ".mjs" for name in ("server", "migrate", "review", "edge", "gateway-pricing")}
+FILES = {name + ".mjs" for name in ("server", "migrate", "review", "edge", "gateway-pricing", "jinshuju-reader")}
 
 
 def output(*args):
@@ -54,7 +56,11 @@ def promote(run_id: int, deploy: bool):
     payload = output("gh", "api", f"repos/{REPO}/actions/artifacts/{item['id']}/zip")
     files = validate(payload, item["digest"], tree)
     print("Verified staging artifact", run_id, head, item["digest"], flush=True)
-    with tempfile.TemporaryDirectory() as tmp:
+    tools = tools_dir()
+    work = tools / "tmp"
+    work.mkdir(parents=True, exist_ok=True)
+    os.environ["XENIX_STAGING_TOOLS"] = str(tools)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
         stage = Path(tmp)
         # Run from a clean export of the pinned tree, without reading local builds or ignored files.
         subprocess.run(["tar", "-xf", "-", "-C", stage], check=True,

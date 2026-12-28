@@ -815,22 +815,22 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConsumerAccountButton</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="90"/>
+        <location filename="../ui/consumer_account.py" line="99"/>
         <source>{credits} credits</source>
         <translation>{credits} 积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="96"/>
+        <location filename="../ui/consumer_account.py" line="105"/>
         <source>Signing in…</source>
         <translation>正在登录…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="98"/>
+        <location filename="../ui/consumer_account.py" line="107"/>
         <source>My account</source>
         <translation>我的账号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="100"/>
+        <location filename="../ui/consumer_account.py" line="109"/>
         <source>Sign in</source>
         <translation>登录</translation>
     </message>
@@ -838,15 +838,31 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="225"/>
-        <location filename="../ui/consumer_account.py" line="384"/>
+        <location filename="../ui/consumer_account.py" line="239"/>
+        <location filename="../ui/consumer_account.py" line="406"/>
         <source>Xenix account</source>
         <translation>择析账号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="226"/>
+        <location filename="../ui/consumer_account.py" line="240"/>
         <source>Refresh</source>
         <translation>刷新</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <source>Credit store</source>
+        <translation>积分商城</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="413"/>
+        <source>Credit validity</source>
+        <translation>积分有效期</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="423"/>
+        <location filename="../ui/consumer_account.py" line="545"/>
+        <source>Checkout</source>
+        <translation>收银台</translation>
     </message>
     <message>
         <source>Sign out of Xenix without changing your local workspace.</source>
@@ -857,14 +873,14 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_ledger.py" line="50"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account_ledger.py" line="57"/>
         <source>Orders</source>
         <translation>订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_ledger.py" line="49"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account_ledger.py" line="56"/>
         <source>Usage</source>
         <translation>用量</translation>
     </message>
@@ -873,7 +889,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号安全</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="268"/>
+        <location filename="../ui/consumer_account.py" line="287"/>
         <source>Loading…</source>
         <translation>正在加载…</translation>
     </message>
@@ -882,12 +898,18 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号 ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="402"/>
+        <location filename="../ui/consumer_account.py" line="429"/>
         <source>Load more</source>
         <translation>加载更多</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="534"/>
+        <location filename="../ui/consumer_account.py" line="530"/>
+        <source>Closing this order cannot cancel a Jinshuju payment. Do not pay again if you already paid.</source>
+        <translation>关闭订单不会撤销金数据上的付款。如已付款，请勿重复支付。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="110"/>
+        <location filename="../ui/consumer_account_shop.py" line="207"/>
         <source>{n} credits available</source>
         <translation>可用积分 {n}</translation>
     </message>
@@ -896,9 +918,8 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">赠送 {free}    购买 {paid}    套餐 {plan}    期初余额 {opening}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="37"/>
         <source>Next expiry {date}</source>
-        <translation>下次到期 {date}</translation>
+        <translation type="vanished">下次到期 {date}</translation>
     </message>
     <message>
         <source>No upcoming expiry</source>
@@ -913,8 +934,8 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">Xenix AI 暂不可用，请刷新查看。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="390"/>
-        <location filename="../ui/consumer_account.py" line="405"/>
+        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="432"/>
         <source>Credit history</source>
         <translation>积分明细</translation>
     </message>
@@ -924,100 +945,146 @@ This route will stay available after model selection is connected.</source>
         <translation>可用积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="40"/>
+        <location filename="../ui/consumer_account_ledger.py" line="39"/>
+        <source>{n} credits expire on {date}</source>
+        <translation>{n} 积分将于 {date} 到期</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="43"/>
+        <location filename="../ui/consumer_account_ledger.py" line="83"/>
+        <source>No expiry</source>
+        <translation>长期有效</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="47"/>
         <source>Xenix AI is unavailable.</source>
         <translation>Xenix AI 暂不可用。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="64"/>
+        <location filename="../ui/consumer_account_ledger.py" line="67"/>
         <source>Free {n}</source>
         <translation>赠送 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="65"/>
+        <location filename="../ui/consumer_account_ledger.py" line="68"/>
         <source>Purchased {n}</source>
         <translation>购买 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="66"/>
+        <location filename="../ui/consumer_account_ledger.py" line="69"/>
         <source>Plan {n}</source>
         <translation>套餐 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="67"/>
+        <location filename="../ui/consumer_account_ledger.py" line="70"/>
         <source>Opening balance {n}</source>
         <translation>期初 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <source>No available credits.</source>
+        <translation>暂无可用积分。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="82"/>
+        <source>Expires on {date}</source>
+        <translation>{date} 到期</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="101"/>
         <source>Granted</source>
         <translation>发放</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="101"/>
         <source>Reserved</source>
         <translation>预占</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="101"/>
         <source>Charged</source>
         <translation>扣费</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Released</source>
         <translation>释放</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Expired</source>
         <translation>到期</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Opening balance</source>
         <translation>期初余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <location filename="../ui/consumer_account_ledger.py" line="103"/>
+        <source>AI precharge</source>
+        <translation>AI 预扣</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="104"/>
+        <source>Precharge returned</source>
+        <translation>退回预扣</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="105"/>
         <source>Previous record</source>
         <translation>历史记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <location filename="../ui/consumer_account_ledger.py" line="105"/>
         <source>Held for refund</source>
         <translation>退款冻结</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="77"/>
+        <location filename="../ui/consumer_account_ledger.py" line="106"/>
         <source>Refund hold released</source>
         <translation>退款解冻</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="77"/>
-        <location filename="../ui/consumer_account_shop.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="106"/>
+        <location filename="../ui/consumer_account_shop.py" line="239"/>
         <source>Refunded</source>
         <translation>已退款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="78"/>
+        <location filename="../ui/consumer_account_ledger.py" line="107"/>
         <source>Removed on merge</source>
         <translation>合并收回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="81"/>
+        <location filename="../ui/consumer_account_ledger.py" line="110"/>
         <source>No credit history yet.</source>
         <translation>暂无积分记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="93"/>
+        <location filename="../ui/consumer_account_ledger.py" line="122"/>
         <source>Temporary holds</source>
         <translation>临时占用记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="94"/>
+        <location filename="../ui/consumer_account_ledger.py" line="123"/>
         <source>Holds and releases only affect available credits. See Usage for actual AI charges.</source>
         <translation>预占、冻结和释放只调整可用额度。AI 实际扣费见「用量」。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="151"/>
+        <source>No final usage received. Precharge retained.</source>
+        <translation>未收到最终用量，按预扣金额结算。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="153"/>
+        <source>{n} seconds</source>
+        <translation>{n} 秒</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="160"/>
+        <source>Estimated usage</source>
+        <translation>估算用量</translation>
     </message>
     <message>
         <location filename="../ui/consumer_account_security.py" line="74"/>
@@ -1047,7 +1114,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="91"/>
+        <location filename="../ui/consumer_account_ledger.py" line="120"/>
         <source>Reference</source>
         <translation>关联编号</translation>
     </message>
@@ -1064,7 +1131,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">已完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="117"/>
+        <location filename="../ui/consumer_account_ledger.py" line="161"/>
         <source>Interrupted</source>
         <translation>已中断</translation>
     </message>
@@ -1089,12 +1156,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">处理中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="111"/>
+        <location filename="../ui/consumer_account_ledger.py" line="141"/>
         <source>Chat</source>
         <translation>对话</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="111"/>
+        <location filename="../ui/consumer_account_ledger.py" line="142"/>
         <source>Embedding</source>
         <translation>文本向量</translation>
     </message>
@@ -1103,7 +1170,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">操作</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="119"/>
+        <location filename="../ui/consumer_account_ledger.py" line="158"/>
         <source>Tokens in / out</source>
         <translation>输入 / 输出词元</translation>
     </message>
@@ -1116,96 +1183,137 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">计费</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="120"/>
+        <location filename="../ui/consumer_account_ledger.py" line="164"/>
         <source>Request ID   {id}</source>
         <translation>请求 ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="31"/>
+        <location filename="../ui/consumer_account_shop.py" line="33"/>
         <source>{days}-day plan, renew manually</source>
         <translation>{days} 天套餐，手动续购</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="33"/>
+        <location filename="../ui/consumer_account_shop.py" line="35"/>
         <source>Credit pack, valid for {days} days</source>
         <translation>{days} 天有效</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="34"/>
+        <location filename="../ui/consumer_account_shop.py" line="36"/>
         <source>Credit pack, no expiry</source>
         <translation>长期有效</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="45"/>
-        <source>Jinshuju checkout · Manual payment review</source>
-        <translation>金数据收款 · 付款后人工核对</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_account_shop.py" line="52"/>
         <source>Pay with WeChat</source>
-        <translation>选择商品后用微信扫码支付</translation>
+        <translation type="vanished">选择商品后用微信扫码支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="41"/>
+        <location filename="../ui/consumer_account_shop.py" line="106"/>
         <source>No offers are available.</source>
         <translation>暂无可购买的商品。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="504"/>
-        <location filename="../ui/consumer_account_shop.py" line="56"/>
+        <location filename="../ui/consumer_account_ledger.py" line="85"/>
+        <location filename="../ui/consumer_account_shop.py" line="39"/>
         <source>{credits} credits</source>
         <translation>{credits} 积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="59"/>
+        <location filename="../ui/consumer_account_shop.py" line="185"/>
         <source>Retry order</source>
         <translation>重试下单</translation>
     </message>
     <message>
+        <location filename="../ui/consumer_account_shop.py" line="128"/>
         <source>Buy</source>
-        <translation type="vanished">购买</translation>
+        <translation>购买</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="63"/>
+        <location filename="../ui/consumer_account_shop.py" line="84"/>
+        <source>Copy order ID</source>
+        <translation>复制订单编号</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="134"/>
+        <source>Purchased credits never expire.</source>
+        <translation>购买的积分长期有效。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="136"/>
         <source>Renewals start after the current period. Credits become available when the new period starts.</source>
         <translation>提前续购的套餐于本期结束后生效，新一期积分届时到账。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="69"/>
-        <source>Awaiting payment or review</source>
-        <translation>待付款或待核款</translation>
+        <location filename="../ui/consumer_account_shop.py" line="147"/>
+        <source>Amount due</source>
+        <translation>应付金额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="71"/>
+        <location filename="../ui/consumer_account_shop.py" line="153"/>
+        <location filename="../ui/consumer_account_shop.py" line="221"/>
+        <source>Payment method</source>
+        <translation>支付方式</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="174"/>
+        <source>Payment page provided by Jinshuju</source>
+        <translation>由金数据提供收款页面</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="186"/>
+        <source>Continue to payment</source>
+        <translation>确认支付</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="217"/>
+        <source>Paid amount</source>
+        <translation>实付金额</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="220"/>
+        <source>Jinshuju</source>
+        <translation>金数据</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="223"/>
+        <source>Order placed</source>
+        <translation>下单时间</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Awaiting payment</source>
         <translation>待付款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="71"/>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Closing</source>
         <translation>正在关闭</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="72"/>
+        <location filename="../ui/consumer_account_shop.py" line="237"/>
         <source>Closed</source>
         <translation>已关闭</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="72"/>
+        <location filename="../ui/consumer_account_shop.py" line="237"/>
         <source>Paid, applying credits</source>
         <translation>已付款，积分发放中</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="309"/>
+        <source>Scan in WeChat by {time}. Credits are added automatically.</source>
+        <translation>请在 {time} 前用微信扫码，支付后积分自动到账。</translation>
     </message>
     <message>
         <source>Fulfilled</source>
         <translation type="vanished">已履约</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="73"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Refund in progress</source>
         <translation>退款中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="81"/>
+        <location filename="../ui/consumer_account_shop.py" line="246"/>
         <source>No orders yet.</source>
         <translation>暂无订单。</translation>
     </message>
@@ -1214,8 +1322,9 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">下单时间</translation>
     </message>
     <message>
+        <location filename="../ui/consumer_account_shop.py" line="214"/>
         <source>Product</source>
-        <translation type="vanished">商品</translation>
+        <translation>商品</translation>
     </message>
     <message>
         <source>Price</source>
@@ -1230,12 +1339,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">查看订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="485"/>
+        <location filename="../ui/consumer_account.py" line="529"/>
         <source>Cancel this order?</source>
         <translation>取消此订单？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="487"/>
+        <location filename="../ui/consumer_account.py" line="531"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>如已付款，订单状态将以实际支付结果为准。</translation>
     </message>
@@ -1244,52 +1353,60 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">订单号   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="93"/>
+        <location filename="../ui/consumer_account_shop.py" line="258"/>
         <source>Payment code expired. Checking the order status…</source>
         <translation>付款码已过期，正在查询订单状态…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="98"/>
-        <source>Checkout is closed. If you paid, please wait for review.</source>
-        <translation>付款入口已关闭。已付款请等待核款。</translation>
+        <source>Pay via Jinshuju</source>
+        <translation type="vanished">通过金数据支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="99"/>
+        <location filename="../ui/consumer_account_shop.py" line="234"/>
+        <source>Awaiting payment confirmation</source>
+        <translation>等待支付确认</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="263"/>
+        <source>Checkout is closed. If you paid, check your order status.</source>
+        <translation>付款入口已关闭。如已付款，请查看订单状态。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="264"/>
         <source>Preparing payment code…</source>
         <translation>正在生成付款码…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="124"/>
+        <location filename="../ui/consumer_account_shop.py" line="289"/>
         <source>Jinshuju checkout code</source>
         <translation>金数据付款二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="125"/>
+        <location filename="../ui/consumer_account_shop.py" line="290"/>
         <source>Mianbaoduo checkout code</source>
         <translation>面包多付款二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="126"/>
+        <location filename="../ui/consumer_account_shop.py" line="291"/>
         <source>WeChat payment code</source>
         <translation>微信支付二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="133"/>
+        <location filename="../ui/consumer_account_shop.py" line="298"/>
         <source>Open Jinshuju checkout</source>
         <translation>打开金数据收款页</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="134"/>
+        <location filename="../ui/consumer_account_shop.py" line="299"/>
         <source>Open Mianbaoduo for WeChat Pay or Alipay</source>
         <translation>在浏览器打开面包多支付页</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="142"/>
-        <source>Pay before {time}. Credits are added after manual review. Please pay only once.</source>
-        <translation>请在 {time} 前付款。人工核款后积分到账，请勿重复付款。</translation>
+        <source>Pay before {time}. Credits are added automatically after payment confirmation.</source>
+        <translation type="vanished">请在 {time} 前付款。支付确认后，积分自动到账。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="144"/>
+        <location filename="../ui/consumer_account_shop.py" line="311"/>
         <source>Scan with WeChat before {time}</source>
         <translation>请在 {time} 前使用微信扫码</translation>
     </message>
@@ -1302,12 +1419,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">全部订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="523"/>
+        <location filename="../ui/consumer_account.py" line="556"/>
         <source>Cancel order</source>
         <translation>取消订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="389"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
         <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>登录方式</translation>
@@ -1342,101 +1459,103 @@ This route will stay available after model selection is connected.</source>
         <translation>验证后将解除与「{identity}」的绑定。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="390"/>
+        <location filename="../ui/consumer_account.py" line="412"/>
         <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>登录设备</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="227"/>
+        <location filename="../ui/consumer_account.py" line="241"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="228"/>
-        <location filename="../ui/consumer_account.py" line="386"/>
-        <location filename="../ui/consumer_account.py" line="389"/>
+        <location filename="../ui/consumer_account.py" line="242"/>
+        <location filename="../ui/consumer_account.py" line="408"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
         <source>Account and security</source>
         <translation>账号与安全</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="104"/>
+        <location filename="../ui/consumer_account_ledger.py" line="133"/>
         <source>No charges on this page.</source>
         <translation>本页暂无扣费记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="110"/>
+        <location filename="../ui/consumer_account_ledger.py" line="139"/>
         <source>Partial day</source>
         <translation>当天还有更早的记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="113"/>
+        <location filename="../ui/consumer_account_ledger.py" line="143"/>
+        <source>Voice input</source>
+        <translation>语音输入</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="144"/>
+        <source>Conversation title</source>
+        <translation>会话命名</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="147"/>
         <source>{name} × {n}</source>
         <translation>{name}&#x3000;{n} 次</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="73"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Credits added</source>
         <translation>积分已到账</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="73"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Plan purchased</source>
         <translation>套餐购买成功</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="501"/>
+        <location filename="../ui/consumer_account_shop.py" line="48"/>
         <source>WeChat Pay</source>
         <translation>微信支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="500"/>
         <location filename="../ui/consumer_account_shop.py" line="47"/>
         <source>WeChat Pay or Alipay via Mianbaoduo</source>
         <translation>面包多支持微信支付和支付宝</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="486"/>
-        <source>Closing this order cannot cancel a Jinshuju payment. If you paid, please wait for review.</source>
-        <translation>关闭订单不会撤销金数据上的付款。如果已经付款，请等待核款。</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_account.py" line="499"/>
         <source>Jinshuju checkout</source>
-        <translation>金数据收款</translation>
+        <translation type="vanished">金数据收款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="503"/>
+        <location filename="../ui/consumer_account.py" line="541"/>
         <source>Order details</source>
         <translation>订单详情</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="526"/>
         <source>Pay later</source>
-        <translation>稍后支付</translation>
+        <translation type="vanished">稍后支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="526"/>
+        <location filename="../ui/consumer_account.py" line="558"/>
         <source>View orders</source>
         <translation>查看订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="538"/>
+        <location filename="../ui/consumer_account_shop.py" line="74"/>
         <source>Order ID</source>
         <translation>订单编号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="544"/>
+        <location filename="../ui/consumer_account_shop.py" line="227"/>
         <source>Done</source>
         <translation>完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="575"/>
         <source>Sign out?</source>
         <translation>退出当前账号？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="575"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>本地工作区和历史记录会保留在这台电脑上。</translation>
     </message>
@@ -1490,8 +1609,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_ledger.py" line="42"/>
+        <location filename="../ui/consumer_account_ledger.py" line="49"/>
         <source>Buy credits</source>
         <translation>购买积分</translation>
     </message>

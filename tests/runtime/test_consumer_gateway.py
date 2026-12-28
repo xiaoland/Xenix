@@ -47,19 +47,35 @@ def test_split_gateway_routes_inference_to_gateway_only():
 def test_account_offers_model_choices_without_an_effort_override():
     with loopback() as gateway:
         session = logged_in(gateway.url)
-        session.active.account.chatModels = ["DeepSeek-V4.1-Flash", "Qwen4-Max"]
+        session.active.account.chatModels = ["DeepSeek-V4.1-Flash", "Qwen4-Max", "glm-5.3-flash"]
         service = ConsumerLLMService(session)
         assert service.default_fq_model_key() == "xenix-cloud/DeepSeek-V4.1-Flash"
         assert [m.fq_model_key for m in service.model_options()] == [
-            "xenix-cloud/DeepSeek-V4.1-Flash", "xenix-cloud/Qwen4-Max"
+            "xenix-cloud/DeepSeek-V4.1-Flash", "xenix-cloud/Qwen4-Max", "xenix-cloud/glm-5.3-flash"
         ]
         gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
         service.complete(fq_model_key="xenix-cloud/Qwen4-Max", messages=[ProviderMessage(role="user", content="hello")], tools=[])
         assert gateway.calls[0].data["model"] == "Qwen4-Max"
-        assert "reasoning_effort" not in gateway.calls[0].data
+        assert gateway.calls[0].data["reasoning_effort"] == "high"
         with pytest.raises(ValidationError):
             service.complete(fq_model_key="xenix-cloud/unlisted", messages=[], tools=[])
         assert len(gateway.calls) == 1
+
+
+def test_automatic_title_uses_a_private_non_streaming_model():
+    with loopback() as gateway:
+        session = logged_in(gateway.url)
+        session.active.account.title = True
+        service = ConsumerLLMService(session)
+        key = service.thread_title_fq_model_key()
+        assert key == "xenix-cloud/title"
+        assert key not in [m.fq_model_key for m in service.model_options()]
+        gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        service.complete(fq_model_key=key, messages=[ProviderMessage(role="user", content="hello")], tools=[])
+        body = gateway.calls[0].data
+        assert body["model"] == "title"
+        assert not body.get("stream")
+        assert "reasoning_effort" not in body
 
 
 def test_expired_gateway_credential_refreshes_once_without_replaying_a_post():

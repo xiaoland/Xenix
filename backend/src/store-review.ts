@@ -14,16 +14,13 @@ const common = {
 }
 export const storeReview = z.discriminatedUnion('action', [
   z.strictObject({ ...common, action: z.literal('check-payment') }),
-  z.strictObject({ ...common, action: z.literal('confirm-jinshuju-payment'),
-    merchant: z.string().min(1).max(128), form: reference, x_field_1: z.string().regex(/^[0-9a-f]{32}$/),
-    status: z.literal('paid'), paidAt: z.iso.datetime({ offset: true }) }),
   z.strictObject({ ...common, action: z.literal('freeze-refund') }),
   z.strictObject({ ...common, action: z.literal('confirm-refund'), refundId: z.uuid(),
     providerRefundId: reference, result: z.enum(['succeeded', 'failed']) }),
 ])
 const response = z.object({ auditId: z.uuid(), orderId: z.uuid(), status: z.string(), refundId: z.uuid().optional() })
 
-// Offline only. MBD is queried live. Jinshuju requires operator attestation from the merchant dashboard.
+// Offline only. MBD requires a fresh merchant lookup. Jinshuju payments require a verified event or the autonomous reader.
 // An operator may record an external refund only for a previously frozen whole lot.
 export async function reviewStore(service: Commerce, config: Config, raw: unknown) {
   const input = storeReview.parse(raw)
@@ -35,28 +32,24 @@ export async function reviewStore(service: Commerce, config: Config, raw: unknow
   const store = service.jinshuju
   const mbd = service.providers.mbd
   const provider = lookup.channel === 'jinshuju' ? store : lookup.channel === 'mbd' ? mbd : undefined
-  if (!provider || lookup.merchant !== provider.merchant ||
-      lookup.providerId !== (lookup.channel === 'jinshuju' ? store?.form : config.MBD_WORK))
-    throw new BusinessError('state_conflict')
+  if (!provider || lookup.merchant !== provider.merchant) throw new BusinessError('state_conflict')
+  // A form can be repriced. Refund the order snapshot, never the replacement quote.
+  const authorized = 'forms' in provider
+    ? lookup.providerId && [...provider.forms.values()].includes(lookup.providerId)
+    : lookup.providerId === config.MBD_WORK
+  if (!authorized) throw new BusinessError('state_conflict')
   let fact: Lookup<PaymentFact> | undefined
   if (input.action === 'check-payment') {
     if (lookup.channel !== 'mbd' || !mbd) throw new BusinessError('state_conflict')
     fact = await mbd.queryPayment(lookupInput(lookup))
-  } else if (input.action === 'confirm-jinshuju-payment') {
-    const paidAt = new Date(input.paidAt)
-    if (lookup.channel !== 'jinshuju' || input.merchant !== lookup.merchant || input.form !== lookup.providerId ||
-        input.x_field_1 !== orderId.replaceAll('-', '') || paidAt.getTime() < Math.floor(lookup.createdAt.getTime() / 1000) * 1000 ||
-        paidAt > service.clock()) throw new BusinessError('state_conflict')
-    fact = { kind: 'payment' as const, status: input.status, transactionId, amount, currency, orderId, paidAt }
   }
   const command = auditCommands(service, config)
   const args = { headers: { 'idempotency-key': input.key }, body: input }
-  const operation = input.action === 'confirm-jinshuju-payment' ? 'confirm-payment' : input.action
-  const record = await command(lookup.channel + '-' + operation, orderId, args, response, async (tx, auditId) => {
+  const record = await command(lookup.channel + '-' + input.action, orderId, args, response, async (tx, auditId) => {
     const order = await lockedOrder(tx, orderId)
     const before = { status: order.status }
     let refundId: string | undefined
-    if (input.action === 'check-payment' || input.action === 'confirm-jinshuju-payment') {
+    if (input.action === 'check-payment') {
       if (!fact || typeof fact === 'string' || fact.status !== 'paid' || fact.transactionId !== transactionId
         || fact.orderId !== order.id || fact.amount !== amount || fact.currency !== currency) {
         throw new BusinessError('state_conflict')
@@ -79,10 +72,7 @@ export async function reviewStore(service: Commerce, config: Config, raw: unknow
     }
     const [updated] = await tx.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId))
     const summary = { auditId, orderId, status: updated!.status, ...(refundId && { refundId }) }
-    const after = input.action === 'confirm-jinshuju-payment'
-      ? { ...summary, merchant: input.merchant, form: input.form, transactionId, paidAt: input.paidAt, amount, currency }
-      : summary
-    return { result: summary, before, after }
+    return { result: summary, before, after: summary }
   })
   if (record.status === 'paid') await service.advance(orderId)
   return { ...record, status: (await service.get(lookup.accountId, orderId)).status }

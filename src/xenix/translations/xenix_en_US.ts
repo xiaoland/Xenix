@@ -743,22 +743,22 @@
 <context>
     <name>ConsumerAccountButton</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="90"/>
+        <location filename="../ui/consumer_account.py" line="99"/>
         <source>{credits} credits</source>
         <translation type="unfinished">{credits} credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="96"/>
+        <location filename="../ui/consumer_account.py" line="105"/>
         <source>Signing in…</source>
         <translation>Signing in…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="98"/>
+        <location filename="../ui/consumer_account.py" line="107"/>
         <source>My account</source>
         <translation>My account</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="100"/>
+        <location filename="../ui/consumer_account.py" line="109"/>
         <source>Sign in</source>
         <translation>Sign in</translation>
     </message>
@@ -766,15 +766,31 @@
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="225"/>
-        <location filename="../ui/consumer_account.py" line="384"/>
+        <location filename="../ui/consumer_account.py" line="239"/>
+        <location filename="../ui/consumer_account.py" line="406"/>
         <source>Xenix account</source>
         <translation>Xenix account</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="226"/>
+        <location filename="../ui/consumer_account.py" line="240"/>
         <source>Refresh</source>
         <translation>Refresh</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <source>Credit store</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="413"/>
+        <source>Credit validity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="423"/>
+        <location filename="../ui/consumer_account.py" line="545"/>
+        <source>Checkout</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Sign out of Xenix without changing your local workspace.</source>
@@ -785,14 +801,14 @@
         <translation type="vanished">Balance</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_ledger.py" line="50"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account_ledger.py" line="57"/>
         <source>Orders</source>
         <translation>Orders</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_ledger.py" line="49"/>
+        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account_ledger.py" line="56"/>
         <source>Usage</source>
         <translation>Usage</translation>
     </message>
@@ -801,7 +817,7 @@
         <translation type="vanished">Security</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="268"/>
+        <location filename="../ui/consumer_account.py" line="287"/>
         <source>Loading…</source>
         <translation>Loading…</translation>
     </message>
@@ -810,12 +826,18 @@
         <translation type="vanished">Account ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="402"/>
+        <location filename="../ui/consumer_account.py" line="429"/>
         <source>Load more</source>
         <translation>Load more</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="534"/>
+        <location filename="../ui/consumer_account.py" line="530"/>
+        <source>Closing this order cannot cancel a Jinshuju payment. Do not pay again if you already paid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="110"/>
+        <location filename="../ui/consumer_account_shop.py" line="207"/>
         <source>{n} credits available</source>
         <translation>{n} credits available</translation>
     </message>
@@ -824,9 +846,8 @@
         <translation type="vanished">Free {free}    Purchased {paid}    Plan {plan}    Opening balance {opening}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="37"/>
         <source>Next expiry {date}</source>
-        <translation>Next expiry {date}</translation>
+        <translation type="vanished">Next expiry {date}</translation>
     </message>
     <message>
         <source>No upcoming expiry</source>
@@ -841,8 +862,8 @@
         <translation type="vanished">Xenix AI is unavailable. Refresh to check again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="390"/>
-        <location filename="../ui/consumer_account.py" line="405"/>
+        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="432"/>
         <source>Credit history</source>
         <translation>Credit history</translation>
     </message>
@@ -852,100 +873,146 @@
         <translation>Available credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="40"/>
+        <location filename="../ui/consumer_account_ledger.py" line="39"/>
+        <source>{n} credits expire on {date}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="43"/>
+        <location filename="../ui/consumer_account_ledger.py" line="83"/>
+        <source>No expiry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="47"/>
         <source>Xenix AI is unavailable.</source>
         <translation>Xenix AI is unavailable.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="64"/>
+        <location filename="../ui/consumer_account_ledger.py" line="67"/>
         <source>Free {n}</source>
         <translation>Free {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="65"/>
+        <location filename="../ui/consumer_account_ledger.py" line="68"/>
         <source>Purchased {n}</source>
         <translation>Purchased {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="66"/>
+        <location filename="../ui/consumer_account_ledger.py" line="69"/>
         <source>Plan {n}</source>
         <translation>Plan {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="67"/>
+        <location filename="../ui/consumer_account_ledger.py" line="70"/>
         <source>Opening balance {n}</source>
         <translation>Opening balance {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <source>No available credits.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="82"/>
+        <source>Expires on {date}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="101"/>
         <source>Granted</source>
         <translation>Granted</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="101"/>
         <source>Reserved</source>
         <translation>Reserved</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="101"/>
         <source>Charged</source>
         <translation>Charged</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Released</source>
         <translation>Released</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Expired</source>
         <translation>Expired</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="75"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Opening balance</source>
         <translation>Opening balance</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <location filename="../ui/consumer_account_ledger.py" line="103"/>
+        <source>AI precharge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="104"/>
+        <source>Precharge returned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="105"/>
         <source>Previous record</source>
         <translation>Previous record</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <location filename="../ui/consumer_account_ledger.py" line="105"/>
         <source>Held for refund</source>
         <translation>Held for refund</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="77"/>
+        <location filename="../ui/consumer_account_ledger.py" line="106"/>
         <source>Refund hold released</source>
         <translation>Refund hold released</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="77"/>
-        <location filename="../ui/consumer_account_shop.py" line="74"/>
+        <location filename="../ui/consumer_account_ledger.py" line="106"/>
+        <location filename="../ui/consumer_account_shop.py" line="239"/>
         <source>Refunded</source>
         <translation>Refunded</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="78"/>
+        <location filename="../ui/consumer_account_ledger.py" line="107"/>
         <source>Removed on merge</source>
         <translation>Removed on merge</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="81"/>
+        <location filename="../ui/consumer_account_ledger.py" line="110"/>
         <source>No credit history yet.</source>
         <translation>No credit history yet.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="93"/>
+        <location filename="../ui/consumer_account_ledger.py" line="122"/>
         <source>Temporary holds</source>
         <translation>Temporary holds</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="94"/>
+        <location filename="../ui/consumer_account_ledger.py" line="123"/>
         <source>Holds and releases only affect available credits. See Usage for actual AI charges.</source>
         <translation>Holds and releases only affect available credits. See Usage for actual AI charges.</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="151"/>
+        <source>No final usage received. Precharge retained.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="153"/>
+        <source>{n} seconds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="160"/>
+        <source>Estimated usage</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../ui/consumer_account_security.py" line="74"/>
@@ -975,7 +1042,7 @@
         <translation type="vanished">Credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="91"/>
+        <location filename="../ui/consumer_account_ledger.py" line="120"/>
         <source>Reference</source>
         <translation>Reference</translation>
     </message>
@@ -992,7 +1059,7 @@
         <translation type="vanished">Completed</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="117"/>
+        <location filename="../ui/consumer_account_ledger.py" line="161"/>
         <source>Interrupted</source>
         <translation>Interrupted</translation>
     </message>
@@ -1017,12 +1084,12 @@
         <translation type="vanished">Processing</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="111"/>
+        <location filename="../ui/consumer_account_ledger.py" line="141"/>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="111"/>
+        <location filename="../ui/consumer_account_ledger.py" line="142"/>
         <source>Embedding</source>
         <translation>Embedding</translation>
     </message>
@@ -1031,7 +1098,7 @@
         <translation type="vanished">Operation</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="119"/>
+        <location filename="../ui/consumer_account_ledger.py" line="158"/>
         <source>Tokens in / out</source>
         <translation>Tokens in / out</translation>
     </message>
@@ -1044,96 +1111,137 @@
         <translation type="vanished">Billing</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="120"/>
+        <location filename="../ui/consumer_account_ledger.py" line="164"/>
         <source>Request ID   {id}</source>
         <translation>Request ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="31"/>
+        <location filename="../ui/consumer_account_shop.py" line="33"/>
         <source>{days}-day plan, renew manually</source>
         <translation>{days}-day plan, renew manually</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="33"/>
+        <location filename="../ui/consumer_account_shop.py" line="35"/>
         <source>Credit pack, valid for {days} days</source>
         <translation>Credit pack, valid for {days} days</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="34"/>
+        <location filename="../ui/consumer_account_shop.py" line="36"/>
         <source>Credit pack, no expiry</source>
         <translation>Credit pack, no expiry</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="45"/>
-        <source>Jinshuju checkout · Manual payment review</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_account_shop.py" line="52"/>
         <source>Pay with WeChat</source>
-        <translation>Pay with WeChat</translation>
+        <translation type="vanished">Pay with WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="41"/>
+        <location filename="../ui/consumer_account_shop.py" line="106"/>
         <source>No offers are available.</source>
         <translation>No offers are available.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="504"/>
-        <location filename="../ui/consumer_account_shop.py" line="56"/>
+        <location filename="../ui/consumer_account_ledger.py" line="85"/>
+        <location filename="../ui/consumer_account_shop.py" line="39"/>
         <source>{credits} credits</source>
         <translation>{credits} credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="59"/>
+        <location filename="../ui/consumer_account_shop.py" line="185"/>
         <source>Retry order</source>
         <translation>Retry order</translation>
     </message>
     <message>
+        <location filename="../ui/consumer_account_shop.py" line="128"/>
         <source>Buy</source>
-        <translation type="vanished">Buy</translation>
+        <translation>Buy</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="63"/>
+        <location filename="../ui/consumer_account_shop.py" line="84"/>
+        <source>Copy order ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="134"/>
+        <source>Purchased credits never expire.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="136"/>
         <source>Renewals start after the current period. Credits become available when the new period starts.</source>
         <translation>Renewals start after the current period. Credits become available when the new period starts.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="69"/>
-        <source>Awaiting payment or review</source>
+        <location filename="../ui/consumer_account_shop.py" line="147"/>
+        <source>Amount due</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="71"/>
+        <location filename="../ui/consumer_account_shop.py" line="153"/>
+        <location filename="../ui/consumer_account_shop.py" line="221"/>
+        <source>Payment method</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="174"/>
+        <source>Payment page provided by Jinshuju</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="186"/>
+        <source>Continue to payment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="217"/>
+        <source>Paid amount</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="220"/>
+        <source>Jinshuju</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="223"/>
+        <source>Order placed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Awaiting payment</source>
         <translation>Awaiting payment</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="71"/>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Closing</source>
         <translation>Closing</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="72"/>
+        <location filename="../ui/consumer_account_shop.py" line="237"/>
         <source>Closed</source>
         <translation>Closed</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="72"/>
+        <location filename="../ui/consumer_account_shop.py" line="237"/>
         <source>Paid, applying credits</source>
         <translation>Paid, applying credits</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="309"/>
+        <source>Scan in WeChat by {time}. Credits are added automatically.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Fulfilled</source>
         <translation type="vanished">Fulfilled</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="73"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Refund in progress</source>
         <translation>Refund in progress</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="81"/>
+        <location filename="../ui/consumer_account_shop.py" line="246"/>
         <source>No orders yet.</source>
         <translation>No orders yet.</translation>
     </message>
@@ -1142,8 +1250,9 @@
         <translation type="vanished">Ordered</translation>
     </message>
     <message>
+        <location filename="../ui/consumer_account_shop.py" line="214"/>
         <source>Product</source>
-        <translation type="vanished">Product</translation>
+        <translation>Product</translation>
     </message>
     <message>
         <source>Price</source>
@@ -1158,12 +1267,12 @@
         <translation type="vanished">View order</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="485"/>
+        <location filename="../ui/consumer_account.py" line="529"/>
         <source>Cancel this order?</source>
         <translation>Cancel this order?</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="487"/>
+        <location filename="../ui/consumer_account.py" line="531"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>The final status will reflect any payment already received.</translation>
     </message>
@@ -1172,52 +1281,52 @@
         <translation type="vanished">Order ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="93"/>
+        <location filename="../ui/consumer_account_shop.py" line="258"/>
         <source>Payment code expired. Checking the order status…</source>
         <translation>Payment code expired. Checking the order status…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="98"/>
-        <source>Checkout is closed. If you paid, please wait for review.</source>
+        <location filename="../ui/consumer_account_shop.py" line="234"/>
+        <source>Awaiting payment confirmation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="99"/>
+        <location filename="../ui/consumer_account_shop.py" line="263"/>
+        <source>Checkout is closed. If you paid, check your order status.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="264"/>
         <source>Preparing payment code…</source>
         <translation>Preparing payment code…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="124"/>
+        <location filename="../ui/consumer_account_shop.py" line="289"/>
         <source>Jinshuju checkout code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="125"/>
+        <location filename="../ui/consumer_account_shop.py" line="290"/>
         <source>Mianbaoduo checkout code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="126"/>
+        <location filename="../ui/consumer_account_shop.py" line="291"/>
         <source>WeChat payment code</source>
         <translation>WeChat payment code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="133"/>
+        <location filename="../ui/consumer_account_shop.py" line="298"/>
         <source>Open Jinshuju checkout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="134"/>
+        <location filename="../ui/consumer_account_shop.py" line="299"/>
         <source>Open Mianbaoduo for WeChat Pay or Alipay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="142"/>
-        <source>Pay before {time}. Credits are added after manual review. Please pay only once.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_account_shop.py" line="144"/>
+        <location filename="../ui/consumer_account_shop.py" line="311"/>
         <source>Scan with WeChat before {time}</source>
         <translation>Scan with WeChat before {time}</translation>
     </message>
@@ -1230,12 +1339,12 @@
         <translation type="vanished">All orders</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="523"/>
+        <location filename="../ui/consumer_account.py" line="556"/>
         <source>Cancel order</source>
         <translation>Cancel order</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="389"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
         <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>Sign-in methods</translation>
@@ -1270,101 +1379,99 @@
         <translation>Verify to unlink {identity}.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="390"/>
+        <location filename="../ui/consumer_account.py" line="412"/>
         <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>Signed-in sessions</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="227"/>
+        <location filename="../ui/consumer_account.py" line="241"/>
         <source>Back</source>
         <translation>Back</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="228"/>
-        <location filename="../ui/consumer_account.py" line="386"/>
-        <location filename="../ui/consumer_account.py" line="389"/>
+        <location filename="../ui/consumer_account.py" line="242"/>
+        <location filename="../ui/consumer_account.py" line="408"/>
+        <location filename="../ui/consumer_account.py" line="411"/>
         <source>Account and security</source>
         <translation>Account and security</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="104"/>
+        <location filename="../ui/consumer_account_ledger.py" line="133"/>
         <source>No charges on this page.</source>
         <translation>No charges on this page.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="110"/>
+        <location filename="../ui/consumer_account_ledger.py" line="139"/>
         <source>Partial day</source>
         <translation>Partial day</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="113"/>
+        <location filename="../ui/consumer_account_ledger.py" line="143"/>
+        <source>Voice input</source>
+        <translation type="unfinished">Voice input</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="144"/>
+        <source>Conversation title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_ledger.py" line="147"/>
         <source>{name} × {n}</source>
         <translation>{name} × {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="73"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Credits added</source>
         <translation>Credits added</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="73"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Plan purchased</source>
         <translation>Plan purchased</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="501"/>
+        <location filename="../ui/consumer_account_shop.py" line="48"/>
         <source>WeChat Pay</source>
         <translation>WeChat Pay</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="500"/>
         <location filename="../ui/consumer_account_shop.py" line="47"/>
         <source>WeChat Pay or Alipay via Mianbaoduo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="486"/>
-        <source>Closing this order cannot cancel a Jinshuju payment. If you paid, please wait for review.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_account.py" line="499"/>
-        <source>Jinshuju checkout</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_account.py" line="503"/>
+        <location filename="../ui/consumer_account.py" line="541"/>
         <source>Order details</source>
         <translation>Order details</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="526"/>
         <source>Pay later</source>
-        <translation>Pay later</translation>
+        <translation type="vanished">Pay later</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="526"/>
+        <location filename="../ui/consumer_account.py" line="558"/>
         <source>View orders</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="538"/>
+        <location filename="../ui/consumer_account_shop.py" line="74"/>
         <source>Order ID</source>
         <translation>Order ID</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="544"/>
+        <location filename="../ui/consumer_account_shop.py" line="227"/>
         <source>Done</source>
         <translation>Done</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="575"/>
         <source>Sign out?</source>
         <translation>Sign out?</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="575"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>Your local workspace and history will stay on this computer.</translation>
     </message>
@@ -1418,8 +1525,7 @@
         <translation type="vanished">Sign in</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="388"/>
-        <location filename="../ui/consumer_account_ledger.py" line="42"/>
+        <location filename="../ui/consumer_account_ledger.py" line="49"/>
         <source>Buy credits</source>
         <translation>Buy credits</translation>
     </message>

@@ -9,6 +9,7 @@ import { legacyMigration, deliveryAndInvitations, wechatCallback, identityAndSes
 import { modelRequests, interruptedStreams, walletSettlement } from './consumer-ai.mjs'
 import { legacyStripe, stripeOrders } from './consumer-stripe.mjs'
 import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
+import { hostedPrecharge, hostedEstimates } from './precharge.mjs'
 import { splitLedger } from './split-ledger.mjs'
 
 test('仅显式信任的本机反代可提供单一的来源 IP', () => {
@@ -74,6 +75,8 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
   await t.test('Stripe 结账与门户可用，签名和旧流水去重接入新钱包', () => legacyStripe(fixture))
   const restart = await commerceTests(t, { ...fixture, commerce: fixture.application.commerce, reserve, finish })
   await t.test('Stripe SDK 对本地回环替身执行统一支付、关单、退款和账单操作', () => stripeOrders(fixture))
+  await t.test('预扣即时入账、差额退款、免预扣与网关掉线后幂等恢复', () => hostedPrecharge(fixture))
+  await t.test('托管网关只为有效输出估算，支持合并用量帧和明确失败退款', () => hostedEstimates(fixture))
   await t.test('独立分析视图聚合与业务账本一致，不包含用户与交易标识', () => checkAnalytics(fixture))
   await t.test('生产双重禁用和样例覆盖', () => productionContracts(fixture))
   await t.test('构建入口启动后自动恢复超期预占并清理过期会话', () => runtimeRecovery(fixture, restart))

@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -16,22 +17,58 @@ def jinshuju_settings(path: Path) -> dict[str, str]:
     if not path.exists():
         return {}
     values = json.loads(path.read_text())
-    if not isinstance(values, dict) or set(values) != {"form", "merchant", "quoteId", "acceptNew"}:
-        raise ValueError("Expected one Jinshuju form, merchant ID, quote ID and explicit acceptance switch")
-    # Only these values may enter the systemd environment file.
-    if not all(isinstance(values[k], str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", values[k]) for k in ("form", "merchant")):
-        raise ValueError("Invalid Jinshuju form or merchant identifier")
-    quote = values["quoteId"]
-    if not isinstance(quote, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", quote):
-        raise ValueError("Invalid Jinshuju quote ID")
+    if not isinstance(values, dict) or set(values) not in (
+        {"merchant", "offers", "acceptNew"}, {"merchant", "form", "quoteId", "acceptNew"}
+    ):
+        raise ValueError("Expected a Jinshuju merchant, quote-to-form bindings and an explicit acceptance switch")
     if not isinstance(values["acceptNew"], bool):
         raise ValueError("Jinshuju acceptNew must be a boolean")
-    return {
-        "JINSHUJU_FORM": values["form"],
+    # Only these values may enter the systemd environment file.
+    def identifier(value: object) -> bool:
+        return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value) is not None
+
+    if not identifier(values["merchant"]):
+        raise ValueError("Invalid Jinshuju merchant identifier")
+    offers = values["offers"] if "offers" in values else [{"quoteId": values["quoteId"], "form": values["form"]}]
+    if not isinstance(offers, list) or not offers:
+        raise ValueError("Expected at least one Jinshuju offer")
+    bindings: dict[str, str] = {}
+    for offer in offers:
+        if not isinstance(offer, dict) or set(offer) != {"quoteId", "form"} or not identifier(offer["form"]):
+            raise ValueError("Invalid Jinshuju offer")
+        quote = offer["quoteId"]
+        if not isinstance(quote, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", quote):
+            raise ValueError("Invalid Jinshuju quote ID")
+        if quote in bindings or offer["form"] in bindings.values():
+            raise ValueError("Quote IDs and form identifiers must be unique")
+        bindings[quote] = offer["form"]
+    settings = {
         "JINSHUJU_MERCHANT": values["merchant"],
-        "JINSHUJU_QUOTE_ID": quote,
+        "JINSHUJU_OFFERS": ",".join(f"{quote}:{form}" for quote, form in bindings.items()),
         "JINSHUJU_ACCEPT_NEW": "true" if values["acceptNew"] else "false",
     }
+    key_path = path.with_name("jinshuju-paid-key")
+    if key_path.exists():
+        key = key_path.read_text().strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", key):
+            raise ValueError("Expected a dedicated paid webhook key")
+        settings["JINSHUJU_PAID_WEBHOOK_KEY"] = key
+    else:
+        settings["JINSHUJU_POLLING"] = "true"
+    return settings
+
+
+def billing_key_id():
+    raw = subprocess.check_output(
+        ["aliyun", "modelstudio", "ListApiKeys", "--region", "cn-beijing", "--description", "xenix-staging"]
+    )
+    items = json.loads(raw)["apiKeys"]
+    key, = [k for k in items if k["description"] == "xenix-staging" and not k["disabled"]]
+    masked = key["apiKeyValue"]
+    actual = (priv / "bailian").read_text().strip()
+    if not (actual.startswith(masked.split("*")[0]) and actual.endswith(masked.split("*")[-1])):
+        raise ValueError("Incorrect staging account")
+    return str(key["apiKeyId"])
 
 
 def config():
@@ -44,6 +81,9 @@ def config():
     key = base64.b64encode(
         pub.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
     ).decode()
+    deepseek = (Path.home() / ".local/state/xenix/providers/deepseek/xenix-staging").read_text().strip()
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", deepseek):
+        raise ValueError("Invalid DeepSeek staging key")
     attrs = {
         "NODE_ENV": "production",
         "XENIX_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:4318/v1/traces",
@@ -61,6 +101,8 @@ def config():
         "PORT": "8788",
         "DATABASE_URL": "postgresql://xenix@localhost/xenix?host=%2Fvar%2Frun%2Fpostgresql",
         "AUTH_SECRET": (priv / "auth").read_text().strip(),
+        "BAILIAN_COST_KEY_ID": billing_key_id(),
+        "DEEPSEEK_BALANCE_KEY": deepseek,
         "GATEWAY_CATALOG_FILE": "/opt/xenix/chat-models.json",
         "GATEWAY_SIGNING_KEY": base64.b64encode(signing).decode(),
         "ADMIN_ACTOR": "xenix-staging-ops",

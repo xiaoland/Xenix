@@ -6,8 +6,9 @@ import shlex
 import subprocess
 from pathlib import Path
 
+from locations import state as STATE
+
 ROOT = Path(__file__).resolve().parents[1]
-STATE = Path.home() / ".local/state/xenix/terraform/staging"
 
 
 def identity(component):

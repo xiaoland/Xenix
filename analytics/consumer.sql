@@ -37,10 +37,48 @@ SELECT ("acceptedAt" AT TIME ZONE 'Asia/Shanghai')::date AS day,
        count(*) AS requests, count(DISTINCT ("accountId", "turnId")) FILTER (WHERE "turnId" IS NOT NULL) AS turns,
        count(*) FILTER (WHERE "turnId" IS NULL) AS unlinked,
        sum(charged) AS charged_credits,
-       sum((("inputTokens"-coalesce("cachedTokens",0))*("gatewayTariff"->>'input')::numeric +
+       sum(coalesce("providerCost", (("inputTokens"-coalesce("cachedTokens",0))*("gatewayTariff"->>'input')::numeric +
              coalesce("cachedTokens",0)*("gatewayTariff"->>'cached')::numeric +
-             "outputTokens"*("gatewayTariff"->>'output')::numeric) / 1000000) AS known_inference_cost_cny,
+             "outputTokens"*("gatewayTariff"->>'output')::numeric + coalesce("audioSeconds" * ("gatewayTariff"->>'perSecond')::numeric * 1000000,0)) / 1000000)) AS known_inference_cost_cny,
        count(*) FILTER (WHERE "gatewayTariff" IS NULL OR "evidenceAt" IS NULL) AS unpriced
 FROM public.ai_requests GROUP BY 1,2,3,4,5;
+-- No user identifiers leave the aggregate. Never infer individual charges from shared balances.
+CREATE OR REPLACE VIEW xenix_bi.ai_reconciliation WITH (security_barrier = true) AS
+WITH posted AS (
+  SELECT c."resultId" AS operation_id, -sum(l.amount) AS debited
+  FROM public.wallet_commands c JOIN public.credit_ledger l ON l."commandId"=c.id
+  WHERE c.kind IN ('reserve','settle','release')
+    AND l.action IN ('precharge','precharge_return','settle') GROUP BY 1
+), expected AS (
+  SELECT (a."acceptedAt" AT TIME ZONE 'Asia/Shanghai')::date AS day,
+         coalesce(a.provider, a."gatewayTariff"->>'source', 'unknown') AS provider,
+         sum(a."providerCost") AS expected_cny,
+         array_agg(DISTINCT a.model ORDER BY a.model) FILTER (WHERE a.state='settled') AS requested_models,
+         count(*) FILTER (WHERE a.state='settled' AND a."providerCost" IS NULL) AS not_priced,
+         count(*) FILTER (WHERE a.state='reserved') AS awaiting_receipt,
+         count(*) FILTER (WHERE (a.state='released' AND a.outcome IN ('missing_usage','invalid_usage','deadline'))
+           OR (a.state='settled' AND a."billingBasis" IN ('precharge','estimated'))) AS unresolved,
+         count(*) FILTER (WHERE a.charged <> coalesce(p.debited,0)
+           OR (a.state='settled' AND a."gatewayCharge" IS NOT NULL AND a.charged <> a."gatewayCharge")) AS inconsistent_debits
+  FROM public.ai_requests a LEFT JOIN posted p ON p.operation_id=a.id GROUP BY 1,2
+), billed AS (
+  SELECT (period AT TIME ZONE 'Asia/Shanghai')::date AS day, provider, amount AS billed_cny, models AS reported_models, "observedAt" AS billing_observed_at
+  FROM public.ai_cost_snapshots WHERE scope='staging_key' AND currency='CNY'
+)
+SELECT day, provider, expected_cny, billed_cny,
+       CASE WHEN day < (now() AT TIME ZONE 'Asia/Shanghai')::date
+                 AND requested_models <@ reported_models AND not_priced=0
+                 AND awaiting_receipt=0 AND unresolved=0 AND inconsistent_debits=0
+            THEN billed_cny - expected_cny END AS difference_cny,
+       not_priced, awaiting_receipt, unresolved, inconsistent_debits,
+       billing_observed_at, requested_models, reported_models,
+       ARRAY(SELECT unnest(requested_models) EXCEPT SELECT unnest(reported_models) ORDER BY 1) AS unconfirmed_models
+FROM expected FULL JOIN billed USING (day, provider);
+
+-- Operators only. Includes top-ups, grants and unrelated spending. Not a project cost.
+CREATE OR REPLACE VIEW xenix_bi.provider_balances WITH (security_barrier = true) AS
+SELECT provider, period, currency, amount,
+       amount - lag(amount) OVER (PARTITION BY provider,currency ORDER BY period) AS net_change,
+       "observedAt" FROM public.ai_cost_snapshots WHERE scope='account';
 REVOKE ALL ON ALL TABLES IN SCHEMA xenix_bi FROM PUBLIC;
 COMMIT;

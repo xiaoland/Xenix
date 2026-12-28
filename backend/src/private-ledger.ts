@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
@@ -14,17 +14,21 @@ import { finish, recordUsage, reserve, validUsage } from './wallet'
 
 const credits = z.number().nonnegative().max(2_147_483_647).multipleOf(0.000001)
 const usage = z.strictObject({
-  inputTokens: z.int().nonnegative(), outputTokens: z.int().nonnegative(), cachedTokens: z.int().nonnegative(),
+  inputTokens: z.int().nonnegative(), outputTokens: z.int().nonnegative(), cachedTokens: z.int().nonnegative(), audioSeconds: z.int().nonnegative().optional(),
 })
 const decision = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('release'), failure: z.enum(['model_failed', 'missing_usage', 'invalid_usage']) }),
-  z.strictObject({ kind: z.enum(['completed', 'interrupted']), usage, charged: credits }),
+  z.strictObject({ kind: z.enum(['completed', 'interrupted']), usage, charged: credits,
+    estimated: z.boolean().optional(), provider: z.enum(['bailian', 'deepseek']).optional(),
+    providerCost: z.string().regex(/^\d{1,10}\.\d{12}$/).optional(),
+  }),
 ])
 const settlement = z.strictObject({ id: z.uuid(), owner: z.uuid(), decision, timing: gatewayTiming.optional() })
 const tariff = z.strictObject({
   revision: z.string().min(1).max(64), model: z.string().min(1).max(160), group: z.string().min(1).max(40),
   multiplier: z.number().positive(), input: z.number().nonnegative(), cached: z.number().nonnegative(),
-  output: z.number().nonnegative(),
+  tiers: z.array(z.strictObject({ above: z.int().positive(), input: credits, output: credits, cached: credits })).optional(),
+  output: z.number().nonnegative(), perSecond: z.number().positive().optional(), source: z.enum(['bailian', 'deepseek']).optional(),
 })
 
 // The gateway authenticates the JWT. Wallet mutations still lock the account and
@@ -32,11 +36,11 @@ const tariff = z.strictObject({
 export function createPrivateLedger(db: Database, config: Config, clock: Clock, secret: string) {
   const app = new Hono()
   const admission = z.strictObject({
-    accountId: z.uuid(), sessionId: z.uuid(), requestId, turnId: z.uuid().optional(), operation: z.enum(['chat', 'embedding']),
+    accountId: z.uuid(), sessionId: z.uuid(), requestId, turnId: z.uuid().optional(), operation: z.enum(['chat', 'embedding', 'title', 'transcription']),
     desktop: desktopTiming.optional(),
     inputLimit: z.int32().positive(),
     outputLimit: z.int32().nonnegative(),
-    quote: z.strictObject({ budget: credits, tariff }),
+    quote: z.strictObject({ budget: credits, hold: credits.optional(), trustAboveCredits: credits.max(2_147_483_647).optional(), tariff }),
   })
   app.onError((_, c) => c.json({ error: 'service_unavailable' }, 503))
   app.use('*', bodyLimit({ maxSize: 4096 }))
@@ -60,6 +64,17 @@ export function createPrivateLedger(db: Database, config: Config, clock: Clock, 
     const { id, owner, accountId, deadline, budget } = result.request
     return c.json({ request: { id, owner, accountId, deadline, budget } })
   })
+  // Bind the provider handshake to the reservation before accepting the first byte of speech.
+  app.post('/provider-receipt', async c => {
+    const { id, owner, reference } = z.strictObject({
+      id: z.uuid(), owner: z.uuid(), reference: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/),
+    }).parse(await c.req.json())
+    const recorded = await db.update(aiRequests).set({ providerRequestId: reference })
+      .where(and(eq(aiRequests.id, id), eq(aiRequests.owner, owner), eq(aiRequests.state, 'reserved'),
+        eq(aiRequests.operation, 'transcription'), sql`(${aiRequests.providerRequestId} is null or ${aiRequests.providerRequestId} = ${reference})`))
+      .returning({ id: aiRequests.id })
+    return c.body(null, recorded.length ? 204 : 409)
+  })
   app.post('/settle', async c => {
     const parsed = settlement.safeParse(await c.req.json())
     if (!parsed.success) return c.body(null, 400)
@@ -69,7 +84,8 @@ export function createPrivateLedger(db: Database, config: Config, clock: Clock, 
     if (!row?.gatewayTariff) return c.body(null, 404)
     if (decision.kind !== 'release') {
       if (!validUsage(row, decision.usage) || decision.charged > row.budget) return c.body(null, 400)
-      if (!await recordUsage(db, row, decision.usage, decision.kind === 'interrupted', clock, decision.charged))
+      if (!await recordUsage(db, row, decision.usage, decision.kind === 'interrupted', clock, decision.charged,
+        { provider: decision.provider, providerCost: decision.providerCost, estimated: decision.estimated }))
         return c.body(null, 409)
     }
     const result = await finish(db, row, clock, decision.kind === 'release' ? decision.failure : undefined)

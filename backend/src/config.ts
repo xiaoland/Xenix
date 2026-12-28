@@ -6,6 +6,12 @@ const httpUrl = z.url({ protocol: /^https?$/ })
 const provider = z.enum(['disabled', 'double']).default('disabled')
 export const loopback = (host: string) => ['127.0.0.1', '::1', 'localhost', '[::1]'].includes(host)
 
+const formToken = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
+const storeOffers = z.string().transform((value) => value.split(',').map(pair => pair.split(':')))
+  .pipe(z.array(z.tuple([z.uuid(), formToken])).nonempty())
+  .refine(rows => new Set(rows.map(([id]) => id)).size === rows.length &&
+    new Set(rows.map(([, form]) => form)).size === rows.length, 'Each quote and form must be unique')
+
 const serviceSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   HOST: z.string().default('127.0.0.1'),
@@ -15,6 +21,8 @@ const serviceSchema = z.object({
   TRUST_LOCAL_PROXY: z.stringbool().default(false),
   PORT: integer(1, 65535).default(8788),
   LEDGER_SERVICE_SECRET: z.string().min(43).optional(),
+  BAILIAN_COST_KEY_ID: z.string().regex(/^\d+$/).optional(),
+  DEEPSEEK_BALANCE_KEY: z.string().min(1).optional(),
   GATEWAY_SIGNING_KEY: z.string().min(1).optional(),
   SIGNUP_INVITE_CODE: z.string().min(12).optional(),
   AUTH_SECRET: z.string().min(32).optional(),
@@ -34,9 +42,12 @@ const serviceSchema = z.object({
   MBD_CREATOR: z.string().regex(/^[a-zA-Z0-9_=-]{2,128}$/).optional(),
   MBD_WORK: z.string().regex(/^[a-zA-Z0-9_=-]{2,128}$/).optional(),
   MBD_QUOTE_ID: z.uuid().optional(),
-  JINSHUJU_FORM: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
+  JINSHUJU_PAID_WEBHOOK_KEY: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/).optional(),
+  JINSHUJU_FORM: formToken.optional(),
+  JINSHUJU_OFFERS: storeOffers.optional(),
   JINSHUJU_MERCHANT: z.string().trim().min(1).max(128).optional(),
   JINSHUJU_QUOTE_ID: z.uuid().optional(),
+  JINSHUJU_POLLING: z.enum(['true', 'false']).default('false'),
   JINSHUJU_ACCEPT_NEW: z.enum(['true', 'false']).default('false'),
   ADMIN_TOKEN: z.string().regex(/^\S{32,}$/).optional(),
   ADMIN_ACTOR: z.string().trim().min(1).max(100).optional(),
@@ -124,11 +135,20 @@ const configSchema = envSchema.superRefine((config, ctx) => {
   const mbd = [config.MBD_TOKEN, config.MBD_CREATOR, config.MBD_WORK, config.MBD_QUOTE_ID]
   if (mbd.some(Boolean) && (!mbd.every(Boolean) || config.WECHAT_PAY_PROVIDER !== 'disabled'))
     issue('MBD_QUOTE_ID', 'Configure a single MBD work and its quote together, with payment doubles disabled')
-  const store = [config.JINSHUJU_FORM, config.JINSHUJU_MERCHANT, config.JINSHUJU_QUOTE_ID]
-  if ((store.some(Boolean) || config.JINSHUJU_ACCEPT_NEW === 'true') && (!store.every(Boolean) || !config.ADMIN_ACTOR))
-    issue('JINSHUJU_FORM', 'Configure the Jinshuju form, merchant, quote and offline operator together')
-  if (config.JINSHUJU_ACCEPT_NEW === 'true' && (config.WECHAT_PAY_PROVIDER !== 'disabled' || mbd.some(Boolean)))
-    issue('JINSHUJU_ACCEPT_NEW', 'Only one storefront can accept new orders')
+  const { JINSHUJU_FORM: form, JINSHUJU_MERCHANT: merchant, JINSHUJU_QUOTE_ID: quote, JINSHUJU_OFFERS: offers } = config
+  const polling = config.JINSHUJU_POLLING === 'true'
+  if (polling && config.JINSHUJU_PAID_WEBHOOK_KEY)
+    issue('JINSHUJU_POLLING', 'The same receipt must not be issued with two different transaction references')
+  if (config.JINSHUJU_ACCEPT_NEW === 'true' && !polling && !config.JINSHUJU_PAID_WEBHOOK_KEY)
+    issue('JINSHUJU_POLLING', 'Enable polling or the dedicated paid event webhook before accepting orders')
+  if (config.JINSHUJU_PAID_WEBHOOK_KEY && (!loopback(config.HOST) || config.JINSHUJU_PAID_WEBHOOK_KEY === config.ADMIN_TOKEN))
+    issue('JINSHUJU_PAID_WEBHOOK_KEY', 'Use a separate paid webhook key behind the local reverse proxy')
+  if (form || quote || offers || merchant || polling || config.JINSHUJU_PAID_WEBHOOK_KEY || config.JINSHUJU_ACCEPT_NEW === 'true') {
+    if (!merchant || !config.ADMIN_ACTOR || (offers ? Boolean(form || quote) : !(form && quote)))
+      issue('JINSHUJU_OFFERS', 'Configure one merchant, offline operator and a distinct form for each Jinshuju quote')
+  }
+  if (config.JINSHUJU_ACCEPT_NEW === 'true' && config.WECHAT_PAY_PROVIDER !== 'disabled')
+    issue('JINSHUJU_ACCEPT_NEW', 'Disable test payments when accepting real payments')
   validateModels(config, issue)
   validateBilling(config, issue)
   if (config.TRUST_LOCAL_PROXY && !loopback(config.HOST)) {

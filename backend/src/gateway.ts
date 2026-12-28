@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { countTokens, setMergeCacheSize } from 'gpt-tokenizer/encoding/o200k_base'
 import { and, eq } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import type { z } from 'zod'
@@ -22,7 +23,10 @@ export function requestSummary(request: AIRequest): z.output<typeof aiRequestRes
   const { requestId, operation, state, charged, inputTokens, outputTokens, outcome, acceptedAt, finishedAt } = request
   return {
     requestId, operation, model: operation, state, charged,
-    inputTokens: state === 'settled' ? inputTokens : null, outputTokens: state === 'settled' ? outputTokens : null,
+    ...(request.billingBasis && { billingBasis: request.billingBasis }),
+    inputTokens: state === 'settled' && operation !== 'transcription' ? inputTokens : null,
+    outputTokens: state === 'settled' && operation !== 'transcription' ? outputTokens : null,
+    ...(request.audioSeconds != null && state === 'settled' && { audioSeconds: request.audioSeconds }),
     outcome, acceptedAt: acceptedAt.toISOString(), finishedAt: finishedAt?.toISOString() ?? null,
   }
 }
@@ -115,7 +119,7 @@ async function jsonResponse(chunks: AsyncIterable<string>) {
   return JSON.parse(text) as unknown
 }
 
-function usableOutput(delta: z.infer<typeof chatChunk>['choices'][number]['delta']) {
+function usableOutput(delta: Completion) {
   return [delta.content, delta.reasoning_content, delta.refusal].some((value) => typeof value === 'string' && value.length > 0)
     || (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0)
     || Boolean(delta.function_call?.name || delta.function_call?.arguments)
@@ -160,12 +164,12 @@ type Admission = Awaited<ReturnType<typeof reserve>>
 type Rejected = { error: NonNullable<Admission['error']> | 'invalid_request'; replay?: undefined }
   | { replay: object; error?: undefined }
 export type Gateway = {
-  highReasoning?: boolean
-  upstreamStatus?(status: number): void
+  hosted?: boolean
+  upstreamStatus?(status: number, source: string | null): void
   config: Config
   clock: Clock
   alreadyAccepted(c: Context<Env>, id: string): Promise<boolean>
-  admit(c: Context<Env>, limits: Limits): Promise<Rejected | { request: Reservation; error?: undefined; replay?: undefined }>
+  admit(c: Context<Env>, limits: Limits, estimatedInput: number): Promise<Rejected | { request: Reservation; error?: undefined; replay?: undefined }>
   settle(request: Reservation, decision: Settlement): Promise<Pick<AIRequest, 'state' | 'outcome'> | undefined>
 }
 
@@ -178,6 +182,27 @@ export function inferenceRoutes(gateway: Gateway) {
 type ModelInput = z.output<typeof chatRequest> | z.output<typeof embeddingRequest>
 type Transport = ReturnType<typeof transportSignal>
 
+// This tokenizer estimates only. Never keep a cross-request cache of customer text.
+setMergeCacheSize(0)
+const count = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() })
+export function estimatePrompt(payload: ModelInput) {
+  if ('input' in payload) return typeof payload.input === 'string' ? count(payload.input)
+    : payload.input.reduce((sum, text) => sum + count(text), 0)
+  const tools = payload.tools?.length ? count(JSON.stringify(payload.tools)) : 0
+  return payload.messages.reduce((total, m) => {
+    const { role, content, ...extra } = m
+    const text = typeof content === 'string' ? content : content?.map(p => p.text).join('') ?? ''
+    return total + 3 + count(role) + count(text) + (Object.keys(extra).length ? count(JSON.stringify(extra)) : 0)
+  }, tools + 3)
+}
+
+type Completion = z.output<typeof chatChunk>['choices'][number]['delta'] | z.output<typeof chatResponse>['choices'][number]['message']
+function replyText(m: Completion) {
+  const calls = m.tool_calls?.map(t => (t.function?.name ?? '') + (t.function?.arguments ?? '')).join('')
+  return [m.content, m.reasoning_content, m.refusal, m.function_call?.name, m.function_call?.arguments, calls].join('')
+}
+
+
 export function planUpstream(config: Config, model: string, payload: ModelInput) {
   const upstream = { ...payload, model }
   const chat = 'messages' in payload ? payload : undefined
@@ -189,7 +214,7 @@ export function planUpstream(config: Config, model: string, payload: ModelInput)
   const items = chat ? chat.messages.length + (chat.tools?.length ?? 0) : count
   if (!chat && config.EMBEDDING_BATCH_SIZE && count > config.EMBEDDING_BATCH_SIZE) return
   const estimate = Buffer.byteLength(JSON.stringify(payload)) + 32 + items * 16
-  // Use bytes only for a conservative hold. The provider tokenizes and validates the actual prompt.
+  // Local single-process compatibility only. Hosted requests use independent tariff and model limits.
   const inputLimit = Math.min(estimate, config.AI_MAX_INPUT_TOKENS * count)
   if (chat) {
     Object.assign(upstream, { stream: wantsStream })
@@ -228,7 +253,7 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   const model = upstreamModel(config, operation)
   const parsed = operation === 'chat' ? await body(c, chatRequest) : await body(c, embeddingRequest)
   if (!parsed.success) return fail(c, 'invalid_request')
-  if (!model || (operation === 'chat' && parsed.data.model !== 'chat' && !gateway.highReasoning)) {
+  if (!model || (operation === 'chat' && parsed.data.model !== 'chat' && !gateway.hosted)) {
     if (await gateway.alreadyAccepted(c, id.data)) return fail(c, 'request_already_accepted', { statusUrl })
     return fail(c, 'model_unavailable')
   }
@@ -236,16 +261,29 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   const plan = planUpstream(config, model, payload)
   if (!plan) return fail(c, 'request_too_large')
   const { upstream, wantsStream, inputLimit, outputLimit, embeddingCount } = plan
-  if (operation === 'chat' && gateway.highReasoning) Object.assign(upstream, { reasoning_effort: 'high' })
+  const title = payload.model === 'title'
+  if (title && (wantsStream || !('messages' in payload) || payload.tools?.length)) return fail(c, 'invalid_request')
+  if (gateway.hosted && 'messages' in upstream) {
+    // Provider defaults apply unless the caller specified an output length.
+    if ('messages' in payload && !payload.max_tokens && !payload.max_completion_tokens) {
+      delete upstream.max_tokens
+      delete upstream.max_completion_tokens
+    }
+    if (title) delete upstream.reasoning_effort
+  }
   const client = c.req.raw.signal
-  const admission = await gateway.admit(c, { requestId: id.data, operation, inputLimit, outputLimit })
+  const ceiling = gateway.hosted ? config.AI_MAX_INPUT_TOKENS * embeddingCount : inputLimit
+  const estimate = gateway.hosted ? Math.min(ceiling, estimatePrompt(payload)) : inputLimit
+  const admission = await gateway.admit(c, {
+    requestId: id.data, operation: title ? 'title' : operation, inputLimit: ceiling, outputLimit,
+  }, estimate)
   if (admission.replay) return fail(c, 'request_already_accepted', { statusUrl })
   if (admission.error) return fail(c, admission.error)
   const request = admission.request
   const transport = transportSignal(client, Math.max(0, request.deadline.getTime() - clock().getTime() - 5000),
     config.AI_DISCONNECT_GRACE_MS)
   const response = await fetchUpstream(config, operation, upstream, client, transport)
-  gateway.upstreamStatus?.(response?.status ?? 0)
+  gateway.upstreamStatus?.(response?.status ?? 0, response?.headers.get('x-xenix-source') ?? null)
   if (!response?.ok || !response.body || (wantsStream && !isEventStream(response))) {
     transport.close()
     await response?.body?.cancel().catch(() => undefined)
@@ -254,23 +292,38 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   }
   const chunks = decoded(response.body, transport.signal, wantsStream)
   if (wantsStream) {
-    return c.body(stream(gateway, sseData(chunks), request, client, transport), 200, {
+    return c.body(stream(gateway, sseData(chunks), request, client, transport, estimate), 200, {
       'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no',
     })
   }
 
   const raw = await jsonResponse(chunks).catch(() => undefined)
   transport.close()
-  return settleJsonResponse(c, gateway, request, { raw, client, embeddingCount, operation })
+  return settleJsonResponse(c, gateway, request, { raw, client, embeddingCount, operation, estimate })
 }
 
 
 async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: Reservation,
-  { raw, client, embeddingCount, operation }: { raw: unknown; client: AbortSignal; embeddingCount: number; operation: Operation },
+  { raw, client, embeddingCount, operation, estimate }: { raw: unknown; client: AbortSignal; embeddingCount: number; operation: Operation; estimate: number },
 ) {
-  const value = overlayModel(raw, operation)
+  let value = overlayModel(raw, operation)
+  let estimated = false
+  if (gateway.hosted && usageField(raw) == null) {
+    if (operation === 'chat') {
+      const reply = chatResponse.omit({ usage: true }).safeParse(value)
+      const message = reply.data?.choices[0]?.message
+      if (message && usableOutput(message)) {
+        const tokens = Math.min(request.outputLimit, count(replyText(message)))
+        value = { ...reply.data, usage: { prompt_tokens: estimate, completion_tokens: tokens, total_tokens: estimate + tokens } }
+        estimated = true
+      }
+    } else if (value && typeof value === 'object') {
+      value = { ...value, usage: { prompt_tokens: estimate, total_tokens: estimate } }
+      estimated = true
+    }
+  }
   const output = operation === 'chat' ? chatResponse.safeParse(value) : embeddingResponse.safeParse(value)
-  if (!output.success || client.aborted) {
+  if (!output.success || (!gateway.hosted && client.aborted)) {
     await terminal(gateway, request, { kind: 'release', failure: invalidJsonReason(raw, operation) })
     return fail(c, 'model_failed')
   }
@@ -284,8 +337,8 @@ async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: Re
     await terminal(gateway, request, { kind: 'release', failure: 'invalid_usage' })
     return fail(c, 'model_failed')
   }
-  const finished = await terminal(gateway, request, { kind: 'completed', usage })
-  return finished?.state === 'settled' ? c.json(result) : fail(c, 'model_failed')
+  const finished = await terminal(gateway, request, { kind: client.aborted ? 'interrupted' : 'completed', usage, estimated })
+  return (finished?.state === 'settled' || (gateway.hosted && !finished)) ? c.json(result) : fail(c, 'model_failed')
 }
 
 function usageField(raw: unknown) {
@@ -305,11 +358,13 @@ function validEmbeddings(items: z.output<typeof embeddingResponse>['data'], coun
     && !items.some((item) => item.index >= items.length || item.embedding.length !== dimensions)
 }
 
-type Incomplete = { kind: 'release'; failure: Failure } | { kind: 'interrupted'; usage: Usage }
-export type Settlement = { kind: 'completed'; usage: Usage } | Incomplete
+type Incomplete = { kind: 'release'; failure: Failure } | { kind: 'interrupted'; usage: Usage; estimated?: boolean }
+export type Settlement = { kind: 'completed'; usage: Usage; estimated?: boolean } | Incomplete
 
 function terminal(gateway: Gateway, request: Reservation, decision: Settlement) {
-  return gateway.settle(request, decision)
+  // If the ledger never receives this decision, recovery retains only the original debit.
+  const result = gateway.settle(request, decision)
+  return gateway.hosted ? result.catch(() => undefined) : result
 }
 
 export async function settleLocal(db: Database, clock: Clock, request: Reservation, decision: Settlement) {
@@ -319,7 +374,7 @@ export async function settleLocal(db: Database, clock: Clock, request: Reservati
   }
 }
 
-type UsageReceipt = { usage: Usage; frame: z.output<typeof chatChunk> }
+type UsageReceipt = { usage: Usage; estimated?: boolean; frame: z.output<typeof chatChunk> }
 type ChatProgress = { receipt?: UsageReceipt; finishedChoice: boolean; forwarded: boolean }
 type ChatResult = ChatProgress & { end: 'done' | Failure }
 type ChatSettlement = ({ kind: 'completed' } & UsageReceipt) | Incomplete
@@ -328,7 +383,7 @@ type ChatSettlement = ({ kind: 'completed' } & UsageReceipt) | Incomplete
 function chatSettlement({ receipt, finishedChoice, forwarded, end }: ChatResult, connected: boolean): ChatSettlement {
   if (end === 'invalid_usage') return { kind: 'release', failure: end }
   if (receipt && finishedChoice && end === 'done' && connected) return { kind: 'completed', ...receipt }
-  if (receipt && forwarded) return { kind: 'interrupted', usage: receipt.usage }
+  if (receipt && forwarded) return { kind: 'interrupted', usage: receipt.usage, estimated: receipt.estimated }
   return { kind: 'release', failure: end === 'done' ? 'missing_usage' : end }
 }
 
@@ -342,39 +397,58 @@ function parseFrame(data: string, request: Reservation, { receipt, finishedChoic
   const choice = frame.data.choices[0]
   if (frame.data.usage) {
     const parsedUsage = tokenUsage(frame.data.usage, decoded)
-    if (receipt || choice || !validUsage(request, parsedUsage)) return { kind: 'failure', failure: 'invalid_usage' } as const
-    return { kind: 'usage', receipt: { usage: parsedUsage, frame: frame.data } } as const
+    if (receipt || (choice && (finishedChoice || !choice.finish_reason)) || !validUsage(request, parsedUsage)) return { kind: 'failure', failure: 'invalid_usage' } as const
+    const metered: UsageReceipt = { usage: parsedUsage, frame: { ...frame.data, choices: [] } }
+    return { kind: 'usage', choice, receipt: metered } as const
   }
   if (choice && (receipt || finishedChoice)) return { kind: 'failure', failure: 'invalid_usage' } as const
   return { kind: 'output', choice, frame: frame.data } as const
 }
 
-async function relayChat(
-  events: AsyncIterable<string>, request: Reservation, send: (text: string) => Promise<boolean>,
+export async function relayChat(
+  events: AsyncIterable<string>, request: Reservation, send: (text: string) => Promise<boolean>, estimate?: number,
 ): Promise<ChatResult> {
   const progress: ChatProgress = { finishedChoice: false, forwarded: false }
+  let last: z.output<typeof chatChunk> | undefined
+  let tail = ''
+  let tokens = 0
+  let end: ChatResult['end'] = 'missing_usage'
   try {
     for await (const data of events) {
-      if (data === '[DONE]') return { ...progress, end: 'done' }
+      if (data === '[DONE]') { end = 'done'; break }
       const frame = parseFrame(data, request, progress)
-      if (frame.kind === 'failure') return { ...progress, end: frame.failure }
+      if (frame.kind === 'failure') { end = frame.failure; break }
       if (frame.kind === 'usage') {
         progress.receipt = frame.receipt
-        continue
+        if (!frame.choice) continue
       }
+      const outgoing = frame.kind === 'output' ? frame.frame
+        : { ...frame.receipt.frame, choices: [frame.choice!], usage: undefined }
       if (frame.choice) progress.finishedChoice = frame.choice.finish_reason !== null
-      const sent = await send(`data: ${JSON.stringify(frame.frame)}\n\n`)
-      if (sent && frame.choice && usableOutput(frame.choice.delta)) progress.forwarded = true
+      const sent = await send(`data: ${JSON.stringify(outgoing)}\n\n`)
+      if (frame.choice && usableOutput(frame.choice.delta)) {
+        if (sent) progress.forwarded = true
+        if (estimate !== undefined) {
+          last = outgoing
+          tail += replyText(frame.choice.delta)
+          // Bound in-memory text while preserving token boundaries across small SSE fragments.
+          if (tail.length >= 8192) { tokens += count(tail); tail = '' }
+        }
+      }
     }
-    return { ...progress, end: 'missing_usage' }
-  } catch {
-    return { ...progress, end: 'model_failed' }
+  } catch { end = 'model_failed' }
+  if (estimate !== undefined && last && !progress.receipt && end !== 'invalid_usage') {
+    const output = Math.min(request.outputLimit, tokens + count(tail))
+    const usage = { prompt_tokens: estimate, completion_tokens: output, total_tokens: estimate + output }
+    progress.receipt = { usage: tokenUsage(usage, null), estimated: true, frame: { ...last, choices: [], usage } }
   }
+  return { ...progress, end }
 }
 
 function stream(
   gateway: Gateway, events: AsyncIterable<string>, request: Reservation, client: AbortSignal,
   transport: Transport,
+  estimate: number,
 ) {
   const channel = new TransformStream<Uint8Array>()
   const writer = channel.writable.getWriter()
@@ -399,16 +473,16 @@ function stream(
     send(`event: error\ndata: ${JSON.stringify(errorBody(code, request.requestId))}\n\n`)
 
   async function transfer() {
-    const result = await relayChat(events, request, send)
+    const result = await relayChat(events, request, send, gateway.hosted ? estimate : undefined)
     const decision = chatSettlement(result, connected)
     const settled = await terminal(gateway, request, decision)
-    if (decision.kind === 'completed' && settled?.state === 'settled' && settled.outcome === 'completed') {
+    if (decision.kind === 'completed' && ((settled?.state === 'settled' && settled.outcome === 'completed') || (gateway.hosted && !settled))) {
       if (await send(`data: ${JSON.stringify(decision.frame)}\n\n`)) await send('data: [DONE]\n\n')
     } else {
       await sendError('model_failed')
     }
   }
-  // On a database fault the reservation remains durable for recovery; output cannot be marked successful.
+  // A failed settlement call never replays the model request.
   void transfer().catch(() => sendError('service_unavailable')).finally(async () => {
     client.removeEventListener('abort', disconnect)
     transport.signal.removeEventListener('abort', disconnect)

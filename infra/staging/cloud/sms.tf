@@ -1,4 +1,5 @@
-# Credentials are delivered through IMDSv2. No RAM access key in application settings.
+# Preserve the existing ECS role and policy names. IMDSv2 supplies temporary credentials.
+# The backend reads Model Studio billing only. No access to BSS or inference logs.
 resource "alicloud_ram_role" "sms" {
   role_name = "XenixStagingSms"
   assume_role_policy_document = jsonencode({
@@ -18,7 +19,7 @@ resource "alicloud_ram_policy" "sms" {
     Version = "1"
     Statement = [{
       Effect   = "Allow"
-      Action   = ["dypns:SendSmsVerifyCode"]
+      Action   = ["dypns:SendSmsVerifyCode", "modelstudio:GetBillingOverview"]
       Resource = ["*"]
     }]
   })

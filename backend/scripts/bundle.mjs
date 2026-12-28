@@ -4,7 +4,7 @@ import { readFileSync, mkdirSync } from 'node:fs'
 
 const outdir = 'dist/staging'
 mkdirSync(outdir, { recursive: true })
-for (const name of ['server', 'migrate', 'review', 'edge', 'gateway-pricing']) {
+for (const name of ['server', 'migrate', 'review', 'edge', 'gateway-pricing', 'jinshuju-reader']) {
   const outfile = outdir + '/' + name + '.mjs'
   await build({
     entryPoints: ['src/' + name + '.ts'], outfile, platform: 'node', target: 'node22',

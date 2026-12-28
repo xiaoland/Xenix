@@ -1271,6 +1271,18 @@
           "subscription": 0,
           "opening": 0
         },
+        "validity": [
+          {
+            "expiresAt": "2026-12-13T13:24:17.411Z",
+            "available": 60,
+            "buckets": {
+              "free": 60,
+              "purchase": 0,
+              "subscription": 0,
+              "opening": 0
+            }
+          }
+        ],
         "nextExpiryAt": "2026-12-13T13:24:17.411Z"
       }
     },

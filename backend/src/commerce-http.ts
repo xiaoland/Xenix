@@ -7,6 +7,8 @@ import { Commerce, orderView } from './commerce'
 import type { Config } from './config'
 import { fail, requireAccount, type Env } from './http'
 import { trace } from './traces'
+import { matchesSecret } from './accounts'
+import { paidEvent } from './jinshuju'
 import { orders } from './schema'
 import type { wechatDouble } from './wechat'
 
@@ -30,6 +32,19 @@ export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config
     return pageResult(rows, limit, (row) => orderView(row, now, service.jinshuju))
   })
   if (wechat) bind(app, 'POST /__dev/payments/wechat', async ({ body }) => await wechat.control(body) ?? null)
+
+  // The proxy restricts source addresses, strips the private URL parameter
+  // and replaces any client-supplied copy of this header.
+  app.post('/v1/payments/webhooks/jinshuju/paid', async c => {
+    const store = service.jinshuju
+    const key = config.JINSHUJU_PAID_WEBHOOK_KEY
+    if (!store || !key) return fail(c, 'not_found')
+    if (!matchesSecret(key, c.req.header('X-Jinshuju-Paid-Key') ?? '')) return fail(c, 'invalid_signature')
+    const event = paidEvent(store, await c.req.json().catch(() => null))
+    if (!event) return fail(c, 'invalid_request')
+    await service.accept(store, event)
+    return c.body(null, 204)
+  })
 
   for (const channel of ['wechat', 'stripe'] as const) {
     const key = `POST /v1/payments/webhooks/${channel}` as const

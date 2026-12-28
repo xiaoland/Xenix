@@ -102,7 +102,7 @@ function profileRoute(routes: Hono<Env>, db: Database, config: ModelAvailability
     const catalog = split && config.GATEWAY_CATALOG_FILE
       ? JSON.parse(await readFile(config.GATEWAY_CATALOG_FILE, 'utf8')) : undefined
     // Older gateway revisions published a list of labels without the context window.
-    const models = meResponse.pick({ chatModels: true, chatContextWindow: true }).parse(
+    const models = meResponse.pick({ chatModels: true, chatContextWindow: true, transcription: true, title: true }).parse(
       Array.isArray(catalog) ? { chatModels: catalog } : catalog ?? {},
     )
     return c.json({
@@ -111,7 +111,7 @@ function profileRoute(routes: Hono<Env>, db: Database, config: ModelAvailability
       billing: billingEnabled, billingPortal: billingEnabled && paymentProfiles.length > 0,
       entitlements: { byok: false }, planPeriods,
       chat: Boolean(chatRate),
-      chatModels: models.chatModels,
+      chatModels: models.chatModels, transcription: models.transcription, title: models.title,
       chatContextWindow: chatRate ? models.chatContextWindow ?? config.CHAT_CONTEXT_WINDOW : undefined,
       embeddingDimensions: embeddingRate ? config.EMBEDDING_DIMENSIONS! : null,
       embeddingProfile: embeddingRate ? config.EMBEDDING_PROFILE! : null,

@@ -20,12 +20,13 @@ def prepare(config_file):
     config = json.loads(config_file.read_text())
     routes = [config["chat"], *config.get("alternatives", [])]
     labels = [route["label"] for route in routes if route.get("label")]
-    for route in [*routes, config["embedding"]]:
+    for route in [*routes, config["embedding"], *(config[k] for k in ("transcription", "title") if k in config) ]:
         resolve(route)
         for source in route.get("pool", []):
             resolve(source)
     config["revision"] = uuid.uuid4().hex
     catalog = {"chatModels": labels, "chatContextWindow": min(route["limits"]["context"] for route in routes)}
+    catalog.update(transcription="transcription" in config, title="title" in config)
     if "limits" not in config["embedding"]:
         raise ValueError("Missing embedding limits")
     return seal(config, catalog)
@@ -38,7 +39,11 @@ def resolve(route):
         ref = route.pop(field + "File")
         if ref != original and not re.fullmatch(r"provider-[a-z0-9-]+-" + field, ref):
             raise ValueError("Invalid provider file reference")
-        route[field] = (priv / ref).read_text().strip()
+        if ref == "provider-deepseek-apiKey" and field == "apiKey":
+            target = Path.home() / ".local/state/xenix/providers/deepseek/xenix-staging"
+            route[field] = target.read_text().strip()
+        else:
+            route[field] = (priv / ref).read_text().strip()
 
 
 def seal(config, catalog):

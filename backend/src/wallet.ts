@@ -12,7 +12,7 @@ import {
 type Lot = typeof creditLots.$inferSelect
 export type AIRequest = typeof aiRequests.$inferSelect
 export type Operation = AIRequest['operation']
-export type Usage = { inputTokens: number; outputTokens: number; cachedTokens?: number }
+export type Usage = { inputTokens: number; outputTokens: number; cachedTokens?: number; audioSeconds?: number }
 type WalletCommand = typeof walletCommands.$inferInsert
 const maxCredit = 2_147_483_647
 const scale = 1_000_000
@@ -141,14 +141,25 @@ export async function walletBalance(db: Database, accountId: string, now: Date) 
     debt: wallets.debt, bucket: creditLots.bucket, available: creditLots.available, expiresAt: creditLots.expiresAt,
   }).from(wallets).leftJoin(creditLots, and(eq(creditLots.accountId, wallets.accountId), activeLots(accountId, now)))
     .where(eq(wallets.accountId, accountId)).orderBy(asc(creditLots.expiresAt))
-  const buckets = { free: 0, purchase: 0, subscription: 0, opening: 0 }
+  const emptyBuckets = () => ({ free: 0, purchase: 0, subscription: 0, opening: 0 })
+  const buckets = emptyBuckets()
+  const validity: { expiresAt: string | null; available: number; buckets: typeof buckets }[] = []
   let available = -(lots[0]?.debt ?? 0)
   for (const lot of lots) {
     if (lot.bucket === null || lot.available === null) continue
     buckets[lot.bucket] = sumCredits(buckets[lot.bucket], lot.available)
     available = sumCredits(available, lot.available)
+    // The query puts permanent credits last. Keep the exact boundary shared with settlement.
+    const expiresAt = lot.expiresAt?.toISOString() ?? null
+    let group = validity.at(-1)
+    if (group?.expiresAt !== expiresAt) {
+      group = { expiresAt, available: 0, buckets: emptyBuckets() }
+      validity.push(group)
+    }
+    group.available = sumCredits(group.available, lot.available)
+    group.buckets[lot.bucket] = sumCredits(group.buckets[lot.bucket], lot.available)
   }
-  return { available, buckets, nextExpiryAt: lots[0]?.expiresAt?.toISOString() ?? null }
+  return { available, buckets, validity, nextExpiryAt: validity[0]?.expiresAt ?? null }
 }
 
 export function creditCost(rate: { inputPerMillion: number; outputPerMillion: number }, usage: Usage) {
@@ -165,7 +176,7 @@ export async function currentRate(db: Database | Transaction, operation: Operati
 }
 
 type Reserve = {
-  quote?: { tariff: NonNullable<AIRequest['gatewayTariff']>; budget: number }
+  quote?: { tariff: NonNullable<AIRequest['gatewayTariff']>; budget: number; hold?: number; trustAboveCredits?: number }
   accountId: string
   sessionId: string
   requestId: string
@@ -197,42 +208,55 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
     if (!rate && !input.quote) return { error: 'model_unavailable' } as const
     const budget = input.quote?.budget ?? creditCost(rate!, { inputTokens: inputLimit, outputTokens: outputLimit })
     if (budget > maxCredit) return { error: 'model_unavailable' } as const
-    const active = await tx.select({ finalDraw: aiRequests.finalDraw }).from(aiRequests).where(and(
-      eq(aiRequests.accountId, accountId), eq(aiRequests.state, 'reserved'),
-      input.concurrency ? undefined : eq(aiRequests.finalDraw, true),
-    )).limit(input.concurrency ?? 1)
-    if (input.concurrency && active.length >= input.concurrency) return { error: 'rate_limited' } as const
-    if (active.some(row => row.finalDraw) || await repay(tx, accountId, now))
-      return { error: 'insufficient_credits' } as const
-
+    // Hosted wallets use the quoted input cost. The model ceiling only validates receipts.
+    const prepaid = input.quote?.hold !== undefined
+    const hold = input.quote?.hold ?? budget
+    if (hold > budget || (budget > 0 && hold <= 0)) return { error: 'invalid_request' } as const
+    if (input.concurrency) {
+      const rows = await tx.select({ id: aiRequests.id }).from(aiRequests).where(and(
+        eq(aiRequests.accountId, accountId), eq(aiRequests.state, 'reserved'))).limit(input.concurrency)
+      if (rows.length >= input.concurrency) return { error: 'rate_limited' } as const
+    }
     const allocations: { lot: Lot; amount: number }[] = []
-    let remaining = budget
-    if (remaining) {
+    let debit = 0
+    if (hold) {
+      if (await repay(tx, accountId, now)) return { error: 'insufficient_credits' } as const
       const lots = await tx.select().from(creditLots).where(activeLots(accountId, now))
         .orderBy(asc(creditLots.expiresAt), asc(creditLots.createdAt), asc(creditLots.id))
+      if (!lots.length) return { error: 'insufficient_credits' } as const
+      const trust = input.quote?.trustAboveCredits ?? 0
+      const available = lots.reduce((sum, lot) => sum + micro(lot.available), 0)
+      const trusted = prepaid && trust > 0 && available > micro(trust) && available >= micro(hold)
+      let remaining = trusted ? 0 : hold
       for (const lot of lots) {
+        if (!remaining) break
         const amount = Math.min(lot.available, remaining)
         allocations.push({ lot, amount })
         remaining = sumCredits(remaining, -amount)
-        if (!remaining) break
+        debit = sumCredits(debit, amount)
       }
-      if (!allocations.length) return { error: 'insufficient_credits' } as const
     }
+    const finalDraw = debit > 0 && debit < hold
+    const deadline = new Date(now.getTime() + input.leaseMs)
     const [request] = await tx.insert(aiRequests).values({
-      accountId, requestId, operation, model: input.quote?.tariff.model ?? operation, rateId: rate?.id, budget, inputLimit, outputLimit, finalDraw: remaining > 0,
+      accountId, requestId, operation, model: input.quote?.tariff.model ?? operation, rateId: rate?.id, budget, inputLimit, outputLimit, finalDraw,
       gatewayTariff: input.quote?.tariff, turnId: input.turnId,
       inputPerMillion: rate?.inputPerMillion ?? 0, outputPerMillion: rate?.outputPerMillion ?? 0, owner: randomUUID(),
-      deadline: new Date(now.getTime() + input.leaseMs), acceptedAt: now,
+      deadline, acceptedAt: now, held: debit, charged: prepaid ? debit : 0,
+      billingBasis: prepaid ? 'precharge' : null,
     }).returning()
     const record = await command(tx, {
       accountId, kind: 'reserve', reference: requestId, resultId: request!.id, createdAt: now,
       parameters: { operation, rateId: rate?.id, revision: input.quote?.tariff.revision, budget, inputLimit, outputLimit },
     })
     for (const [position, { lot, amount }] of allocations.entries()) {
-      await tx.update(creditLots).set({ available: sumCredits(lot.available, -amount), reserved: sumCredits(lot.reserved, amount) })
+      await tx.update(creditLots).set({
+        available: sumCredits(lot.available, -amount),
+        ...(prepaid ? { spent: sumCredits(lot.spent, amount) } : { reserved: sumCredits(lot.reserved, amount) }),
+      })
         .where(eq(creditLots.id, lot.id))
       await tx.insert(aiReservationAllocations).values({ request: request!.id, lotId: lot.id, amount, position })
-      await post(tx, { accountId, requestId, commandId: record.id, lotId: lot.id, amount: -amount, action: 'reserve', createdAt: now })
+      await post(tx, { accountId, requestId, commandId: record.id, lotId: lot.id, amount: -amount, action: prepaid ? 'precharge' : 'reserve', createdAt: now })
     }
     return { request: request! } as const
   })
@@ -246,24 +270,34 @@ export function validUsage(request: Pick<AIRequest, 'inputLimit' | 'outputLimit'
       && usage.cachedTokens >= 0 && usage.cachedTokens <= usage.inputTokens))
 }
 
-export async function recordUsage(db: Database, request: Pick<AIRequest, 'id' | 'accountId' | 'owner' | 'inputLimit' | 'outputLimit'>, usage: Usage, interrupted: boolean, clock: Clock, gatewayCharge?: number) {
+export async function recordUsage(db: Database, request: Pick<AIRequest, 'id' | 'accountId' | 'owner' | 'inputLimit' | 'outputLimit'>, usage: Usage, interrupted: boolean, clock: Clock, gatewayCharge?: number, supplier?: { provider?: string; providerCost?: string; estimated?: boolean }) {
   if (!validUsage(request, usage)) throw new WalletCommandConflict()
   return db.transaction(async (tx) => {
     await lockAccount(tx, request.accountId)
     const now = clock()
     const [current] = await tx.select().from(aiRequests).where(eq(aiRequests.id, request.id))
     if (!current || current.owner !== request.owner || current.deadline <= now) return false
+    if ((current.operation === 'transcription') !== (usage.audioSeconds !== undefined)) return false
+    if (usage.audioSeconds !== undefined && (!Number.isSafeInteger(usage.audioSeconds) || usage.audioSeconds < 0
+      || usage.inputTokens !== 0 || usage.outputTokens !== 0)) return false
     if (Boolean(current.gatewayTariff) !== (gatewayCharge !== undefined) || !validUsage(current, usage)) return false
     if (gatewayCharge !== undefined && (gatewayCharge < 0 || gatewayCharge > current.budget
         || micro(gatewayCharge) / scale !== gatewayCharge)) return false
+    const billingBasis = current.billingBasis === null ? null : supplier?.estimated ? 'estimated' : 'metered'
     if (current.evidenceAt) {
+      if (billingBasis !== current.billingBasis) throw new WalletCommandConflict()
+      if (supplier && (current.provider !== (supplier.provider ?? null) ||
+          current.providerCost !== (supplier.providerCost ?? null))) throw new WalletCommandConflict()
       if (current.inputTokens !== usage.inputTokens || current.outputTokens !== usage.outputTokens
-          || current.cachedTokens !== (usage.cachedTokens ?? null) || current.gatewayCharge !== (gatewayCharge ?? null)
+          || current.audioSeconds !== (usage.audioSeconds ?? null) || current.cachedTokens !== (usage.cachedTokens ?? null) || current.gatewayCharge !== (gatewayCharge ?? null)
           || current.interrupted !== interrupted) throw new WalletCommandConflict()
       return true
     }
     if (current.state !== 'reserved') return false
-    await tx.update(aiRequests).set({ ...usage, gatewayCharge, interrupted, evidenceAt: now }).where(eq(aiRequests.id, request.id))
+    await tx.update(aiRequests).set({
+      ...usage, provider: supplier?.provider, providerCost: supplier?.providerCost,
+      billingBasis, gatewayCharge, interrupted, evidenceAt: now,
+    }).where(eq(aiRequests.id, request.id))
     return true
   })
 }
@@ -277,11 +311,14 @@ export async function finish(db: Database, request: Pick<AIRequest, 'id' | 'acco
     if (!current || current.state !== 'reserved') return current
     if (recovery ? current.deadline > now : current.owner !== request.owner || current.deadline <= now) return
     const { accountId, requestId } = current
-    const settled = current.evidenceAt !== null
-    // Use the committed amount during recovery too. Only local, single-process requests use legacy rates.
-    const charged = !settled ? 0 : current.gatewayTariff ? current.gatewayCharge!
+    const prepaid = current.billingBasis !== null
+    // An unacknowledged gateway crash leaves the original debit in place. An explicit
+    // failure instead returns it. Never invent provider usage from an amount in credits.
+    const keep = recovery && current.billingBasis === 'precharge' && current.charged > 0
+    const settled = current.evidenceAt !== null || keep
+    const charged = keep ? current.charged : !settled ? 0 : current.gatewayTariff ? current.gatewayCharge!
       : creditCost(current, { inputTokens: current.inputTokens!, outputTokens: current.outputTokens! })
-    const outcome = settled ? current.interrupted ? 'interrupted' : 'completed' : failure ?? 'deadline'
+    const outcome = keep ? 'deadline' : settled ? current.interrupted ? 'interrupted' : 'completed' : failure ?? 'deadline'
     const record = await command(tx, {
       accountId, kind: settled ? 'settle' : 'release', reference: requestId, resultId: current.id,
       parameters: { outcome, charged, inputTokens: current.inputTokens, outputTokens: current.outputTokens }, createdAt: now,
@@ -294,18 +331,21 @@ export async function finish(db: Database, request: Pick<AIRequest, 'id' | 'acco
       const spent = Math.min(remaining, amount)
       const unused = sumCredits(amount, -spent)
       const expired = lot.expiresAt && lot.expiresAt <= now ? unused : 0
+      remaining = sumCredits(remaining, -spent)
+      if (prepaid && !unused) continue
       await tx.update(creditLots).set({
-        reserved: sumCredits(lot.reserved, -amount), spent: sumCredits(lot.spent, spent),
+        ...(prepaid ? { spent: sumCredits(lot.spent, -unused) } : {
+          reserved: sumCredits(lot.reserved, -amount), spent: sumCredits(lot.spent, spent),
+        }),
         expired: sumCredits(lot.expired, expired), available: sumCredits(lot.available, unused, -expired),
       }).where(eq(creditLots.id, lot.id))
       const entry = { accountId, requestId, commandId: record.id, lotId: lot.id, createdAt: now }
-      if (spent) await post(tx, { ...entry, action: 'settle', amount: -spent })
-      if (unused) await post(tx, { ...entry, action: 'release', amount: unused })
+      if (spent && !prepaid) await post(tx, { ...entry, action: 'settle', amount: -spent })
+      if (unused) await post(tx, { ...entry, action: prepaid ? 'precharge_return' : 'release', amount: unused })
       if (expired) await post(tx, { ...entry, action: 'expire', amount: -expired })
-      remaining = sumCredits(remaining, -spent)
     }
     if (remaining) {
-      if (!current.finalDraw) throw new WalletCommandConflict()
+      if (!current.finalDraw && !prepaid && current.held == null) throw new WalletCommandConflict()
       await tx.update(wallets).set({ debt: sql`${wallets.debt} + ${remaining}` }).where(eq(wallets.accountId, accountId))
       await post(tx, { accountId, requestId, commandId: record.id, createdAt: now, action: 'settle', amount: -remaining })
     }

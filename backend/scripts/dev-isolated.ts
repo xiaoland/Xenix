@@ -156,7 +156,7 @@ async function run() {
     const app = createApp(service.db, config, { connectionInfo: getConnInfo })
     const server = serve({ fetch: app.fetch, hostname: host, port: smoke ? 0 : config.PORT })
     if (!server.listening) await once(server, 'listening')
-    const stop = startRecovery(app.commerce, config.WALLET_RECOVERY_INTERVAL_MS)
+    const stop = startRecovery(app.commerce, config)
     try {
       const bound = server.address()
       if (!bound || typeof bound === 'string') throw new Error('Missing API port')

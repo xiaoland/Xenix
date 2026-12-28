@@ -1,12 +1,12 @@
 import base64
 import json
-import pathlib
 import subprocess
 import sys
 import time
 import uuid
 
-keys = pathlib.Path.home() / ".local/state/xenix/terraform/staging"
+from locations import state as keys
+
 instance = json.loads((keys / "cloud/outputs.json").read_text())["instance"]["value"]
 reg = "cn-shenzhen"
 
