@@ -18,7 +18,7 @@ resource "alicloud_ram_role" "deploy" {
     Version = "1"
     Statement = [{
       Effect    = "Allow"
-      Action    = "sts:AssumeRoleWithOIDC"
+      Action    = "sts:AssumeRole"
       Principal = { Federated = [alicloud_ims_oidc_provider.github.arn] }
       Condition = {
         StringEquals = {

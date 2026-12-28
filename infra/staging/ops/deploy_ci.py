@@ -163,13 +163,17 @@ class Delivery:
         while time.monotonic() < until:
             try:
                 response = self.store.get_object(oss.GetObjectRequest(bucket=self.bucket, key=ack))
-            except oss.exceptions.ServiceError as exc:
-                if exc.status_code != 404:
+            except oss.exceptions.OperationError as exc:
+                # OSS wraps the service's NoSuchKey while the instance is still deploying.
+                service = exc.unwrap()
+                if not isinstance(service, oss.exceptions.ServiceError) or service.status_code != 404:
                     raise
                 time.sleep(4)
                 continue
             receipt = response.body.read()
-            require(receipt == ("ok-" + digest).encode(), "Host installation failed")
+            if receipt in (b"failed-install", b"failed-download"):
+                raise RuntimeError("Host " + receipt.decode())
+            require(receipt == ("ok-" + digest).encode(), "Host receipt mismatch")
             return
         raise RuntimeError("Host did not confirm delivery")
 
@@ -231,7 +235,8 @@ if __name__ == "__main__":
     except Exception as exc:
         # Transport exceptions can contain signed URLs. Do not print request bodies, headers or URLs.
         import traceback
-        code = str(getattr(exc, "code", ""))
+        cause = exc.unwrap() if isinstance(exc, oss.exceptions.OperationError) else exc
+        code = str(getattr(cause, "code", ""))
         detail = code if re.fullmatch("[a-zA-Z0-9._-]{1,80}", code) else ""
         if type(exc) is RuntimeError:
             detail = str(exc)[:100]
