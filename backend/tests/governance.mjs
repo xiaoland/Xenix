@@ -31,7 +31,6 @@ export async function checkBudgets({ db, env, clock, sql }) {
     EMAIL_WORKER_URL: 'https://email.example/login', EMAIL_WORKER_SECRET: 'a'.repeat(48) }
   assert.equal(loadConfig(publicLogin).SMS_PROVIDER, 'pnvs')
   assert.equal(loadConfig(publicLogin).EMAIL_PROVIDER, 'worker')
-  assert.throws(() => loadConfig({ ...publicLogin, MAILBOX_DOMAIN: 'example.test' }))
   const account = createApp(db, loadConfig({ ...env, SMS_DAILY_LIMIT: '2' }), { clock })
   const tryPhone = n => account.request('/v1/auth/challenges', {
     method: 'POST', headers: { 'content-type': 'application/json' },

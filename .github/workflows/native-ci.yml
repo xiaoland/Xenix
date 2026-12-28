@@ -16,26 +16,28 @@ jobs:
     name: Consumer promotion rehearsal
     if: github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       actions: write
       checks: read
       contents: read
     steps:
-      # Only dispatch the protected develop revision. Never execute PR code in this job.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Wait for changed services before scheduling Windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
+          CANDIDATE_BRANCH: ${{ github.head_ref }}
+        run: bash .github/scripts/wait_services.sh
       - name: Require the actual candidate's deployed consumer journey
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          id=$(gh api -X POST -H 'X-GitHub-Api-Version: 2026-03-10' \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/consumer-backend-ci.yml/dispatches" \
-            -f ref=develop -F 'inputs[journey_only]=true' -f "inputs[revision]=$CANDIDATE" --jq .workflow_run_id)
-          [[ "$id" =~ ^[0-9]+$ ]]
-          gh run watch "$id" --repo "$GITHUB_REPOSITORY" --interval 20 --exit-status
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.name=="Live consumer journey") | .conclusion' | grep -qx success
-
+        run: bash .github/scripts/dispatch_journey.sh
   native-ci:
     name: Native CI
     needs: live
@@ -84,42 +86,3 @@ jobs:
           path: ui-artifacts
           if-no-files-found: warn
           retention-days: 14
-
-  promote-approved-version:
-    needs: native-ci
-    if: >-
-      vars.CONSUMER_PRODUCTION_READY == 'true' && github.head_ref == 'develop' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Recognize a merged Version PR at this exact head
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/commits/$REVISION/pulls" |
-            jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$REVISION" '
-              any(.[]; .merged_at != null and .merge_commit_sha == $sha and
-                .base.ref == "develop" and .head.ref == "automation/versions" and .head.repo.full_name == $repo)
-              | "approved=\(.)"' >> "$GITHUB_OUTPUT"
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        if: steps.version.outputs.approved == 'true'
-        id: bot
-        with:
-          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
-          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - name: Merge the tested promotion without bypassing branch protections
-        if: steps.version.outputs.approved == 'true'
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          REVISION: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.number }}
-        run: |
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f sha="$REVISION" -f merge_method=merge --jq '.merged' | grep -qx true

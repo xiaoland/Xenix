@@ -100,12 +100,7 @@ def config():
         "WALLET_RECOVERY_INTERVAL_MS": "30000",
     }
     if target["rehearsal"]:
-        pub = serialization.load_pem_private_key((priv / "mailbox.pem").read_bytes(), password=None).public_key()
-        key = base64.b64encode(
-            pub.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
-        ).decode()
-        attrs.update(SMS_RECIPIENT_MAC=(priv / "sms-recipient.mac").read_text().strip(),
-                     MAILBOX_PUBLIC_KEY=key, EMAIL_RECIPIENT=(priv / "email-recipient").read_text().strip())
+        attrs["SMS_RECIPIENT_MAC"] = (priv / "sms-recipient.mac").read_text().strip()
     else:
         attrs["SMS_DAILY_LIMIT"] = str(int((priv / "sms-daily-limit").read_text()))
     attrs.update(shared())

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Read-only preflight for disaster recovery. Application releases run in GitHub Actions.
 if [[ ${1:-} != check ]]; then
-  echo "Use Consumer Backend CI for service releases." >&2
+  echo "Use Consumer Backend CD for service releases." >&2
   exit 2
 fi
 set -euo pipefail

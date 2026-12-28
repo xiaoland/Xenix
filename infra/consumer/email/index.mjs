@@ -1,4 +1,13 @@
 // Only authenticated backends may submit login challenges. No generic mail relay.
+function acceptedRecipient(env, to) {
+  if (env.DELIVERY === 'public') return true
+  if (to === env.RECIPIENT) return true
+  if (!env.EXTRA_RECIPIENT) return false
+  const [name, domain] = env.EXTRA_RECIPIENT.split('@')
+  const [local, host] = to.split('@')
+  return host === domain && (local === name || local.startsWith(name + '+'))
+}
+
 export default {
   async fetch(req, env) {
     if (req.method !== 'POST' || new URL(req.url).pathname !== '/login') return new Response(null, { status: 404 })
@@ -7,7 +16,7 @@ export default {
     const input = await req.json().catch(() => null)
     if (!env.SENDER || typeof input?.to !== 'string' || input.to.length > 254
         || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(input.to)
-        || (env.RECIPIENT ? input.to !== env.RECIPIENT : env.DELIVERY !== 'public')
+        || !acceptedRecipient(env, input.to)
         || typeof input.code !== 'string' || !/^\d{6}$/.test(input.code))
       return new Response(null, { status: 400 })
     try {

@@ -22,11 +22,8 @@ def read(name):
     ipaddress.ip_network(cfg["network"] + ".0.0/16")
     if urlparse(cfg["mail"]).scheme != "https" or not urlparse(cfg["mail"]).hostname:
         raise ValueError("An HTTPS mail worker is required")
-    if not cfg["rehearsal"] and ({"MAILBOX_FILE", "MAILBOX_DOMAIN", "SMS_RECIPIENT_NAMESPACE"} & cfg["delivery"].keys()):
+    if not cfg["rehearsal"] and ("inbox" in cfg or "SMS_RECIPIENT_NAMESPACE" in cfg["delivery"]):
         raise ValueError("Test-only delivery controls require a rehearsal target")
-    mailbox = cfg["delivery"].get("MAILBOX_FILE")
-    if mailbox and not re.fullmatch(r"/run/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", mailbox):
-        raise ValueError("Expected a transient service inbox")
     return cfg
 
 
@@ -67,6 +64,8 @@ def mail_config():
         vars=dict(SENDER=sender, DELIVERY="restricted" if target["rehearsal"] else "public"),
         send_email=[dict(name="MAIL", allowed_sender_addresses=[sender])],
     )
+    if target.get("inbox"):
+        config["vars"]["EXTRA_RECIPIENT"] = target["inbox"]["address"]
     return config
 
 

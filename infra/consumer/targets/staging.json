@@ -19,10 +19,9 @@
     "PNVS_TEMPLATE": "100001",
     "BAILIAN_REGION": "cn-beijing",
     "SMS_DAILY_LIMIT": "5",
-    "SMS_RECIPIENT_NAMESPACE": "pnvs-staging",
-    "MAILBOX_DOMAIN": "xenix.test",
-    "MAILBOX_FILE": "/run/xenix/mailbox"
+    "SMS_RECIPIENT_NAMESPACE": "pnvs-staging"
   },
+  "inbox": {"address": "xenix-staging@hadream.ltd", "host": "mail.hadream.ltd"},
   "rehearsal": true,
   "pricesFen": [
     100,

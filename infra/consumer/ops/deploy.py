@@ -1,4 +1,4 @@
-"""Publish the exact current GitHub Actions artifact to the selected deployment."""
+"""Publish the service bundle built by this deployment from its pinned checkout."""
 from target import api as API, gateway as AI, target, region as REGION, render, settings
 
 import base64
@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import sys
+import subprocess
 import tarfile
 import time
 from datetime import timedelta
@@ -25,7 +26,14 @@ from alibabacloud_fc20230330 import models as fc
 from alibabacloud_fc20230330.client import Client as FC
 from alibabacloud_tea_openapi.models import Config
 
-from promote import REPO, ROOT, github, output, validate
+ROOT = Path(__file__).resolve().parents[3]
+REPO = "xiaoland/Xenix"
+FILES = {name + ".mjs" for name in ("server", "migrate", "review", "edge", "gateway-pricing", "jinshuju-reader")}
+
+
+def output(*args):
+    return subprocess.check_output(args, cwd=ROOT, stderr=subprocess.DEVNULL)
+
 
 FUNCTION = target["function"]
 HOST = ROOT / "infra/consumer/host"
@@ -40,19 +48,17 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def artifact(commit):
+def local_bundle(commit):
     require(os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/" + target["branch"],
             "Wrong repository or branch")
     require(os.environ.get("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch"), "Wrong event")
     require(output("git", "rev-parse", "HEAD").decode().strip() == commit, "Wrong checkout")
-    artifact_id = int(os.environ["ARTIFACT_ID"])
-    run_id = int(os.environ["GITHUB_RUN_ID"])
-    meta = github(f"artifacts/{artifact_id}")
-    require(meta["name"] == "xenix-services" and not meta["expired"]
-            and meta["workflow_run"]["id"] == run_id and meta["workflow_run"]["head_sha"] == commit,
-            "Expected this run's tested service artifact")
-    payload = output("gh", "api", f"repos/{REPO}/actions/artifacts/{artifact_id}/zip")
-    return validate(payload, meta["digest"], output("git", "rev-parse", "HEAD^{tree}").decode().strip())
+    require(not output("git", "status", "--porcelain", "--untracked-files=no"), "Tracked sources have changed")
+    directory = ROOT / "backend/dist/services"
+    files = {name: (directory / name).read_bytes() for name in FILES}
+    identity = f'process.env.XENIX_REVISION="{commit[:16]}";'.encode()
+    require(all(data.startswith(identity) for data in files.values()), "Stale or unversioned service bundle")
+    return files
 
 
 def host_package(commit, files, operation):
@@ -200,8 +206,8 @@ class Delivery:
 def publish():
     commit = os.environ["GITHUB_SHA"]
     require(re.fullmatch("[a-f0-9]{40}", commit), "Invalid Git revision")
-    files = artifact(commit)
-    print("Verified CI archive, Git tree and individual digests", commit, flush=True)
+    files = local_bundle(commit)
+    print("Deploying from the current build of", commit, flush=True)
     delivery = Delivery()
     host_changed = gateway_changed = False
     try:
@@ -235,18 +241,23 @@ def publish():
         delivery.close()
 
 
-if __name__ == "__main__":
+
+def main():
+    # Only report local call sites. Provider messages, error codes and subprocess output can contain secrets.
+    import logging
+    import traceback
+    # SDK loggers may include request URLs or whole remote configuration objects.
+    logging.disable(logging.CRITICAL)
     try:
         publish()
     except Exception as exc:
-        # Transport exceptions can contain signed URLs. Do not print request bodies, headers or URLs.
-        import traceback
-        cause = exc.unwrap() if isinstance(exc, oss.exceptions.OperationError) else exc
-        code = str(getattr(cause, "code", ""))
-        detail = code if re.fullmatch("[a-zA-Z0-9._-]{1,80}", code) else ""
-        if type(exc) is RuntimeError:
-            detail = str(exc)[:100]
-        print("Deployment failed", type(exc).__name__, detail, file=sys.stderr)
-        print([(frame.name, frame.lineno) for frame in traceback.extract_tb(exc.__traceback__)
-               if frame.filename.endswith("deploy_ci.py")], file=sys.stderr)
+        frames = [f"{frame.name}:{frame.lineno}" for frame in traceback.extract_tb(exc.__traceback__)
+                  if Path(frame.filename).name == "deploy.py"]
+        print("Deployment failed", type(exc).__name__, " → ".join(frames), file=sys.stderr)
         raise SystemExit(1) from None
+    finally:
+        logging.disable(logging.NOTSET)
+
+
+if __name__ == "__main__":
+    main()

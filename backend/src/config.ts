@@ -28,11 +28,7 @@ const serviceSchema = z.object({
   GATEWAY_SIGNING_KEY: z.string().min(1).optional(),
   AUTH_SECRET: z.string().min(32).optional(),
   AUTH_PUBLIC_ORIGIN: httpUrl.optional(),
-  MAILBOX_PUBLIC_KEY: z.string().min(1).optional(),
-  MAILBOX_DOMAIN: z.string().regex(/^[a-z0-9.-]+\.test$/).optional(),
-  MAILBOX_FILE: z.string().startsWith('/').optional(),
   EMAIL_WORKER_URL: z.url({ protocol: /^https$/ }).optional(),
-  EMAIL_RECIPIENT: z.email().optional(),
   EMAIL_WORKER_SECRET: z.string().min(43).optional(),
   EMAIL_PROVIDER: z.enum(['disabled', 'double', 'worker']).default('disabled'),
   SMS_PROVIDER: z.enum(['disabled', 'double', 'pnvs']).default('disabled'),
@@ -123,11 +119,6 @@ function validateLogin(config: Config, issue: ConfigIssue) {
   }
   if (Boolean(config.SMS_RECIPIENT_MAC) !== Boolean(config.SMS_RECIPIENT_NAMESPACE)) {
     issue('SMS_RECIPIENT_MAC', 'Recipient digest and namespace must be configured together')
-  }
-  if ((config.MAILBOX_PUBLIC_KEY || config.MAILBOX_DOMAIN || config.MAILBOX_FILE)
-      && (!mail || !config.MAILBOX_PUBLIC_KEY || !config.MAILBOX_FILE || !config.MAILBOX_DOMAIN
-          || !config.EMAIL_RECIPIENT || !loopback(config.HOST))) {
-    issue('MAILBOX_PUBLIC_KEY', 'A test mailbox requires a restricted worker and a complete local mailbox configuration')
   }
   const double = [config.EMAIL_PROVIDER, config.SMS_PROVIDER, config.WECHAT_LOGIN_PROVIDER].includes('double')
   if (double && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {

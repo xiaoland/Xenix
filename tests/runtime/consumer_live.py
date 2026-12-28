@@ -7,9 +7,7 @@ from decimal import Decimal
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
-from uuid import uuid4
 import wave
 
 from PySide6.QtCore import QTimer
@@ -39,13 +37,11 @@ def request(session, bot, op):
     return results[0]
 
 
-def probe(command, address, challenge="-"):
-    runner = Path(__file__).resolve().parents[2] / "infra/consumer/ops/journey.py"
-    return subprocess.run([os.environ["XENIX_PROBE_PYTHON"], "-B", str(runner), command, challenge, address],
-                          check=True, stdout=subprocess.PIPE, timeout=360).stdout.decode().strip()
-
-
 def sign_in(dialog, bot, address, attended):
+    from infra.consumer.ops.inbox import LoginInbox
+    from infra.consumer.ops.target import target
+
+    inbox = None if attended else LoginInbox(target, address)
     auth = dialog.auth
     auth.address.setText(address)
     auth.remember.setChecked(False)
@@ -60,7 +56,9 @@ def sign_in(dialog, bot, address, attended):
         dialog.activateWindow()
         auth.code.setFocus()
     else:
-        auth.code.setText(probe("code", address, auth.challenge.challengeId))
+        assert inbox is not None
+        auth.code.setText(inbox.receive())
+        report("已通过 IMAP 收到新的 Cloudflare 登录邮件")
         auth.submit.click()
     bot.waitUntil(lambda: dialog.loaded == WALLET, timeout=295_000 if attended else 24_000)
     report("已使用桌面登录并加载钱包")
@@ -198,7 +196,9 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
         address = os.environ["XENIX_LIVE_PHONE"]
         assert re.fullmatch(r"1[3-9][0-9]{9}", address)
     else:
-        address = "qa+" + uuid4().hex[:20] + "@" + target["delivery"]["MAILBOX_DOMAIN"]
+        from infra.consumer.ops.inbox import tagged_address
+
+        address = tagged_address(target["inbox"]["address"])
     write_saved_locale(app_paths, "zh_CN")
     session = ConsumerSession(origin, gateway_url=gateway)
     services = []
@@ -206,10 +206,7 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "excepthook", sys.__excepthook__)
     dialog = ConsumerAccountDialog(session, window)
     dialog.show()
-    cloud = not attended and os.environ.get("GITHUB_ACTIONS") == "true"
     try:
-        if cloud:
-            probe("prepare", address)
         retry_at = sign_in(dialog, qtbot, address, attended)
         assert session.active.account.gatewayAccess and session.active.account.transcription and session.active.account.title
         account = session.active.account.id
@@ -250,9 +247,6 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
             assert session.active.account.id == account and dialog.wallet == wallet
             report("同一身份重新登录，赠额只发一次")
             checkout(dialog, qtbot, target["pricesFen"], False)
-            if cloud:
-                probe("receipts", address)
-                report("已向金数据复查历史真实交易、付款事件及积分批次，不代表本次有新扣款")
     finally:
         if dialog.isVisible():
             dialog.close()
@@ -261,5 +255,3 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
             qtbot.waitUntil(lambda: not session._pending, timeout=18_000)
         window.close()
         app.processEvents()
-        if cloud:
-            probe("cleanup", address)

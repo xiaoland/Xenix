@@ -8,11 +8,11 @@ from decimal import Decimal
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from test_mail import read_mail
+from inbox import LoginInbox, tagged_address
 
 if not target["rehearsal"]:
     raise SystemExit("This probe requires a rehearsal target")
-EMAIL = "qa+smoke@" + target["delivery"]["MAILBOX_DOMAIN"]
+EMAIL = tagged_address(target["inbox"]["address"])
 
 
 def check(condition, label):
@@ -47,12 +47,11 @@ def call(path, body=None, *, token=None, rid=None, gateway=False, method=None, e
 
 
 def login():
+    inbox = LoginInbox(target, EMAIL)
     challenge = call(
         "/v1/auth/challenges", {"purpose": "login", "identity": {"kind": "email", "email": EMAIL}}, expected=201
     )
-    mail = read_mail()
-    check(mail["subject"] == EMAIL and mail["challengeId"] == challenge["challengeId"], "matching encrypted challenge")
-    return call("/v1/auth/challenges/" + challenge["challengeId"] + "/verify", {"code": mail["code"]})["token"]
+    return call("/v1/auth/challenges/" + challenge["challengeId"] + "/verify", {"code": inbox.receive()})["token"]
 
 
 def exercise(token):

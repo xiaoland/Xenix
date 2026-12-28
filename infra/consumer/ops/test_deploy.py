@@ -8,8 +8,8 @@ import tarfile
 import unittest
 from unittest.mock import MagicMock, call, patch
 
-import deploy_ci as cd
-from promote import FILES
+import deploy as cd
+from deploy import FILES
 
 SHA = "a" * 40
 FILES_BY_NAME = {name: name.encode() for name in FILES}
@@ -56,13 +56,49 @@ class ReceiptTests(unittest.TestCase):
                 self.host.host(b"bundle", "deploy")
 
 
+class BundleTests(unittest.TestCase):
+    def test_provider_text_and_codes_do_not_reach_public_logs(self):
+        from contextlib import redirect_stderr, redirect_stdout
+
+        error = RuntimeError("private-response.example")
+        error.code = "PrivateProviderCode"
+        log = io.StringIO()
+        with patch.object(cd, "publish", side_effect=error), redirect_stderr(log), redirect_stdout(log):
+            with self.assertRaises(SystemExit):
+                cd.main()
+        self.assertIn("Deployment failed", log.getvalue())
+        self.assertNotIn(str(error), log.getvalue())
+        self.assertNotIn(error.code, log.getvalue())
+
+
+    def test_only_local_services_with_the_expected_revision_are_accepted(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as home, patch.object(cd, "ROOT", Path(home)), patch.dict(
+            os.environ, GITHUB_REPOSITORY=cd.REPO, GITHUB_REF="refs/heads/" + cd.target["branch"], GITHUB_EVENT_NAME="push"
+        ), patch.object(cd, "output", side_effect=lambda *a: SHA.encode() if "rev-parse" in a else b""):
+            out = Path(home) / "backend/dist/services"
+            out.mkdir(parents=True)
+            for name in FILES:
+                (out / name).write_bytes(f'process.env.XENIX_REVISION="{SHA[:16]}";'.encode())
+            self.assertEqual(set(cd.local_bundle(SHA)), FILES)
+            (out / "edge.mjs").write_text("stale")
+            with self.assertRaisesRegex(RuntimeError, "Stale"):
+                cd.local_bundle(SHA)
+            with self.assertRaisesRegex(RuntimeError, "Wrong checkout"):
+                cd.local_bundle("b" * 40)
+            os.environ["GITHUB_EVENT_NAME"] = "pull_request"
+            with self.assertRaisesRegex(RuntimeError, "Wrong event"):
+                cd.local_bundle(SHA)
+
+
 @patch.dict(os.environ, GITHUB_SHA=SHA)
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.client = self.enterContext(patch.object(cd, "Delivery")).return_value
         self.client.previous.return_value = b"previous"
         self.client.upload.side_effect = lambda name, body: "test/" + name
-        self.enterContext(patch.object(cd, "artifact", return_value=FILES_BY_NAME))
+        self.enterContext(patch.object(cd, "local_bundle", return_value=FILES_BY_NAME))
         self.enterContext(patch.object(cd, "gateway_package", return_value=b"candidate"))
         self.probe = self.enterContext(patch.object(cd, "probe"))
         self.output = self.enterContext(patch.object(cd, "output"))
@@ -120,8 +156,10 @@ class TargetTests(unittest.TestCase):
                         mailWorker=dict(name="test-mail", sender="test@example.org")):
             cfg = target.mail_config()
             self.assertEqual(cfg["routes"], [dict(pattern="login.example.org", custom_domain=True)])
-            self.assertEqual(cfg["vars"], dict(SENDER="test@example.org", DELIVERY="restricted"))
+            self.assertEqual(cfg["vars"]["SENDER"], "test@example.org")
+            self.assertEqual(cfg["vars"]["DELIVERY"], "restricted")
             self.assertEqual(cfg["send_email"][0]["allowed_sender_addresses"], ["test@example.org"])
+            target.target.pop("inbox", None)
             target.target["rehearsal"] = False
             self.assertEqual(target.mail_config()["vars"]["DELIVERY"], "public")
             del target.target["mailWorker"]
@@ -137,6 +175,7 @@ class TargetTests(unittest.TestCase):
             (base / "targets").mkdir()
             cfg = dict(target.target, name="third", api="api", gateway="ai", zone="example.org",
                        rehearsal=False, readerDir="/opt/custom-reader", network="10.213", delivery={})
+            cfg.pop("inbox", None)
             (base / "targets/third.json").write_text(json.dumps(cfg))
             with patch.object(target, "ROOT", base):
                 self.assertEqual(target.read("third"), cfg)
@@ -148,7 +187,7 @@ class TargetTests(unittest.TestCase):
                 self.assertIn(b"server_name api.example.org", conf)
                 self.assertIn(b"10.213.0.10", conf)
                 self.assertIn(b"/opt/custom-reader", target.render(cd.HOST / "apply-ci.sh"))
-                self.assertNotIn("MAILBOX_FILE", target.settings())
+                self.assertNotIn("SMS_RECIPIENT_NAMESPACE", target.settings())
 
 
 if __name__ == "__main__":

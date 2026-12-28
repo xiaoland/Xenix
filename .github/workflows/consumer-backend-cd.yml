@@ -1,0 +1,103 @@
+name: Consumer Backend CD
+
+on:
+  push:
+    branches: [develop, main]
+    paths:
+      - 'pyproject.toml'
+      - 'website/package.json'
+      - 'backend/**'
+      - 'analytics/**'
+      - 'infra/consumer/**'
+      - '.github/workflows/consumer-*.yml'
+      - '.github/scripts/await_workflow.py'
+      - '.github/scripts/release_versions.py'
+      - '.github/scripts/check_delivery.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'xiaoland/Xenix' &&
+      (github.ref == 'refs/heads/develop' ||
+       (github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.CONSUMER_PRODUCTION_READY == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    outputs:
+      backend: ${{ steps.versions.outputs.backend }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require successful backend tests on this exact push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/await_workflow.py consumer-backend-ci.yml
+      - name: Determine independently versioned releases
+        id: versions
+        if: github.ref == 'refs/heads/main'
+        run: python3 .github/scripts/release_versions.py
+
+  deploy:
+    name: Build and deploy services
+    needs: plan
+    if: github.ref == 'refs/heads/develop' || needs.plan.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
+    env:
+      XENIX_TARGET: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).name }}
+    concurrency:
+      group: xenix-deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: backend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked service dependencies
+        run: pnpm --dir backend install --frozen-lockfile
+      - name: Build deployable services in this job
+        working-directory: backend
+        run: node scripts/bundle.mjs
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install deployment client
+        run: python -m pip install --disable-pip-version-check -q -r infra/consumer/ops/deploy-requirements.txt
+      - name: Obtain short-lived Alibaba Cloud credentials
+        id: sts
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        with:
+          oidc-provider-arn: ${{ vars.DEPLOY_PROVIDER }}
+          role-to-assume: ${{ vars.DEPLOY_ROLE }}
+          role-session-name: xenix-${{ env.XENIX_TARGET }}-${{ github.run_id }}
+          role-session-expiration: 3000
+      - name: Verify, deploy and check both public endpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_ROLE: ${{ vars.DEPLOY_ROLE }}
+          DEPLOY_INSTANCE: ${{ vars.DEPLOY_INSTANCE }}
+          DEPLOY_COMMAND: ${{ vars.DEPLOY_COMMAND }}
+          DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIBABA_CLOUD_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+        run: python -B infra/consumer/ops/deploy.py

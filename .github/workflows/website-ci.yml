@@ -5,12 +5,17 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/website-*.yml"
+      - ".github/scripts/check_legal.sh"
   push:
     branches:
       - main
     paths:
       - "website/**"
       - ".github/workflows/website-*.yml"
+      - ".github/scripts/check_legal.sh"
+
+permissions:
+  contents: read
 
 jobs:
   website-ci:
@@ -38,11 +43,7 @@ jobs:
           XENIX_CONSUMER_DOWNLOAD_URL: https://downloads.example.invalid/consumer/Xenix-Setup.exe
 
       - name: Verify legal pages with sample public details only
-        run: |
-          test ! -e dist/legal/index.html
-          pnpm run build
-          grep -q 'id="refund"' dist/legal/index.html
-          grep -q '尚未生效' dist/legal/index.html
+        run: bash ../.github/scripts/check_legal.sh
         env:
           VITE_LEGAL_EDITION: draft
           LEGAL_PROVIDER: Example
@@ -51,8 +52,3 @@ jobs:
 
       - name: Rehearse download with local D1
         run: pnpm run smoke:download
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: website-dist
-          path: website/dist

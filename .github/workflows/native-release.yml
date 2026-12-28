@@ -37,10 +37,7 @@ jobs:
           XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
           XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
         shell: bash
-        run: |
-          set -euo pipefail
-          test "$XENIX_CONSUMER_API_URL" = "$(python3 infra/consumer/ops/target.py api)"
-          test "$XENIX_CONSUMER_GATEWAY_URL" = "$(python3 infra/consumer/ops/target.py gateway)"
+        run: bash .github/scripts/check_release_origins.sh
       - name: Fetch main authority
         run: git fetch --no-tags origin main:refs/remotes/origin/main
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -50,11 +47,7 @@ jobs:
         id: identity
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          python scripts/verify_release_identity.py
-          --require-tag
-          --require-promotion
-          --repository "${{ github.repository }}"
+        run: python scripts/verify_release_identity.py --require-tag --require-promotion --repository "${{ github.repository }}"
 
   release:
     name: Build, Verify, Publish Windows ${{ matrix.edition }}
@@ -106,11 +99,7 @@ jobs:
       - name: Re-verify exact release identity
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          pdm run release-identity
-          --require-tag
-          --require-promotion
-          --repository "${{ github.repository }}"
+        run: pdm run release-identity --require-tag --require-promotion --repository "${{ github.repository }}"
       - run: pdm run prepare
       - run: pdm run check
 
@@ -126,21 +115,10 @@ jobs:
           path: dist/knowledge-ocr
           key: knowledge-ocr-output-v1-${{ runner.os }}-vs2022-${{ hashFiles('native/knowledge_ocr/**', 'scripts/build_knowledge_ocr_runtime.py', 'scripts/knowledge_ocr_*.py', 'release.toml') }}
       - name: Build or verify native OCR runtime
+        env:
+          OCR_CACHE_HIT: ${{ steps.ocr-output-cache.outputs.cache-hit }}
         shell: pwsh
-        run: |
-          $verified = $false
-          if ("${{ steps.ocr-output-cache.outputs.cache-hit }}" -eq "true") {
-            pdm run build-knowledge-ocr --verify-output
-            $verified = $LASTEXITCODE -eq 0
-            if (-not $verified) {
-              Remove-Item -LiteralPath "dist/knowledge-ocr" -Recurse -Force -ErrorAction SilentlyContinue
-            }
-          }
-          if (-not $verified) {
-            pdm run build-knowledge-ocr
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
+        run: ./.github/scripts/build_ocr.ps1
       - name: Package and verify self-hosted release
         if: matrix.edition == 'self-hosted'
         env:
@@ -162,13 +140,7 @@ jobs:
           ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
           OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
           OSS_BUCKET: ${{ vars.OSS_BUCKET }}
-        run: >-
-          pdm run release-publish
-          --edition "${{ matrix.edition }}"
-          --tag "${{ needs.preflight.outputs.tag }}"
-          --commit "${{ needs.preflight.outputs.commit }}"
-          --promotion-pr "${{ needs.preflight.outputs.promotion_pr }}"
-          --repository "${{ github.repository }}"
+        run: pdm run release-publish --edition "${{ matrix.edition }}" --tag "${{ needs.preflight.outputs.tag }}" --commit "${{ needs.preflight.outputs.commit }}" --promotion-pr "${{ needs.preflight.outputs.promotion_pr }}" --repository "${{ github.repository }}"
       - name: Write release status
         if: always()
         shell: pwsh
@@ -181,20 +153,7 @@ jobs:
           ROLLBACK_HISTORY: ${{ steps.publish.outputs.rollback_history }}
           PUBLICATION_SECONDS: ${{ steps.publish.outputs.publication_seconds }}
           VISIBILITY_SECONDS: ${{ steps.publish.outputs.visibility_seconds }}
-        run: |
-          @"
-          ## Native Release
-
-          - status: ``$env:RELEASE_JOB_STATUS``
-          - version: ``$env:RELEASE_VERSION``
-          - tag: ``$env:RELEASE_TAG``
-          - commit: ``$env:RELEASE_COMMIT``
-          - promotion PR: ``#$env:PROMOTION_PR``
-          - run attempt: ``${{ github.run_attempt }}``
-          - publication: ``$env:PUBLICATION_SECONDS s``
-          - visibility/final verification: ``$env:VISIBILITY_SECONDS s``
-          - rollback history: ``$env:ROLLBACK_HISTORY``
-          "@ >> $env:GITHUB_STEP_SUMMARY
+        run: ./.github/scripts/release_summary.ps1
       - name: Preserve non-secret release evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -233,9 +192,7 @@ jobs:
       - name: Verify host and run macOS tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          DYLD_LIBRARY_PATH="$PWD/.venv/share/xenix" .venv/bin/python scripts/run_pytest.py -m 'not ui_capture' -q
+        run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
       - name: Build signed application and notarize both app and disk image
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
@@ -312,9 +269,7 @@ jobs:
       - name: Test the native desktop
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          DYLD_LIBRARY_PATH="$PWD/.venv/share/xenix" .venv/bin/python scripts/run_pytest.py -m 'not ui_capture' -q
+        run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
       - name: Package consumer preview with signed Sparkle updates
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
@@ -325,9 +280,7 @@ jobs:
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
           XENIX_SPARKLE_PUBLIC_KEY: ${{ vars.XENIX_SPARKLE_PUBLIC_KEY }}
           QT_QPA_PLATFORM: offscreen
-        run: |
-          .venv/bin/python scripts/package_app.py --edition consumer
-          .venv/bin/python scripts/package_dmg.py "dist/macos-$(uname -m)/Xenix Consumer.app"
+        run: bash .github/scripts/build_mac_preview.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: preview-macos-${{ matrix.arch }}

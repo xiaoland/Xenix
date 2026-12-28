@@ -8,14 +8,9 @@
 | [网关健康检查](https://xenix-stg-ai.hadream.ltd/healthz) | 深圳 FC 的独立 HTTPS 域名。桌面直接发送对话、工具请求、命名、实时语音与向量输入 |
 | `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\staging`，禁用遥测导出 |
 
-Windows 的旧测试账号是 `qa@xenix.test`。若需要重新登录，在客户端申请一次验证码后，在已授权的管理 Mac 独立终端执行下列命令。合成账号仅保存最新一条加密挑战，同一时间只登录一个测试账号。取码需要云助手权限和本机私钥。打包的客户端忽略环境变量中的网关地址。
+桌面自动预演通过公开注册和登录界面发起真实验证。发信走 Cloudflare Email Sending，收信使用现有 Stalwart 的 IMAPS。每次在目标清单所列收件地址中加一个唯一标签，同一账号再次登录前记录收件 UID，仅读取之后收到的匹配邮件。主线预演不持有阿里云部署凭据，不读取数据库、主机文件或金数据管理后台。短信与新微信付款由真人参与的场次单独记录。历史交易核对由查单系统负责，不作为桌面测试中的新付款。
 
-```bash
-. infra/consumer/ops/env.sh
-"$py" infra/consumer/ops/test_mail.py
-```
-
-真实测试邮箱直接在客户端收取并输入六位验证码，五分钟内有效。真实收件人的验证码不会写入测试信箱。发信域为 `auth-stg.xenix.cn`，仅开通 Email Sending。深圳 ECS 通过 `stg-mailer.xenix.cn` 调用 Cloudflare Worker，双方都限制到获准的单一收件人。Worker 只发固定登录模板，服务密钥与收件地址分别来自本机受限文件 `email-service`、`email-recipient`，对应 Worker secrets 为 `SERVICE_KEY`、`RECIPIENT`。两端须同步更新。不要在请求日志里记录收件人、令牌或验证码。
+预演邮箱是普通收信账号。服务器端登录服务密钥保存在私有状态中，对应 Worker 的 `SERVICE_KEY`。指定测试收件人由 Worker 的 `RECIPIENT` 和清单中的额外收件地址控制。IMAP 邮箱密码仅保存在受保护的 GitHub 环境 `CONSUMER_IMAP_PASSWORD` 和本地私有状态 `private/journey-imap`。切勿打印邮件、验证码或访问令牌。
 
 [邮件流水线](../../.github/workflows/consumer-mail.yml) 在 develop 的邮件或目标配置变更后更新已存在的预演 Worker。先在目标清单配置 `mail` 与 `mailWorker`，核实发信域名，首次开通时从仓库外写入密钥。工作流从清单生成 Wrangler 配置，验证已存在的密钥名称和收件范围，部署后验证匿名请求被拒绝，不发送真实验证码。生产发信域和发件人需要独立配置。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。20:00:31 已确认服务端投递，收件人确认邮件进入收件箱。
 
@@ -87,7 +82,7 @@ Windows 的旧测试账号是 `qa@xenix.test`。若需要重新登录，在客�
 
 旧测试价格下的欠额演练。测试账号注册获得 100 积分，13,022 个输入 Token 和 1 个输出 Token 共结算 104.196 积分，余额 −4.196。同一请求重试返回 409，新请求返回 402，余额不变。迁移后再次恢复到同机临时库，账号、流水、已结算数、总扣费、批次余额及欠额均一致。下列首轮测量早于小数计费切换。
 
-以下命令从仓库根目录执行。业务测试使用独立的 `qa+smoke@xenix.test`，真实调用模型，会使用测试积分并产生少量模型和云费用。禁止并行运行登录测试。恢复演练仅在无写入的短窗口执行。
+以下命令从仓库根目录执行。业务测试使用真实收件箱的独立标签地址，真实调用模型，会使用测试积分并产生少量模型和云费用。禁止并行运行登录测试。恢复演练仅在无写入的短窗口执行。
 
 ```bash
 . infra/consumer/ops/env.sh
@@ -132,12 +127,12 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 ## 自动发布到 staging
 
-[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 在 `develop` 收到后端、分析 SQL、部署目录或该工作流的变更时运行。普通 PR 只执行检查。构建任务用 PostgreSQL 17 验证正向迁移、订单、积分和客户端契约，生成保存 7 天的 `xenix-services`。生产发布保持关闭，只有显式启用后，主线版本变更才会触发相应组件。
+[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 检查迁移、契约、单元测试和工作流边界，不上传可部署的服务包。[Consumer Backend CD](../../.github/workflows/consumer-backend-cd.yml) 在目标分支收到相关变更时独立启动，先核实相同仓库、分支与精确提交的 push 检查通过，再从 CD 自己的检出目录安装锁定依赖、构建、取得短期凭据并部署。CI 失败时先修检查。部署失败且提交未变时只重跑 CD。正式发布保持关闭。
 
 仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。前者用于日常构建和预演，后者只用于已启用的正式发布。设置目标与启用生产发布是两个独立操作。
 
-1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 30 分钟的阿里云身份。环境变量 `DEPLOY_PROVIDER`、`DEPLOY_ROLE`、`DEPLOY_BUCKET`、`DEPLOY_COMMAND`、`DEPLOY_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `deployment` 输出。更换云助手命令后需同步命令 ID。
-2. [部署程序](ops/deploy_ci.py) 校验同一次运行的制品 ID、提交、Git 树、压缩包和逐文件摘要。通过私有 OSS 临时交付代码，云助手在现有 ECS 上运行迁移、切换应用和已安装的查单程序，随后更新现有 FC 的代码。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。
+1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 50 分钟的阿里云身份。环境变量 `DEPLOY_PROVIDER`、`DEPLOY_ROLE`、`DEPLOY_BUCKET`、`DEPLOY_COMMAND`、`DEPLOY_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `deployment` 输出。更换云助手命令后需同步命令 ID。
+2. [部署程序](ops/deploy.py) 核对当前提交、未修改的受控源文件及 CD 构建结果中的版本标记。通过私有 OSS 临时交付代码，云助手在现有 ECS 上运行迁移、切换应用和已安装的查单程序，随后更新现有 FC 的代码。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。
 3. 通过两个公网入口检查健康状态、响应头 `X-Xenix-Revision` 与提交前 16 位一致、匿名请求返回 401。主机安装失败会尝试本地回退。若更新后探测失败，流水线尝试恢复已切换的应用和网关。数据库只做正向迁移，迁移需要兼容上一版应用。
 
 需要重试时，从 GitHub Actions 重跑失败的任务。已有新提交时对最新 `develop` 运行整个工作流。若主机回执丢失，先比对公网版本和云助手执行结果。不要根据超时推断主机没有切换。不要在日志或工单里粘贴签名 URL 或访问凭据。
@@ -157,10 +152,10 @@ pg_restore --list "$R/restore-test/xenix.dump"
 在仓库根目录先用 `export XENIX_TARGET=staging` 指定本次操作的目标，再执行 `. infra/consumer/ops/env.sh`。私钥、证书、备份和 Terraform 状态保存在 `XENIX_DEPLOY_STATE`，默认位于用户主目录的 `.local/state/xenix/terraform/staging`。Node、lego、虚拟环境、uv 缓存和构建临时文件在 `XENIX_DEPLOY_TOOLS`。macOS 外置工作盘默认共用该卷下的 `.dev-cache/xenix/staging`，其他环境需显式指定工具路径。管理机需要已登录的阿里云 CLI。首次准备 Python 依赖时执行 `uv venv "$tools/venv" --python 3.12`，再执行 `uv pip install --python "$py" -r infra/consumer/ops/requirements.txt`。当前管理机已准备好。
 
 ```bash
-"$py" -B infra/consumer/ops/promote.py "$RUN_ID"
+"$py" -B infra/consumer/ops/recover.py "$RUN_ID"
 ```
 
-默认仅校验制品、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。确认需要恢复时才追加 `--provision`，会重新安装应用、FC、密钥与运行配置并调用真实模型复查。该命令不还原数据库和支付浏览器登录态。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
+先核验 CI 的提交和结论，导出干净的 Git 源码并本地重建。默认仅校验构建结果、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。确认需要恢复时才追加 `--provision`，会重新安装应用、FC、密钥与运行配置并调用真实模型复查。该命令不还原数据库和支付浏览器登录态。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
 
 ## 状态、密钥与证书
 

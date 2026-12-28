@@ -3,9 +3,6 @@ name: Version PR
 on:
   push:
     branches: [develop]
-  pull_request:
-    types: [closed]
-    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +14,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.event_name != 'pull_request' && github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop'
+    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -29,33 +26,21 @@ jobs:
       - name: Find pending changes
         id: changes
         shell: bash
-        run: |
-          if git ls-files --error-unmatch '.changeset/*.md' >/dev/null 2>&1; then
-            echo 'pending=true' >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "pending=$(git ls-files '.changeset/*.md' | wc -l)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        if: steps.changes.outputs.pending == 'true'
+        if: steps.changes.outputs.pending != '0'
         with:
           python-version-file: .python-version
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
-        if: steps.changes.outputs.pending == 'true'
+        if: steps.changes.outputs.pending != '0'
         with:
           version: '2026.12.19'
           install_args: github:knope-dev/knope
       - name: Prepare changed packages
-        if: steps.changes.outputs.pending == 'true'
-        run: |
-          python -m pip install PyYAML==6.0.3
-          python scripts/check_changes.py
-          mise exec -- knope --validate
-          mise exec -- knope prepare-version
-          if git diff --cached --quiet -- pyproject.toml backend/package.json website/package.json; then
-            echo "::error::请检查变更片段中的包名和版本类型。"
-            exit 1
-          fi
-          git diff --cached --check
+        if: steps.changes.outputs.pending != '0'
+        run: bash .github/scripts/prepare_version.sh
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        if: steps.changes.outputs.pending == 'true'
+        if: steps.changes.outputs.pending != '0'
         id: bot
         with:
           client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
@@ -63,7 +48,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Create or refresh the version PR
-        if: steps.changes.outputs.pending == 'true'
+        if: steps.changes.outputs.pending != '0'
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ steps.bot.outputs.token }}
@@ -74,48 +59,3 @@ jobs:
           body: |
             Knope 根据待发布片段生成。请按组件核对版本和用户可见变更。
             正式发布启用后，合并会发起 develop 到 main 的受保护发布流程。真实预演、Native CI 通过且提交未变化时才提升。桌面和后端按各自版本变化分别交付。
-
-  promote:
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-    if: >-
-      github.event_name == 'pull_request' && github.event.pull_request.merged &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'automation/versions' && vars.CONSUMER_PRODUCTION_READY == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        id: bot
-        with:
-          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
-          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
-          permission-contents: read
-          permission-pull-requests: write
-      - name: Wait for the merged version's backend publication before promotion
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.event.pull_request.merge_commit_sha }}
-        run: |
-          set -euo pipefail
-          for attempt in {1..12}; do
-            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/consumer-backend-ci.yml/runs?event=push&head_sha=$REVISION" --jq '.workflow_runs[0].id // empty')
-            if [[ -n "$id" ]]; then
-              gh run watch "$id" --repo "$GITHUB_REPOSITORY" --interval 20 --exit-status
-              break
-            fi
-            sleep 5
-          done
-          test -n "$id"
-      - name: Promote only the merged Version PR revision
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          REVISION: ${{ github.event.pull_request.merge_commit_sha }}
-          NUMBER: ${{ github.event.number }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)" = "$REVISION"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head develop \
-            --title "发布 #$NUMBER 的组件版本" \
-            --body "由已合并的 Version PR #$NUMBER 发起。只允许提升通过完整预演的提交 $REVISION。"

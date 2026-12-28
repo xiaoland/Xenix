@@ -44,3 +44,10 @@ test('从绑定读取发件人，按配置选择指定收件人或公开投递',
     assert.equal(sent[0].subject, 'Xenix 登录验证码')
   }
 })
+
+test('只允许指定邮箱和同一邮箱的加号地址', async () => {
+  const settings = { EXTRA_RECIPIENT: 'checks@example.org' }
+  assert.equal((await deliver(settings, 'checks+unique@example.org')).status, 204)
+  assert.equal((await deliver(settings, 'checks+unique@other.example.org')).status, 400)
+  assert.equal((await deliver(settings, 'checks-extra@example.org')).status, 400)
+})
