@@ -173,6 +173,8 @@ def metered(session, bot, calls, balance, required, *, disabled=False):
     added = [item for item in current if item.requestId not in calls]
     kinds = {item.operation for item in added}
     assert required <= kinds
+    if "title" in required:
+        assert sum(item.operation == "title" for item in added) == 1
     if disabled:
         assert "title" not in kinds
     for item in added:
@@ -226,9 +228,13 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
         calls, balance = metered(session, qtbot, calls, balance, {"chat"}, disabled=True)
         find_control(window, "main.history.new-thread", QPushButton).click()
         qtbot.waitUntil(lambda: window.conversation_thread_id is None, timeout=8000)
-        named = analyze(window, services[0].agent.harness, qtbot,
-                        "计算年销量。上半年 370 件、下半年 312 件，只回复合计的阿拉伯数字。", "682")
-        assert named.thread.title
+        analyze(window, services[0].agent.harness, qtbot,
+                "计算年销量。上半年 370 件、下半年 312 件，只回复合计的阿拉伯数字。", "682")
+        # A final chat message unlocks the composer before the independent title update.
+        thread_id = window.conversation_thread_id
+        qtbot.waitUntil(lambda: bool(services[0].agent.harness.get_thread_snapshot(thread_id).thread.title),
+                        timeout=60_000)
+        report("新会话标题已保存")
         calls, balance = metered(session, qtbot, calls, balance, {"chat", "title"})
         title_setting(window, qtbot, app_paths, False)
         find_control(window, "main.history.new-thread", QPushButton).click()
