@@ -24,6 +24,9 @@ def read(name):
         raise ValueError("An HTTPS mail worker is required")
     if not cfg["rehearsal"] and ({"MAILBOX_FILE", "MAILBOX_DOMAIN", "SMS_RECIPIENT_NAMESPACE"} & cfg["delivery"].keys()):
         raise ValueError("Test-only delivery controls require a rehearsal target")
+    mailbox = cfg["delivery"].get("MAILBOX_FILE")
+    if mailbox and not re.fullmatch(r"/run/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", mailbox):
+        raise ValueError("Expected a transient service inbox")
     return cfg
 
 

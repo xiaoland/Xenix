@@ -3,7 +3,7 @@ name: Consumer Backend CI
 on:
   push:
     branches: [develop, main]
-    paths: ['backend/**', 'analytics/**', 'infra/consumer/**', '.github/workflows/consumer-backend-ci.yml']
+    paths: ['pyproject.toml', 'website/package.json', 'backend/**', 'analytics/**', 'infra/consumer/**', '.github/workflows/consumer-backend-ci.yml']
   pull_request:
     paths:
       - analytics/**
@@ -14,15 +14,26 @@ on:
       - src/xenix/consumer_api/**
       - .github/workflows/consumer-backend-ci.yml
   workflow_dispatch:
+    inputs:
+      journey_only:
+        description: Run the non-paying desktop journey against the deployed services
+        type: boolean
+        default: false
+      revision:
+        description: Exact develop SHA requested by the promotion PR
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   backend:
+    if: inputs.journey_only != true
     runs-on: ubuntu-24.04
     outputs:
       production: ${{ steps.release.outputs.production }}
+      desktop: ${{ steps.release.outputs.desktop }}
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     services:
       postgres:
@@ -67,6 +78,9 @@ jobs:
           previous=$(git show "$BASE:backend/package.json" | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
           current=$(node -p "require('./package.json').version")
           if [[ "$previous" != "$current" ]]; then echo 'production=true' >> "$GITHUB_OUTPUT"; fi
+          before=$(git show "$BASE:pyproject.toml" | python3 -c 'import tomllib,sys;print(tomllib.loads(sys.stdin.read())["project"]["version"])')
+          after=$(python3 -c 'import tomllib;print(tomllib.load(open("../pyproject.toml","rb"))["project"]["version"])')
+          if [[ "$before" != "$after" ]]; then echo "desktop=$after" >> "$GITHUB_OUTPUT"; fi
       - run: pnpm check
       - run: pnpm build
       - run: pnpm db:migrate
@@ -174,3 +188,107 @@ jobs:
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
           ALIBABA_CLOUD_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
         run: python -B infra/consumer/ops/deploy_ci.py
+
+
+  journey:
+    name: Live consumer journey
+    if: >-
+      github.repository == 'xiaoland/Xenix' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/develop' && inputs.journey_only
+    runs-on: windows-2022
+    timeout-minutes: 28
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: xenix-deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      XENIX_TARGET: staging
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify requested revision and running services
+        env:
+          REQUESTED: ${{ inputs.revision }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$REQUESTED" = "$GITHUB_SHA"
+          for service in api gateway; do
+            origin=$(python -X utf8 infra/consumer/ops/target.py "$service")
+            revision=$(curl -fsS --max-time 15 -D - -o /dev/null "$origin/healthz" | tr -d '\r' | awk 'tolower($1)=="x-xenix-revision:" {print $2}')
+            [[ "$revision" =~ ^[a-f0-9]{16}$ ]]
+            git diff --exit-code --quiet "$revision" HEAD -- backend analytics infra/consumer
+          done
+      - uses: ./.github/actions/setup-native
+      - name: Prepare desktop and separate deployment client
+        shell: pwsh
+        run: |
+          pdm run prepare
+          python -m venv "$env:RUNNER_TEMP/probe"
+          $probe = "$env:RUNNER_TEMP/probe/Scripts/python.exe"
+          & $probe -m pip install -q -r infra/consumer/ops/deploy-requirements.txt
+          "XENIX_PROBE_PYTHON=$probe" >> $env:GITHUB_ENV
+      - name: Obtain temporary access to the rehearsal instance
+        id: sts
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        with:
+          oidc-provider-arn: ${{ vars.DEPLOY_PROVIDER }}
+          role-to-assume: ${{ vars.DEPLOY_ROLE }}
+          role-session-name: xenix-journey-${{ github.run_id }}
+          role-session-expiration: 1800
+      - name: Exercise native sign-in, analysis, billing, voice and checkout without charging a payer
+        env:
+          XENIX_LIVE: '1'
+          QT_QPA_PLATFORM: offscreen
+          OTEL_SDK_DISABLED: 'true'
+          DEPLOY_ROLE: ${{ vars.DEPLOY_ROLE }}
+          DEPLOY_INSTANCE: ${{ vars.DEPLOY_INSTANCE }}
+          DEPLOY_COMMAND: ${{ vars.DEPLOY_COMMAND }}
+          DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIBABA_CLOUD_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+        run: pdm run python -B -m pytest -q -s --tb=short -p no:randomly tests/runtime/consumer_live.py
+
+
+  publish-desktop:
+    name: Start the signed desktop release for a promoted version
+    needs: [backend, deploy]
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' &&
+      vars.CONSUMER_PRODUCTION_READY == 'true' && needs.backend.result == 'success' &&
+      needs.backend.outputs.desktop != '' &&
+      (needs.backend.outputs.production != 'true' || needs.deploy.result == 'success')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm release identity and the promoted version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.backend.outputs.desktop }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          test -z "$(git tag --list "v$VERSION")"
+          python3 scripts/verify_release_identity.py --main-ref origin/main --repository "$GITHUB_REPOSITORY"
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        id: bot
+        with:
+          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Create immutable tag for Native Release
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          VERSION: ${{ needs.backend.outputs.desktop }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA"

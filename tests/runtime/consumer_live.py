@@ -39,6 +39,12 @@ def request(session, bot, op):
     return results[0]
 
 
+def probe(command, address, challenge="-"):
+    runner = Path(__file__).resolve().parents[2] / "infra/consumer/ops/journey.py"
+    return subprocess.run([os.environ["XENIX_PROBE_PYTHON"], "-B", str(runner), command, challenge, address],
+                          check=True, stdout=subprocess.PIPE, timeout=360).stdout.decode().strip()
+
+
 def sign_in(dialog, bot, address, attended):
     auth = dialog.auth
     auth.address.setText(address)
@@ -54,11 +60,7 @@ def sign_in(dialog, bot, address, attended):
         dialog.activateWindow()
         auth.code.setFocus()
     else:
-        reader = Path(__file__).resolve().parents[2] / "infra/consumer/ops/journey.py"
-        answer = subprocess.run([os.environ["XENIX_PROBE_PYTHON"], "-B", str(reader), "code",
-                                 auth.challenge.challengeId, address],
-                                check=True, stdout=subprocess.PIPE, timeout=100)
-        auth.code.setText(answer.stdout.decode().strip())
+        auth.code.setText(probe("code", address, auth.challenge.challengeId))
         auth.submit.click()
     bot.waitUntil(lambda: dialog.loaded == WALLET, timeout=295_000 if attended else 24_000)
     report("已使用桌面登录并加载钱包")
@@ -204,7 +206,10 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "excepthook", sys.__excepthook__)
     dialog = ConsumerAccountDialog(session, window)
     dialog.show()
+    cloud = not attended and os.environ.get("GITHUB_ACTIONS") == "true"
     try:
+        if cloud:
+            probe("prepare", address)
         retry_at = sign_in(dialog, qtbot, address, attended)
         assert session.active.account.gatewayAccess and session.active.account.transcription and session.active.account.title
         account = session.active.account.id
@@ -245,6 +250,9 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
             assert session.active.account.id == account and dialog.wallet == wallet
             report("同一身份重新登录，赠额只发一次")
             checkout(dialog, qtbot, target["pricesFen"], False)
+            if cloud:
+                probe("receipts", address)
+                report("已向金数据复查历史真实交易、付款事件及积分批次，不代表本次有新扣款")
     finally:
         if dialog.isVisible():
             dialog.close()
@@ -253,3 +261,5 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
             qtbot.waitUntil(lambda: not session._pending, timeout=18_000)
         window.close()
         app.processEvents()
+        if cloud:
+            probe("cleanup", address)

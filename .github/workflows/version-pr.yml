@@ -3,18 +3,21 @@ name: Version PR
 on:
   push:
     branches: [develop]
+  pull_request:
+    types: [closed]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: xenix-version-pr
+  group: xenix-version-pr-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop'
+    if: github.event_name != 'pull_request' && github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -70,4 +73,48 @@ jobs:
           commit-message: "chore(release): 汇总变更片段并独立更新组件版本"
           body: |
             Knope 根据待发布片段生成。请按组件核对版本和用户可见变更。
-            合并只更新 develop。桌面版沿用受保护的主线提升和发布标签。
+            正式发布启用后，合并会发起 develop 到 main 的受保护发布流程。真实预演、Native CI 通过且提交未变化时才提升。桌面和后端按各自版本变化分别交付。
+
+  promote:
+    permissions:
+      actions: read
+      contents: read
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'automation/versions' && vars.CONSUMER_PRODUCTION_READY == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        id: bot
+        with:
+          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+      - name: Wait for the merged version's backend publication before promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/consumer-backend-ci.yml/runs?event=push&head_sha=$REVISION" --jq '.workflow_runs[0].id // empty')
+            if [[ -n "$id" ]]; then
+              gh run watch "$id" --repo "$GITHUB_REPOSITORY" --interval 20 --exit-status
+              break
+            fi
+            sleep 5
+          done
+          test -n "$id"
+      - name: Promote only the merged Version PR revision
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          REVISION: ${{ github.event.pull_request.merge_commit_sha }}
+          NUMBER: ${{ github.event.number }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)" = "$REVISION"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head develop \
+            --title "发布 #$NUMBER 的组件版本" \
+            --body "由已合并的 Version PR #$NUMBER 发起。只允许提升通过完整预演的提交 $REVISION。"

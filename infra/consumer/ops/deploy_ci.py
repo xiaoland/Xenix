@@ -161,7 +161,7 @@ class Delivery:
             region_id=REGION, command_id=os.environ["DEPLOY_COMMAND"], instance_id=[os.environ["DEPLOY_INSTANCE"]],
             client_token=secrets.token_hex(16), parameters={"ticket": ticket},
         ))
-        print("Deployment host command submitted", operation, flush=True)
+        print("Deployment host command submitted", operation, flush=True, file=sys.stderr)
         until = time.monotonic() + 330
         while time.monotonic() < until:
             try:

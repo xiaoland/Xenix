@@ -6,7 +6,7 @@
 | --- | --- |
 | [业务健康检查](https://xenix-stg.hadream.ltd/healthz) | ECS 上的 Nginx、Hono、PostgreSQL 17。登录、账户、商品及用量 |
 | [网关健康检查](https://xenix-stg-ai.hadream.ltd/healthz) | 深圳 FC 的独立 HTTPS 域名。桌面直接发送对话、工具请求、命名、实时语音与向量输入 |
-| `infra\staging\run-consumer.cmd` | Windows 开发机从源码启动。工作区为仓库的 `.runtime\staging`，禁用遥测导出 |
+| `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\staging`，禁用遥测导出 |
 
 Windows 的旧测试账号是 `qa@xenix.test`。若需要重新登录，在客户端申请一次验证码后，在已授权的管理 Mac 独立终端执行下列命令。合成账号仅保存最新一条加密挑战，同一时间只登录一个测试账号。取码需要云助手权限和本机私钥。打包的客户端忽略环境变量中的网关地址。
 
@@ -132,7 +132,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 ## 自动发布到 staging
 
-[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 在 `develop` 收到后端、分析 SQL、staging 目录或该工作流的变更时运行。普通 PR 只执行检查。构建任务用 PostgreSQL 17 验证正向迁移、订单、积分和客户端契约，生成保存 7 天的 `xenix-services`。合并版本 PR 和生产发布都不在这个流程内。
+[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 在 `develop` 收到后端、分析 SQL、部署目录或该工作流的变更时运行。普通 PR 只执行检查。构建任务用 PostgreSQL 17 验证正向迁移、订单、积分和客户端契约，生成保存 7 天的 `xenix-services`。合并版本 PR 和生产发布都不在这个流程内。
 
 1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 30 分钟的阿里云身份。环境变量 `DEPLOY_PROVIDER`、`DEPLOY_ROLE`、`DEPLOY_BUCKET`、`DEPLOY_COMMAND`、`DEPLOY_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `deployment` 输出。更换云助手命令后需同步命令 ID。
 2. [部署程序](ops/deploy_ci.py) 校验同一次运行的制品 ID、提交、Git 树、压缩包和逐文件摘要。通过私有 OSS 临时交付代码，云助手在现有 ECS 上运行迁移、切换应用和已安装的查单程序，随后更新现有 FC 的代码。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。

@@ -37,6 +37,18 @@ jobs:
         env:
           XENIX_CONSUMER_DOWNLOAD_URL: https://downloads.example.invalid/consumer/Xenix-Setup.exe
 
+      - name: Verify legal pages with sample public details only
+        run: |
+          test ! -e dist/legal/index.html
+          pnpm run build
+          grep -q 'id="refund"' dist/legal/index.html
+          grep -q '尚未生效' dist/legal/index.html
+        env:
+          VITE_LEGAL_EDITION: draft
+          LEGAL_PROVIDER: Example
+          LEGAL_ADDRESS: Example
+          LEGAL_CONTACT: support@example.invalid
+
       - name: Rehearse download with local D1
         run: pnpm run smoke:download
 

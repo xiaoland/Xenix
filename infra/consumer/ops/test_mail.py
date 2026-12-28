@@ -8,10 +8,11 @@ import sys
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from delivery import command, priv
+from target import target
 
 
 def read_mail():
-    payload = command("base64 -w0 /run/xenix/mailbox")
+    payload = command("base64 -w0 " + target["delivery"]["MAILBOX_FILE"])
     key = serialization.load_pem_private_key((priv / "mailbox.pem").read_bytes(), password=None)
     return json.loads(
         key.decrypt(
@@ -23,7 +24,7 @@ def read_mail():
 
 if __name__ == "__main__":
     data = read_mail()
-    if not data["subject"].endswith("@xenix.test") or datetime.datetime.fromisoformat(
+    if not data["subject"].endswith("@" + target["delivery"]["MAILBOX_DOMAIN"]) or datetime.datetime.fromisoformat(
         data["expiresAt"]
     ) <= datetime.datetime.now(datetime.timezone.utc):
         raise SystemExit("No valid challenge")

@@ -30,6 +30,17 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           fetch-depth: 0
+      - name: Verify the public consumer origins against the intended deployment
+        if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true'
+        env:
+          XENIX_TARGET: production
+          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
+          XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$XENIX_CONSUMER_API_URL" = "$(python3 infra/consumer/ops/target.py api)"
+          test "$XENIX_CONSUMER_GATEWAY_URL" = "$(python3 infra/consumer/ops/target.py gateway)"
       - name: Fetch main authority
         run: git fetch --no-tags origin main:refs/remotes/origin/main
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

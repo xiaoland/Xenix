@@ -114,7 +114,9 @@ app.innerHTML = `
       <div class="download-copy">
         <h2 id="download-title">获取软件</h2>
         <p id="download-platforms" aria-live="polite">正在查询可下载的版本…</p>
-        <p>当前版本可在本地使用。账号登录、购买和云端模型服务暂未开放。</p>
+        ${import.meta.env.VITE_CONSUMER_LIVE === "true"
+            ? "<p>登录后可使用云端模型。按量消耗积分，购买积分不自动续费。</p>"
+            : "<p>当前版本可在本地使用。账号登录、购买和云端模型服务暂未开放。</p>"}
         <div class="mac-guide" hidden>
           <p>Mac 预览版尚未通过 Apple 公证，首次打开可能需要手动允许。安装后，应用会自动检查更新。</p>
           <details>
@@ -150,6 +152,14 @@ app.innerHTML = `
         <p class="form-status" aria-live="polite"></p>
       </form>
     </section>
+    ${import.meta.env.VITE_LEGAL_EDITION ? `
+      <footer class="legal-links" aria-label="服务及购买条款">
+        <a href="/legal/#terms">服务协议</a>
+        <a href="/legal/#credits">积分商品与计费</a>
+        <a href="/legal/#refund">退款政策</a>
+        <a href="/legal/#privacy">隐私说明</a>
+        <a href="/legal/#account">账号注销</a>
+      </footer>` : ""}
   </article>
 `;
 

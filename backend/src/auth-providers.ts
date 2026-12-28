@@ -1,5 +1,5 @@
 import { createHmac, publicEncrypt, randomBytes } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import type { Config } from './config'
 import { loopback } from './config'
 import { pnvsSms } from './pnvs'
@@ -88,10 +88,23 @@ export function createAuthProviders(config: Config, clock: Clock) {
       async send({ subject, challengeId, code, expiresAt }) {
         if (config.MAILBOX_DOMAIN && subject.endsWith('@' + config.MAILBOX_DOMAIN)) {
           const payload = Buffer.from(JSON.stringify({ challengeId, subject, code, expiresAt }))
-          const encrypted = publicEncrypt({
-            key: Buffer.from(config.MAILBOX_PUBLIC_KEY!, 'base64'), oaepHash: 'sha256',
-          }, payload)
-          await writeFile(config.MAILBOX_FILE!, encrypted, { mode: 0o600 })
+          // A trusted runner can register a one-run inbox under the reserved .test domain.
+          // Keys come only from the host. Only a fixed-size hex identifier may select an inbox under the configured prefix.
+          const inbox = config.MAILBOX_FILE!
+          let file = inbox
+          let key: Buffer = Buffer.from(config.MAILBOX_PUBLIC_KEY!, 'base64')
+          const name = subject.slice(0, subject.indexOf('@'))
+          if (/^qa\+[a-f0-9]{20}$/.test(name)) {
+            const path = inbox + '.' + name.slice(3)
+            try {
+              key = await readFile(path + '.pem')
+              file = path
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+            }
+          }
+          const encrypted = publicEncrypt({ key, oaepHash: 'sha256' }, payload)
+          await writeFile(file, encrypted, { mode: 0o600 })
           return 'accepted'
         }
         if (config.EMAIL_RECIPIENT && subject !== config.EMAIL_RECIPIENT) return 'rejected'

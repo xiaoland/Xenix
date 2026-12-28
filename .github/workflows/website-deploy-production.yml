@@ -85,6 +85,11 @@ jobs:
         env:
           VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN }}
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_CONSUMER_LIVE: ${{ vars.VITE_CONSUMER_LIVE }}
+          VITE_LEGAL_EDITION: ${{ vars.VITE_LEGAL_EDITION }}
+          LEGAL_PROVIDER: ${{ vars.LEGAL_PROVIDER }}
+          LEGAL_ADDRESS: ${{ vars.LEGAL_ADDRESS }}
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
 
       - name: Deploy Pages
         run: pnpm exec wrangler pages deploy dist --project-name "$XENIX_PAGES_PROJECT_NAME" --branch main
