@@ -153,7 +153,10 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
 
 const app = new Hono<Env>()
 app.onError((_, c) => fail(c, 'service_unavailable'))
-app.get('/healthz', c => c.json({ status: 'ok', service: 'xenix-gateway' }))
+app.get('/healthz', c => {
+  c.header('X-Xenix-Revision', process.env.XENIX_REVISION ?? '00000000')
+  return c.json({ status: 'ok', service: 'xenix-gateway' })
+})
 app.use('/v1/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   const account = await gatewayAccount(c.req.header('Authorization'), issuer, publicKey)

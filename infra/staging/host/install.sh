@@ -2,21 +2,32 @@
 set -euo pipefail
 umask 077
 cd /root/xenix
-test -f deploy.tar.gz
+if [[ ${1:-} == --ci ]]; then
+  tmp=${2:?missing CI payload}
+  grep -qx 'AUTH_PUBLIC_ORIGIN=https://xenix-stg.hadream.ltd' /etc/xenix/backend.env
+  test -s /opt/xenix/gateway.sealed
+  test -s /etc/xenix/tls.key
+else
+  test -f deploy.tar.gz
+fi
 test "$(runuser -u postgres -- psql -XAt -d postgres -c 'show data_directory')" = /var/lib/postgresql/17/main
 test "$(findmnt -n -o TARGET -T /var/lib/postgresql/17/main)" = /
 exec 9>/run/xenix-deploy.lock
 flock -n 9
-tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
-tar xzf deploy.tar.gz -C "$tmp"
-rm deploy.tar.gz
+if [[ ${1:-} != --ci ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  tar xzf deploy.tar.gz -C "$tmp"
+  rm deploy.tar.gz
+fi
 for u in xenix xenixowner xenixbi xenixbackfill; do
   id "$u" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$u"
 done
 install -d -m 0755 /opt/xenix/releases
 install -d -m 0700 /etc/xenix
-install -m 600 "$tmp"/{fullchain.pem,tls.key,backend.env} /etc/xenix/
+if [[ ${1:-} != --ci ]]; then
+  install -m 600 "$tmp"/{fullchain.pem,tls.key,backend.env} /etc/xenix/
+fi
 install -m 644 "$tmp"/xenix.service /etc/systemd/system/
 install -m 644 "$tmp"/nginx.conf /etc/nginx/sites-available/xenix
 ln -sfn /etc/nginx/sites-available/xenix /etc/nginx/sites-enabled/xenix

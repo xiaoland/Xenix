@@ -52,6 +52,7 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
   app.get('/healthz', async (c) => {
     await db.select({ migrated: accounts.legacyCheckoutAt }).from(orders)
       .innerJoin(accounts, eq(accounts.id, orders.accountId)).limit(0)
+    c.header('X-Xenix-Revision', config.XENIX_REVISION)
     return c.json({ status: 'ok' })
   })
   app.route('/v1', auth.publicRoutes)

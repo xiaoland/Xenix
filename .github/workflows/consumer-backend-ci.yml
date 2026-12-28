@@ -21,6 +21,8 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-24.04
+    outputs:
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -51,9 +53,9 @@ jobs:
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Check forward-only migration history
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/check-history.mjs "$BASE"
       - run: pnpm check
       - run: pnpm build
@@ -76,7 +78,15 @@ jobs:
           git rev-parse 'HEAD^{tree}' >dist/staging/source-tree
           cd dist/staging
           sha256sum -- *.mjs source-tree > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - name: Check delivery tooling and build manifest
+        working-directory: .
+        run: |
+          set -euo pipefail
+          for entry in infra/staging/host/*.sh; do bash -n "$entry"; done
+          python -m compileall -q infra/staging/ops
+          (cd backend/dist/staging && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: bundle
         with:
           name: xenix-staging-services
           path: backend/dist/staging/
@@ -96,3 +106,51 @@ jobs:
           path: backend/xenix-consumer-backend.tar.gz
           compression-level: 0
           if-no-files-found: error
+
+  staging:
+    name: Deploy verified services to staging
+    needs: backend
+    if: >-
+      github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: https://xenix-stg.hadream.ltd/healthz
+    concurrency:
+      group: xenix-staging-deploy
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install deployment client
+        run: python -m pip install --disable-pip-version-check -q -r infra/staging/ops/deploy-requirements.txt
+      - name: Obtain short-lived Alibaba Cloud staging credentials
+        id: sts
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        with:
+          oidc-provider-arn: ${{ vars.STAGING_PROVIDER }}
+          role-to-assume: ${{ vars.STAGING_ROLE }}
+          role-session-name: xenix-staging-${{ github.run_id }}
+          role-session-expiration: 1800
+      - name: Verify, deploy and check both public endpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.backend.outputs.artifact_id }}
+          STAGING_ROLE: ${{ vars.STAGING_ROLE }}
+          STAGING_INSTANCE: ${{ vars.STAGING_INSTANCE }}
+          STAGING_COMMAND: ${{ vars.STAGING_COMMAND }}
+          STAGING_BUCKET: ${{ vars.STAGING_BUCKET }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIBABA_CLOUD_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+        run: python -B infra/staging/ops/deploy_ci.py
