@@ -75,6 +75,7 @@ class RuntimeTests(unittest.TestCase):
             patch_data = release.gateway_input(b"code", [], MagicMock(), "123")
         self.assertEqual((patch_data.cpu, patch_data.memory_size, patch_data.instance_concurrency, patch_data.timeout),
                          (1, 2048, 13, 400))
+        self.assertEqual(patch_data.role, "acs:ram::123:role/" + spec["logRole"].lower())
         self.assertEqual(patch_data.log_config.project, spec["logProject"])
         self.assertTrue(patch_data.log_config.enable_request_metrics)
         self.assertTrue(patch_data.log_config.enable_instance_metrics)

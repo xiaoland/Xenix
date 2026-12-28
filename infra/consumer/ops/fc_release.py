@@ -105,7 +105,7 @@ def gateway_input(code, layers, source, account):
         layers=layers,
         cpu=spec["cpu"], memory_size=spec["memoryMiB"],
         instance_concurrency=spec["instanceConcurrency"], timeout=spec["timeoutSeconds"],
-        role=f"acs:ram::{account}:role/{spec['logRole']}",
+        role=f"acs:ram::{account}:role/{spec['logRole'].lower()}",
         log_config=fc.LogConfig(
             project=spec["logProject"], logstore=spec["logStore"], log_begin_rule="DefaultRegex",
             enable_request_metrics=True, enable_instance_metrics=True, enable_llm_metrics=False,
