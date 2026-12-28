@@ -1,0 +1,22 @@
+import json
+import unittest
+from unittest.mock import patch
+
+import diagnose
+
+
+class DiagnosticTests(unittest.TestCase):
+    def test_only_fixed_fields_survive_the_log_lookup(self):
+        key = "a" * 32
+        event = dict(event="xenix.gateway", traceId=key, revision="b" * 16, stage="settle",
+                     status=200, durationMs=7, token="private", payload="sensitive")
+        row = {"message": "FC prefix " + json.dumps(event), "headers": "secret"}
+        self.assertEqual(diagnose.extract(row, key), dict(stage="settle", revision="b" * 16, status=200, durationMs=7))
+        self.assertIsNone(diagnose.extract(row, "b" * 32))
+        self.assertIsNone(diagnose.extract({"message": json.dumps(dict(event, stage="payload"))}, key))
+
+    def test_partial_search_is_not_reported_as_no_events(self):
+        with patch.object(diagnose.subprocess, "run") as run:
+            run.return_value.stdout = b'{"data":[],"meta":{"progress":"Incomplete"}}'
+            with self.assertRaises(RuntimeError):
+                diagnose.gateway_events("a" * 32, 1)
