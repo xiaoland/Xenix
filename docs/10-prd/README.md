@@ -16,7 +16,7 @@ supports, and what uncertainty remains.
 | 版本 | 使用入口与用户承诺 |
 | --- | --- |
 | Headless | 由调用方通过 HTTP API 控制 Xenix。当前运行形态是单工作区 Linux 服务，本次消费版建设期间冻结。 |
-| 消费版 | 面向个人用户的 Windows 桌面应用。工作区保存在设备上，用户登录后使用唯一的托管模型 Xenix AI，并在客户端查看余额与用量、购买商品和跟踪订单。 |
+| 消费版 | 面向个人用户的桌面应用。工作区保存在设备上，用户登录后使用托管服务 Xenix AI，并在客户端查看余额与用量、购买商品和跟踪订单。 |
 | 自部署版 | 延续当前桌面产品。用户自行运行、保管工作区和配置模型供应商，本次消费版建设期间冻结。 |
 
 三种形态复用同一套分析运行时。桌面版共用工作台。下面的完整功能范围以自部署版为基线。构建和部署入口见 [Product Editions](../40-deployment/product-editions.md)。
@@ -32,7 +32,7 @@ supports, and what uncertainty remains.
 | Results are explained in business terms and remain reviewable. | Metrics and model names alone do not support decisions. | The conversation explains meaning, actions, risks, and limitations; material outputs open as local artifacts. | Agent acceptance and artifact-activation coverage. |
 | Reusable analyzers can be trained and applied without exposing algorithm plumbing. | Repeated business analysis should not require a notebook or ML interface. | A user can prepare roles, train or tune an analyzer, and apply the retained analyzer to compatible data. | Model-lifecycle integration coverage. |
 | The self-deployed edition keeps product state and canonical outputs locally authoritative. | Optional remote capacity must not turn Xenix into a hosted backend. | Local services retain conversation, task, dataset, model, and artifact authority when remote ML execution is used. | Storage, worker, and artifact boundary coverage. |
-| 消费版提供单一托管模型与可查看的积分。 | 用户打开 Xenix 就能开始工作，通过同一账号了解和管理 AI 用量。 | 用户可用邮箱、手机号或微信登录，调用 Xenix AI，查看积分明细并购买积分包或定期套餐。 | 在桌面客户端完成登录、调用、支付、履约与用量核对。 |
+| 消费版提供托管模型与可查看的积分。 | 用户打开 Xenix 就能开始工作，通过同一账号了解和管理 AI 用量。 | 用户可用手机号或邮箱登录，调用 Xenix AI，查看积分明细并购买积分包。 | 在桌面客户端完成登录、调用、支付、履约与用量核对。 |
 | 消费版的工作区留在设备上。 | 托管服务可用性与用户已完成的本地工作各自独立。 | 离线或退出后仍可打开会话、数据和成果，已安装 OCR 可继续处理本地工作。 | 离线、退出、恢复连接与隐私边界验收。 |
 | User knowledge can guide data analysis with source-linked evidence. | Business rules and operating experience often live outside datasets. | A user can import a supported document once and the Agent can retrieve a bounded, citable passage while analyzing data. | Knowledge import, lookup-tool, citation, and Agent benchmark coverage. |
 | Both desktop editions support English, Simplified Chinese, Traditional Chinese (Taiwan), and Japanese. | Business users should work in the configured interface language. | The selected language persists and also guides the conversation language for new work. | Locale persistence and UI-switch coverage. |
@@ -112,12 +112,13 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
 
 ## 消费版规则与范围
 
-- 邮箱、手机号和微信都可用于登录。同一账号可绑定多种已验证身份。钱包、订单和套餐权益随账号在不同设备的客户端间同步，工作区留在当前设备。
-- 托管 AI 功能需要登录、网络和可用积分。Xenix AI 是唯一的用户可见模型。服务统一管理模型和连接，用户无需选择提供商、填写密钥或调整模型参数。用于调用的对话内容经网关实时转发，Xenix 托管网关不留存内容。
+- 首发使用手机号或邮箱验证码公开注册与登录，无需邀请码。同一账号可绑定多种已验证身份。钱包、订单和套餐权益随账号在不同设备的客户端间同步，工作区留在当前设备。
+- 托管 AI 功能需要登录、网络和可用积分。Xenix AI 提供可选的托管模型。服务统一管理模型和连接，用户无需选择提供商、填写密钥或调整模型参数。用于调用的对话内容经网关实时转发，Xenix 托管网关不留存内容。
 - 积分按免费、购买和订阅来源发放，可设到期时间。余额反映当前可用额度，扣减优先使用最先到期的积分。用户可查看积分来源、到期和实际使用记录。
+- 答案已经生成时直接显示。费用尚未确认时，用量明细显示「结算中」，用户无需重新生成。确认由平台发版导致服务中断且未完成时，补偿该次实际扣除的积分，明细保留原扣费与补偿。
 - 侧栏底部账号项的右侧显示当前可用积分。登录、关闭账号窗口和每轮回答结束时刷新，读取失败时保留上次的数字。
 - 新对话默认由 Xenix AI 起一个简短的名字。用户可在设置的「通用」页关闭，之后新对话以第一条消息命名。
-- 用户可在客户端购买积分包和定期套餐，首发使用微信支付扫码。购买页显示价格、积分和有效期。支付由后端确认后履约，订单页反映支付、发放与退款进度。定期套餐到期手动续购，首发无自动扣款。套餐权益可扩展，首发的模型入口仍为 Xenix AI。
+- 首发在客户端购买积分包，使用微信支付扫码。购买页显示价格、积分和有效期。支付由后端确认后履约，订单页反映支付、发放与退款进度。如开放定期套餐，到期由用户手动续购，首发无自动扣款。
 - 离线或退出后仍可打开本地工作区，也可运行无需托管 AI 的功能。系统在需要 OCR 时自动准备组件，通过后台任务呈现进度和失败，准备完成后可在本机离线运行 OCR。
 
 ## Rules and Scope of the Self-Deployed Edition
