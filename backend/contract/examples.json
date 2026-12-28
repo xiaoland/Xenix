@@ -225,25 +225,6 @@
         "expiresAt": "2026-12-19T13:24:17.411Z"
       }
     },
-    "signup_restricted": {
-      "request": {
-        "params": {
-          "id": "ad765b15-8dff-4814-8a8a-8dc1053449fc"
-        },
-        "body": {
-          "code": "803804"
-        }
-      },
-      "status": 403,
-      "contentType": "application/json",
-      "body": {
-        "error": {
-          "code": "signup_restricted",
-          "message": "需要有效的注册邀请码",
-          "requestId": "1a4bc2be-7c7e-480f-ab19-59b86519ae72"
-        }
-      }
-    },
     "wechat_pending": {
       "request": {
         "params": {
@@ -348,8 +329,7 @@
           "identity": {
             "kind": "email",
             "email": " Alice@example.com "
-          },
-          "inviteCode": "test-invitation"
+          }
         }
       },
       "status": 201,
@@ -367,8 +347,7 @@
           "identity": {
             "kind": "email",
             "email": "alice@example.com"
-          },
-          "inviteCode": "test-invitation"
+          }
         }
       },
       "status": 429,
@@ -409,8 +388,7 @@
           "identity": {
             "kind": "sms",
             "phone": "13812345678"
-          },
-          "inviteCode": "test-invitation"
+          }
         }
       },
       "status": 201,
@@ -427,8 +405,7 @@
           "purpose": "login",
           "identity": {
             "kind": "wechat"
-          },
-          "inviteCode": "test-invitation"
+          }
         }
       },
       "status": 201,

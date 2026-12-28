@@ -2,12 +2,12 @@ name: Consumer Backend CI
 
 on:
   push:
-    branches: [develop]
-    paths: ['backend/**', 'analytics/**', 'infra/staging/**', '.github/workflows/consumer-backend-ci.yml']
+    branches: [develop, main]
+    paths: ['backend/**', 'analytics/**', 'infra/consumer/**', '.github/workflows/consumer-backend-ci.yml']
   pull_request:
     paths:
       - analytics/**
-      - infra/staging/**
+      - infra/consumer/**
       - backend/**
       - scripts/generate_consumer_api.py
       - scripts/check_consumer_api.py
@@ -22,6 +22,7 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     outputs:
+      production: ${{ steps.release.outputs.production }}
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     services:
       postgres:
@@ -57,6 +58,15 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/check-history.mjs "$BASE"
+      - name: Detect a promoted backend version
+        id: release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          previous=$(git show "$BASE:backend/package.json" | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
+          current=$(node -p "require('./package.json').version")
+          if [[ "$previous" != "$current" ]]; then echo 'production=true' >> "$GITHUB_OUTPUT"; fi
       - run: pnpm check
       - run: pnpm build
       - run: pnpm db:migrate
@@ -75,26 +85,29 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/bundle.mjs
-          git rev-parse 'HEAD^{tree}' >dist/staging/source-tree
-          cd dist/staging
+          git rev-parse 'HEAD^{tree}' >dist/services/source-tree
+          cd dist/services
           sha256sum -- *.mjs source-tree > SHA256SUMS
       - name: Check delivery tooling and build manifest
         working-directory: .
         run: |
           set -euo pipefail
-          for entry in infra/staging/host/*.sh; do bash -n "$entry"; done
-          python -m compileall -q infra/staging/ops
-          (cd backend/dist/staging && sha256sum --check SHA256SUMS)
+          for entry in infra/consumer/host/*.sh; do bash -n "$entry"; done
+          python -m compileall -q infra/consumer/ops
+          (cd backend/dist/services && sha256sum --check SHA256SUMS)
       - name: Test artifact delivery, delayed receipts and rollback without credentials
         working-directory: .
         run: |
-          uv run --no-project --python 3.12 --with-requirements infra/staging/ops/deploy-requirements.txt \
-            python -B -m unittest discover -s infra/staging/ops -p 'test_deploy*.py'
+          for inventory in infra/consumer/targets/*.json; do
+            export XENIX_TARGET="$(basename "$inventory" .json)"
+            uv run --no-project --python 3.12 --with-requirements infra/consumer/ops/deploy-requirements.txt \
+              python -B -m unittest discover -s infra/consumer/ops -p 'test_deploy*.py'
+          done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         id: bundle
         with:
-          name: xenix-staging-services
-          path: backend/dist/staging/
+          name: xenix-services
+          path: backend/dist/services/
           if-no-files-found: error
           retention-days: 7
       - name: Build backend candidate image
@@ -112,19 +125,21 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  staging:
-    name: Deploy verified services to staging
+  deploy:
+    name: Deploy verified services
     needs: backend
     if: >-
-      github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      github.repository == 'xiaoland/Xenix' &&
+      ((github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+       (needs.backend.outputs.production == 'true' && vars.CONSUMER_PRODUCTION_READY == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
-      name: staging
-      url: https://xenix-stg.hadream.ltd/healthz
+      name: ${{ needs.backend.outputs.production == 'true' && 'consumer-production' || 'staging' }}
+    env:
+      XENIX_TARGET: ${{ needs.backend.outputs.production == 'true' && 'production' || 'staging' }}
     concurrency:
-      group: xenix-staging-deploy
+      group: xenix-deploy-${{ github.ref_name }}
       cancel-in-progress: false
     permissions:
       actions: read
@@ -138,24 +153,24 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install deployment client
-        run: python -m pip install --disable-pip-version-check -q -r infra/staging/ops/deploy-requirements.txt
-      - name: Obtain short-lived Alibaba Cloud staging credentials
+        run: python -m pip install --disable-pip-version-check -q -r infra/consumer/ops/deploy-requirements.txt
+      - name: Obtain short-lived Alibaba Cloud credentials
         id: sts
         uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
         with:
-          oidc-provider-arn: ${{ vars.STAGING_PROVIDER }}
-          role-to-assume: ${{ vars.STAGING_ROLE }}
-          role-session-name: xenix-staging-${{ github.run_id }}
+          oidc-provider-arn: ${{ vars.DEPLOY_PROVIDER }}
+          role-to-assume: ${{ vars.DEPLOY_ROLE }}
+          role-session-name: xenix-${{ env.XENIX_TARGET }}-${{ github.run_id }}
           role-session-expiration: 1800
       - name: Verify, deploy and check both public endpoints
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ needs.backend.outputs.artifact_id }}
-          STAGING_ROLE: ${{ vars.STAGING_ROLE }}
-          STAGING_INSTANCE: ${{ vars.STAGING_INSTANCE }}
-          STAGING_COMMAND: ${{ vars.STAGING_COMMAND }}
-          STAGING_BUCKET: ${{ vars.STAGING_BUCKET }}
+          DEPLOY_ROLE: ${{ vars.DEPLOY_ROLE }}
+          DEPLOY_INSTANCE: ${{ vars.DEPLOY_INSTANCE }}
+          DEPLOY_COMMAND: ${{ vars.DEPLOY_COMMAND }}
+          DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
           ALIBABA_CLOUD_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
-        run: python -B infra/staging/ops/deploy_ci.py
+        run: python -B infra/consumer/ops/deploy_ci.py

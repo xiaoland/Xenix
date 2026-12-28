@@ -1,9 +1,0 @@
-[Unit]
-Description=Check unfinished Xenix staging purchases
-[Timer]
-OnBootSec=45s
-OnUnitInactiveSec=60s
-AccuracySec=2s
-Unit=xenix-jsj@settle.service
-[Install]
-WantedBy=timers.target

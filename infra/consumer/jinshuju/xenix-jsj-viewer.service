@@ -1,0 +1,39 @@
+[Unit]
+Description=Xenix read-only checkout browser
+After=network-online.target
+Requires=xenix-jsj-viewer.socket
+Conflicts=xenix-jsj-reader.service
+
+[Service]
+Type=exec
+ExecStart=/opt/xenix/node/bin/node @@READER_DIR@@/browser/browser.mjs serve
+EnvironmentFile=/etc/xenix/jsj-trial.env
+Environment=HOME=/var/lib/xenix-jsj-view
+Environment=LD_LIBRARY_PATH=@@READER_DIR@@/runtime-libs/usr/lib/x86_64-linux-gnu
+Environment=FONTCONFIG_FILE=@@READER_DIR@@/fontconfig.xml
+User=xenix-jsj-view
+DynamicUser=yes
+StateDirectory=xenix-jsj-view
+StateDirectoryMode=0700
+RuntimeDirectory=xenix-jsj-view
+RuntimeDirectoryMode=0700
+UMask=0077
+PrivateDevices=true
+PrivateTmp=true
+PrivateIPC=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+InaccessiblePaths=-/opt/xenix/current -/opt/xenix/releases -/var/lib/postgresql -/etc/xenix -/run/postgresql -/run/xenix -/etc/letsencrypt
+IPAddressDeny=127.0.0.0/8 ::1/128 169.254.0.0/16 100.100.100.200/32
+IPAddressAllow=127.0.0.53/32
+MemoryHigh=800M
+MemoryMax=1024M
+MemorySwapMax=0
+CPUQuota=90%
+TasksMax=170
+LimitCORE=0
+TimeoutStopSec=15
+KillMode=mixed

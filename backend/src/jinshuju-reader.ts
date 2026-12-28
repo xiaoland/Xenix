@@ -11,8 +11,8 @@ import { nextReview, planChecks } from './jinshuju-schedule'
 const scope = { channel: 'jinshuju' as const, merchant: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).parse(process.env.JINSHUJU_MERCHANT) }
 const forms = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)).nonempty().parse(process.env.JSJ_FORMS?.split(' '))
 async function run(mode: string) {
-  if (process.env.XENIX_ENVIRONMENT !== 'staging' || !['due', 'settle', 'verify'].includes(mode)) throw new Error('scope')
-  const { db, close } = openDatabase('postgresql://xenix@localhost/xenix?host=%2Fvar%2Frun%2Fpostgresql')
+  if (process.env.JINSHUJU_POLLING !== 'true' || !['due', 'settle', 'verify'].includes(mode)) throw new Error('scope')
+  const { db, close } = openDatabase(z.string().min(1).parse(process.env.DATABASE_URL))
   try {
     const now = new Date()
     const merchant = and(eq(orders.merchant, scope.merchant), eq(orders.channel, scope.channel))

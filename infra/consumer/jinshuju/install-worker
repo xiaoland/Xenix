@@ -1,0 +1,34 @@
+#!/bin/bash
+# Install the standalone worker, without exposing a web route or starting new sales.
+set -euo pipefail
+umask 077
+grep -Fqx 'AUTH_PUBLIC_ORIGIN=https://@@API_DOMAIN@@' /etc/xenix/backend.env
+[[ "$1" =~ ^[A-Za-z0-9_-]{1,128}$ ]]
+merchant="$1"
+shift
+(( $# > 0 ))
+for form in "$@"; do [[ "$form" =~ ^[A-Za-z0-9_-]{1,128}$ ]]; done
+root=@@READER_DIR@@
+test -x /opt/google/chrome/chrome
+test -e "$root/browser/node_modules/playwright-core/package.json"
+test -x "$root/runtime-libs/usr/bin/Xvfb"
+test -x "$root/runtime-libs/usr/bin/x11vnc"
+test -f "$root/fontconfig.xml"
+exec 9>/run/xenix-jsj-poll.lock
+flock -n 9
+if systemctl is-active --quiet xenix-jsj-reader; then exit 75; fi
+/opt/xenix/node/bin/node --check ./jinshuju-reader.mjs
+/opt/xenix/node/bin/node --check ./browser.mjs
+/opt/xenix/node/bin/node --check ./reader-policy.mjs
+systemctl stop xenix-jsj-viewer.socket xenix-jsj-viewer.service 2>/dev/null || true
+install -m644 reader-policy.mjs "$root/browser/"
+install -m644 read.py "$root/"
+for f in view desk poll; do
+  bash -n "$f"
+  install -m755 "$f" "$root/$f"
+done
+install -m644 browser.mjs "$root/browser/browser.mjs"
+install -m640 -g xenix jinshuju-reader.mjs "$root/jinshuju-reader.mjs"
+install -m644 xenix-jsj@.service xenix-jsj.timer xenix-jsj-viewer.service xenix-jsj-viewer.socket /etc/systemd/system
+printf 'JINSHUJU_MERCHANT=%s\nJSJ_FORMS="%s"\n' "$merchant" "$*" > /etc/xenix/jsj-trial.env
+systemctl daemon-reload

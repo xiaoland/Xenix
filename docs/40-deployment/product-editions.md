@@ -43,7 +43,7 @@ The [hosted consumer ADR](../20-prd-tdd/adr/0010-hosted-consumer-commerce-and-ga
 
 ### Consumer launch decisions
 
-Development offers, model rates, signup credits, expiry periods and invitation policies are test data. Decide the production values and publish the billing rules before enabling paid access.
+Development offers, model rates, signup credits, and expiry periods are test data. Decide the production values and publish the billing rules before enabling paid access.
 
 - Confirm provider ownership, supported sign-in regions, recovery and account migration support, and the cutoff for previous desktop versions. Confirm whether shared Windows accounts require separate workspaces before making privacy commitments.
 - Verify upstream data handling, model limits, embedding compatibility, final usage on interrupted streams and the cost of bulk indexing. Align the user-facing disclosures with those results.

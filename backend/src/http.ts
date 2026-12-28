@@ -43,7 +43,6 @@ const messages: Record<ErrorCode, string> = {
   session_invalid: '请重新登录',
   invalid_proof: '身份证明无效',
   insufficient_credits: '可用积分不足',
-  signup_restricted: '需要有效的注册邀请码',
   reauth_required: '请重新验证身份',
   not_found: '找不到该记录',
   identity_conflict: '该身份需要认领或已绑定其他账号',

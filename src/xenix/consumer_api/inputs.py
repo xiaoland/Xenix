@@ -23,7 +23,6 @@ class IdentityWechat(TypedDict, closed=True):
 class ChallengeRequestLogin(TypedDict, closed=True):
     purpose: Literal['login']
     identity: IdentityEmail | IdentitySms | IdentityWechat
-    inviteCode: NotRequired[str]
 
 
 class ChallengeRequestBind(TypedDict, closed=True):

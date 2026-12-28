@@ -36,7 +36,7 @@ def test_simple_login_starts_with_one_input_and_two_actions(login):
 
 
 @pytest.mark.parametrize("kind", ["email", "wechat"])
-def test_invite_is_only_requested_when_required_and_retries_the_same_channel(login, qtbot, monkeypatch, kind):
+def test_login_completes_after_one_challenge(login, qtbot, monkeypatch, kind):
     backend, auth, store = login
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
@@ -53,33 +53,23 @@ def test_invite_is_only_requested_when_required_and_retries_the_same_channel(log
     else:
         auth.address.setText(" 123@example.com ")
     path = CHALLENGE + "/" + challenge["challengeId"] + "/verify"
-    for attempt in range(2):
-        backend.respond("POST", CHALLENGE, challenge, status=201)
-        auth.send.click()
-        qtbot.waitUntil(auth.submit.isVisible)
-        assert not auth.invite.isVisible() and not auth.address.isVisible()
-        data = backend.calls[-1].data
-        assert data["identity"]["kind"] == kind
-        if kind == "email":
-            assert data["identity"]["email"] == "123@example.com"
-            assert "1***@example.com" in auth.info.text() and "123@example.com" not in auth.info.text()
-            assert auth.remember.isVisible()
-            auth.remember.setChecked(False)
-            auth.code.setText("123456")
-        if attempt == 0:
-            assert "inviteCode" not in data
-            backend.respond("POST", path, sample("POST " + VERIFY, "signup_restricted"), status=403)
-            auth.submit.click()
-            qtbot.waitUntil(auth.invite.isVisible)
-            assert not any(w.isVisible() for w in (auth.wechat, auth.code, auth.password, auth.address))
-            auth.invite.setText("synthetic-invitation")
-        else:
-            assert data["inviteCode"] == "synthetic-invitation"
-            backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
-            backend.get("/v1/me")
-            auth.submit.click()
-            qtbot.waitUntil(lambda: auth.session.active is not None)
-    assert len(opened) == (2 if kind == "wechat" else 0)
-    assert not auth.invite.text()
+    backend.respond("POST", CHALLENGE, challenge, status=201)
+    auth.send.click()
+    qtbot.waitUntil(auth.submit.isVisible)
+    assert not auth.address.isVisible()
+    data = backend.calls[-1].data
+    assert data["identity"]["kind"] == kind
+    if kind == "email":
+        assert data["identity"]["email"] == "123@example.com"
+        assert "1***@example.com" in auth.info.text() and "123@example.com" not in auth.info.text()
+        assert auth.remember.isVisible()
+        auth.remember.setChecked(False)
+        auth.code.setText("123456")
+    assert set(data) == {"purpose", "identity"}
+    backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
+    backend.get("/v1/me")
+    auth.submit.click()
+    qtbot.waitUntil(lambda: auth.session.active is not None)
+    assert len(opened) == (1 if kind == "wechat" else 0)
     store.write.assert_not_called()
     store.clear.assert_called_once()

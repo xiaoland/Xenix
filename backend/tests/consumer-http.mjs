@@ -9,10 +9,9 @@ export const checked = new Map()
 export const uuidFixture = '00000000-0000-4000-8000-000000000001'
 export const tokenFixture = 'a'.repeat(42) + 'Y'
 export const markedText = 'CONTENT_MUST_NOT_PERSIST_182D'
-export const emailInput = (email, purpose = 'login', inviteCode) => ({
-  purpose, identity: { kind: 'email', email }, ...(inviteCode ? { inviteCode } : {}),
+export const emailInput = (email, purpose = 'login') => ({
+  purpose, identity: { kind: 'email', email },
 })
-export const invite = 'test-invitation'
 export const chat = { model: 'chat', max_tokens: 4, messages: [{ role: 'user', content: markedText }] }
 export const embed = { model: 'embedding', input: markedText }
 const names = {
@@ -189,7 +188,7 @@ export function consumerHttp(origin) {
   const outbox = (id, options = {}) => call('/__dev/auth/outbox/' + id, options)
   const wallet = (token) => call('/v1/wallet', { token })
   async function login(email, extra = {}) {
-    const { challengeId } = await challenge(emailInput(email, 'login', invite))
+    const { challengeId } = await challenge(emailInput(email, 'login'))
     return verify(challengeId, { code: (await outbox(challengeId)).code, ...extra })
   }
   async function prove(token, identityId, scope) {

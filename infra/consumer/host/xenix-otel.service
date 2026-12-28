@@ -1,0 +1,21 @@
+[Unit]
+Description=Xenix OpenTelemetry Collector
+
+[Service]
+DynamicUser=yes
+StateDirectory=xenix-otel
+StateDirectoryMode=0700
+UMask=0077
+Environment=GOMEMLIMIT=96MiB
+ExecStart=/opt/xenix/otelcol --config=file:/opt/xenix/otelcol.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=160M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

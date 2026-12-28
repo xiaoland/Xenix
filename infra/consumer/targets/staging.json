@@ -1,0 +1,47 @@
+{
+  "name": "staging",
+  "githubEnvironment": "staging",
+  "branch": "develop",
+  "region": "cn-shenzhen",
+  "zone": "hadream.ltd",
+  "api": "xenix-stg",
+  "gateway": "xenix-stg-ai",
+  "function": "xenix-staging-ai",
+  "bucket": "xenix-staging-delivery-sz-e54c80",
+  "readerDir": "/opt/xenix-jsj-qa-1228",
+  "network": "10.86",
+  "providerKey": "xenix-staging",
+  "rolePrefix": "XenixStaging",
+  "mail": "https://stg-mailer.xenix.cn/login",
+  "delivery": {
+    "PNVS_SIGN": "恒创联众",
+    "PNVS_TEMPLATE": "100001",
+    "BAILIAN_REGION": "cn-beijing",
+    "SMS_DAILY_LIMIT": "5",
+    "SMS_RECIPIENT_NAMESPACE": "pnvs-staging",
+    "MAILBOX_DOMAIN": "xenix.test",
+    "MAILBOX_FILE": "/run/xenix/mailbox"
+  },
+  "rehearsal": true,
+  "pricesFen": [
+    100,
+    290,
+    469
+  ],
+  "seeds": [
+    {
+      "key": "signup",
+      "endpoint": "credit-grant-policies",
+      "method": "POST",
+      "version": 2,
+      "data": {
+        "plan": "signup",
+        "credits": 100,
+        "expiresAfterSeconds": 1209600,
+        "version": 2,
+        "effectiveAt": "2026-12-27T11:30:00.000Z",
+        "reason": "仅限隔离环境验证用量与账本，未发布商品"
+      }
+    }
+  ]
+}

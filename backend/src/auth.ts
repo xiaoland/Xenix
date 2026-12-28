@@ -177,7 +177,7 @@ async function reserveChallenge({ db, clock, sign, config }: AuthContext, input:
       const seconds = Math.ceil((86400_000 - (now.getTime() + 8 * 3600_000) % 86400_000) / 1000)
       return rejected('rate_limited', seconds)
     }
-    const interval = sms && config.SMS_PROVIDER.endsWith('pnvs') ? 60 : retrySeconds
+    const interval = sms && config.SMS_PROVIDER === 'pnvs' ? 60 : retrySeconds
     const [created] = await tx.insert(authChallenges).values(challengeRecord(input, draft, { id, now, sign }, interval)).returning()
     if (state) await replaceChallenges(tx, created!, now)
     return created!
@@ -204,7 +204,6 @@ function challengeRecord(input: ChallengeInput, draft: ChallengeDraft, { id, now
     identityId: input.purpose === 'reauth' ? input.identityId : undefined,
     reauthAction: input.purpose === 'reauth' ? input.scope.action : undefined,
     targetId: input.purpose === 'reauth' && 'targetId' in input.scope ? input.scope.targetId : undefined,
-    inviteDigest: input.purpose === 'login' && input.inviteCode ? sign('invite', input.inviteCode) : undefined,
     codeDigest: code ? sign(id, code) : undefined,
     stateDigest: state ? sign('state', state) : undefined,
     claimDigest: claimToken ? sign('claim', claimToken) : undefined,
@@ -338,7 +337,7 @@ async function bindIdentity(tx: Transaction, { challenge, accountId, existing, n
   return { status: 'bound' as const, identity: identitySummary(identity) }
 }
 
-async function loginWithIdentity(tx: Transaction, { clock, config, sign }: AuthContext,
+async function loginWithIdentity(tx: Transaction, { clock }: AuthContext,
   { challenge, input, now }: VerifiedChallenge, existing?: Identity,
 ) {
   if (existing) {
@@ -353,10 +352,6 @@ async function loginWithIdentity(tx: Transaction, { clock, config, sign }: AuthC
     eq(accounts.email, challenge.subject!), eq(accounts.status, 'legacy_pending'),
   )) : []
   if (legacy) return claimLegacyAccount(tx, legacy, { challenge, input, now, clock })
-  if (config.SIGNUP_INVITE_CODE && (!challenge.inviteDigest
-    || !matchesSecret(challenge.inviteDigest, sign('invite', config.SIGNUP_INVITE_CODE)))) {
-    return rejected('signup_restricted')
-  }
   const [created] = await tx.insert(accounts).values({ createdAt: now }).returning({ id: accounts.id })
   await createWallet(tx, created!.id)
   await insertIdentity(tx, created!.id, challenge, now)

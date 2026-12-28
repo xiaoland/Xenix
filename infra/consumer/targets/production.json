@@ -1,0 +1,43 @@
+{
+  "name": "production",
+  "githubEnvironment": "consumer-production",
+  "branch": "main",
+  "region": "cn-shenzhen",
+  "zone": "hadream.ltd",
+  "api": "xenix",
+  "gateway": "xenix-ai",
+  "function": "xenix-production-ai",
+  "bucket": "xenix-production-delivery-sz-e54c80",
+  "readerDir": "/opt/xenix-jsj",
+  "network": "10.87",
+  "providerKey": "xenix-production",
+  "rolePrefix": "XenixProduction",
+  "mail": "https://mailer.xenix.cn/login",
+  "delivery": {
+    "PNVS_SIGN": "恒创联众",
+    "PNVS_TEMPLATE": "100001",
+    "BAILIAN_REGION": "cn-beijing"
+  },
+  "rehearsal": false,
+  "pricesFen": [
+    1000,
+    2899,
+    4688
+  ],
+  "seeds": [
+    {
+      "key": "signup",
+      "endpoint": "credit-grant-policies",
+      "method": "POST",
+      "version": 1,
+      "data": {
+        "plan": "signup",
+        "credits": 100,
+        "expiresAfterSeconds": 1209600,
+        "version": 1,
+        "effectiveAt": "2026-12-27T11:30:00.000Z",
+        "reason": "首次注册赠额"
+      }
+    }
+  ]
+}

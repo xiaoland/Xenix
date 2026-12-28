@@ -122,76 +122,71 @@
     </message>
     <message>
         <location filename="../ui/consumer_auth.py" line="35"/>
-        <source>A valid invitation code is required. Start again with your invitation.</source>
-        <translation>A valid invitation code is required. Start again with your invitation.</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>This identity belongs to another account. Contact support if you need help.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="37"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>Keep at least one sign-in method.</source>
         <translation>Keep at least one sign-in method.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="38"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>Verify your identity again to complete this action.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>WeChat authorization was denied.</source>
         <translation>WeChat authorization was denied.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>WeChat authorization was cancelled.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="41"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>Too many requests. Try again shortly.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="42"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>Could not send a code. Try again later.</source>
         <translation>Could not send a code. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="43"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>WeChat is unavailable. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="44"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>Connection failed. Check your network and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="45"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>The account service returned an invalid response.</source>
         <translation>The account service returned an invalid response.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="46"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>Record not found. Refresh and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="47"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>The list changed. Refresh to see the latest records.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="48"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>The price or terms changed. Refresh and review the new offer before buying.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="49"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>Payment is unavailable. Try again later.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -200,42 +195,42 @@
         <translation type="vanished">WeChat Pay is unavailable. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="50"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>The order changed. Refresh to check its status.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>Order conflict. Check Orders before buying again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="52"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>Could not keep you signed in on this device. Sign in again next time.</source>
         <translation>Could not keep you signed in on this device. Sign in again next time.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="53"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
         <translation>Could not remove the saved sign-in information. Revoke this session on another device.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="54"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>Could not verify the saved session. Check the connection and retry.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="55"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="56"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>Account service unavailable. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="68"/>
+        <location filename="../ui/consumer_auth.py" line="67"/>
         <source>WeChat</source>
         <translation>WeChat</translation>
     </message>
@@ -1513,10 +1508,6 @@
         <translation type="vanished">Password</translation>
     </message>
     <message>
-        <source>Invitation code</source>
-        <translation type="vanished">Invitation code</translation>
-    </message>
-    <message>
         <source>Create account</source>
         <translation type="vanished">Create account</translation>
     </message>
@@ -1579,10 +1570,6 @@
         <translation type="vanished">The email or password is incorrect.</translation>
     </message>
     <message>
-        <source>A valid invitation code is required.</source>
-        <translation type="vanished">A valid invitation code is required.</translation>
-    </message>
-    <message>
         <source>An account already uses this email.</source>
         <translation type="vanished">An account already uses this email.</translation>
     </message>
@@ -1620,7 +1607,7 @@
         <translation type="vanished">WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="232"/>
+        <location filename="../ui/consumer_auth.py" line="227"/>
         <source>Verify with</source>
         <translation>Verify with</translation>
     </message>
@@ -1629,16 +1616,11 @@
         <translation type="vanished">Method</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="235"/>
-        <source>Invitation code</source>
-        <translation>Invitation code</translation>
-    </message>
-    <message>
         <source>Code</source>
         <translation type="vanished">Code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="237"/>
+        <location filename="../ui/consumer_auth.py" line="231"/>
         <source>Old password</source>
         <translation>Old password</translation>
     </message>
@@ -1655,27 +1637,27 @@
         <translation type="vanished">Stay signed in on this Windows account</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="242"/>
+        <location filename="../ui/consumer_auth.py" line="236"/>
         <source>Retry saved login</source>
         <translation>Retry saved login</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="243"/>
+        <location filename="../ui/consumer_auth.py" line="237"/>
         <source>Remove saved login</source>
         <translation>Remove saved login</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="287"/>
+        <location filename="../ui/consumer_auth.py" line="279"/>
         <source>Verify your identity</source>
         <translation>Verify your identity</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="295"/>
+        <location filename="../ui/consumer_auth.py" line="287"/>
         <source>Link a sign-in method</source>
         <translation>Link a sign-in method</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="293"/>
+        <location filename="../ui/consumer_auth.py" line="285"/>
         <source>Sign in to Xenix</source>
         <translation>Sign in to Xenix</translation>
     </message>
@@ -1684,7 +1666,7 @@
         <translation type="vanished">Sign in to use Xenix AI and manage credits. Your local workspace stays on this device.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="307"/>
         <source>Back</source>
         <translation>Back</translation>
     </message>
@@ -1693,108 +1675,103 @@
         <translation type="vanished">Use offline</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="234"/>
+        <location filename="../ui/consumer_auth.py" line="229"/>
         <source>Phone number or email</source>
         <translation>Phone number or email</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="236"/>
+        <location filename="../ui/consumer_auth.py" line="230"/>
         <source>6-digit code</source>
         <translation>6-digit code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="241"/>
+        <location filename="../ui/consumer_auth.py" line="235"/>
         <source>Stay signed in</source>
         <translation>Stay signed in</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="260"/>
+        <location filename="../ui/consumer_auth.py" line="254"/>
         <source>WeChat authorization will open in your browser.</source>
         <translation>WeChat authorization will open in your browser.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="268"/>
+        <location filename="../ui/consumer_auth.py" line="262"/>
         <source>Code sent to {recipient}</source>
         <translation>Code sent to {recipient}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="279"/>
+        <location filename="../ui/consumer_auth.py" line="273"/>
         <source>Sign in with WeChat</source>
         <translation>Sign in with WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="279"/>
+        <location filename="../ui/consumer_auth.py" line="273"/>
         <source>Link WeChat</source>
         <translation>Link WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="281"/>
+        <location filename="../ui/consumer_auth.py" line="275"/>
         <source>Signing in…</source>
         <translation>Signing in…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="283"/>
-        <source>Enter your invitation code</source>
-        <translation>Enter your invitation code</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="285"/>
+        <location filename="../ui/consumer_auth.py" line="277"/>
         <source>Enter your old password</source>
         <translation>Enter your old password</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="291"/>
+        <location filename="../ui/consumer_auth.py" line="283"/>
         <source>Enter verification code</source>
         <translation>Enter verification code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="316"/>
-        <location filename="../ui/consumer_auth.py" line="321"/>
+        <location filename="../ui/consumer_auth.py" line="307"/>
+        <location filename="../ui/consumer_auth.py" line="312"/>
         <source>Sign in</source>
         <translation>Sign in</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="319"/>
+        <location filename="../ui/consumer_auth.py" line="310"/>
         <source>Check authorization</source>
         <translation>Check authorization</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="321"/>
+        <location filename="../ui/consumer_auth.py" line="312"/>
         <source>Verify</source>
         <translation>Verify</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="323"/>
+        <location filename="../ui/consumer_auth.py" line="314"/>
         <source>Open WeChat authorization</source>
         <translation>Open WeChat authorization</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="323"/>
+        <location filename="../ui/consumer_auth.py" line="314"/>
         <source>Send code</source>
         <translation>Send code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="339"/>
+        <location filename="../ui/consumer_auth.py" line="330"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>Too many requests. Try again in {n}s.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="344"/>
+        <location filename="../ui/consumer_auth.py" line="335"/>
         <source>Code or password is incorrect.</source>
         <translation>Code or password is incorrect.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="352"/>
+        <location filename="../ui/consumer_auth.py" line="343"/>
         <source>Resend in {n}s</source>
         <translation>Resend in {n}s</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="352"/>
+        <location filename="../ui/consumer_auth.py" line="343"/>
         <source>Resend</source>
         <translation>Resend</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="346"/>
+        <location filename="../ui/consumer_auth.py" line="337"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>Finish WeChat authorization in your browser.</translation>
     </message>

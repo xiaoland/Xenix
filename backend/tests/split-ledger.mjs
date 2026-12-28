@@ -15,8 +15,7 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
     GATEWAY_SIGNING_KEY: Buffer.from(privateKey).toString('base64'), EMBEDDING_DIMENSIONS: '1024', EMBEDDING_PROFILE: 'qa',
   }
   assert.throws(() => loadConfig({ ...base, HOST: '0.0.0.0' }), /local proxy/)
-  assert.throws(() => loadConfig({ ...base, EMAIL_PROVIDER: 'staging-mailbox' }), /Staging mailbox/)
-  assert.equal(loadConfig({ DATABASE_URL: databaseUrl, HOST: '0.0.0.0' }).SIGNUP_INVITE_CODE, undefined)
+  assert.throws(() => loadConfig({ ...base, EMAIL_PROVIDER: 'worker' }), /Email delivery/)
   const config = loadConfig(base)
   const app = createApp(db, config, { clock })
   const ledger = createPrivateLedger(db, config, clock, service)
@@ -115,7 +114,7 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   assert.deepEqual((await sql('select models from ai_cost_snapshots where provider=$1', ['bailian'])).rows,
     [{ models: ['qwen-flash', 'asr'] }])
   assert.equal((await sql('select 1 from ai_cost_snapshots where provider=$1', ['deepseek'])).rowCount, 1)
-  const options = { XENIX_ENVIRONMENT: 'staging', BAILIAN_COST_KEY_ID: '123' }
+  const options = { BAILIAN_COST_KEY_ID: '123' }
   let now = new Date('2026-12-28T01:16:00Z')
   const calls = []
   const run = async (_db, _clock, _config, hour) => { calls.push(hour.toISOString()) }
@@ -129,7 +128,7 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   now = new Date('2026-12-28T02:07:00Z')
   job.tick()
   await job.drain()
-  costCollection(db, clock, { ...options, XENIX_ENVIRONMENT: 'production' }, run).tick()
+  costCollection(db, clock, {}, run).tick()
   assert.deepEqual(calls, ['2026-12-28T01:00:00.000Z', '2026-12-28T02:00:00.000Z'])
   assert.deepEqual(await (await post('/status', { accountId, requestId })).json(), receipt)
 }

@@ -5,7 +5,7 @@ import { challengeSource, loadConfig, planUpstream, pnvsSms } from '../dist/test
 import { finish, reserve } from '../dist/test-support.js'
 import { commerceTests } from './commerce.mjs'
 import { consumerFixture } from './consumer-fixture.mjs'
-import { legacyMigration, deliveryAndInvitations, wechatCallback, identityAndSessions, revocationDuringAdmission } from './consumer-auth.mjs'
+import { legacyMigration, loginDelivery, wechatCallback, identityAndSessions, revocationDuringAdmission } from './consumer-auth.mjs'
 import { modelRequests, interruptedStreams, walletSettlement } from './consumer-ai.mjs'
 import { legacyStripe, stripeOrders } from './consumer-stripe.mjs'
 import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
@@ -37,7 +37,7 @@ test('按模型的真实上限预占，长中文提示不按 UTF-8 字节数拒�
 
 test('PNVS 只向受控号码发送一次当前挑战，禁用重试与验证码回传', async () => {
   const sent = []
-  const sender = pnvsSms('fixture', phone => phone === '+8613000000000', {
+  const sender = pnvsSms({ roleName: 'fixture', signName: '测试', templateCode: '100001' }, phone => phone === '+8613000000000', {
     async sendSmsVerifyCode(request) {
       sent.push(request)
       return { body: { code: 'OK', success: true } }
@@ -56,7 +56,7 @@ test('PNVS 只向受控号码发送一次当前挑战，禁用重试与验证码
 test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', { timeout: 150_000 }, async (t) => {
   const fixture = await consumerFixture(t)
   await t.test('0000 迁移保留历史、吊销旧会话，认领须双重证明', () => legacyMigration(fixture))
-  await t.test('邮箱与短信验证码、邀请策略、重发、失败及尝试上限', () => deliveryAndInvitations(fixture))
+  await t.test('邮箱与短信验证码、重发、失败及尝试上限', () => loginDelivery(fixture))
   await t.test('共享出口下不同收件人互不占用配额，切换 IP 仍受同一收件人重发限制', async () => {
     const input = i => ({ purpose: 'login', identity: { kind: 'email', email: 'nat' + i + '@example.com' } })
     for (let i = 0; i < 31; i++) await fixture.challenge(input(i))

@@ -19,7 +19,7 @@ export const errorStatuses = {
   invalid_request: 400, invalid_callback: 400, invalid_cursor: 400, invalid_signature: 400,
   session_invalid: 401, invalid_proof: 401,
   insufficient_credits: 402,
-  signup_restricted: 403, reauth_required: 403, forbidden: 403,
+  reauth_required: 403, forbidden: 403,
   not_found: 404,
   identity_conflict: 409, last_identity: 409, request_already_accepted: 409,
   quote_changed: 409, idempotency_conflict: 409, order_state_conflict: 409,
@@ -48,7 +48,7 @@ export const reauthScope = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['merge_into', 'accept_merge']), targetId: id }),
 ])
 export const challengeRequest = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('login'), identity: loginIdentity, inviteCode: z.string().max(256).optional() }),
+  z.strictObject({ purpose: z.literal('login'), identity: loginIdentity }),
   z.strictObject({ purpose: z.literal('bind'), identity: loginIdentity }),
   z.strictObject({ purpose: z.literal('reauth'), identityId: id, scope: reauthScope }),
 ])
@@ -357,7 +357,7 @@ export const endpoints = {
     'invalid_request', 'session_invalid', 'not_found', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
   'POST /v1/auth/challenges/{id}/verify': endpoint({
     params: challengePath, headers: optionalAuth, body: verifyRequest, responses: { 200: verifyResponse, 202: pendingResponse },
-  }, 'invalid_request', 'session_invalid', 'invalid_proof', 'signup_restricted', 'identity_conflict',
+  }, 'invalid_request', 'session_invalid', 'invalid_proof', 'identity_conflict',
   'challenge_expired', 'rate_limited', 'identity_provider_unavailable', 'request_too_large'),
   'GET /v1/auth/wechat/callback': endpoint({ query: callbackQuery, responses: ok(callbackResponse) },
     'invalid_callback', 'challenge_expired', 'identity_provider_unavailable'),

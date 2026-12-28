@@ -1,0 +1,14 @@
+{
+  "name": "xenix-staging-mail",
+  "vars": { "SENDER": "login@auth-stg.xenix.cn", "DELIVERY": "restricted" },
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "stg-mailer.xenix.cn", "custom_domain": true }],
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "send_email": [{
+    "name": "MAIL",
+    "allowed_sender_addresses": ["login@auth-stg.xenix.cn"]
+  }]
+}

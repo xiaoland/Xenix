@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { migrateForward } from '../dist/test-support.js'
-import { chat, emailInput, invite, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
+import { chat, emailInput, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
 
 
 export async function legacyMigration({ call, databaseUrl, sql, legacy, challenge, outbox, verify, wallet, clock, logins }) {
@@ -34,13 +34,13 @@ export async function legacyMigration({ call, databaseUrl, sql, legacy, challeng
     values ('chat', 'chat', 1, $1, 1, 1000000), ('embedding', 'embedding', 1, $1, 1000, 0)`, [clock()])
 }
 
-export async function deliveryAndInvitations({ challenge, outbox, verify, call, advance, logins }) {
+export async function loginDelivery({ challenge, outbox, verify, call, advance, logins }) {
   await challenge({}, { status: 400, code: 'invalid_request', ...sample('challenge', 'invalid') })
-  const initial = await challenge(emailInput(' Alice@example.com ', 'login', invite), sample('challenge', 'email'))
+  const initial = await challenge(emailInput(' Alice@example.com ', 'login'), sample('challenge', 'email'))
   const entry = await outbox(initial.challengeId, sample('outbox', 'delivered'))
   const wrong = entry.code === '000000' ? '999999' : '000000'
   await verify(initial.challengeId, { code: wrong }, { status: 401, code: 'invalid_proof', ...sample('verify', 'wrong_code') })
-  await challenge(emailInput('alice@example.com', 'login', invite), {
+  await challenge(emailInput('alice@example.com', 'login'), {
     status: 429, code: 'rate_limited', ...sample('challenge', 'retry_wait'),
   })
   const delivery = (result, options = {}) => call('/__dev/auth/delivery/email', {
@@ -52,7 +52,7 @@ export async function deliveryAndInvitations({ challenge, outbox, verify, call, 
   assert.equal((await outbox(initial.challengeId)).code, entry.code)
   await delivery('accepted')
   advance(30_000)
-  const latest = await challenge(emailInput('alice@example.com', 'login', invite))
+  const latest = await challenge(emailInput('alice@example.com', 'login'))
   await verify(initial.challengeId, { code: entry.code }, { status: 410, code: 'challenge_expired', ...sample('verify', 'expired') })
   logins.signedIn = await verify(latest.challengeId, { code: (await outbox(latest.challengeId)).code }, sample('verify', 'signed_in'))
   const me = await call('/v1/me', { token: logins.signedIn.token, ...sample('me', 'ok') })
@@ -63,7 +63,7 @@ export async function deliveryAndInvitations({ challenge, outbox, verify, call, 
   await outbox(uuidFixture, { status: 404, code: 'not_found', ...sample('outbox', 'missing') })
   await delivery('bad', { status: 400, code: 'invalid_request', ...sample('delivery', 'invalid') })
 
-  const sms = { purpose: 'login', identity: { kind: 'sms', phone: '13812345678' }, inviteCode: invite }
+  const sms = { purpose: 'login', identity: { kind: 'sms', phone: '13812345678' } }
   const phone = await challenge(sms, sample('challenge', 'sms'))
   const phoneCode = (await outbox(phone.challengeId)).code
   const wrongCode = phoneCode === '123456' ? '654321' : '123456'
@@ -76,14 +76,10 @@ export async function deliveryAndInvitations({ challenge, outbox, verify, call, 
   const fresh = await challenge(sms)
   const phoneSession = await verify(fresh.challengeId, { code: (await outbox(fresh.challengeId)).code })
   assert.equal((await call('/v1/me', { token: phoneSession.token })).email, null)
-  const noInvite = await challenge(emailInput('needs-invite@example.com'))
-  await verify(noInvite.challengeId, { code: (await outbox(noInvite.challengeId)).code }, {
-    status: 403, code: 'signup_restricted', ...sample('verify', 'signup_restricted'),
-  })
 }
 
 export async function wechatCallback({ challenge, call, verify, advance, logins }) {
-  const wechatInput = { purpose: 'login', identity: { kind: 'wechat' }, inviteCode: invite }
+  const wechatInput = { purpose: 'login', identity: { kind: 'wechat' } }
   const begin = (options) => challenge(wechatInput, options)
   const pathOf = (url) => { const parsed = new URL(url); return parsed.pathname + parsed.search }
   const authorization = '/__dev/auth/wechat/authorize'

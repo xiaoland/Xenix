@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { readFileSync, mkdirSync } from 'node:fs'
 
-const outdir = 'dist/staging'
+const outdir = 'dist/services'
 mkdirSync(outdir, { recursive: true })
 const revision = process.env.GITHUB_SHA?.slice(0, 16)
 if (revision && !/^[0-9a-f]{16}$/.test(revision)) throw new Error('Invalid Git revision')

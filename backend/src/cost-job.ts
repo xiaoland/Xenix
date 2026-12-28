@@ -10,7 +10,7 @@ import { costSnapshots } from './schema'
 const hourMs = 3_600_000
 const cny = z.string().regex(/^-?\d{1,12}(?:\.\d{1,12})?$/)
 const groupNames = z.array(z.string().min(1).max(160))
-type Settings = Pick<Config, 'BAILIAN_COST_KEY_ID' | 'DEEPSEEK_BALANCE_KEY' | 'XENIX_ENVIRONMENT'>
+type Settings = Pick<Config, 'BILLING_ROLE' | 'BAILIAN_REGION' | 'BAILIAN_COST_KEY_ID' | 'DEEPSEEK_BALANCE_KEY'>
 
 export async function recordCost(db: Database, observedAt: Date, provider: 'bailian' | 'deepseek',
   period: Date, value: string | undefined, currency?: string, groups?: string[]) {
@@ -19,7 +19,7 @@ export async function recordCost(db: Database, observedAt: Date, provider: 'bail
   const models = groups === undefined ? null : groupNames.parse(groups)
   await db.insert(costSnapshots).values({
     provider, period, currency, observedAt, amount, models,
-    scope: provider === 'bailian' ? 'staging_key' : 'account',
+    scope: provider === 'bailian' ? 'api_key' : 'account',
   }).onConflictDoUpdate({
     target: [costSnapshots.provider, costSnapshots.scope, costSnapshots.period, costSnapshots.currency],
     set: { observedAt, amount, models },
@@ -41,7 +41,7 @@ async function collect(db: Database, clock: Clock, config: Settings, hour: Date)
   async function bailian(sdk: Models, keyId: string, daysAgo: number) {
     const day = new Date(hour.getTime() + 8 * hourMs - daysAgo * 24 * hourMs).toISOString().slice(0, 10)
     const { body } = await sdk.getBillingOverview(new GetBillingOverviewRequest({
-      granularity: 'DAY', timePeriod: { start: day, end: day }, regionId: 'cn-beijing',
+      granularity: 'DAY', timePeriod: { start: day, end: day }, regionId: config.BAILIAN_REGION,
       groupBy: [{ code: 'BASE_MODEL' }],
       filter: { dimensions: [{ code: 'API_KEY_ID', values: [keyId], selectType: 'IN' }] },
     }))
@@ -65,8 +65,8 @@ async function collect(db: Database, clock: Clock, config: Settings, hour: Date)
   await Promise.all([config.DEEPSEEK_BALANCE_KEY && check('deepseek', deepseek), (async () => {
     if (!keyId) return
     const sdk = new (sdkDefault(Models))(new $OpenApiUtil.Config({
-      credential: ecsCredential('XenixStagingSms'), disableSdkUserAgentInsights: true,
-      endpoint: 'modelstudio.cn-beijing.aliyuncs.com', regionId: 'cn-beijing', connectTimeout: 3500, readTimeout: 8000,
+      credential: ecsCredential(config.BILLING_ROLE!), disableSdkUserAgentInsights: true,
+      endpoint: 'modelstudio.' + config.BAILIAN_REGION + '.aliyuncs.com', regionId: config.BAILIAN_REGION, connectTimeout: 3500, readTimeout: 8000,
     }))
     for (const days of [0, 1, 2]) await check('billing-' + days, () => bailian(sdk, keyId, days))
   })()])
@@ -80,7 +80,7 @@ export function costCollection(db: Database, clock: Clock, config: Settings, run
   let running: Promise<void> | undefined
   return {
     tick() {
-      if (config.XENIX_ENVIRONMENT !== 'staging' || (!config.BAILIAN_COST_KEY_ID && !config.DEEPSEEK_BALANCE_KEY)) return
+      if (!config.BAILIAN_COST_KEY_ID && !config.DEEPSEEK_BALANCE_KEY) return
       const now = clock().getTime()
       const slot = Math.floor((now - 7 * 60_000) / hourMs)
       if (running || slot === lastSlot) return

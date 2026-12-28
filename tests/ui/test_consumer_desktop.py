@@ -104,7 +104,6 @@ def test_hosted_sign_in_does_not_offer_the_local_wechat_double(qtbot, qapp, app_
     try:
         dialog.show()
         assert dialog.auth.wechat.isHidden()
-        assert dialog.auth.invite.isHidden()
         assert dialog.auth.send.isVisible()
     finally:
         dialog.close()

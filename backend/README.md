@@ -2,7 +2,7 @@
 
 消费后端负责账号、会话、商品与报价、订单、支付与退款、套餐期、积分钱包、模型准入、用量和运营审计。客户端契约以 [Zod 导出](contract/index.ts) 和 [真实 HTTP 样例](contract/examples.json) 为准。
 
-深圳测试环境使用独立的业务与 AI 地址。见[部署与验收手册](../infra/staging/README.md)。设置 `LEDGER_SERVICE_SECRET` 后，业务进程关闭模型转发并在回环地址提供私有账务接口。只有网关进程需要上游模型密钥。本地单进程联调沿用默认设置。
+深圳测试环境使用独立的业务与 AI 地址。见[部署与验收手册](../infra/consumer/README.md)。设置 `LEDGER_SERVICE_SECRET` 后，业务进程关闭模型转发并在回环地址提供私有账务接口。只有网关进程需要上游模型密钥。本地单进程联调沿用默认设置。
 
 ## 本地联调
 
@@ -51,7 +51,7 @@ The API defaults to `127.0.0.1:8788`. Development and test mode on loopback supp
 
 ## Configure credits and models
 
-注册赠额由账号后台单独配置。未配置赠额时发放零积分。分离部署时由 AI 网关独立管理上游线路、价格与分组倍率，并向账本提交已计算的预扣和实扣积分。业务服务不再查价或重算，详见[运行时配置](../infra/staging/README.md)。本地单进程兼容模式继续使用原有费率表。积分精确到百万分之一，按整数微单位计算，金额保持整数分。标准充值为 1 人民币元对应 10 积分。商品报价与模型费率分开管理。
+注册赠额由账号后台单独配置。未配置赠额时发放零积分。分离部署时由 AI 网关独立管理上游线路、价格与分组倍率，并向账本提交已计算的预扣和实扣积分。业务服务不再查价或重算，详见[运行时配置](../infra/consumer/README.md)。本地单进程兼容模式继续使用原有费率表。积分精确到百万分之一，按整数微单位计算，金额保持整数分。标准充值为 1 人民币元对应 10 积分。商品报价与模型费率分开管理。
 
 可用余额为当前可用批次之和扣除欠额。托管模型按估算输入或一秒语音费用预扣，余额为正时最多预扣当前可用额。收到回执后只记差额，明确失败退回，网关退出且没有最终回执时保留已扣金额。有正常输出但无用量的文本与向量请求按估算结算。模型预算仅供校验，零余额或欠额无法发起新的付费请求。新到账和释放的可用积分先抵欠，抵欠不会产生第二笔消费。仍有欠额时不得合并到其他账号规避还款。
 
@@ -91,7 +91,7 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 ### 金数据小金商户（仅自动到账，默认关闭）
 
 - 一个固定报价只绑定一张独立收款表单，关闭自选金额、优惠、运费及多件购买。按[金数据商品说明](https://help.jinshuju.net/next/articles/product/)逐一核准业务类目与商品价格。表单链接的扩展属性 `x_field_1` 只传随机订单号的紧凑格式，用户可编辑，不能据此授信。
-- 在后端设置 `JINSHUJU_MERCHANT`、`JINSHUJU_OFFERS`。使用[主动查单](../infra/staging/jinshuju/README.md)时设置 `JINSHUJU_POLLING=true`，须先配置对应商户、表单和查单服务。另一种模式是设置专用 `JINSHUJU_PAID_WEBHOOK_KEY`，两者互斥。报价与表单写作 `报价UUID:表单Token,报价UUID:表单Token`。单档可沿用原来的 `JINSHUJU_FORM` 和 `JINSHUJU_QUOTE_ID`，两种配置互斥。为整单退款保留运营身份。初次接入保持 `JINSHUJU_ACCEPT_NEW=false`。
+- 在后端设置 `JINSHUJU_MERCHANT`、`JINSHUJU_OFFERS`。使用[主动查单](../infra/consumer/jinshuju/README.md)时设置 `JINSHUJU_POLLING=true`，须先配置对应商户、表单和查单服务。另一种模式是设置专用 `JINSHUJU_PAID_WEBHOOK_KEY`，两者互斥。报价与表单写作 `报价UUID:表单Token,报价UUID:表单Token`。单档可沿用原来的 `JINSHUJU_FORM` 和 `JINSHUJU_QUOTE_ID`，两种配置互斥。为整单退款保留运营身份。初次接入保持 `JINSHUJU_ACCEPT_NEW=false`。
 - 仅在通知模式下配置[有数据支付 → 已支付](https://help.jinshuju.net/next/articles/Reminder/)的专用 Webhook 规则。不要把同一地址提供给普通数据新增、修改、超时或退款规则。私有地址使用 HTTPS 路径 `/v1/payments/webhooks/jinshuju/paid?key=<独立随机值>`，密钥至少使用 32 个安全随机字节的 URL 安全编码，禁止保存到 Git、日志、前端或截图。Nginx 限制[金数据推送出口](https://open.jinshuju.net/webhook/data_format/)，替换请求头并去掉查询串，服务仅监听回环。这里的信任依据是专用推送规则、来源和密钥。普通表单数据本身无法证明已支付。
 - 主动查单在深圳 staging 验证了微信实付和自动发放。以下通知模式只在隔离环境模拟过官方字段。上线前必须用商户账号验证套餐具备这项触发器、真实回调的来源、订单关联、`total_price` 单位及 `serial_number` 在同一表单内的唯一性。覆盖未支付、已支付、重复投递和异常场景。无法获得可靠的已支付事件时保持关闭。不得把通用表单通知当作成功付款。
 - 同一表单和序号只记一次，使用 `表单Token-序号` 作为事件引用。主动查单保存真实微信交易号，通知模式用事件引用作为交易号。原始表单和客户输入不入库。可信通知经过金额、表单与订单绑定检查，在同一事务中完成事件记录和积分发放。客户端自动刷新。停新单后保留通知配置以处理晚付款，并在平台关闭外部收款表单。已支付的异常冲突保留差异记录。没有人工确认发放命令。

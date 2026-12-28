@@ -7,7 +7,7 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import pg from 'pg'
 import Stripe from 'stripe'
 import { createApp, loadConfig, openDatabase } from '../dist/test-support.js'
-import { consumerHttp, invite } from './consumer-http.mjs'
+import { consumerHttp } from './consumer-http.mjs'
 import { fakeModelAndBilling, localSecret } from './upstream-double.mjs'
 
 const adminUrl = new URL(process.env.XENIX_TEST_DATABASE_URL ?? process.env.DATABASE_URL
@@ -91,7 +91,7 @@ export async function consumerFixture(t) {
   const upstreamPort = fake.server.address().port
   const env = {
     DATABASE_URL: databaseUrl, NODE_ENV: 'test', HOST: host,
-    SIGNUP_INVITE_CODE: invite, AUTH_SECRET: 'local-fixture-key-do-not-deploy-123456789',
+    AUTH_SECRET: 'local-fixture-key-do-not-deploy-123456789',
     EMAIL_PROVIDER: 'double', SMS_PROVIDER: 'double', WECHAT_LOGIN_PROVIDER: 'double',
     WECHAT_PAY_PROVIDER: 'double', ADMIN_TOKEN: 'test-admin-' + randomUUID(), ADMIN_ACTOR: 'test-operator',
     MODEL_API_URL: 'http://' + host + ':' + upstreamPort + '/v1', MODEL_API_KEY: 'private-upstream-test-secret',

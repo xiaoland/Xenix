@@ -83,33 +83,31 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const host = HOST === '::1' ? '[::1]' : HOST
   const origin = AUTH_PUBLIC_ORIGIN ?? `http://${host}:${PORT}`
   const callbackUrl = new URL('/v1/auth/wechat/callback', origin).toString()
-  if (SMS_PROVIDER === 'pnvs') {
-    return { callbackUrl, sms: pnvsSms(config.PNVS_ROLE!, () => true), controls: undefined }
-  }
-  if (EMAIL_PROVIDER === 'staging-mailbox') {
-    const email: EmailCodeSender = {
+  if (SMS_PROVIDER === 'pnvs' || EMAIL_PROVIDER === 'worker') {
+    const email: EmailCodeSender | undefined = EMAIL_PROVIDER === 'worker' ? {
       async send({ subject, challengeId, code, expiresAt }) {
-        if (config.STAGING_EMAIL_SECRET && subject === config.STAGING_EMAIL_RECIPIENT) {
-          const response = await fetch('https://stg-mailer.xenix.cn/login', {
-            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
-            headers: { Authorization: 'Bearer ' + config.STAGING_EMAIL_SECRET, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to: subject, code }),
-          }).catch(() => undefined)
-          if (response?.status === 429) return 'throttled'
-          return response?.status === 204 ? 'accepted' : 'unavailable'
+        if (config.MAILBOX_DOMAIN && subject.endsWith('@' + config.MAILBOX_DOMAIN)) {
+          const payload = Buffer.from(JSON.stringify({ challengeId, subject, code, expiresAt }))
+          const encrypted = publicEncrypt({
+            key: Buffer.from(config.MAILBOX_PUBLIC_KEY!, 'base64'), oaepHash: 'sha256',
+          }, payload)
+          await writeFile(config.MAILBOX_FILE!, encrypted, { mode: 0o600 })
+          return 'accepted'
         }
-        if (!/^qa(?:\+[a-z0-9-]{1,24})?@xenix\.test$/.test(subject)) return 'rejected'
-        const payload = Buffer.from(JSON.stringify({ challengeId, subject, code, expiresAt }))
-        const encrypted = publicEncrypt({
-          key: Buffer.from(config.STAGING_MAILBOX_KEY!, 'base64'), oaepHash: 'sha256',
-        }, payload)
-        await writeFile('/run/xenix/mailbox', encrypted, { mode: 0o600 })
-        return 'accepted'
+        if (config.EMAIL_RECIPIENT && subject !== config.EMAIL_RECIPIENT) return 'rejected'
+        const response = await fetch(config.EMAIL_WORKER_URL!, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+          headers: { Authorization: 'Bearer ' + config.EMAIL_WORKER_SECRET, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: subject, code }),
+        }).catch(() => undefined)
+        if (response?.status === 429) return 'throttled'
+        return response?.status === 204 ? 'accepted' : 'unavailable'
       },
-    }
-    const sms = config.SMS_PROVIDER === 'staging-pnvs' ? pnvsSms('XenixStagingSms', phone =>
-      createHmac('sha256', config.AUTH_SECRET!).update('pnvs-staging:' + phone).digest('hex') === config.STAGING_SMS_RECIPIENT_MAC
-    ) : undefined
+    } : undefined
+    const sms = SMS_PROVIDER === 'pnvs' ? pnvsSms({
+      roleName: config.PNVS_ROLE!, signName: config.PNVS_SIGN!, templateCode: config.PNVS_TEMPLATE!,
+    }, phone => !config.SMS_RECIPIENT_MAC || createHmac('sha256', config.AUTH_SECRET!)
+      .update(config.SMS_RECIPIENT_NAMESPACE + ':' + phone).digest('hex') === config.SMS_RECIPIENT_MAC) : undefined
     return { callbackUrl, email, sms, controls: undefined }
   }
   if (process.env.NODE_ENV === 'production' || NODE_ENV === 'production'

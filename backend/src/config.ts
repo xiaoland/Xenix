@@ -16,25 +16,32 @@ const serviceSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   HOST: z.string().default('127.0.0.1'),
   XENIX_OTLP_TRACES_ENDPOINT: z.literal('http://127.0.0.1:4318/v1/traces').optional(),
-  XENIX_ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
+  XENIX_ENVIRONMENT: z.string().regex(/^[A-Za-z0-9_-]{1,48}$/).default('local'),
   XENIX_REVISION: z.string().regex(/^[a-f0-9]{8,64}$/).default('00000000'),
   TRUST_LOCAL_PROXY: z.stringbool().default(false),
   PORT: integer(1, 65535).default(8788),
   LEDGER_SERVICE_SECRET: z.string().min(43).optional(),
+  BILLING_ROLE: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(),
+  BAILIAN_REGION: z.string().regex(/^[a-z0-9-]+$/).optional(),
   BAILIAN_COST_KEY_ID: z.string().regex(/^\d+$/).optional(),
   DEEPSEEK_BALANCE_KEY: z.string().min(1).optional(),
   GATEWAY_SIGNING_KEY: z.string().min(1).optional(),
-  SIGNUP_INVITE_CODE: z.string().min(12).optional(),
   AUTH_SECRET: z.string().min(32).optional(),
   AUTH_PUBLIC_ORIGIN: httpUrl.optional(),
-  STAGING_MAILBOX_KEY: z.string().optional(),
-  STAGING_EMAIL_RECIPIENT: z.email().optional(),
-  STAGING_EMAIL_SECRET: z.string().min(43).optional(),
-  EMAIL_PROVIDER: z.enum(['disabled', 'double', 'staging-mailbox']).default('disabled'),
-  SMS_PROVIDER: z.enum(['disabled', 'double', 'staging-pnvs', 'pnvs']).default('disabled'),
+  MAILBOX_PUBLIC_KEY: z.string().min(1).optional(),
+  MAILBOX_DOMAIN: z.string().regex(/^[a-z0-9.-]+\.test$/).optional(),
+  MAILBOX_FILE: z.string().startsWith('/').optional(),
+  EMAIL_WORKER_URL: z.url({ protocol: /^https$/ }).optional(),
+  EMAIL_RECIPIENT: z.email().optional(),
+  EMAIL_WORKER_SECRET: z.string().min(43).optional(),
+  EMAIL_PROVIDER: z.enum(['disabled', 'double', 'worker']).default('disabled'),
+  SMS_PROVIDER: z.enum(['disabled', 'double', 'pnvs']).default('disabled'),
   SMS_DAILY_LIMIT: integer(0, 2_147_483_647).optional(),
+  PNVS_SIGN: z.string().min(1).optional(),
+  PNVS_TEMPLATE: z.string().min(1).optional(),
+  SMS_RECIPIENT_NAMESPACE: z.string().min(1).optional(),
   PNVS_ROLE: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(),
-  STAGING_SMS_RECIPIENT_MAC: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  SMS_RECIPIENT_MAC: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   WECHAT_LOGIN_PROVIDER: provider,
   WECHAT_PAY_PROVIDER: provider,
   MBD_DAILY_LIMIT: integer(0, 10_000).default(10_000),
@@ -103,19 +110,25 @@ function validateBilling(config: Config, issue: ConfigIssue) {
 }
 
 function validateLogin(config: Config, issue: ConfigIssue) {
-  if (config.SMS_PROVIDER === 'pnvs' && (!config.PNVS_ROLE || !config.AUTH_SECRET ||
-      config.SMS_DAILY_LIMIT === undefined || config.EMAIL_PROVIDER !== 'disabled' || config.WECHAT_LOGIN_PROVIDER !== 'disabled' ||
-      config.STAGING_SMS_RECIPIENT_MAC || config.SIGNUP_INVITE_CODE || !config.AUTH_PUBLIC_ORIGIN?.startsWith('https://')
-      || config.AUTH_PUBLIC_ORIGIN === 'https://xenix-stg.hadream.ltd' || config.PNVS_ROLE === 'XenixStagingSms'))
-    issue('SMS_PROVIDER', 'Public PNVS requires a dedicated role, HTTPS origin, auth secret and explicit SMS budget')
-  if (config.SMS_PROVIDER === 'staging-pnvs' && (!config.STAGING_SMS_RECIPIENT_MAC || config.EMAIL_PROVIDER !== 'staging-mailbox'))
-    issue('SMS_PROVIDER', 'PNVS staging requires a single approved phone and the isolated staging service')
-  if (Boolean(config.STAGING_EMAIL_SECRET) !== Boolean(config.STAGING_EMAIL_RECIPIENT))
-    issue('STAGING_EMAIL_SECRET', 'Configure the service secret and the approved recipient together')
-  if (config.EMAIL_PROVIDER === 'staging-mailbox' && (
-    config.AUTH_PUBLIC_ORIGIN !== 'https://xenix-stg.hadream.ltd' || !config.AUTH_SECRET
-    || !config.STAGING_MAILBOX_KEY || !loopback(config.HOST)
-  )) issue('EMAIL_PROVIDER', 'Staging mailbox requires a local staging service and an operator public key')
+  const mail = config.EMAIL_PROVIDER === 'worker'
+  const sms = config.SMS_PROVIDER === 'pnvs'
+  if (mail && (!config.EMAIL_WORKER_URL || !config.EMAIL_WORKER_SECRET)) {
+    issue('EMAIL_PROVIDER', 'Email delivery requires a worker URL and credential')
+  }
+  if (sms && (!config.PNVS_ROLE || !config.PNVS_SIGN || !config.PNVS_TEMPLATE || config.SMS_DAILY_LIMIT === undefined)) {
+    issue('SMS_PROVIDER', 'PNVS requires role, signature, template and explicit SMS budget')
+  }
+  if ((sms || mail) && (!config.AUTH_PUBLIC_ORIGIN?.startsWith('https://') || !config.AUTH_SECRET)) {
+    issue('AUTH_PUBLIC_ORIGIN', 'Code delivery requires HTTPS and an authentication secret')
+  }
+  if (Boolean(config.SMS_RECIPIENT_MAC) !== Boolean(config.SMS_RECIPIENT_NAMESPACE)) {
+    issue('SMS_RECIPIENT_MAC', 'Recipient digest and namespace must be configured together')
+  }
+  if ((config.MAILBOX_PUBLIC_KEY || config.MAILBOX_DOMAIN || config.MAILBOX_FILE)
+      && (!mail || !config.MAILBOX_PUBLIC_KEY || !config.MAILBOX_FILE || !config.MAILBOX_DOMAIN
+          || !config.EMAIL_RECIPIENT || !loopback(config.HOST))) {
+    issue('MAILBOX_PUBLIC_KEY', 'A test mailbox requires a restricted worker and a complete local mailbox configuration')
+  }
   const double = [config.EMAIL_PROVIDER, config.SMS_PROVIDER, config.WECHAT_LOGIN_PROVIDER].includes('double')
   if (double && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {
     issue('NODE_ENV', 'Login doubles require development or test mode and a loopback listener')
@@ -149,6 +162,8 @@ const configSchema = envSchema.superRefine((config, ctx) => {
   }
   if (config.JINSHUJU_ACCEPT_NEW === 'true' && config.WECHAT_PAY_PROVIDER !== 'disabled')
     issue('JINSHUJU_ACCEPT_NEW', 'Disable test payments when accepting real payments')
+  if (config.BAILIAN_COST_KEY_ID && (!config.BILLING_ROLE || !config.BAILIAN_REGION))
+    issue('BAILIAN_COST_KEY_ID', 'Model billing requires a role and region')
   validateModels(config, issue)
   validateBilling(config, issue)
   if (config.TRUST_LOCAL_PROXY && !loopback(config.HOST)) {

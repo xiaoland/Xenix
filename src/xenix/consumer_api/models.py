@@ -18,7 +18,6 @@ class Error(BaseModel):
         'session_invalid',
         'invalid_proof',
         'insufficient_credits',
-        'signup_restricted',
         'reauth_required',
         'forbidden',
         'not_found',

@@ -13,14 +13,15 @@ function ecsClient(roleName: string) {
 
 // Delivery only. The challenge digest, single-use check, expiration and attempt limits
 // belong to Xenix. Do not request a second provider-generated code or retry a send.
-export function pnvsSms(roleName: string, allowed: (phone: string) => boolean,
+export function pnvsSms({ roleName, signName, templateCode }: { roleName: string; signName: string; templateCode: string },
+  allowed: (phone: string) => boolean,
   client: Pick<Client, 'sendSmsVerifyCode'> = ecsClient(roleName)): SmsCodeSender {
   return {
     allowed,
     async send({ subject, code, challengeId }) {
       if (!allowed(subject)) return 'rejected'
       const result = await client.sendSmsVerifyCode(new SendSmsVerifyCodeRequest({
-        phoneNumber: subject.slice(3), countryCode: '86', signName: '恒创联众', templateCode: '100001',
+        phoneNumber: subject.slice(3), countryCode: '86', signName, templateCode,
         templateParam: JSON.stringify({ code, min: '5' }), autoRetry: 0, returnVerifyCode: false,
         validTime: 300, interval: 60, outId: challengeId,
       }))

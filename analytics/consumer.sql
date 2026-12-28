@@ -63,7 +63,7 @@ WITH posted AS (
   FROM public.ai_requests a LEFT JOIN posted p ON p.operation_id=a.id GROUP BY 1,2
 ), billed AS (
   SELECT (period AT TIME ZONE 'Asia/Shanghai')::date AS day, provider, amount AS billed_cny, models AS reported_models, "observedAt" AS billing_observed_at
-  FROM public.ai_cost_snapshots WHERE scope='staging_key' AND currency='CNY'
+  FROM public.ai_cost_snapshots WHERE scope='api_key' AND currency='CNY'
 )
 SELECT day, provider, expected_cny, billed_cny,
        CASE WHEN day < (now() AT TIME ZONE 'Asia/Shanghai')::date

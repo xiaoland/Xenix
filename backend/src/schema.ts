@@ -73,7 +73,6 @@ export const authChallenges = pgTable('auth_challenges', {
   identityId: uuid().references(() => identities.id),
   reauthAction: text({ enum: ['unlink_identity', 'revoke_session', 'revoke_all_sessions', 'merge_into', 'accept_merge'] }),
   targetId: uuid(),
-  inviteDigest: text(),
   codeDigest: text(),
   stateDigest: text().unique(),
   claimDigest: text(),
@@ -410,7 +409,7 @@ export const doubleRefunds = pgTable('double_refunds', {
 // Provider-owned account balances and explicitly key-scoped billing totals are different measures.
 export const costSnapshots = pgTable('ai_cost_snapshots', {
   provider: text().notNull(),
-  scope: text({ enum: ['account', 'staging_key'] }).notNull(),
+  scope: text({ enum: ['account', 'api_key'] }).notNull(),
   period: time().notNull(),
   currency: text().notNull(),
   amount: numeric({ precision: 24, scale: 12 }).notNull(),

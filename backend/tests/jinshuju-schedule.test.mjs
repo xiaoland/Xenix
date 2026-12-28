@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nextReview, planChecks } from '../src/jinshuju-schedule.ts'
-import { recentWindow, responseBlock, restriction } from '../../infra/staging/jinshuju/reader-policy.mjs'
+import { recentWindow, responseBlock, restriction } from '../../infra/consumer/jinshuju/reader-policy.mjs'
 
 test('no idle navigation, 100 checkouts on one form share one read, an audit supersedes a quick read', () => {
   const forms = ['first', 'second', 'third']
