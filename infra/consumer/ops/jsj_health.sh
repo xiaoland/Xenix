@@ -16,7 +16,13 @@ if [[ -z $last || $result != success ]];then
 elif (( EPOCHSECONDS - $(date -d "$last" +%s) > 360 ));then
   warn '超过 6 分钟没有完成新一轮本地订单检查'
 fi
-systemctl show xenix-jsj-viewer -p MainPID -p ActiveState -p NRestarts -p MemoryCurrent -p MemoryHigh -p MemoryMax
+systemctl show xenix-jsj-viewer -p MainPID -p ActiveState -p NRestarts -p MemoryCurrent -p MemoryHigh -p MemoryMax -p TasksCurrent -p TasksMax
+group=$(systemctl show xenix-jsj-viewer -p ControlGroup --value)
+if [[ -n "$group" && -r "/sys/fs/cgroup$group/memory.pressure" ]]; then
+  echo "浏览器内存等待占比（最近 10、60、300 秒）"
+  cat "/sys/fs/cgroup$group/memory.pressure"
+  grep -E '^(high|max|oom_kill) ' "/sys/fs/cgroup$group/memory.events"
+fi
 awk '/^MemAvailable:/ {printf "主机可用内存 %.0f MiB\n", $2/1024}' /proc/meminfo
 journalctl -u xenix-jsj-viewer -u xenix-jsj@settle -u xenix-jsj@verify --since '-1 hour' --no-pager -o cat |
   awk '/^JSJ_BROWSER ready/{starts++} /^JSJ_PAGE action=open/{opened++} /^JSJ_PAGE action=(button|reload)/{refreshed++}

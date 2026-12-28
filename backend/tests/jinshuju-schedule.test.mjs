@@ -22,7 +22,7 @@ test('late payment checks share the same wall-clock interval, including at midni
 
 test('only a completed scan can defer a repeat. Force, new rows, new payment state or time require another complete scan', () => {
   const read = recentWindow()
-  const slice = {count:20, entries:[['20','pending'],['19','unpaid']]}
+  const slice = {count:20, entries:[{serial:'20',status:'pending'}, {serial:'19',status:'unpaid'}]}
   assert.equal(read('first',slice,false,0).skip,false)
   const complete = read('first',slice,false,1)
   assert.equal(complete.skip,false)
@@ -31,7 +31,7 @@ test('only a completed scan can defer a repeat. Force, new rows, new payment sta
   assert.equal(read('second',slice,false,1000).skip,false)
   assert.equal(read('first',slice,true,1000).skip,false)
   assert.equal(read('first',{...slice,count:21},false,1000).skip,false)
-  assert.equal(read('first',{...slice,entries:[['20','paid'],['19','unpaid']]},false,1000).skip,false)
+  assert.equal(read('first',{...slice,entries:[{serial:'20',status:'paid'}, {serial:'19',status:'unpaid'}]},false,1000).skip,false)
   assert.equal(read('first',slice,false,180001).skip,false)
   assert.equal(read('first',{...slice,count:2},false,2000).skip,false)
   assert.equal(read('first',{...slice,entries:slice.entries.reverse()},false,2000).skip,false)

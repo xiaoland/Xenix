@@ -11,6 +11,30 @@ current=/opt/xenix/current
 reader=@@READER_DIR@@
 unit=/etc/systemd/system/xenix.service
 nginx=/etc/nginx/sites-available/xenix
+viewer_unit=/etc/systemd/system/xenix-jsj-viewer.service
+lock_reader() {
+  if [[ -e "$reader/jinshuju-reader.mjs" ]]; then
+    exec 7>/run/xenix-jsj-poll.lock
+    flock -w 90 7
+  fi
+}
+sync_viewer() {
+  local from=$1 file
+  if cmp -s "$from/xenix-jsj-viewer.service" "$viewer_unit" &&
+     cmp -s "$from/browser.mjs" "$reader/browser/browser.mjs" &&
+     cmp -s "$from/reader-policy.mjs" "$reader/browser/reader-policy.mjs"; then
+    return 0
+  fi
+  for file in browser.mjs reader-policy.mjs; do
+    install -m644 "$from/$file" "$reader/browser/$file.next"
+    mv -f "$reader/browser/$file.next" "$reader/browser/$file"
+  done
+  install -m644 "$from/xenix-jsj-viewer.service" "$viewer_unit"
+  systemctl daemon-reload
+  # The poll lock keeps requests out during a code change. Leave an idle socket idle.
+  systemctl try-restart xenix-jsj-viewer.service
+  systemctl is-active --quiet xenix-jsj-viewer.socket
+}
 rollback() {
   test -s "$backup/previous" || return 0
   local previous
@@ -26,6 +50,7 @@ rollback() {
   if test -f "$backup/reader"; then
     install -m640 -g xenix "$backup/reader" "$reader/back.mjs"
     mv -f "$reader/back.mjs" "$reader/jinshuju-reader.mjs"
+    sync_viewer "$backup"
   fi
   ln -sfn "$previous" /opt/xenix/rollback
   mv -Tf /opt/xenix/rollback "$current"
@@ -36,6 +61,7 @@ rollback() {
   curl --noproxy '*' --retry-connrefused --retry 5 -fsS --max-time 5 http://127.0.0.1:8788/healthz
 }
 if [[ $(cat operation) == rollback ]]; then
+  lock_reader
   rollback
   exit
 fi
@@ -47,8 +73,10 @@ if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
   cp "$unit" "$backup/xenix.service"
   cp "$nginx" "$backup/nginx.conf"
   if test -f "$reader/jinshuju-reader.mjs"; then
-    exec 7>/run/xenix-jsj-poll.lock
-    flock -w 90 7
+    lock_reader
+    /opt/xenix/node/bin/node --check browser.mjs
+    /opt/xenix/node/bin/node --check reader-policy.mjs
+    cp "$reader/browser/browser.mjs" "$reader/browser/reader-policy.mjs" "$viewer_unit" "$backup/"
     cp "$reader/poll" "$backup/poll"
     cp "$reader/jinshuju-reader.mjs" "$backup/reader"
   fi
@@ -61,6 +89,7 @@ if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
     mv -f "$reader/poll.next" "$reader/poll"
     install -m640 -g xenix "$current/dist/jinshuju-reader.mjs" "$reader/next.mjs"
     mv -f "$reader/next.mjs" "$reader/jinshuju-reader.mjs"
+    sync_viewer "$PWD"
   fi
 fi
 test "$(cat "$current/source-commit")" = "$(cat source-commit)"

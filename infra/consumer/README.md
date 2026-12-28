@@ -17,7 +17,7 @@ Windows 的旧测试账号是 `qa@xenix.test`。若需要重新登录，在客�
 
 真实测试邮箱直接在客户端收取并输入六位验证码，五分钟内有效。真实收件人的验证码不会写入测试信箱。发信域为 `auth-stg.xenix.cn`，仅开通 Email Sending。深圳 ECS 通过 `stg-mailer.xenix.cn` 调用 Cloudflare Worker，双方都限制到获准的单一收件人。Worker 只发固定登录模板，服务密钥与收件地址分别来自本机受限文件 `email-service`、`email-recipient`，对应 Worker secrets 为 `SERVICE_KEY`、`RECIPIENT`。两端须同步更新。不要在请求日志里记录收件人、令牌或验证码。
 
-在 `email/` 执行 `wrangler deploy` 可更新 Worker，保留已上传秘密。首次配置用 `wrangler email sending enable auth-stg.xenix.cn`，再用 `wrangler deploy --secrets-file` 指定仓库外的受限 JSON。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。20:00:31 已确认服务端投递，收件人确认邮件进入收件箱。
+[邮件流水线](../../.github/workflows/consumer-mail.yml) 在 develop 的邮件或目标配置变更后更新已存在的预演 Worker。先在目标清单配置 `mail` 与 `mailWorker`，核实发信域名，首次开通时从仓库外写入密钥。工作流从清单生成 Wrangler 配置，验证已存在的密钥名称和收件范围，部署后验证匿名请求被拒绝，不发送真实验证码。生产发信域和发件人需要独立配置。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。20:00:31 已确认服务端投递，收件人确认邮件进入收件箱。
 
 验证码接口由 Nginx 覆写单值 `X-Forwarded-For`。Hono 仅在信任本机代理时取其合法地址并记录来源摘要。发送按收件目标加锁，邮箱间隔 30 秒，真实 PNVS 间隔 60 秒，15 分钟最多 5 次。受控短信每天最多尝试 5 次，按北京时间归零。认证挑战不使用 Nginx 的共享 IP 限速。公开开放前要补通道费用熔断及异常发送检测。
 
@@ -132,7 +132,9 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 ## 自动发布到 staging
 
-[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 在 `develop` 收到后端、分析 SQL、部署目录或该工作流的变更时运行。普通 PR 只执行检查。构建任务用 PostgreSQL 17 验证正向迁移、订单、积分和客户端契约，生成保存 7 天的 `xenix-services`。合并版本 PR 和生产发布都不在这个流程内。
+[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 在 `develop` 收到后端、分析 SQL、部署目录或该工作流的变更时运行。普通 PR 只执行检查。构建任务用 PostgreSQL 17 验证正向迁移、订单、积分和客户端契约，生成保存 7 天的 `xenix-services`。生产发布保持关闭，只有显式启用后，主线版本变更才会触发相应组件。
+
+仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。前者用于日常构建和预演，后者只用于已启用的正式发布。设置目标与启用生产发布是两个独立操作。
 
 1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 30 分钟的阿里云身份。环境变量 `DEPLOY_PROVIDER`、`DEPLOY_ROLE`、`DEPLOY_BUCKET`、`DEPLOY_COMMAND`、`DEPLOY_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `deployment` 输出。更换云助手命令后需同步命令 ID。
 2. [部署程序](ops/deploy_ci.py) 校验同一次运行的制品 ID、提交、Git 树、压缩包和逐文件摘要。通过私有 OSS 临时交付代码，云助手在现有 ECS 上运行迁移、切换应用和已安装的查单程序，随后更新现有 FC 的代码。业务进程会短暂重启。不会替换登录状态、密钥、模型配置、FC 规格或执行数据回填。
@@ -182,4 +184,6 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 管理机 `$R/private/jinshuju.json` 缺省不存在。获准后配置 `{"merchant":"example-shop","offers":[{"quoteId":"<报价 UUID>","form":"<表单标识>"}],"acceptNew":false}`。各档分别绑定。未放置 `jinshuju-paid-key` 时使用主动查单，先安装并启动对应商户和表单的定时任务，再允许新单。若改用专用通知，按[自动到账说明](../../backend/README.md#金数据小金商户仅自动到账默认关闭)核对来源、推送语义、金额和去重。停止收款还需要关闭外部表单，旧单继续对账。真实退款须在原渠道操作。
 
-上线前仍需完成真实手机注册、商业准入、实付退款、真机有声识别体验、签名更新包、故障接管、按时点恢复、遥测集中检索和自动部署保护。不要将测试邮箱或 staging 凭据带入生产。
+2026-12-28 Windows 实付记录。通过真实短信注册，赠送 100 积分。基础包支付 1 元，自动入账 100 积分一次。分析、自动命名和语音共扣 0.059363 积分，余额 199.940637。三档金数据表单的主题色与桌面主操作色一致，按钮文字为白色。现场付款时间与自动到账时间不能用两列同源的入账时间估算。
+
+上线前的剩余工作按[交付顺序](../../docs/40-deployment/consumer-readiness.md)推进。不要将测试邮箱或预演凭据带入生产。

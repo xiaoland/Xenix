@@ -5,7 +5,7 @@ export function recentWindow() {
     const {entries, count} = slice
     if (entries.length >= count || entries.length < 2) return { skip: false }
     // Don't assume a newest-first sort when a user has rearranged their view.
-    if (!entries.every(([serial], i) => !i || Number(entries[i-1][0]) > Number(serial))) return { skip: false }
+    if (!entries.every(({serial}, i) => !i || Number(entries[i - 1].serial) > Number(serial))) return { skip: false }
     const head = JSON.stringify([count, entries])
     const previous = scans.get(form)
     if (!force && previous?.head === head && now - previous.at < 180_000) return { skip: true }

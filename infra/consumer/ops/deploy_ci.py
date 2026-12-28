@@ -71,7 +71,8 @@ def host_package(commit, files, operation):
             add("source-commit", commit.encode())
             add("app/source-commit", commit.encode())
             add("app/runtime.env", "".join(k + "=" + v + "\n" for k, v in settings().items()).encode())
-            add("poll", render(HOST.parent / "jinshuju/poll"))
+            for name in ("poll", "browser.mjs", "reader-policy.mjs", "xenix-jsj-viewer.service"):
+                add(name, render(HOST.parent / "jinshuju" / name))
             for name in ("server", "migrate", "review", "jinshuju-reader"):
                 add(f"app/dist/{name}.mjs", files[name + ".mjs"])
             for path in sorted((ROOT / "backend/drizzle").rglob("*")):

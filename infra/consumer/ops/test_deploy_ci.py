@@ -77,6 +77,11 @@ class ReleaseTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(self.client.host.call_args.args[0])) as bundle:
             self.assertEqual(bundle.extractfile("app/source-commit").read(), SHA.encode())
             self.assertIn("app/dist/jinshuju-reader.mjs", bundle.getnames())
+            self.assertIn("reader-policy.mjs", bundle.getnames())
+            self.assertIn("browser.mjs", bundle.getnames())
+            unit = bundle.extractfile("xenix-jsj-viewer.service").read()
+            self.assertIn((cd.target["readerDir"] + "/browser/browser.mjs").encode(), unit)
+            self.assertNotIn(b"@@", unit)
             self.assertFalse(any(n.endswith((".key", ".pem")) or n == "backend.env" for n in bundle.getnames()))
 
     def test_upload_failure_leaves_both_services_alone(self):
@@ -108,6 +113,21 @@ class ReleaseTests(unittest.TestCase):
 
 
 class TargetTests(unittest.TestCase):
+    def test_login_worker_uses_the_selected_sender_and_domain(self):
+        import target
+
+        with patch.dict(target.target, mail="https://login.example.org/login", rehearsal=True,
+                        mailWorker=dict(name="test-mail", sender="test@example.org")):
+            cfg = target.mail_config()
+            self.assertEqual(cfg["routes"], [dict(pattern="login.example.org", custom_domain=True)])
+            self.assertEqual(cfg["vars"], dict(SENDER="test@example.org", DELIVERY="restricted"))
+            self.assertEqual(cfg["send_email"][0]["allowed_sender_addresses"], ["test@example.org"])
+            target.target["rehearsal"] = False
+            self.assertEqual(target.mail_config()["vars"]["DELIVERY"], "public")
+            del target.target["mailWorker"]
+            with self.assertRaises(ValueError):
+                target.mail_config()
+
     def test_arbitrary_target_has_its_own_routing_and_no_rehearsal_credential(self):
         import target
         import tempfile

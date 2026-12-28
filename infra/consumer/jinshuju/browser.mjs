@@ -206,7 +206,7 @@ async function serve(form, full) {
 }
 
 async function report(error) {
-  const reason = error.safe ?? 'READ_FAILED'
+  const reason = error.safe ?? (error.name === 'TimeoutError' ? 'PAGE_TIMEOUT' : 'READ_FAILED')
   if (['LOGIN_REQUIRED','ACCESS_DENIED','CHALLENGE','RATE_LIMIT'].includes(reason)) {
     await writeFile(halted, reason+'\n', {mode:0o600})
     blocked = reason
