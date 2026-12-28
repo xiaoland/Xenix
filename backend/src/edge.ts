@@ -14,7 +14,7 @@ import type { Account } from './accounts'
 import { proxy, type Gateway } from './gateway'
 import { gatewayAccount } from './gateway-identity'
 import { charge, precharge, runtimeConfig, tariff, type RuntimeConfig, type Tariff } from './gateway-pricing'
-import { desktopTiming } from './traces'
+import { desktopTiming, gatewayEvent } from './traces'
 import { fail, type Env } from './http'
 import { loadGatewayConfig } from './config'
 
@@ -50,6 +50,18 @@ async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'statu
     req.on('error', reject)
     req.end(payload ? JSON.stringify(payload) : undefined)
   })
+}
+
+async function ledger(key: string, stage: 'reserve' | 'settle' | 'provider-receipt', payload: object) {
+  const start = Date.now()
+  let status = 0
+  try {
+    const response = await internal(stage, payload)
+    status = response.status
+    return response
+  } finally {
+    console.log(JSON.stringify(gatewayEvent(key, stage, status, Date.now() - start)))
+  }
 }
 
 async function readConfig() {
@@ -88,6 +100,7 @@ const terminal = z.object({
 })
 
 function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: Account, requested: string, endpoint: Awaited<ReturnType<typeof agent>>): Gateway {
+  let requestKey = ''
   let upstreamStart = 0
   let status = 0
   const selected = operation === 'embedding' ? runtime.embedding : requested === 'title' ? runtime.title
@@ -110,6 +123,7 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
     config, hosted: true, clock: () => new Date(),
     upstreamStatus(code, source) {
       status = code
+      console.log(JSON.stringify(gatewayEvent(requestKey, 'upstream', code, Date.now() - upstreamStart)))
       if (source === 'bailian' || source === 'deepseek') provider = source
     },
     async alreadyAccepted(_, id) {
@@ -124,7 +138,8 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
       const prompt = charge(rate, { inputTokens: estimatedInput, outputTokens: 0 })
       const budget = charge(rate, { inputTokens: limits.inputLimit, outputTokens: limits.outputLimit })
       const hold = precharge(runtime, prompt, budget)
-      const res = await internal('reserve', {
+      requestKey = limits.requestId
+      const res = await ledger(requestKey, 'reserve', {
         ...limits, desktop: desktop.data, turnId: turn.data, accountId: account.id, sessionId: account.sessionId, quote: { budget, hold, trustAboveCredits: runtime.trustAboveCredits, tariff: rate },
       })
       if (res.status !== 200) throw new Error('admission unavailable')
@@ -143,7 +158,7 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
       const timing = { upstreamMs: Math.max(0, Date.now() - upstreamStart), status, revision: config.XENIX_REVISION }
       // Retry only the owner-bound, idempotent ledger receipt after an ambiguous network failure.
       // Never retry the billable model request. A definitive client error is final.
-      const send = () => internal('settle', { id, owner, decision: evidence, timing })
+      const send = () => ledger(requestKey, 'settle', { id, owner, decision: evidence, timing })
       const first = await send().catch(() => undefined)
       const result = !first || first.status >= 500 ? await send() : first
       if (result.status !== 200) return
@@ -155,7 +170,11 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
 }
 
 const app = new Hono<Env>()
-app.onError((_, c) => fail(c, 'service_unavailable'))
+app.onError((_, c) => {
+  const key = requestId.safeParse(c.req.header('X-Request-ID'))
+  if (key.success) console.log(JSON.stringify(gatewayEvent(key.data, 'failed', 503, 0)))
+  return fail(c, 'service_unavailable')
+})
 app.get('/healthz', c => {
   c.header('X-Xenix-Revision', process.env.XENIX_REVISION ?? '00000000')
   return c.json({ status: 'ok', service: 'xenix-gateway' })
@@ -201,6 +220,7 @@ server.on('upgrade', (req, socket, head) => {
     if (!account) return reject(401)
     const id = requestId.safeParse(req.headers['x-request-id'])
     if (!id.success) return reject(400)
+    const voiceKey = id.data
     const runtime = await snapshot()
     if (!runtime.transcription) return reject(404)
     const rate = speechTariff(runtime, account.id)
@@ -208,7 +228,7 @@ server.on('upgrade', (req, socket, head) => {
     sockets.handleUpgrade(req, socket, head, ws => speechSession(ws, runtime, account.id, {
       async admit(budget, estimate) {
         const hold = precharge(runtime, estimate, budget)
-        const res = await internal('reserve', {
+        const res = await ledger(voiceKey, 'reserve', {
           accountId: account.id, sessionId: account.sessionId, requestId: id.data,
           operation: 'transcription', inputLimit: 1, outputLimit: 0, quote: { budget, hold, trustAboveCredits: runtime.trustAboveCredits, tariff: rate },
         })
@@ -218,14 +238,14 @@ server.on('upgrade', (req, socket, head) => {
         return { error: 'error' in decision ? decision.error : 'request_already_accepted' }
       },
       async bind({ id, owner }, reference) {
-        return (await internal('provider-receipt', { id, owner, reference })).status === 204
+        return (await ledger(voiceKey, 'provider-receipt', { id, owner, reference })).status === 204
       },
       async settle({ id, owner }, seconds, interrupted, failure = 'model_failed') {
         const usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0, audioSeconds: seconds }
         const decision = seconds === undefined ? { kind: 'release', failure } : {
           kind: interrupted ? 'interrupted' : 'completed', usage, charged: charge(rate, usage), provider: 'bailian', providerCost: providerCost(rate, usage),
         }
-        const send = () => internal('settle', { id, owner, decision })
+        const send = () => ledger(voiceKey, 'settle', { id, owner, decision })
         const result = await send().catch(() => undefined)
         if (!result || result.status >= 500) await send()
       },

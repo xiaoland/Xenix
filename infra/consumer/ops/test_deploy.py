@@ -41,8 +41,10 @@ class ReceiptTests(unittest.TestCase):
         sleep.assert_called_once_with(4)
         self.host.store.delete_object.assert_not_called()
         self.host.close()
-        self.assertEqual({c.args[0].key for c in self.host.store.delete_object.call_args_list},
-                         {"actions/test/deploy.tgz", "actions/test/deploy.result"})
+        keys = {c.args[0].key for c in self.host.store.delete_object.call_args_list}
+        keys.remove("actions/test/deploy.tgz")
+        self.assertEqual(len(keys), 1)
+        self.assertRegex(keys.pop(), r"^actions/test/deploy-[a-f0-9]{16}\.result$")
 
     def test_access_error_is_not_a_missing_receipt(self):
         self.read.side_effect = error(403)
@@ -97,6 +99,11 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.client = self.enterContext(patch.object(cd, "Delivery")).return_value
         self.client.stage_gateway.return_value = "8"
+        self.client.prefix = "actions/" + "e"*32 + "/"
+        self.client.journal.pending.return_value = None
+        self.pending = cd.Release(SHA, "c"*16, "7", "8", "actions/" + "f"*32 + "/")
+        self.route = self.enterContext(patch.object(cd, "require_route"))
+        self.enterContext(patch.object(cd, "gateway_revision", return_value="c"*16))
         self.active = self.enterContext(patch.object(cd, "active_version", return_value="7"))
         self.switch = self.enterContext(patch.object(cd, "switch"))
         self.enterContext(patch.object(cd, "local_bundle", return_value=FILES_BY_NAME))
@@ -105,6 +112,7 @@ class ReleaseTests(unittest.TestCase):
         self.output.return_value = json.dumps({"object": {"sha": SHA}}).encode()
 
     def test_checks_both_services_and_cleans_up(self):
+        self.active.side_effect = ["7", "7", "8"]
         cd.publish()
         self.assertEqual(self.probe.call_args_list,
                          [call(cd.API, SHA[:16]), call(cd.AI, SHA[:16]), call(cd.API, SHA[:16])])
@@ -138,7 +146,7 @@ class ReleaseTests(unittest.TestCase):
         self.switch.assert_not_called()
 
     def test_lost_response_after_switch_restores_previous_version(self):
-        self.active.side_effect = ["7", "7", "8"]
+        self.active.side_effect = ["7", "7", "8", "7"]
         self.switch.side_effect = [TimeoutError("lost switch response"), None]
         with self.assertRaises(TimeoutError):
             cd.publish()
@@ -146,15 +154,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual([op.args[1] for op in self.client.host.call_args_list], ["deploy", "rollback"])
 
     def test_do_not_overwrite_a_newer_alias(self):
-        self.active.side_effect = ["7", "9"]
-        with self.assertRaisesRegex(RuntimeError, "alias changed"):
+        self.active.side_effect = ["7", "9", "9"]
+        with self.assertRaisesRegex(RuntimeError, "Unexpected alias"):
             cd.publish()
         self.switch.assert_not_called()
-        self.assertEqual([op.args[1] for op in self.client.host.call_args_list], ["deploy", "rollback"])
+        self.assertEqual([op.args[1] for op in self.client.host.call_args_list], ["deploy"])
+        self.client.journal.finish.assert_not_called()
 
     def test_bad_gateway_restores_previous_pair_without_reversing_migrations(self):
-        self.active.side_effect = ["7", "7", "8"]
-        self.probe.side_effect = [None, RuntimeError("gateway not ready")]
+        self.active.side_effect = ["7", "7", "8", "8", "7"]
+        self.probe.side_effect = [None, RuntimeError("gateway not ready"), None, None]
         with self.assertRaisesRegex(RuntimeError, "gateway not ready"):
             cd.publish()
         self.assertEqual(self.switch.call_args_list, [call(self.client.fc, "8"), call(self.client.fc, "7")])
@@ -162,6 +171,76 @@ class ReleaseTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(self.client.host.call_args.args[0])) as rollback:
             self.assertEqual(set(rollback.getnames()), {"apply.sh", "operation", "release-id"})
         self.client.close.assert_called_once()
+
+
+    def test_ack_timeout_verifies_completion_without_reinstalling(self):
+        self.active.side_effect = ["7", "7", "8"]
+        self.client.host.side_effect = [TimeoutError(), None]
+        cd.publish()
+        self.assertEqual([op.args[1] for op in self.client.host.call_args_list], ["deploy", "verify"])
+        self.client.journal.finish.assert_called_once()
+        self.switch.assert_called_once_with(self.client.fc, "8")
+
+    def test_timeout_before_install_finishes_restores_and_verifies_the_old_pair(self):
+        self.client.host.side_effect = [TimeoutError(), RuntimeError("not installed"), None]
+        self.active.side_effect = ["7", "7", "7"]
+        with self.assertRaisesRegex(RuntimeError, "not installed"):
+            cd.publish()
+        self.assertEqual([op.args[1] for op in self.client.host.call_args_list], ["deploy", "verify", "rollback"])
+        self.switch.assert_not_called()
+        self.assertEqual(self.probe.call_args_list, [call(cd.AI, "c"*16), call(cd.API, "c"*16)])
+        self.client.journal.finish.assert_called_once()
+
+    def test_cancel_before_switch_restores_the_previous_host_before_another_publish(self):
+        self.client.journal.pending.return_value = self.pending
+        self.active.side_effect = ["7", "7", "7", "7", "7", "8"]
+        cd.publish()
+        self.assertEqual([op.args[1] for op in self.client.host.call_args_list], ["rollback", "deploy"])
+        self.assertEqual(self.client.journal.finish.call_count, 2)
+
+    def test_cancel_after_switch_adopts_healthy_pair_without_republishing(self):
+        self.client.journal.pending.return_value = self.pending
+        self.active.side_effect = ["8", "8"]
+        cd.publish()
+        self.client.stage_gateway.assert_not_called()
+        self.client.host.assert_not_called()
+        self.client.journal.finish.assert_called_once()
+
+    def test_unverified_restoration_keeps_the_recovery_record(self):
+        self.client.journal.pending.return_value = self.pending
+        self.active.side_effect = ["7", "7", "7"]
+        self.probe.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            cd.publish()
+        self.client.journal.finish.assert_not_called()
+        self.client.stage_gateway.assert_not_called()
+
+    def test_misdirected_domain_stops_before_writing_latest(self):
+        self.route.side_effect = ValueError("misrouted")
+        with self.assertRaises(ValueError):
+            cd.publish()
+        self.client.stage_gateway.assert_not_called()
+        self.client.host.assert_not_called()
+
+
+class JournalTests(unittest.TestCase):
+    def test_stored_release_is_recoverable_and_has_no_tickets(self):
+        store = MagicMock()
+        journal = cd.Journal(store, "bucket", "function")
+        release = cd.Release(SHA, "f"*16, "1", "2", "actions/" + "d"*32 + "/")
+        journal.begin(release)
+        request = store.put_object.call_args.args[0]
+        self.assertTrue(request.forbid_overwrite)
+        self.assertEqual(set(json.loads(request.body)), {"commit", "before", "previous", "candidate", "prefix"})
+        store.get_object.return_value.body.read.return_value = request.body
+        self.assertEqual(journal.pending(), release)
+        store.get_object.side_effect = error(403)
+        with self.assertRaises(cd.oss.exceptions.OperationError):
+            journal.pending()
+        store.get_object.side_effect = error(404)
+        self.assertIsNone(journal.pending())
+        journal.finish()
+        self.assertEqual(store.delete_object.call_args.args[0].key, request.key)
 
 
 class TargetTests(unittest.TestCase):

@@ -74,6 +74,16 @@ resource "alicloud_ram_policy" "deploy" {
       },
       {
         Effect   = "Allow"
+        Action   = ["fc:GetCustomDomain"]
+        Resource = ["${local.fc_base}:custom-domains/${local.target.gateway}.${local.target.zone}"]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["ram:PassRole"]
+        Resource = [alicloud_ram_role.gateway_logs.arn]
+      },
+      {
+        Effect   = "Allow"
         Action   = ["fc:UpdateFunction"]
         Resource = [local.gateway_arn]
       },

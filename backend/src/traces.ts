@@ -21,6 +21,16 @@ type Event =
   | { stage: 'auth.challenge'; result: string }
 
 const hash = (key: string) => createHash('sha256').update(key).digest('hex')
+const traceIdFor = (key: string) => hash(key).slice(0, 32)
+
+// Link FC lifecycle events to the existing OTLP spans. No request or provider object is serialized.
+export function gatewayEvent(key: string, stage: 'reserve' | 'upstream' | 'settle' | 'provider-receipt' | 'failed',
+  status: number, durationMs: number) {
+  return {
+    event: 'xenix.gateway', traceId: traceIdFor(key), stage, status, durationMs: Math.max(0, durationMs),
+    revision: process.env.XENIX_REVISION,
+  }
+}
 const attr = (key: string, stringValue: string) => ({ key, value: { stringValue } })
 const nanos = (ms: number) => String(BigInt(Math.trunc(ms)) * 1000000n)
 
@@ -40,7 +50,7 @@ export function tracePayload(config: Config, key: string, start: number, end: nu
     revision = event.gateway.revision
     attrs.push(attr('http.response.status_code', String(event.gateway.status)), attr('gen_ai.request.model', event.model))
   }
-  const traceId = hash(key).slice(0, 32)
+  const traceId = traceIdFor(key)
   const span = {
     traceId, spanId: randomBytes(8).toString('hex'), name: event.stage, kind: 1,
     startTimeUnixNano: nanos(start), endTimeUnixNano: nanos(end),

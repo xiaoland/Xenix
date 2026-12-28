@@ -60,6 +60,13 @@ rollback() {
   systemctl reload nginx
   curl --noproxy '*' --retry-connrefused --retry 5 -fsS --max-time 5 http://127.0.0.1:8788/healthz
 }
+if [[ $(cat operation) == verify ]]; then
+  # The receiver holds the same lock as install and rollback. Check the final success marker.
+  test "$(readlink -f "$current")" = "/opt/xenix/releases/$candidate"
+  test -f "$current/installed"
+  curl --noproxy '*' -fsS -D - --max-time 5 http://127.0.0.1:8788/healthz | tr -d '\r' | grep -iqx "x-xenix-revision: $candidate"
+  exit
+fi
 if [[ $(cat operation) == rollback ]]; then
   lock_reader
   rollback
@@ -94,4 +101,5 @@ if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
 fi
 test "$(cat "$current/source-commit")" = "$(cat source-commit)"
 curl --noproxy '*' -fsS -D - --max-time 5 http://127.0.0.1:8788/healthz | tr -d '\r' | grep -iqx "x-xenix-revision: $candidate"
+touch "$current/installed"
 trap - ERR

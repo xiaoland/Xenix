@@ -12,7 +12,7 @@ import alibabacloud_oss_v2 as oss
 
 from delivery import outputs, priv
 from fc import account, c, fn, m, status
-from fc_release import active_version, gateway_input, publish_version, runtime_layers, switch
+from fc_release import active_version, gateway_input, publish_version, require_route, runtime_layers, settings_input, switch
 from host import shared
 
 
@@ -31,6 +31,7 @@ def upload(payload):
 
 
 def deploy():
+    require_route(c)
     previous = active_version(c)
     conf = shared()
     conf.update(
@@ -43,9 +44,6 @@ def deploy():
         }
     )
     edge = Path(__file__).resolve().parents[3] / "backend/dist/services/edge.mjs"
-    conf["XENIX_REVISION"] = hashlib.sha256(edge.read_bytes()).hexdigest()[:16]
-    cfg = outputs["gateway_vpc"]["value"]
-    vpc = m.VPCConfig(vpc_id=cfg["vpcId"], v_switch_ids=cfg["vSwitchIds"], security_group_id=cfg["securityGroupId"])
     uploads = []
 
     def stage(_name, payload):
@@ -57,19 +55,18 @@ def deploy():
         if "--settings-only" in sys.argv:
             live = c.get_function(fn, m.GetFunctionRequest(qualifier=previous)).body
             latest = c.get_function(fn, m.GetFunctionRequest()).body
-            if live.code_checksum != latest.code_checksum or live.to_map().get("layers") != latest.to_map().get("layers"):
-                raise RuntimeError("A different build is staged. Restore from the intended revision.")
-            args = m.UpdateFunctionInput()
+            args = settings_input(live, latest, conf)
         else:
-            args = gateway_input(edge.read_bytes(), runtime_layers(c, account, stage), stage)
-        args.description = f"Xenix {name} | Agentgateway + voice + wallet adapter"
-        args.environment_variables = conf
-        args.internet_access = True
-        args.cpu, args.memory_size = 0.5, 512
-        args.instance_concurrency, args.timeout = 5, 620
-        args.vpc_config = vpc
+            code = edge.read_bytes()
+            args = gateway_input(code, runtime_layers(c, account, stage), stage, account)
+            args.description = f"Xenix {name} | Agentgateway + voice + wallet adapter"
+            conf["XENIX_REVISION"] = hashlib.sha256(code).hexdigest()[:16]
+            args.environment_variables = conf
+            args.internet_access = True
+            cfg = outputs["gateway_vpc"]["value"]
+            args.vpc_config = m.VPCConfig(vpc_id=cfg["vpcId"], v_switch_ids=cfg["vSwitchIds"], security_group_id=cfg["securityGroupId"])
         c.update_function(fn, m.UpdateFunctionRequest(body=args))
-        version = publish_version(c, "Recovered gateway " + conf["XENIX_REVISION"])
+        version = publish_version(c, "Update gateway settings" if "--settings-only" in sys.argv else "Recovered gateway " + conf["XENIX_REVISION"])
         if active_version(c) != previous:
             raise RuntimeError("FC alias changed during recovery")
         switch(c, version)
@@ -77,7 +74,6 @@ def deploy():
         for client, bucket, key in uploads:
             client.delete_object(oss.DeleteObjectRequest(bucket=bucket, key=key))
     status()
-    c.put_concurrency_config(fn, m.PutConcurrencyConfigRequest(body=m.PutConcurrencyInput(reserved_concurrency=10)))
 
 
 if __name__ == "__main__":

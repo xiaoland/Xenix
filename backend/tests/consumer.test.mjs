@@ -83,7 +83,7 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
 })
 
 test('遥测只上报阶段白名单字段，请求编号和分析轮次只保留摘要', async () => {
-  const { tracePayload } = await import('../dist/test-support.js')
+  const { tracePayload, gatewayEvent } = await import('../dist/test-support.js')
   const cfg = loadConfig({ DATABASE_URL: 'postgres://localhost/db', XENIX_ENVIRONMENT: 'staging', XENIX_REVISION: 'a1234567' })
   const key = 'private-user-controlled-id'
   const turn = 'private-opaque-turn'
@@ -92,6 +92,10 @@ test('遥测只上报阶段白名单字段，请求编号和分析轮次只保�
   assert.doesNotMatch(JSON.stringify(payload), /private-|secret-|Bearer|prompt/)
   const span = payload.resourceSpans[0].scopeSpans[0].spans[0]
   assert.match(span.traceId, /^[0-9a-f]{32}$/)
+  const event = gatewayEvent(key, 'settle', 503, 18)
+  assert.equal(event.traceId, span.traceId)
+  assert.deepEqual(Object.keys(event).sort(), ['durationMs', 'event', 'revision', 'stage', 'status', 'traceId'])
+  assert.doesNotMatch(JSON.stringify(event), /private-|secret-|Bearer|prompt/)
   assert.equal(span.status.code, 2)
   assert.equal(span.endTimeUnixNano, '142000000')
   assert.throws(() => loadConfig({ DATABASE_URL: 'postgres://localhost/db', XENIX_OTLP_TRACES_ENDPOINT: 'https://legacy.invalid' }))

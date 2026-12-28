@@ -7,6 +7,18 @@
   "api": "xenix-stg",
   "gateway": "xenix-stg-ai",
   "function": "xenix-staging-ai",
+  "alerts": {"contactGroups": ["云账号报警联系人"], "silenceSeconds": 1800},
+  "fc": {
+    "cpu": 0.5,
+    "memoryMiB": 512,
+    "instanceConcurrency": 5,
+    "timeoutSeconds": 620,
+    "reservedConcurrency": 10,
+    "logProject": "xenix-staging-logs-sz-e54c80",
+    "logStore": "gateway",
+    "logRole": "XenixStagingGatewayLogs",
+    "retentionDays": 7
+  },
   "bucket": "xenix-staging-delivery-sz-e54c80",
   "readerDir": "/opt/xenix-jsj-qa-1228",
   "network": "10.86",

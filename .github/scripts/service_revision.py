@@ -15,7 +15,7 @@ INPUTS = (
     "infra/consumer/host", "infra/consumer/jinshuju/poll", "infra/consumer/jinshuju/browser.mjs",
     "infra/consumer/jinshuju/reader-policy.mjs", "infra/consumer/jinshuju/xenix-jsj-viewer.service",
     "infra/consumer/gateway-runtime.json", "infra/consumer/ops/fc_release.py",
-    "infra/consumer/ops/deploy.py", "infra/consumer/ops/target.py", "infra/consumer/targets",
+    "infra/consumer/ops/deploy.py", "infra/consumer/ops/release_journal.py", "infra/consumer/ops/target.py", "infra/consumer/targets",
 )
 
 

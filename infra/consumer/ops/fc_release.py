@@ -9,7 +9,7 @@ import zipfile
 
 from alibabacloud_fc20230330 import models as fc
 
-from target import target
+from target import gateway_domain, target
 
 CONFIG = json.loads((Path(__file__).resolve().parents[1] / "gateway-runtime.json").read_text(encoding="utf-8"))
 RUNTIME = CONFIG["runtime"]
@@ -78,12 +78,38 @@ def runtime_layers(client, account, source):
     return result
 
 
-def gateway_input(code, layers, source):
+def settings_input(live, latest, settings):
+    # Publishing snapshots the entire draft, even if the PATCH only changes env.
+    fields = ("codeChecksum", "layers", "cpu", "memorySize", "instanceConcurrency", "timeout",
+              "logConfig", "role", "customRuntimeConfig", "internetAccess", "vpcConfig", "runtime")
+    serving, draft = live.to_map(), latest.to_map()
+    if any(serving.get(key) != draft.get(key) for key in fields):
+        raise RuntimeError("Unpublished gateway changes would be activated with settings")
+    return fc.UpdateFunctionInput(environment_variables={**live.environment_variables, **settings})
+
+
+def require_route(client):
+    domain = client.get_custom_domain(gateway_domain).body
+    routes = domain.route_config.routes
+    if (len(routes) != 1 or (routes[0].function_name, routes[0].qualifier, routes[0].path) != (FUNCTION, ALIAS, "/*")
+            or not {"GET", "POST"}.issubset(routes[0].methods)):
+        raise RuntimeError("Gateway domain no longer serves the expected alias")
+
+
+def gateway_input(code, layers, source, account):
+    spec = target["fc"]
     package = archive("edge.mjs", code, 0o644)
     print(f"FC application ZIP: {len(package)} bytes", flush=True)
     return fc.UpdateFunctionInput(
         code=source("edge", package),
         layers=layers,
+        cpu=spec["cpu"], memory_size=spec["memoryMiB"],
+        instance_concurrency=spec["instanceConcurrency"], timeout=spec["timeoutSeconds"],
+        role=f"acs:ram::{account}:role/{spec['logRole']}",
+        log_config=fc.LogConfig(
+            project=spec["logProject"], logstore=spec["logStore"], log_begin_rule="DefaultRegex",
+            enable_request_metrics=True, enable_instance_metrics=True, enable_llm_metrics=False,
+        ),
         custom_runtime_config=fc.CustomRuntimeConfig(command=["/opt/bin/node"], args=["/code/edge.mjs"], port=9000),
     )
 

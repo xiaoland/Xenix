@@ -24,7 +24,8 @@ from alibabacloud_fc20230330 import models as fc
 from alibabacloud_fc20230330.client import Client as FC
 from alibabacloud_tea_openapi.models import Config
 
-from fc_release import FUNCTION, active_version, gateway_input, publish_version, runtime_layers, switch
+from release_journal import Journal, Release, read_object
+from fc_release import FUNCTION, active_version, gateway_input, publish_version, require_route, runtime_layers, switch
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO = "xiaoland/Xenix"
@@ -126,6 +127,7 @@ class Delivery:
             return oss.Client(cfg)
 
         self.store = store(False)
+        self.journal = Journal(self.store, self.bucket, FUNCTION)
         self.vpc = store(True)
         self.ecs = ECS(Config(**auth, region_id=REGION, endpoint=f"ecs.{REGION}.aliyuncs.com"))
         self.fc = FC(Config(**auth, region_id=REGION, endpoint=f"{self.account}.{REGION}.fc.aliyuncs.com", read_timeout=60000))
@@ -141,7 +143,7 @@ class Delivery:
 
     def host(self, data, operation):
         key = self.upload(operation + ".tgz", data)
-        ack = self.prefix + operation + ".result"
+        ack = self.prefix + operation + "-" + secrets.token_hex(8) + ".result"
         self.keys.add(ack)
         source = self.vpc.presign(oss.GetObjectRequest(bucket=self.bucket, key=key), expires=timedelta(minutes=8)).url
         result = self.vpc.presign(oss.PutObjectRequest(bucket=self.bucket, key=ack), expires=timedelta(minutes=8)).url
@@ -154,21 +156,15 @@ class Delivery:
         print("Deployment host command submitted", operation, flush=True, file=sys.stderr)
         until = time.monotonic() + 330
         while time.monotonic() < until:
-            try:
-                response = self.store.get_object(oss.GetObjectRequest(bucket=self.bucket, key=ack))
-            except oss.exceptions.OperationError as exc:
-                # OSS wraps the service's NoSuchKey while the instance is still deploying.
-                service = exc.unwrap()
-                if not isinstance(service, oss.exceptions.ServiceError) or service.status_code != 404:
-                    raise
+            receipt = read_object(self.store, self.bucket, ack)
+            if receipt is None:
                 time.sleep(4)
                 continue
-            receipt = response.body.read()
             if receipt in (b"failed-install", b"failed-download"):
                 raise RuntimeError("Host " + receipt.decode())
             require(receipt == ("ok-" + digest).encode(), "Host receipt mismatch")
             return
-        raise RuntimeError("Host did not confirm delivery")
+        raise TimeoutError("Host did not confirm delivery")
 
     def fc_source(self, name, package):
         key = self.upload(name + ".zip", package)
@@ -176,15 +172,19 @@ class Delivery:
 
     def stage_gateway(self, commit, code):
         layers = runtime_layers(self.fc, self.account, self.fc_source)
-        body = gateway_input(code, layers, self.fc_source)
+        body = gateway_input(code, layers, self.fc_source, self.account)
         self.fc.update_function(FUNCTION, fc.UpdateFunctionRequest(body=body))
         version = publish_version(self.fc, "Xenix " + commit)
         print("FC published version", version, flush=True)
         return version
 
+    def discard(self, key):
+        self.store.delete_object(oss.DeleteObjectRequest(bucket=self.bucket, key=key))
+        self.keys.discard(key)
+
     def close(self):
-        for key in self.keys:
-            self.store.delete_object(oss.DeleteObjectRequest(bucket=self.bucket, key=key))
+        for key in list(self.keys):
+            self.discard(key)
 
 
 def require_head(commit):
@@ -192,19 +192,79 @@ def require_head(commit):
     require(ref["object"]["sha"] == commit, "A newer target branch revision supersedes this run")
 
 
-def activate(delivery, commit, previous, candidate):
-    require_head(commit)
-    require(active_version(delivery.fc) == previous, "FC alias changed during release")
+def gateway_revision():
+    with urlopen(AI + "/healthz", timeout=10) as res:
+        revision = res.headers.get("X-Xenix-Revision", "")
+        require(re.fullmatch("[0-9a-f]{16}", revision) and json.load(res)["status"] == "ok", "Unknown live build")
+        return revision
+
+
+def verify_pair(delivery, version, revision):
+    require_route(delivery.fc)
+    require(active_version(delivery.fc) == version, "Serving alias changed during verification")
+    probe(AI, revision)
+    probe(API, revision)
+
+
+def restore(delivery, release):
+    # A lost switch response is ambiguous. Never undo another operator's change.
+    require_route(delivery.fc)
+    serving = active_version(delivery.fc)
+    if serving == release.candidate:
+        switch(delivery.fc, release.previous)
+    else:
+        require(serving == release.previous, "Unexpected alias, leaving recovery pending")
+    # Revoke any late download before queuing rollback behind the same ECS receive lock.
+    delivery.discard(release.prefix + "deploy.tgz")
+    if release.before != release.revision:
+        delivery.host(host_package(release.commit, {}, "rollback"), "rollback")
+    verify_pair(delivery, release.previous, release.before)
+    delivery.journal.finish()
+    print("Verified recovery", release.previous, release.before, flush=True)
+
+
+def reconcile(delivery):
+    pending = delivery.journal.pending()
+    if not pending:
+        return
+    print("Checking interrupted release", pending.revision, pending.candidate, flush=True)
+    if active_version(delivery.fc) == pending.candidate:
+        try:
+            verify_pair(delivery, pending.candidate, pending.revision)
+        except Exception:
+            restore(delivery, pending)
+        else:
+            delivery.journal.finish()
+            return pending.commit
+    else:
+        restore(delivery, pending)
+
+
+def activate(delivery, release, package):
+    delivery.journal.begin(release)
     try:
-        switch(delivery.fc, candidate)
-        probe(AI, commit[:16])
-        probe(API, commit[:16])
+        try:
+            delivery.host(package, "deploy")
+        except (TimeoutError, oss.exceptions.OperationError):
+            # A missing ACK does not justify replaying migrations. Recheck under the host lock.
+            print("Delivery receipt unavailable, verifying installation on the host", flush=True)
+            delivery.discard(release.prefix + "deploy.tgz")
+            delivery.host(host_package(release.commit, {}, "verify"), "verify")
+        probe(API, release.revision)
+        require_head(release.commit)
+        require_route(delivery.fc)
+        require(active_version(delivery.fc) == release.previous, "FC alias changed during release")
+        switch(delivery.fc, release.candidate)
+        verify_pair(delivery, release.candidate, release.revision)
     except Exception:
-        # A lost UpdateAlias response may still mean the switch succeeded.
-        if active_version(delivery.fc) == candidate:
-            print("Restoring prior FC version", previous, flush=True)
-            switch(delivery.fc, previous)
+        restore(delivery, release)
         raise
+    delivery.journal.finish()
+    if path := os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(path, "a", encoding="utf-8") as summary:
+            summary.write(f"### 消费版服务发布\n\n两端构建 `{release.revision}`，"
+                          f"FC 版本 `{release.previous} → {release.candidate}`。"
+                          "域名路由、别名、主机和网关健康检查、匿名访问拒绝均已核实。\n")
 
 
 def publish():
@@ -214,20 +274,19 @@ def publish():
     require_head(commit)
     delivery = Delivery()
     try:
+        require_route(delivery.fc)
+        if reconcile(delivery) == commit:
+            print("Interrupted publication already serves this revision", flush=True)
+            return
         previous = active_version(delivery.fc)
-        print("FC serving version", previous, flush=True)
-        # Only the alias receives public traffic. Prepare the complete candidate before touching the host.
+        before = gateway_revision()
+        print("FC serving version", previous, before, flush=True)
+        require_head(commit)
         candidate = delivery.stage_gateway(commit, files["edge.mjs"])
+        release = Release(commit, before, previous, candidate, delivery.prefix)
         require_head(commit)
         print("Applying forward-only migrations and host release", flush=True)
-        delivery.host(host_package(commit, files, "deploy"), "deploy")
-        try:
-            probe(API, commit[:16])
-            activate(delivery, commit, previous, candidate)
-        except Exception:
-            print("Restoring previous host release without reversing schema", flush=True)
-            delivery.host(host_package(commit, files, "rollback"), "rollback")
-            raise
+        activate(delivery, release, host_package(commit, files, "deploy"))
     finally:
         delivery.close()
 
