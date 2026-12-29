@@ -416,7 +416,8 @@ def fit_combo(combo: QComboBox, minimum: int, maximum: int) -> None:
     option.rect.setWidth(maximum)
     margins = maximum - _combo_field_width(combo, option)
     metrics = combo.fontMetrics()
-    longest = max((metrics.horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0)
+    widths = (metrics.size(Qt.TextFlag.TextSingleLine, combo.itemText(i)).width() for i in range(combo.count()))
+    longest = max(widths, default=0)
     combo.setFixedWidth(max(minimum, min(maximum, longest + margins)))
     combo.view().setMinimumWidth(min(360, combo.view().sizeHintForColumn(0)))
 
