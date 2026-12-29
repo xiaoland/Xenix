@@ -21,10 +21,17 @@ const internal = config.LEDGER_SERVICE_SECRET && serve({
 
 const stopRecovery = startRecovery(app.commerce, config)
 
-function stop() {
-  if (internal) internal.close()
-  const stopped = stopRecovery()
-  server.close(() => void stopped.then(close))
+function drain(listener: typeof server) {
+  return new Promise<void>(resolve => listener.close(() => resolve()))
+}
+
+let stopping = false
+async function stop() {
+  if (stopping) return
+  stopping = true
+  // Both HTTP listeners and background jobs share the pool.
+  await Promise.all([drain(server), internal && drain(internal), stopRecovery()])
+  await close()
 }
 process.once('SIGINT', stop)
 process.once('SIGTERM', stop)

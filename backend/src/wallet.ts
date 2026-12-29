@@ -1,58 +1,23 @@
+import { allocateHold, creditCost, maxCredit, micro, scale, sumCredits } from './credits'
+import { acceptedRequest, overdueRequests, requestById } from './request-store'
+import {
+  balanceLots, command, currentRate, expiredLots, post, signupPolicy, spendableLots, WalletCommandConflict,
+} from './wallet-store'
 import { validUsage, type Usage } from './usage'
 export type { Usage } from './usage'
 import { randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
-import { and, asc, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { lockAccount, lockActiveSession } from './accounts'
 import type { Clock } from './clock'
 import type { Database, Transaction } from './db'
-import {
-  aiRequests, aiReservationAllocations, creditGrantPolicies, creditLots, ledger,
-  modelRates, walletCommands, wallets,
-} from './schema'
+import { aiRequests, aiReservationAllocations, creditLots, ledger, walletCommands, wallets } from './schema'
 
 type Lot = typeof creditLots.$inferSelect
 export type AIRequest = typeof aiRequests.$inferSelect
 export type Operation = AIRequest['operation']
-type WalletCommand = typeof walletCommands.$inferInsert
-const maxCredit = 2_147_483_647
-const scale = 1_000_000
-
-// PostgreSQL stores six decimal places. Do arithmetic in integer millionths.
-function micro(value: number) {
-  const units = Math.round(value * scale)
-  if (!Number.isSafeInteger(units)) throw new RangeError('Credit quantity exceeds safe range')
-  return units
-}
-
-function sumCredits(...values: number[]) {
-  const total = values.reduce((sum, value) => sum + micro(value), 0)
-  if (!Number.isSafeInteger(total)) throw new RangeError('Credit total exceeds safe range')
-  return total / scale
-}
 
 export async function createWallet(tx: Transaction, accountId: string) {
   await tx.insert(wallets).values({ accountId })
-}
-
-export class WalletCommandConflict extends Error {}
-
-async function command(tx: Transaction, input: WalletCommand) {
-  const [existing] = await tx.select().from(walletCommands).where(and(
-    eq(walletCommands.accountId, input.accountId), eq(walletCommands.kind, input.kind),
-    eq(walletCommands.reference, input.reference),
-  ))
-  if (existing) {
-    if (!isDeepStrictEqual(existing.parameters, input.parameters)) throw new WalletCommandConflict()
-    return existing
-  }
-  const [created] = await tx.insert(walletCommands).values(input).returning()
-  return created!
-}
-
-type Entry = Omit<typeof ledger.$inferInsert, 'reference' | 'id' | 'reason'>
-async function post(tx: Transaction, entry: Entry & { action: NonNullable<Entry['action']> }) {
-  await tx.insert(ledger).values({ ...entry, reference: randomUUID(), reason: entry.action })
 }
 
 export type Grant = {
@@ -101,9 +66,7 @@ export async function grantCredits(tx: Transaction, grant: Grant, now: Date) {
 }
 
 export async function grantSignupCredits(tx: Transaction, accountId: string, now: Date) {
-  const [policy] = await tx.select().from(creditGrantPolicies)
-    .where(and(eq(creditGrantPolicies.plan, 'signup'), lte(creditGrantPolicies.effectiveAt, now)))
-    .orderBy(desc(creditGrantPolicies.effectiveAt)).limit(1)
+  const policy = await signupPolicy(tx, now)
   if (policy) {
     await grantCredits(tx, {
       accountId, credits: policy.credits, bucket: 'free', sourceType: 'signup', sourceRef: accountId,
@@ -112,20 +75,13 @@ export async function grantSignupCredits(tx: Transaction, accountId: string, now
   }
 }
 
-function activeLots(accountId: string, now: Date) {
-  return and(eq(creditLots.accountId, accountId), gt(creditLots.available, 0), lte(creditLots.startsAt, now),
-    or(isNull(creditLots.expiresAt), gt(creditLots.expiresAt, now)))
-}
-
 // The original settlement already posted the uncovered amount. Repayment assigns funds
 // to that charge, without charging a second time. All callers hold the account lock.
 async function repay(tx: Transaction, accountId: string, now: Date) {
   const [wallet] = await tx.select({ debt: wallets.debt }).from(wallets).where(eq(wallets.accountId, accountId))
   if (!wallet?.debt) return 0
   let debt = wallet.debt
-  const lots = await tx.select().from(creditLots).where(activeLots(accountId, now))
-    .orderBy(asc(creditLots.expiresAt), asc(creditLots.createdAt), asc(creditLots.id))
-  for (const lot of lots) {
+  for (const lot of await spendableLots(tx, accountId, now)) {
     const applied = Math.min(lot.available, debt)
     await tx.update(creditLots).set({
       available: sumCredits(lot.available, -applied), spent: sumCredits(lot.spent, applied),
@@ -138,10 +94,7 @@ async function repay(tx: Transaction, accountId: string, now: Date) {
 }
 
 export async function walletBalance(db: Database, accountId: string, now: Date) {
-  const lots = await db.select({
-    debt: wallets.debt, bucket: creditLots.bucket, available: creditLots.available, expiresAt: creditLots.expiresAt,
-  }).from(wallets).leftJoin(creditLots, and(eq(creditLots.accountId, wallets.accountId), activeLots(accountId, now)))
-    .where(eq(wallets.accountId, accountId)).orderBy(asc(creditLots.expiresAt))
+  const lots = await balanceLots(db, accountId, now)
   const emptyBuckets = () => ({ free: 0, purchase: 0, subscription: 0, opening: 0 })
   const buckets = emptyBuckets()
   const validity: { expiresAt: string | null; available: number; buckets: typeof buckets }[] = []
@@ -163,19 +116,6 @@ export async function walletBalance(db: Database, accountId: string, now: Date) 
   return { available, buckets, validity, nextExpiryAt: validity[0]?.expiresAt ?? null }
 }
 
-export function creditCost(rate: { inputPerMillion: number; outputPerMillion: number }, usage: Usage) {
-  const numerator = BigInt(rate.inputPerMillion) * BigInt(usage.inputTokens)
-    + BigInt(rate.outputPerMillion) * BigInt(usage.outputTokens)
-  return Number(numerator) / scale
-}
-
-export async function currentRate(db: Database | Transaction, operation: Operation, now: Date) {
-  const [rate] = await db.select().from(modelRates).where(and(
-    eq(modelRates.operation, operation), eq(modelRates.model, operation), lte(modelRates.effectiveAt, now),
-  )).orderBy(desc(modelRates.effectiveAt)).limit(1)
-  return rate
-}
-
 type Reserve = {
   quote?: { tariff: NonNullable<AIRequest['gatewayTariff']>; budget: number; hold?: number; trustAboveCredits?: number }
   accountId: string
@@ -194,9 +134,7 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
     const { accountId, sessionId, requestId, operation, inputLimit, outputLimit } = input
     const now = await lockActiveSession(tx, { id: accountId, sessionId }, clock)
     if (!now) return { error: 'session_invalid' } as const
-    const [existing] = await tx.select().from(aiRequests).where(and(
-      eq(aiRequests.accountId, accountId), eq(aiRequests.requestId, requestId),
-    ))
+    const existing = await acceptedRequest(tx, accountId, requestId)
     if (existing) {
       const { id, state, charged } = existing
       return {
@@ -218,26 +156,10 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
         eq(aiRequests.accountId, accountId), eq(aiRequests.state, 'reserved'))).limit(input.concurrency)
       if (rows.length >= input.concurrency) return { error: 'rate_limited' } as const
     }
-    const allocations: { lot: Lot; amount: number }[] = []
-    let debit = 0
-    if (hold) {
-      if (await repay(tx, accountId, now)) return { error: 'insufficient_credits' } as const
-      const lots = await tx.select().from(creditLots).where(activeLots(accountId, now))
-        .orderBy(asc(creditLots.expiresAt), asc(creditLots.createdAt), asc(creditLots.id))
-      if (!lots.length) return { error: 'insufficient_credits' } as const
-      const trust = input.quote?.trustAboveCredits ?? 0
-      const available = lots.reduce((sum, lot) => sum + micro(lot.available), 0)
-      const trusted = prepaid && trust > 0 && available > micro(trust) && available >= micro(hold)
-      let remaining = trusted ? 0 : hold
-      for (const lot of lots) {
-        if (!remaining) break
-        const amount = Math.min(lot.available, remaining)
-        allocations.push({ lot, amount })
-        remaining = sumCredits(remaining, -amount)
-        debit = sumCredits(debit, amount)
-      }
-    }
-    const finalDraw = debit > 0 && debit < hold
+    if (hold && await repay(tx, accountId, now)) return { error: 'insufficient_credits' } as const
+    const lots = hold ? await spendableLots(tx, accountId, now) : []
+    if (hold && !lots.length) return { error: 'insufficient_credits' } as const
+    const { allocations, debit, finalDraw } = allocateHold(lots, hold, prepaid, input.quote?.trustAboveCredits ?? 0)
     const deadline = new Date(now.getTime() + input.leaseMs)
     const [request] = await tx.insert(aiRequests).values({
       accountId, requestId, operation, model: input.quote?.tariff.model ?? operation, rateId: rate?.id, budget, inputLimit, outputLimit, finalDraw,
@@ -268,7 +190,7 @@ export async function recordUsage(db: Database, request: Pick<AIRequest, 'id' | 
   return db.transaction(async (tx) => {
     await lockAccount(tx, request.accountId)
     const now = clock()
-    const [current] = await tx.select().from(aiRequests).where(eq(aiRequests.id, request.id))
+    const current = await requestById(tx, request.id)
     if (!current || current.owner !== request.owner || current.deadline <= now) return false
     if ((current.operation === 'transcription') !== (usage.audioSeconds !== undefined)) return false
     if (usage.audioSeconds !== undefined && (!Number.isSafeInteger(usage.audioSeconds) || usage.audioSeconds < 0
@@ -300,7 +222,7 @@ export async function finish(db: Database, request: Pick<AIRequest, 'id' | 'acco
   return db.transaction(async (tx) => {
     await lockAccount(tx, request.accountId)
     const now = clock()
-    const [current] = await tx.select().from(aiRequests).where(eq(aiRequests.id, request.id))
+    const current = await requestById(tx, request.id)
     if (!current || current.state !== 'reserved') return current
     if (recovery ? current.deadline > now : current.owner !== request.owner || current.deadline <= now) return
     const { accountId, requestId } = current
@@ -352,15 +274,9 @@ export async function finish(db: Database, request: Pick<AIRequest, 'id' | 'acco
 
 export async function recoverWallets(db: Database, clock: Clock) {
   const now = clock()
-  const overdue = await db.select().from(aiRequests)
-    .where(and(eq(aiRequests.state, 'reserved'), lte(aiRequests.deadline, now)))
-    .orderBy(asc(aiRequests.deadline)).limit(100)
-  for (const request of overdue) await finish(db, request, clock, 'deadline', true)
+  for (const request of await overdueRequests(db, now)) await finish(db, request, clock, 'deadline', true)
 
-  const expired = await db.select({ id: creditLots.id, accountId: creditLots.accountId }).from(creditLots)
-    .where(and(lte(creditLots.expiresAt, now), gt(creditLots.available, 0)))
-    .orderBy(asc(creditLots.expiresAt)).limit(100)
-  for (const candidate of expired) {
+  for (const candidate of await expiredLots(db, now)) {
     await db.transaction(async (tx) => {
       await lockAccount(tx, candidate.accountId)
       const [lot] = await tx.select().from(creditLots).where(eq(creditLots.id, candidate.id))

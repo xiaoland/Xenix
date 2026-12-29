@@ -1,8 +1,6 @@
-import { and, eq, lt, or, type AnyColumn } from 'drizzle-orm'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { endpoints, pageQuery } from '../contract'
-import { BusinessError } from './errors'
+import { endpoints } from '../contract'
 import { fail, type Env } from './http'
 
 type Key = Extract<keyof typeof endpoints,
@@ -41,21 +39,4 @@ export function bind<K extends Key>(app: Hono<Env>, key: K, handler: (
     if (output === null && schema.responses[204]) return c.body(null, 204)
     return c.json(schema.responses[200]!.parse(output) as object, 200)
   })
-}
-
-export function pagePosition(query: z.infer<typeof pageQuery>, table: { createdAt: AnyColumn; id: AnyColumn }) {
-  const { limit = 50, cursor } = query
-  if (cursor === undefined) return { limit }
-  const value = Buffer.from(cursor, 'base64url').toString()
-  const parsed = z.tuple([z.iso.datetime({ precision: 3 }), z.uuid()]).safeParse(value.split('~'))
-  if (!parsed.success || Buffer.from(value).toString('base64url') !== cursor) throw new BusinessError('invalid_cursor')
-  const [date, id] = parsed.data
-  const at = new Date(date)
-  return { limit, before: or(lt(table.createdAt, at), and(eq(table.createdAt, at), lt(table.id, id))) }
-}
-
-export function pageResult<T extends { createdAt: Date; id: string }, U>(rows: T[], limit: number, view: (row: T) => U) {
-  const last = rows[limit - 1]
-  return { items: rows.slice(0, limit).map(view), nextCursor: rows.length > limit
-    ? Buffer.from(last!.createdAt.toISOString() + '~' + last!.id).toString('base64url') : null }
 }

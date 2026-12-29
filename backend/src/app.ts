@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type Stripe from 'stripe'
@@ -16,12 +15,11 @@ import { mbdProvider } from './mbd'
 import { commerceRoutes } from './commerce-http'
 import { wechatDouble } from './wechat'
 import { loopback, type Config } from './config'
-import type { Database } from './db'
+import { checkDatabase, type Database } from './db'
 import { createGateway } from './local-gateway'
 import { BusinessError } from './errors'
 import { requireAccount } from './session-http'
 import { body, fail, type ConnectionInfo, type Env } from './http'
-import { accounts, orders } from './schema'
 import type { Clock } from './clock'
 
 type Options = { clock?: Clock; connectionInfo?: ConnectionInfo; stripe?: Stripe; mbdFetch?: typeof fetch }
@@ -52,8 +50,7 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
   })
   app.notFound((c) => fail(c, 'not_found'))
   app.get('/healthz', async (c) => {
-    await db.select({ migrated: accounts.legacyCheckoutAt }).from(orders)
-      .innerJoin(accounts, eq(accounts.id, orders.accountId)).limit(0)
+    await checkDatabase(db)
     c.header('X-Xenix-Revision', config.XENIX_REVISION)
     return c.json({ status: 'ok' })
   })
@@ -82,7 +79,6 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
   app.route('/v1', authenticated)
   return Object.assign(app, { commerce })
 }
-
 
 type LegacyBilling = ReturnType<typeof createBilling>
 

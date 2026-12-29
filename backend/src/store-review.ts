@@ -4,7 +4,7 @@ import type { Lookup, PaymentFact } from './payments'
 import type { Config } from './config'
 import { applyFact, type Commerce, freezeRefund, lockedOrder } from './commerce'
 import { BusinessError } from './errors'
-import { auditCommands } from './operations'
+import { auditCommands } from './audit'
 import { orders } from './schema'
 
 const reference = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
@@ -44,7 +44,7 @@ export async function reviewStore(service: Commerce, config: Config, raw: unknow
     fact = await mbd.queryPayment(lookupInput(lookup))
   }
   const command = auditCommands(service, config)
-  const args = { headers: { 'idempotency-key': input.key }, body: input }
+  const args = { key: input.key, body: input }
   const record = await command(lookup.channel + '-' + input.action, orderId, args, response, async (tx, auditId) => {
     const order = await lockedOrder(tx, orderId)
     const before = { status: order.status }

@@ -1,0 +1,25 @@
+import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm'
+import type { Database } from './db'
+import { aiRequests, creditLots, ledger, subscriptions } from './schema'
+
+export function ledgerPage(db: Database, accountId: string, limit: number, before: bigint | undefined) {
+  return db.select({
+    id: ledger.id, reference: ledger.reference, lotId: ledger.lotId, requestId: ledger.requestId,
+    action: ledger.action, reason: ledger.reason, amount: ledger.amount, createdAt: ledger.createdAt,
+    source: { type: creditLots.sourceType, reference: creditLots.sourceRef, bucket: creditLots.bucket },
+  }).from(ledger).leftJoin(creditLots, eq(ledger.lotId, creditLots.id)).where(and(
+    eq(ledger.accountId, accountId), before ? lt(ledger.id, before) : undefined,
+  )).orderBy(desc(ledger.id)).limit(limit + 1)
+}
+
+export function usagePage(db: Database, accountId: string, limit: number, position: { at: Date; id: string } | undefined) {
+  return db.select().from(aiRequests).where(and(
+    eq(aiRequests.accountId, accountId), isNotNull(aiRequests.finishedAt),
+    position ? or(lt(aiRequests.finishedAt, position.at),
+      and(eq(aiRequests.finishedAt, position.at), lt(aiRequests.id, position.id))) : undefined,
+  )).orderBy(desc(aiRequests.finishedAt), desc(aiRequests.id)).limit(limit + 1)
+}
+
+export function paymentProfiles(db: Database, id: string) {
+  return db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.accountId, id))
+}

@@ -1,12 +1,16 @@
+import { pageResult, type Page } from './pagination'
+import {
+  activeQuotes, accountOrder, accountOrders, orderByKey, lastPeriod, lockQuotedProduct, pendingEvents, dueOrders,
+} from './order-store'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm'
 import { lockAccount, lockActiveSession, type Account } from './accounts'
 import type { Database, Transaction } from './db'
 import { BusinessError } from './errors'
 import { formLink, type JinshujuStore } from './jinshuju'
 import type { Channel, CheckoutChannel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote, PaymentFact, RefundFact } from './payments'
-import { creditLots, discrepancies, orders, paymentEvents, planPeriods, products, quotes, refunds } from './schema'
+import { creditLots, discrepancies, orders, paymentEvents, planPeriods, refunds } from './schema'
 import type { Clock } from './clock'
 import { grantCredits, moveCredits } from './wallet'
 
@@ -31,25 +35,6 @@ export function refundView({ id, orderId, status, amount, currency, createdAt }:
   return { id, orderId, status, amount, currency, createdAt: createdAt.toISOString() }
 }
 
-async function activeQuotes(db: Database | Transaction, now: Date, productId?: string) {
-  const rows = await db.selectDistinctOn([products.id], { product: products, quote: quotes })
-    .from(products).innerJoin(quotes, eq(products.id, quotes.productId)).where(and(
-      eq(products.active, true), lte(quotes.effectiveAt, now), productId ? eq(products.id, productId) : undefined,
-    )).orderBy(products.id, desc(quotes.effectiveAt))
-  return rows.map(({ product, quote }) => ({
-    family: product.family, value: {
-      quoteId: quote.id, productId: product.id, name: product.name, kind: product.kind,
-      amount: quote.amount, currency: quote.currency, credits: quote.credits, validDays: quote.validDays,
-    } satisfies Omit<Quote, 'channels'>,
-  }))
-}
-
-export async function planSummary(db: Database, accountId: string, now: Date) {
-  const rows = await db.select().from(planPeriods).where(and(eq(planPeriods.accountId, accountId),
-    eq(planPeriods.status, 'granted'), gt(planPeriods.endsAt, now))).orderBy(asc(planPeriods.startsAt), planPeriods.orderId)
-  return rows.map(({ name, startsAt, endsAt }) => ({ name, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }))
-}
-
 export async function lockedOrder(tx: Transaction, id: string, caller?: { account: Account; clock: Clock }) {
   const [owner] = await tx.select({ id: orders.accountId }).from(orders).where(byId(id))
   if (!owner || (caller && caller.account.id !== owner.id)) throw new BusinessError('not_found')
@@ -60,11 +45,6 @@ export async function lockedOrder(tx: Transaction, id: string, caller?: { accoun
   }
   const [order] = await tx.select().from(orders).where(byId(id))
   return order!
-}
-
-function lastPeriod(tx: Transaction, accountId: string, family: string) {
-  return tx.select().from(planPeriods).where(and(eq(planPeriods.accountId, accountId),
-    eq(planPeriods.family, family), ne(planPeriods.status, 'revoked'))).orderBy(desc(planPeriods.endsAt)).limit(1)
 }
 
 async function fulfill(tx: Transaction, order: Order, now: Date) {
@@ -206,53 +186,63 @@ async function settleRefund(tx: Transaction, { order, now, issue }: OrderUpdate,
   return true
 }
 
+// Keep the supported products and display order together. A new channel must declare its coverage.
+const offers = {
+  jinshuju: ['pack'], mbd: ['pack'], wechat: ['pack', 'plan'],
+} satisfies Record<CheckoutChannel, Quote['kind'][]>
+const checkoutMethods = Object.keys(offers) as CheckoutChannel[]
+function supports(channel: CheckoutChannel, value: Pick<Quote, 'kind'>) {
+  return offers[channel].some(kind => kind === value.kind)
+}
+
 export class Commerce {
   constructor(readonly db: Database, readonly clock: Clock, readonly providers: Partial<Record<Channel, PaymentProvider>>,
     readonly jinshuju?: JinshujuStore) {}
 
-  private checkout(channel: CheckoutChannel) {
-    if (channel === 'jinshuju') return this.jinshuju?.accepting ? this.jinshuju : undefined
-    return this.providers[channel]
+  private checkout(channel: CheckoutChannel, quoteId: string) {
+    if (channel === 'jinshuju') {
+      const form = this.jinshuju?.forms.get(quoteId)
+      if (form && this.jinshuju?.accepting) return { merchant: this.jinshuju.merchant, form }
+      return
+    }
+    const provider = this.providers[channel]
+    if (!provider || (provider.quoteId && provider.quoteId !== quoteId)) return
+    return { merchant: provider.merchant, form: undefined }
   }
 
   async catalog() {
-    const methods: CheckoutChannel[] = ['jinshuju', 'mbd', 'wechat']
-    const enabled = methods.filter(channel => this.checkout(channel))
-    if (!enabled.length) return { items: [] }
     const items: Quote[] = []
     for (const { value } of await activeQuotes(this.db, this.clock())) {
-      const channels = enabled.filter(channel => {
-        const provider = this.checkout(channel)!
-        if ('forms' in provider) return value.kind === 'pack' && provider.forms.has(value.quoteId)
-        return !provider.quoteId || (provider.quoteId === value.quoteId && value.kind === 'pack')
-      })
+      const channels = checkoutMethods.filter(channel => supports(channel, value) && this.checkout(channel, value.quoteId))
       if (channels.length) items.push({ ...value, channels })
     }
     if (this.jinshuju?.accepting) items.sort((a, b) => a.amount - b.amount)
     return { items }
   }
 
+  async list(accountId: string, query: Page) {
+    const { rows, limit } = await accountOrders(this.db, accountId, query)
+    const now = this.clock()
+    return pageResult(rows, limit, row => orderView(row, now, this.jinshuju))
+  }
+
   async create(account: Account, key: string, quoteId: string, channel: CheckoutChannel) {
-    const provider = this.checkout(channel)
     const order = await this.db.transaction(async (tx) => {
       if (!await lockActiveSession(tx, account, this.clock)) {
         throw new BusinessError('session_invalid')
       }
-      const [existing] = await tx.select().from(orders).where(and(eq(orders.accountId, account.id), eq(orders.checkoutKey, key)))
+      const existing = await orderByKey(tx, account.id, key)
       if (existing) {
         if (existing.quoteId !== quoteId || existing.channel !== channel) throw new BusinessError('idempotency_conflict')
         return existing
       }
+      const provider = this.checkout(channel, quoteId)
       if (!provider) throw new BusinessError('channel_unavailable')
-      const form = 'forms' in provider ? provider.forms.get(quoteId) : undefined
-      if ('forms' in provider ? !form : provider.quoteId && provider.quoteId !== quoteId)
-        throw new BusinessError('channel_unavailable')
-      const [quote] = await tx.select().from(quotes).where(eq(quotes.id, quoteId))
-      if (!quote) throw new BusinessError('quote_changed')
-      await tx.select().from(products).where(eq(products.id, quote.productId)).for('share')
+      const { form } = provider
+      const productId = await lockQuotedProduct(tx, quoteId)
       const now = this.clock()
-      const [active] = await activeQuotes(tx, now, quote.productId)
-      if (active?.value.quoteId !== quoteId || (channel !== 'wechat' && active.value.kind !== 'pack')) throw new BusinessError('quote_changed')
+      const [active] = await activeQuotes(tx, now, productId)
+      if (active?.value.quoteId !== quoteId || !supports(channel, active.value)) throw new BusinessError('quote_changed')
       const expiresAt = new Date(now.getTime() + 30 * 60_000)
       // The hosted form has no remote order creation step. Persist its link and binding atomically.
       const id = randomUUID()
@@ -269,7 +259,7 @@ export class Commerce {
   }
 
   async get(accountId: string, id: string) {
-    const [order] = await this.db.select().from(orders).where(and(byId(id), eq(orders.accountId, accountId)))
+    const order = await accountOrder(this.db, accountId, id)
     if (!order) throw new BusinessError('not_found')
     return orderView(order, this.clock(), this.jinshuju)
   }
@@ -355,9 +345,7 @@ export class Commerce {
   }
 
   async recover() {
-    const pending = await this.db.select().from(paymentEvents).where(isNull(paymentEvents.processedAt))
-      .orderBy(paymentEvents.createdAt, paymentEvents.id).limit(100)
-    for (const event of pending) {
+    for (const event of await pendingEvents(this.db)) {
       await this.db.transaction(async (tx) => {
         const [claimed] = await tx.update(paymentEvents).set({ processedAt: this.clock() }).where(and(
           eq(paymentEvents.id, event.id), isNull(paymentEvents.processedAt))).returning({ id: paymentEvents.id })
@@ -365,12 +353,7 @@ export class Commerce {
       })
     }
     const now = this.clock()
-    const due = await this.db.select({ id: orders.id }).from(orders).where(and(
-      inArray(orders.status, ['pending_payment', 'closing', 'paid', 'refund_pending']),
-      or(ne(orders.status, 'refund_pending'), and(ne(orders.channel, 'mbd'), ne(orders.channel, 'jinshuju'))),
-      or(lte(orders.nextCheck, now), and(eq(orders.status, 'pending_payment'), lte(orders.expiresAt, now))),
-    )).orderBy(orders.nextCheck, orders.id).limit(100)
-    for (const { id } of due) await this.advance(id)
+    for (const { id } of await dueOrders(this.db, now)) await this.advance(id)
   }
 }
 

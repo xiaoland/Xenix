@@ -1,16 +1,14 @@
-import { and, desc, eq } from 'drizzle-orm'
 import type { Hono } from 'hono'
-import { bind, pagePosition, pageResult } from './contract-routes'
+import { bind } from './contract-routes'
 import { endpoints } from '../contract'
 import { administration } from './operations'
-import { Commerce, orderView } from './commerce'
+import type { Commerce } from './commerce'
 import type { Config } from './config'
 import { requireAccount } from './session-http'
 import { fail, type Env } from './http'
 import { trace } from './traces'
 import { matchesSecret } from './accounts'
 import { paidEvent } from './jinshuju'
-import { orders } from './schema'
 import type { wechatDouble } from './wechat'
 
 export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config, wechat?: ReturnType<typeof wechatDouble>) {
@@ -25,13 +23,7 @@ export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config
   })
   bind(app, 'GET /v1/orders/{id}', ({ params }, c) => service.get(c.get('account').id, params.id))
   bind(app, 'POST /v1/orders/{id}/close', ({ params }, c) => service.close(c.get('account'), params.id))
-  bind(app, 'GET /v1/orders', async ({ query }, c) => {
-    const { limit, before } = pagePosition(query, orders)
-    const rows = await db.select().from(orders).where(and(eq(orders.accountId, c.get('account').id), before))
-      .orderBy(desc(orders.createdAt), desc(orders.id)).limit(limit + 1)
-    const now = clock()
-    return pageResult(rows, limit, (row) => orderView(row, now, service.jinshuju))
-  })
+  bind(app, 'GET /v1/orders', ({ query }, c) => service.list(c.get('account').id, query))
   if (wechat) bind(app, 'POST /__dev/payments/wechat', async ({ body }) => await wechat.control(body) ?? null)
 
   // The proxy restricts source addresses, strips the private URL parameter
