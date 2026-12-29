@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -57,12 +58,14 @@ class SpeechStream(QObject):
         self._socket.errorOccurred.connect(self._socket_failed)
         self._socket.connected.connect(self._opened)
         self._socket.disconnected.connect(self._dropped)
+        self._request_id = ""
         self._server_segments = server_segments
         if request is not None:
             self.start(request)
 
     def start(self, request: QNetworkRequest) -> None:
         if not self._over:
+            self._request_id = bytes(request.rawHeader("X-Request-ID").data()).decode(errors="replace")
             self._socket.open(request)
 
     def reject(self, code: str) -> None:
@@ -90,6 +93,11 @@ class SpeechStream(QObject):
 
     def _fail(self, code: str) -> None:
         if not self._over:
+            logging.getLogger(__name__).warning(
+                "Speech request=%s code=%s connected=%s ready=%s pending_bytes=%d socket=%s close=%s reason=%s",
+                self._request_id, code, self._connected, self.ready, len(self._outbox),
+                self._socket.errorString(), self._socket.closeCode(), self._socket.closeReason(),
+            )
             self._close()
             self.failed.emit(code)
 

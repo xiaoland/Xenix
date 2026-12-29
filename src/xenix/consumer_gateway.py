@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
@@ -20,7 +21,7 @@ from pydantic import TypeAdapter
 from PySide6.QtCore import QCoreApplication
 
 from .build_info import APP_VERSION
-from .consumer import ConsumerSession, error_code
+from .consumer import ConsumerSession, error_code, response_error
 from .consumer_api import inputs, models
 from .consumer_api import operations as api
 from .exceptions import ValidationError
@@ -158,6 +159,9 @@ class ConsumerTurn:
 _turn: ContextVar[ConsumerTurn | None] = ContextVar("consumer_turn", default=None)
 
 
+LOGGER = logging.getLogger(__name__)
+
+
 class _Gateway:
     def __init__(self, session: ConsumerSession, token: str) -> None:
         self.session = session
@@ -241,8 +245,12 @@ class _Gateway:
                 if response.status == 401:
                     self.session.invalidated.emit(self.token)
                 result = query.parse(response.status, response.read())
-                return result if result.requestId == request_id else None
-        except (*_NETWORK_ERRORS, ValueError):
+                if result.requestId != request_id:
+                    raise ValueError(f"Unexpected receipt for {result.requestId}")
+                return result
+        except (*_NETWORK_ERRORS, ValueError) as exc:
+            LOGGER.warning("Gateway receipt request=%s failed: %s", request_id,
+                           response_error(exc) if isinstance(exc, ValueError) else repr(exc))
             return None
 
     @contextmanager
@@ -261,20 +269,32 @@ class _Gateway:
             turn.request_id = request_id
         self._require_session(failure)
         code = "interrupted"
+        started = monotonic()
+        status = None
+        reason: object = "Unexpected X-Request-ID"
         try:
             with self._open(operation, timeout=620, turn=turn) as response:
-                if response.status != 200:
-                    code = error_code(response.status, response.read(65536))
+                status = response.status
+                if status != 200:
+                    data = response.read(65536)
+                    code = error_code(status, data)
+                    reason = data.decode(errors="replace")
                 elif response.getheader("X-Request-ID") == request_id:
                     yield response
                     if not (turn and turn.stopped):
                         self._require_session(failure)
                         return
-        except _NETWORK_ERRORS:
-            code = "offline"
-        except ValueError:
-            code = "interrupted"
+        except _NETWORK_ERRORS as exc:
+            code, reason = "offline", repr(exc)
+        except ValueError as exc:
+            reason = response_error(exc)
 
+        if not (turn and turn.stopped):
+            LOGGER.warning(
+                "Gateway %s status=%s request=%s turn=%s elapsed_ms=%d code=%s reason=%s",
+                operation.path, status, request_id, turn.trace_id if turn else None,
+                round((monotonic() - started) * 1000), code, reason,
+            )
         code, details = self._resolve_failure(code, request_id)
         if turn and turn.stopped:
             raise ThreadPausedError(turn.thread_id)
@@ -403,7 +423,7 @@ def _event_data(response: HTTPResponse) -> Iterator[bytes]:
             data.append(line[5:].lstrip())
         elif not line and data:
             if event == b"error":
-                raise ValueError("Interrupted stream")
+                raise ValueError("Interrupted stream: " + b"\n".join(data).decode(errors="replace"))
             yield b"\n".join(data)
             data.clear()
             event = b""

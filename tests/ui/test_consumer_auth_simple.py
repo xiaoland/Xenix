@@ -28,6 +28,16 @@ def login(qtbot):
             session.shutdown()
 
 
+def test_delivery_failure_matches_desktop_request_to_service_log(login, qtbot, caplog):
+    backend, auth, _ = login
+    backend.respond("POST", CHALLENGE, {"error": {"code": "delivery_unavailable"}}, status=503)
+    auth.address.setText("alice@example.net")
+    auth.send.click()
+    qtbot.waitUntil(lambda: "delivery_unavailable" in caplog.text)
+    assert backend.calls[-1].headers["x-request-id"] in caplog.text
+    assert "status=503" in caplog.text
+
+
 def test_simple_login_starts_with_one_input_and_two_actions(login):
     _, auth, _ = login
     assert auth.notice.isVisible() and auth.notice.openExternalLinks()

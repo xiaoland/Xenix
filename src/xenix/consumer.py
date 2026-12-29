@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
 from threading import Lock
+from time import monotonic
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from pydantic import ValidationError as InvalidResponse
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
@@ -19,6 +22,7 @@ from .consumer_api import operations as api
 from .consumer_credentials import Credential, CredentialStore
 
 
+LOGGER = logging.getLogger(__name__)
 CONSUMER_API_ENV = "XENIX_CONSUMER_API_URL"
 CONSUMER_GATEWAY_ENV = "XENIX_CONSUMER_GATEWAY_URL"
 LOCAL_CONSUMER_API = "http://127.0.0.1:8788"
@@ -69,6 +73,12 @@ class AccountSession:
     gateway: GatewayCredentials = field(default_factory=GatewayCredentials, repr=False, compare=False)
 
 
+def response_error(exc: ValueError) -> object:
+    if isinstance(exc, InvalidResponse):
+        return exc.errors(include_input=False, include_url=False, include_context=False)
+    return str(exc)
+
+
 def error_code(status: int, data: bytes) -> str:
     try:
         return models.ErrorResponse.model_validate_json(data).error.code
@@ -115,6 +125,9 @@ class ConsumerSession(QObject):
         if self._network is None:
             self._network = QNetworkAccessManager(self)
         request = QNetworkRequest(QUrl(self.api_url + operation.path))
+        started = monotonic()
+        request_id = operation.headers.get("x-request-id") or uuid4().hex
+        request.setRawHeader(b"X-Request-ID", request_id.encode())
         request.setTransferTimeout(timeout_ms)
         if CONSUMER_NOTICE and (operation.path.endswith("/verify") or operation.path == "/v1/orders"):
             request.setRawHeader(b"X-Xenix-Notice", CONSUMER_NOTICE.encode("ascii"))
@@ -139,20 +152,28 @@ class ConsumerSession(QObject):
             if generation != self._generation or reply.error() == QNetworkReply.NetworkError.OperationCanceledError:
                 return
             status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+            def failed(code: str, reason: object) -> None:
+                LOGGER.warning(
+                    "Consumer HTTP %s %s status=%s request=%s elapsed_ms=%d code=%s reason=%s",
+                    operation.method, request.url().path(), status, request_id,
+                    round((monotonic() - started) * 1000), code, reason,
+                )
+                failure(code)
+
             if not status:
-                failure("offline")
+                failed("offline", reply.errorString())
                 return
             data = bytes(reply.readAll().data())
             if not 200 <= status < 300:
                 code = error_code(status, data)
                 if token and code == "session_invalid":
                     self.invalidate(token)
-                failure(code)
+                failed(code, data.decode(errors="replace"))
                 return
             try:
                 result = operation.parse(status, data)
-            except ValueError:
-                failure("invalid_response")
+            except ValueError as exc:
+                failed("invalid_response", response_error(exc))
                 return
             success(result)
 
@@ -165,6 +186,7 @@ class ConsumerSession(QObject):
         try:
             saved = self.credentials.read()
         except (ImportError, OSError):
+            LOGGER.exception("Failed to read desktop credentials")
             self.notice = "credentials_unavailable"
             self.changed.emit()
             return
@@ -190,6 +212,7 @@ class ConsumerSession(QObject):
                     else:
                         self.credentials.clear()
                 except (ImportError, OSError):
+                    LOGGER.exception("Failed to update desktop credentials")
                     self.notice = "credentials_unavailable"
             self.changed.emit()
 
@@ -221,6 +244,7 @@ class ConsumerSession(QObject):
             try:
                 self.credentials.clear()
             except (ImportError, OSError):
+                LOGGER.exception("Failed to clear desktop credentials")
                 self.notice = "credentials_clear_failed"
         self.changed.emit()
 

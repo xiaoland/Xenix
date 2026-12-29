@@ -237,7 +237,7 @@ def test_uncertain_result_is_queried_once_without_replaying_or_exposing_payload(
 
 
 @pytest.mark.parametrize("case,status", [("insufficient_credits", 402), ("session_revoked", 401)])
-def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, status):
+def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, status, caplog):
     with loopback() as backend:
         session = logged_in(backend.url)
         backend.respond("POST", CHAT, sample("POST " + CHAT, case), status=status)
@@ -246,6 +246,8 @@ def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, st
         assert error.value.error_code == ("session_invalid" if status == 401 else "insufficient_credits")
         assert (session.active is None) == (status == 401)
         assert len(backend.calls) == 1
+        assert backend.calls[0].headers["x-request-id"] in caplog.text
+        assert f"status={status}" in caplog.text and error.value.error_code in caplog.text
 
 
 def test_stop_leaves_the_socket_for_the_posix_reader_to_close():
