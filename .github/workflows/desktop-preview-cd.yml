@@ -12,6 +12,7 @@ on:
       - 'release.toml'
       - 'infra/consumer/targets/**'
       - '.github/scripts/build_candidate.sh'
+      - '.github/scripts/desktop_environment.py'
       - '.github/scripts/build_mac_preview.sh'
       - '.github/scripts/publish_preview.py'
       - '.github/actions/setup-macos/**'
@@ -48,12 +49,14 @@ jobs:
           persist-credentials: false
       - if: runner.os == 'macOS'
         uses: ./.github/actions/setup-macos
-      - if: runner.os == 'macOS'
-        run: bash .github/scripts/build_mac_preview.sh
       - if: runner.os == 'Windows'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.14.2'
+      - name: Resolve consumer desktop endpoints
+        run: python .github/scripts/desktop_environment.py
+      - if: runner.os == 'macOS'
+        run: bash .github/scripts/build_mac_preview.sh
       - if: runner.os == 'Windows'
         uses: actions/setup-dotnet@v4
         with:

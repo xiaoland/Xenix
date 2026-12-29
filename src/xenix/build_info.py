@@ -17,15 +17,18 @@ def _development_version() -> str:
         return "0.0.0"
 
 try:
-    from ._generated_build_info import APP_VERSION as APP_VERSION, BUILD_COMMIT as _RAW_BUILD_COMMIT
+    from ._generated_build_info import (
+        APP_VERSION as APP_VERSION, BUILD_COMMIT as _RAW_BUILD_COMMIT, CONSUMER_WEBSITE_URL as _CONSUMER_WEBSITE_URL,
+    )
 except ModuleNotFoundError as exc:
     if exc.name != "xenix._generated_build_info":
         raise
     _RAW_BUILD_COMMIT = DEVELOPMENT_BUILD_COMMIT
+    _CONSUMER_WEBSITE_URL = ""
     APP_VERSION = _development_version()
 
 APP_UPDATE_FEED_URL = load_release_config().update_feed_url
-WEBSITE_URL = "https://xenix.cn"
+WEBSITE_URL = _CONSUMER_WEBSITE_URL or "https://xenix.cn"
 
 
 def _normalize_build_commit(value: object) -> str:

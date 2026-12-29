@@ -96,7 +96,8 @@ def _resolve_app_version(project_root: Path) -> str:
 
 
 def _write_generated_build_info(
-    project_root: Path, app_version: str, build_commit: str, *, consumer_api_url: str = "", consumer_gateway_url: str = "",
+    project_root: Path, app_version: str, build_commit: str, *, consumer_api_url: str = "",
+    consumer_gateway_url: str = "", consumer_website_url: str = "",
 ) -> Path:
     build_info_path = project_root / "src" / "xenix" / "_generated_build_info.py"
     build_info_path.parent.mkdir(parents=True, exist_ok=True)
@@ -110,6 +111,7 @@ def _write_generated_build_info(
                 f'BUILD_COMMIT = "{build_commit}"',
                 f"CONSUMER_API_URL = {consumer_api_url!r}",
                 f"CONSUMER_GATEWAY_URL = {consumer_gateway_url!r}",
+                f"CONSUMER_WEBSITE_URL = {consumer_website_url!r}",
                 "",
             )
         ),
@@ -310,10 +312,13 @@ def main() -> int:
     release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
     app = release["application"] | release["editions"][args.edition]
     release_environment = dict(os.environ)
-    consumer_url = gateway_url = ""
+    consumer_url = gateway_url = website_url = ""
     if args.edition == "consumer":
         from xenix.consumer import CONSUMER_API_ENV, CONSUMER_GATEWAY_ENV, LOCAL_CONSUMER_API, normalize_consumer_url
 
+        if website := os.environ.get("XENIX_CONSUMER_WEBSITE_URL"):
+            from scripts.release_urls import public_url
+            website_url = public_url(website)
         consumer_url = normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
         gateway_url = normalize_consumer_url(os.environ.get(CONSUMER_GATEWAY_ENV) or consumer_url)
         # Never embed a workstation's OTLP credentials, legacy endpoint or unrestricted logs.
@@ -361,6 +366,7 @@ def main() -> int:
             )
         _write_generated_build_info(
             stage, app_version, build_commit, consumer_api_url=consumer_url, consumer_gateway_url=gateway_url,
+            consumer_website_url=website_url,
         )
         if not macos:
             _write_windows_version_info(stage, app_version, title=app["title"], executable=app["main_exe"])
