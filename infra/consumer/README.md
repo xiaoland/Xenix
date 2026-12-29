@@ -67,7 +67,7 @@
 - Terraform 管理各环境的网络、实例和系统盘、快照策略、日志项目、私有桶与 RAM 角色标签。以 `Project=xenix` 归集项目，再按 `Environment` 和 `Component` 分析。共用网络、域名和发行桶标为 `shared`，不能按某一个环境全额归因。
 - 从项目根目录选好 `XENIX_TARGET` 后，运行 `source infra/consumer/ops/env.sh` 和 `"$py" infra/consumer/ops/resource_costs.py`。工具只比较 FC、主网卡、当前系统盘快照、Terraform 记录的部署命令和发行桶。复核后加 `--apply` 补齐，最后不带参数复查。重建命令、首次部署及新增快照后重新比较。不会启用全账号自动跟随转组。
 - 后端、网关、分析视图、桌面预览分别用 GitHub OIDC 临时角色。发布目录、实例、云助手命令和 FC 函数按角色授权。既有 `xenix` 用户只有组内的 `XenixReleaseObjects` [发布策略](../../docs/40-deployment/aliyun-ram-policy.example.json)，替换桶名后与线上策略一致。无需授予整组 OSS 或 FC 管理权限。私有备份与公开发行不共用桶。
-- [费用中心](https://billing-cost.console.aliyun.com/finance/tags)的成本标签与资源标签分别生效。新账单需按实例 ID 抽查，旧账不因转组自动改写。短信和模型等共享服务按发送记录、密钥账单及用量单独归集。不能用整账号余额差额计算项目成本。
+- [费用中心](https://billing-cost.console.aliyun.com/finance/tags)的成本标签与资源标签分别生效。12 月 30 日已在新版费用中心确认 `Project`、`Environment`、`Component` 均为已启用、已绑定。名称区分大小写，现有小写标签保留。新账单需按实例 ID 抽查，旧账不因转组自动改写。短信和模型等共享服务按发送记录、密钥账单及用量单独归集。不能用整账号余额差额计算项目成本。
 
 ### 成本与余额核对
 
