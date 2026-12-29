@@ -15,6 +15,7 @@ const operations = {
   'GET /v1/wallet': 'get_wallet',
   'GET /v1/wallet/entries': 'list_entries',
   'GET /v1/usage': 'list_usage',
+  'GET /v1/usage/conversations/{id}': 'get_conversation_usage',
   'GET /v1/catalog': 'get_catalog',
   'POST /v1/orders': 'create_order',
   'GET /v1/orders': 'list_orders',

@@ -52,6 +52,7 @@ class UsagePayload(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     input_tokens: int = 0
+    conversation_id: str | None = None
     cached_input_tokens: int = 0
     output_tokens: int = 0
 

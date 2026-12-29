@@ -3,7 +3,7 @@ import { countTokens, setMergeCacheSize } from 'gpt-tokenizer/encoding/o200k_bas
 import { Hono, type Context } from 'hono'
 import type { z } from 'zod'
 import {
-  chatChunk, chatRequest, chatResponse, embeddingRequest, embeddingResponse, embeddingUsage, modelUsage, requestId,
+  chatChunk, chatRequest, chatResponse, conversationId, embeddingRequest, embeddingResponse, embeddingUsage, modelUsage, requestId,
 } from '../contract'
 import type { ModelConfig as Config } from './config'
 import { body, errorBody, fail, type Env } from './http'
@@ -120,7 +120,7 @@ export type Gateway = {
   config: Config
   clock: Clock
   alreadyAccepted(c: Context<Env>, id: string): Promise<boolean>
-  admit(c: Context<Env>, limits: Limits, estimatedInput: number): Promise<Rejected | { request: Reservation; error?: undefined; replay?: undefined }>
+  admit(c: Context<Env>, limits: Limits & { conversationId?: string }, estimatedInput: number): Promise<Rejected | { request: Reservation; error?: undefined; replay?: undefined }>
   settle(request: Reservation, decision: Settlement): Promise<Pick<AIRequest, 'state' | 'outcome'> | undefined>
 }
 
@@ -198,7 +198,8 @@ async function fetchUpstream(config: Config, operation: Operation, upstream: Non
 export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operation) {
   const { config, clock } = gateway
   const id = requestId.safeParse(c.req.header('X-Request-ID'))
-  if (!id.success) return fail(c, 'invalid_request')
+  const conversation = conversationId.optional().safeParse(c.req.header('X-Xenix-Conversation-ID'))
+  if (!id.success || !conversation.success) return fail(c, 'invalid_request')
   c.header('X-Request-ID', id.data)
   const statusUrl = `/v1/ai/requests/${id.data}`
   const model = upstreamModel(config, operation)
@@ -226,7 +227,7 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   const ceiling = gateway.hosted ? config.AI_MAX_INPUT_TOKENS * embeddingCount : inputLimit
   const estimate = gateway.hosted ? Math.min(ceiling, estimatePrompt(payload)) : inputLimit
   const admission = await gateway.admit(c, {
-    requestId: id.data, operation: title ? 'title' : operation, inputLimit: ceiling, outputLimit,
+    requestId: id.data, conversationId: conversation.data, operation: title ? 'title' : operation, inputLimit: ceiling, outputLimit,
   }, estimate)
   if (admission.replay) return fail(c, 'request_already_accepted', { statusUrl })
   if (admission.error) return fail(c, admission.error)

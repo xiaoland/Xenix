@@ -30,7 +30,8 @@ const tariff = z.strictObject({
 })
 
 export const admission = z.strictObject({
-  accountId: z.uuid(), sessionId: z.uuid(), requestId, turnId: z.uuid().optional(), operation: z.enum(['chat', 'embedding', 'title', 'transcription']),
+  accountId: z.uuid(), sessionId: z.uuid(), requestId, turnId: z.uuid().optional(), conversationId: z.uuid().optional(),
+  operation: z.enum(['chat', 'embedding', 'title', 'transcription']),
   desktop: desktopTiming.optional(),
   inputLimit: z.int32().positive(),
   outputLimit: z.int32().nonnegative(),
@@ -93,7 +94,7 @@ export function ledgerService(db: Database, config: Config, clock: Clock) {
     async alreadyAccepted(accountId: string, id: string) {
       return Boolean(await acceptedRequest(db, accountId, id))
     },
-    admitLocal(account: Account, limits: Limits) {
+    admitLocal(account: Account, limits: Limits & { conversationId?: string }) {
       return reserve(db, {
         ...limits, accountId: account.id, sessionId: account.sessionId,
         ...reservationPolicy(config),

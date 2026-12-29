@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, lt, or, sql } from 'drizzle-orm'
 import type { Database } from './db'
 import { aiRequests, creditLots, ledger, subscriptions } from './schema'
 
@@ -10,6 +10,15 @@ export function ledgerPage(db: Database, accountId: string, limit: number, befor
   }).from(ledger).leftJoin(creditLots, eq(ledger.lotId, creditLots.id)).where(and(
     eq(ledger.accountId, accountId), before ? lt(ledger.id, before) : undefined,
   )).orderBy(desc(ledger.id)).limit(limit + 1)
+}
+
+export async function conversationUsage(db: Database, accountId: string, conversationId: string) {
+  const [summary] = await db.select({
+    charged: sql<number>`coalesce(sum(${aiRequests.charged}) filter (where ${aiRequests.state} = 'settled'), 0)`.mapWith(Number),
+    pending: sql<boolean>`coalesce(bool_or(${aiRequests.state} = 'reserved'), false)`,
+    since: sql`min(${aiRequests.acceptedAt})`.mapWith(aiRequests.acceptedAt),
+  }).from(aiRequests).where(and(eq(aiRequests.accountId, accountId), eq(aiRequests.conversationId, conversationId)))
+  return summary!
 }
 
 export function usagePage(db: Database, accountId: string, limit: number, position: { at: Date; id: string } | undefined) {

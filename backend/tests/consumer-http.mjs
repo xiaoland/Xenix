@@ -21,6 +21,7 @@ const names = {
   sessions: 'GET /v1/auth/sessions', signout: 'DELETE /v1/auth/session',
   otherSession: 'DELETE /v1/auth/sessions/{id}', allSessions: 'DELETE /v1/auth/sessions',
   wallet: 'GET /v1/wallet', entries: 'GET /v1/wallet/entries', usage: 'GET /v1/usage',
+  conversation: 'GET /v1/usage/conversations/{id}',
   chat: 'POST /v1/chat/completions', embeddings: 'POST /v1/embeddings', request: 'GET /v1/ai/requests/{requestId}',
   checkout: 'POST /v1/billing/checkout', portal: 'POST /v1/billing/portal', webhook: 'POST /v1/billing/webhook',
   outbox: 'GET /__dev/auth/outbox/{id}', delivery: 'POST /__dev/auth/delivery/{kind}',

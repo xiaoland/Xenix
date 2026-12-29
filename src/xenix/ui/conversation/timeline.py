@@ -7,7 +7,7 @@ and re-emits link activations; it never reaches into the composer.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import SimpleNamespace
 
 from PySide6.QtCore import QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
@@ -15,6 +15,7 @@ from PySide6.QtGui import QHideEvent, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
+    QLabel,
     QLayout,
     QScrollArea,
     QToolButton,
@@ -89,6 +90,7 @@ class ChatTimeline(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.usage_tooltip: Callable[[str, QLabel], None] | None = None
         self._thinking_bubble: ChatMessageBubble | None = None
         self._event_widgets_by_id: dict[int | str, QWidget] = {}
         self._message_bubbles_by_id: dict[int | str, ChatMessageBubble] = {}
@@ -345,7 +347,7 @@ class ChatTimeline(QWidget):
             self._insert_item(tool, event.id, auto_scroll)
             return tool
         if event.kind is ChatbotEventKind.USAGE:
-            usage = UsageOverviewItem(event, parent=self)
+            usage = UsageOverviewItem(event, parent=self, tooltip=self.usage_tooltip)
             if self._attach_to_answer(usage):
                 if event.id is not None:
                     self._event_widgets_by_id[event.id] = usage

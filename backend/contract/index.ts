@@ -121,6 +121,10 @@ export const aiRequestResponse = z.object({
   acceptedAt: instant, finishedAt: instant.nullable(),
 })
 export const usageResponse = page(aiRequestResponse)
+export const conversationId = z.uuid()
+export const conversationUsageResponse = z.object({
+  charged: creditQuantity, pending: z.boolean(), since: instant.nullable(),
+})
 
 const functionCall = z.strictObject({ name: z.string().min(1), arguments: z.string() })
 const message = z.strictObject({
@@ -372,9 +376,13 @@ export const endpoints = {
   'DELETE /v1/auth/sessions': endpoint({ headers: proof, responses: noContent }, 'session_invalid', 'reauth_required'),
   'GET /v1/wallet': endpoint({ headers: auth, responses: ok(walletResponse) }, 'session_invalid'),
   'GET /v1/wallet/entries': endpoint({ query: pageQuery, headers: auth, responses: ok(entriesResponse) }, 'session_invalid', 'invalid_cursor'),
+  'GET /v1/usage/conversations/{id}': endpoint({
+    params: z.object({ id: conversationId }), headers: auth, responses: ok(conversationUsageResponse),
+  }, 'session_invalid', 'invalid_request'),
   'GET /v1/usage': endpoint({ query: pageQuery, headers: auth, responses: ok(usageResponse) }, 'session_invalid', 'invalid_cursor'),
   'POST /v1/chat/completions': endpoint({
-    body: chatRequest, headers: aiHeaders, responses: ok(z.union([chatResponse, z.array(streamEvent)])),
+    body: chatRequest, headers: aiHeaders.extend({ 'x-xenix-conversation-id': conversationId.optional() }),
+    responses: ok(z.union([chatResponse, z.array(streamEvent)])),
   }, ...modelErrors),
   'POST /v1/embeddings': endpoint({ body: embeddingRequest, headers: aiHeaders, responses: ok(embeddingResponse) }, ...modelErrors),
   'GET /v1/ai/requests/{requestId}': endpoint({ params: z.object({ requestId }), headers: auth, responses: ok(aiRequestResponse) },

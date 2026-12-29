@@ -101,8 +101,9 @@ class ChatProjection:
             self._resolve_dataset_source_presentation,
         )
         canonical_events = self._enrich_dataset_audits(canonical_events)
+        conversation_id = snapshot.usage_id
         usage_by_terminal = {
-            overview.terminal_llm_message_id: _usage_chatbot_event(overview)
+            overview.terminal_llm_message_id: _usage_chatbot_event(overview, conversation_id)
             for overview in self._conversation_service.usage_overviews(snapshot)
         }
         events: list[ChatbotEvent] = []
@@ -265,7 +266,7 @@ class ChatProjection:
             return None
 
 
-def _usage_chatbot_event(overview: ConversationUsageOverview) -> ChatbotEvent:
+def _usage_chatbot_event(overview: ConversationUsageOverview, conversation_id: str) -> ChatbotEvent:
     return ChatbotEvent(
         id=f"{overview.terminal_llm_message_id}:usage",
         kind=ChatbotEventKind.USAGE,
@@ -273,7 +274,7 @@ def _usage_chatbot_event(overview: ConversationUsageOverview) -> ChatbotEvent:
         author=ChatbotEventAuthor.ASSISTANT,
         status=ChatbotEventStatus.COMPLETED,
         source_message_ids=[overview.root_user_message_id, overview.terminal_llm_message_id],
-        usage_payload=overview.usage.to_payload(),
+        usage_payload={**overview.usage.to_payload(), "conversation_id": conversation_id},
     )
 
 

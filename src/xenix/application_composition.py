@@ -165,6 +165,7 @@ def _managed_workbench(
     button = ConsumerAccountButton(consumer_session, show_account)
     return managed, WorkbenchAccount(
         button, lambda owner: require_chat(consumer_session, owner), turn_finished=button.refresh_balance,
+        usage_tooltip=button.show_conversation_usage,
     )
 
 

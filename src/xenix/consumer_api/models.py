@@ -447,6 +447,15 @@ class WalletResponse(BaseModel):
     nextExpiryAt: Timestamp | None
 
 
+class ConversationUsageResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    charged: Annotated[float, Field(ge=0.0)]
+    pending: bool
+    since: Timestamp | None
+
+
 class AiRequestResponse(BaseModel):
     model_config = ConfigDict(
         extra='ignore',

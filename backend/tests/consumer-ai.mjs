@@ -14,9 +14,12 @@ export async function modelRequests({ call, fake, advance, sql, logins }) {
   const embedPath = '/v1/embeddings'
   const aiPath = '/v1/ai/requests/'
   const id = randomUUID()
+  const conversation = randomUUID()
+  const headers = { 'x-xenix-conversation-id': conversation }
+  const summaryPath = '/v1/usage/conversations/' + conversation
   const compatibility = { ...chat, stream: true, stream_options: { include_usage: false },
     tools: [{ type: 'function', function: { name: 'inspect', parameters: { type: 'object' } } }] }
-  const frames = await call(chatPath, { method: 'POST', token, id, body: compatibility, ...sample('chat', 'stream') })
+  const frames = await call(chatPath, { method: 'POST', token, id, headers, body: compatibility, ...sample('chat', 'stream') })
   assert.equal(frames.at(-1).data, '[DONE]')
   assert.equal(frames.at(-2).data.usage.total_tokens, 4)
   const sentUpstream = fake.upstreamTraffic.at(-1)
@@ -35,7 +38,13 @@ export async function modelRequests({ call, fake, advance, sql, logins }) {
   assert.equal(settled.charged, 2.000002)
   await call(aiPath + id, { token: logins.wechatSession.token, status: 404, code: 'not_found', ...sample('request', 'missing') })
 
-  await call(chatPath, { method: 'POST', token, id: randomUUID(), body: chat, ...sample('chat', 'json') })
+  await call(chatPath, { method: 'POST', token, id: randomUUID(), headers, body: chat, ...sample('chat', 'json') })
+  const summary = await call(summaryPath, { token, ...sample('conversation', 'settled') })
+  assert.deepEqual(summary, { charged: 4.000004, pending: false, since: settled.acceptedAt })
+  await call(summaryPath, { status: 401, code: 'session_invalid', ...sample('conversation', 'unauthorized') })
+  const other = await call(summaryPath, { token: logins.wechatSession.token })
+  assert.deepEqual(other, { charged: 0, pending: false, since: null })
+  await call('/v1/usage/conversations/bad', { token, status: 400, code: 'invalid_request' })
   await call(chatPath, { method: 'POST', token, id: randomUUID(), body: { ...chat, max_tokens: 65 }, status: 413,
     code: 'request_too_large', ...sample('chat', 'too_large') })
   const embedId = randomUUID()

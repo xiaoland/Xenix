@@ -1,4 +1,4 @@
-import { ledgerPage, usagePage } from './account-store'
+import { conversationUsage, ledgerPage, usagePage } from './account-store'
 import { profile, type ModelAvailability } from './profile'
 import { z } from 'zod'
 import { type pageQuery, type entriesResponse, type usageResponse } from '../contract'
@@ -55,5 +55,9 @@ export function accountQueries(db: Database, config: ModelAvailability, clock: C
     profile: profile.bind(null, db, config, clock, billingEnabled),
     balance: (accountId: string) => walletBalance(db, accountId, clock()),
     entries, usage,
+    async conversation(accountId: string, id: string) {
+      const { charged, pending, since } = await conversationUsage(db, accountId, id)
+      return { charged, pending, since: since?.toISOString() ?? null }
+    },
   }
 }

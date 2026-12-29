@@ -25,6 +25,7 @@ from .consumer_api import inputs, models
 from .consumer_api import operations as api
 from .exceptions import ValidationError
 from .services.ai_providers import AIModelOption, AIProviderConfig
+from .services.llm.conversation_models import current_conversation_id
 from .services.embedding_protocol import parse_embeddings_response
 from .services.embedding_service import (
     MAX_EMBEDDING_DIMENSIONS,
@@ -374,13 +375,18 @@ class _ConsumerChat(OpenAICompatibleChatProvider):
             payload.pop("reasoning_effort", None)
         else:
             payload = {**payload, "reasoning_effort": "high"}
-        operation = api.chat_completions(x_request_id=request_id, body=_chat_request(payload))
+        operation = api.chat_completions(
+            x_request_id=request_id, x_xenix_conversation_id=current_conversation_id.get(), body=_chat_request(payload),
+        )
         with self._gateway.attempt(operation, request_id) as response:
             return operation.parse(response.status, response.read()).model_dump(exclude_none=True)
 
     def _post_stream(self, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
         request_id = str(uuid4())
-        operation = api.stream_chat_completions(x_request_id=request_id, body=_chat_request({**payload, "reasoning_effort": "high"}))
+        operation = api.stream_chat_completions(
+            x_request_id=request_id, x_xenix_conversation_id=current_conversation_id.get(),
+            body=_chat_request({**payload, "reasoning_effort": "high"}),
+        )
         with self._gateway.attempt(operation, request_id) as response:
             yield from _metered_chunks(response)
 

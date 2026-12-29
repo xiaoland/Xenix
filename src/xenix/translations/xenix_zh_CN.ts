@@ -620,8 +620,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="167"/>
-        <location filename="../ui/conversation/timeline.py" line="168"/>
+        <location filename="../ui/conversation/timeline.py" line="169"/>
+        <location filename="../ui/conversation/timeline.py" line="170"/>
         <source>Scroll to bottom</source>
         <translation>滚动到底部</translation>
     </message>
@@ -734,37 +734,37 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConnectionRetryItem</name>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="227"/>
+        <location filename="../ui/conversation/widgets/items.py" line="229"/>
         <source>Connecting ({attempt}/{max})</source>
         <translation>正在连接（{attempt}/{max}）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="238"/>
+        <location filename="../ui/conversation/widgets/items.py" line="240"/>
         <source>Hide details</source>
         <translation>隐藏详情</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="238"/>
+        <location filename="../ui/conversation/widgets/items.py" line="240"/>
         <source>Show details</source>
         <translation>显示详情</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="267"/>
+        <location filename="../ui/conversation/widgets/items.py" line="269"/>
         <source>LLM connection retry</source>
         <translation>LLM 连接重试</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="274"/>
+        <location filename="../ui/conversation/widgets/items.py" line="276"/>
         <source>Attempt {attempt}/{max}</source>
         <translation>第 {attempt}/{max} 次尝试</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="280"/>
+        <location filename="../ui/conversation/widgets/items.py" line="282"/>
         <source>Attempt</source>
         <translation>尝试</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="284"/>
+        <location filename="../ui/conversation/widgets/items.py" line="286"/>
         <source>Error code: `{code}`</source>
         <translation>错误代码：`{code}`</translation>
     </message>
@@ -772,37 +772,37 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="116"/>
+        <location filename="../consumer_gateway.py" line="117"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>请在「账号」中登录后使用 Xenix AI。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="117"/>
+        <location filename="../consumer_gateway.py" line="118"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>积分不足，请在「账号」中查看余额或购买积分。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="120"/>
+        <location filename="../consumer_gateway.py" line="121"/>
         <source>Check your connection and try again.</source>
         <translation>请检查网络连接后重试。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="121"/>
+        <location filename="../consumer_gateway.py" line="122"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>请求过于频繁，请稍后重试。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="122"/>
+        <location filename="../consumer_gateway.py" line="123"/>
         <source>The request is too large. Try less content.</source>
         <translation>请求过大，请减少内容后重试。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="123"/>
+        <location filename="../consumer_gateway.py" line="124"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI 响应中断，请先在「账号」中查看用量，再决定是否重试。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="126"/>
+        <location filename="../consumer_gateway.py" line="127"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>Xenix AI 暂不可用，请稍后重试。</translation>
     </message>
@@ -810,22 +810,47 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConsumerAccountButton</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="99"/>
+        <location filename="../ui/consumer_account.py" line="73"/>
+        <source>No linked charges for this conversation.</source>
+        <translation>暂无可关联的会话扣费记录</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="75"/>
+        <source>Total spent in this conversation: {credits} credits</source>
+        <translation>整个会话累计消耗 {credits} 积分</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="78"/>
+        <source>Tracked since {date}</source>
+        <translation>统计自 {date}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="80"/>
+        <source>Some requests are still settling.</source>
+        <translation>部分请求仍在结算中</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="85"/>
+        <source>Could not load conversation spending.</source>
+        <translation>暂时无法查询会话消耗</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="126"/>
         <source>{credits} credits</source>
         <translation>{credits} 积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="105"/>
+        <location filename="../ui/consumer_account.py" line="132"/>
         <source>Signing in…</source>
         <translation>正在登录…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="107"/>
+        <location filename="../ui/consumer_account.py" line="134"/>
         <source>My account</source>
         <translation>我的账号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="109"/>
+        <location filename="../ui/consumer_account.py" line="136"/>
         <source>Sign in</source>
         <translation>登录</translation>
     </message>
@@ -833,29 +858,40 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="239"/>
-        <location filename="../ui/consumer_account.py" line="406"/>
+        <location filename="../ui/consumer_account.py" line="270"/>
+        <location filename="../ui/consumer_account.py" line="439"/>
         <source>Xenix account</source>
         <translation>择析账号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="240"/>
+        <location filename="../ui/consumer_account.py" line="271"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="410"/>
+        <location filename="../ui/consumer_account.py" line="432"/>
+        <source>Round to two decimals</source>
+        <translation>保留两位小数</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="432"/>
+        <source>Show all decimals</source>
+        <translation>展开全部小数</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account.py" line="443"/>
         <source>Credit store</source>
         <translation>积分商城</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="413"/>
+        <location filename="../ui/consumer_account.py" line="446"/>
+        <location filename="../ui/consumer_account_shop.py" line="219"/>
         <source>Credit validity</source>
         <translation>积分有效期</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="423"/>
-        <location filename="../ui/consumer_account.py" line="545"/>
+        <location filename="../ui/consumer_account.py" line="456"/>
+        <location filename="../ui/consumer_account.py" line="579"/>
         <source>Checkout</source>
         <translation>收银台</translation>
     </message>
@@ -868,14 +904,14 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="410"/>
-        <location filename="../ui/consumer_account_ledger.py" line="57"/>
+        <location filename="../ui/consumer_account.py" line="443"/>
+        <location filename="../ui/consumer_account_ledger.py" line="58"/>
         <source>Orders</source>
         <translation>订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="410"/>
-        <location filename="../ui/consumer_account_ledger.py" line="56"/>
+        <location filename="../ui/consumer_account.py" line="443"/>
+        <location filename="../ui/consumer_account_ledger.py" line="57"/>
         <source>Usage</source>
         <translation>用量</translation>
     </message>
@@ -884,7 +920,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号安全</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="287"/>
+        <location filename="../ui/consumer_account.py" line="318"/>
         <source>Loading…</source>
         <translation>正在加载…</translation>
     </message>
@@ -893,12 +929,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号 ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="429"/>
+        <location filename="../ui/consumer_account.py" line="462"/>
         <source>Load more</source>
         <translation>加载更多</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="530"/>
+        <location filename="../ui/consumer_account.py" line="564"/>
         <source>Closing this order cannot cancel a Jinshuju payment. Do not pay again if you already paid.</source>
         <translation>关闭订单不会撤销金数据上的付款。如已付款，请勿重复支付。</translation>
     </message>
@@ -929,155 +965,155 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">Xenix AI 暂不可用，请刷新查看。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="412"/>
-        <location filename="../ui/consumer_account.py" line="432"/>
+        <location filename="../ui/consumer_account.py" line="445"/>
+        <location filename="../ui/consumer_account.py" line="465"/>
         <source>Credit history</source>
         <translation>积分明细</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="30"/>
+        <location filename="../ui/consumer_account_ledger.py" line="31"/>
         <source>Available credits</source>
         <translation>可用积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="39"/>
+        <location filename="../ui/consumer_account_ledger.py" line="40"/>
         <source>{n} credits expire on {date}</source>
         <translation>{n} 积分将于 {date} 到期</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="43"/>
-        <location filename="../ui/consumer_account_ledger.py" line="83"/>
+        <location filename="../ui/consumer_account_ledger.py" line="44"/>
+        <location filename="../ui/consumer_account_ledger.py" line="84"/>
         <source>No expiry</source>
         <translation>长期有效</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="47"/>
+        <location filename="../ui/consumer_account_ledger.py" line="48"/>
         <source>Xenix AI is unavailable.</source>
         <translation>Xenix AI 暂不可用。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="67"/>
+        <location filename="../ui/consumer_account_ledger.py" line="68"/>
         <source>Free {n}</source>
         <translation>赠送 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="68"/>
+        <location filename="../ui/consumer_account_ledger.py" line="69"/>
         <source>Purchased {n}</source>
         <translation>购买 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="69"/>
+        <location filename="../ui/consumer_account_ledger.py" line="70"/>
         <source>Plan {n}</source>
         <translation>套餐 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="70"/>
+        <location filename="../ui/consumer_account_ledger.py" line="71"/>
         <source>Opening balance {n}</source>
         <translation>期初 {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="76"/>
+        <location filename="../ui/consumer_account_ledger.py" line="77"/>
         <source>No available credits.</source>
         <translation>暂无可用积分。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="82"/>
+        <location filename="../ui/consumer_account_ledger.py" line="83"/>
         <source>Expires on {date}</source>
         <translation>{date} 到期</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="101"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Granted</source>
         <translation>发放</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="101"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Reserved</source>
         <translation>预占</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="101"/>
+        <location filename="../ui/consumer_account_ledger.py" line="102"/>
         <source>Charged</source>
         <translation>扣费</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="102"/>
+        <location filename="../ui/consumer_account_ledger.py" line="103"/>
         <source>Released</source>
         <translation>释放</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="102"/>
+        <location filename="../ui/consumer_account_ledger.py" line="103"/>
         <source>Expired</source>
         <translation>到期</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="102"/>
+        <location filename="../ui/consumer_account_ledger.py" line="103"/>
         <source>Opening balance</source>
         <translation>期初余额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="103"/>
+        <location filename="../ui/consumer_account_ledger.py" line="104"/>
         <source>AI precharge</source>
         <translation>AI 预扣</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="104"/>
+        <location filename="../ui/consumer_account_ledger.py" line="105"/>
         <source>Precharge returned</source>
         <translation>退回预扣</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="105"/>
+        <location filename="../ui/consumer_account_ledger.py" line="106"/>
         <source>Previous record</source>
         <translation>历史记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="105"/>
+        <location filename="../ui/consumer_account_ledger.py" line="106"/>
         <source>Held for refund</source>
         <translation>退款冻结</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="106"/>
+        <location filename="../ui/consumer_account_ledger.py" line="107"/>
         <source>Refund hold released</source>
         <translation>退款解冻</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="106"/>
-        <location filename="../ui/consumer_account_shop.py" line="239"/>
+        <location filename="../ui/consumer_account_ledger.py" line="107"/>
+        <location filename="../ui/consumer_account_shop.py" line="241"/>
         <source>Refunded</source>
         <translation>已退款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="107"/>
+        <location filename="../ui/consumer_account_ledger.py" line="108"/>
         <source>Removed on merge</source>
         <translation>合并收回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="110"/>
+        <location filename="../ui/consumer_account_ledger.py" line="111"/>
         <source>No credit history yet.</source>
         <translation>暂无积分记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="122"/>
+        <location filename="../ui/consumer_account_ledger.py" line="123"/>
         <source>Temporary holds</source>
         <translation>临时占用记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="123"/>
+        <location filename="../ui/consumer_account_ledger.py" line="124"/>
         <source>Holds and releases only affect available credits. See Usage for actual AI charges.</source>
         <translation>预占、冻结和释放只调整可用额度。AI 实际扣费见「用量」。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="151"/>
+        <location filename="../ui/consumer_account_ledger.py" line="157"/>
         <source>No final usage received. Precharge retained.</source>
         <translation>未收到最终用量，按预扣金额结算。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="153"/>
+        <location filename="../ui/consumer_account_ledger.py" line="159"/>
         <source>{n} seconds</source>
         <translation>{n} 秒</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="160"/>
+        <location filename="../ui/consumer_account_ledger.py" line="166"/>
         <source>Estimated usage</source>
         <translation>估算用量</translation>
     </message>
@@ -1109,7 +1145,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">积分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="120"/>
+        <location filename="../ui/consumer_account_ledger.py" line="121"/>
         <source>Reference</source>
         <translation>关联编号</translation>
     </message>
@@ -1126,7 +1162,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">已完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="161"/>
+        <location filename="../ui/consumer_account_ledger.py" line="167"/>
         <source>Interrupted</source>
         <translation>已中断</translation>
     </message>
@@ -1151,12 +1187,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">处理中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="141"/>
+        <location filename="../ui/consumer_account_ledger.py" line="147"/>
         <source>Chat</source>
         <translation>对话</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="142"/>
+        <location filename="../ui/consumer_account_ledger.py" line="148"/>
         <source>Embedding</source>
         <translation>文本向量</translation>
     </message>
@@ -1165,7 +1201,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">操作</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="158"/>
+        <location filename="../ui/consumer_account_ledger.py" line="164"/>
         <source>Tokens in / out</source>
         <translation>输入 / 输出词元</translation>
     </message>
@@ -1178,7 +1214,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">计费</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="164"/>
+        <location filename="../ui/consumer_account_ledger.py" line="170"/>
         <source>Request ID   {id}</source>
         <translation>请求 ID   {id}</translation>
     </message>
@@ -1207,7 +1243,7 @@ This route will stay available after model selection is connected.</source>
         <translation>暂无可购买的商品。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="85"/>
+        <location filename="../ui/consumer_account_ledger.py" line="86"/>
         <location filename="../ui/consumer_account_shop.py" line="39"/>
         <source>{credits} credits</source>
         <translation>{credits} 积分</translation>
@@ -1244,7 +1280,7 @@ This route will stay available after model selection is connected.</source>
     </message>
     <message>
         <location filename="../ui/consumer_account_shop.py" line="153"/>
-        <location filename="../ui/consumer_account_shop.py" line="221"/>
+        <location filename="../ui/consumer_account_shop.py" line="223"/>
         <source>Payment method</source>
         <translation>支付方式</translation>
     </message>
@@ -1264,37 +1300,37 @@ This route will stay available after model selection is connected.</source>
         <translation>实付金额</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="220"/>
+        <location filename="../ui/consumer_account_shop.py" line="222"/>
         <source>Jinshuju</source>
         <translation>金数据</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="223"/>
+        <location filename="../ui/consumer_account_shop.py" line="225"/>
         <source>Order placed</source>
         <translation>下单时间</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="236"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Awaiting payment</source>
         <translation>待付款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="236"/>
+        <location filename="../ui/consumer_account_shop.py" line="238"/>
         <source>Closing</source>
         <translation>正在关闭</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="237"/>
+        <location filename="../ui/consumer_account_shop.py" line="239"/>
         <source>Closed</source>
         <translation>已关闭</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="237"/>
+        <location filename="../ui/consumer_account_shop.py" line="239"/>
         <source>Paid, applying credits</source>
         <translation>已付款，积分发放中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="309"/>
+        <location filename="../ui/consumer_account_shop.py" line="311"/>
         <source>Scan in WeChat by {time}. Credits are added automatically.</source>
         <translation>请在 {time} 前用微信扫码，支付后积分自动到账。</translation>
     </message>
@@ -1303,12 +1339,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">已履约</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="240"/>
         <source>Refund in progress</source>
         <translation>退款中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="246"/>
+        <location filename="../ui/consumer_account_shop.py" line="248"/>
         <source>No orders yet.</source>
         <translation>暂无订单。</translation>
     </message>
@@ -1334,12 +1370,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">查看订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="529"/>
+        <location filename="../ui/consumer_account.py" line="563"/>
         <source>Cancel this order?</source>
         <translation>取消此订单？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="531"/>
+        <location filename="../ui/consumer_account.py" line="565"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>如已付款，订单状态将以实际支付结果为准。</translation>
     </message>
@@ -1348,7 +1384,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">订单号   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="258"/>
+        <location filename="../ui/consumer_account_shop.py" line="260"/>
         <source>Payment code expired. Checking the order status…</source>
         <translation>付款码已过期，正在查询订单状态…</translation>
     </message>
@@ -1357,42 +1393,42 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">通过金数据支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="234"/>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Awaiting payment confirmation</source>
         <translation>等待支付确认</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="263"/>
+        <location filename="../ui/consumer_account_shop.py" line="265"/>
         <source>Checkout is closed. If you paid, check your order status.</source>
         <translation>付款入口已关闭。如已付款，请查看订单状态。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="264"/>
+        <location filename="../ui/consumer_account_shop.py" line="266"/>
         <source>Preparing payment code…</source>
         <translation>正在生成付款码…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="289"/>
+        <location filename="../ui/consumer_account_shop.py" line="291"/>
         <source>Jinshuju checkout code</source>
         <translation>金数据付款二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="290"/>
+        <location filename="../ui/consumer_account_shop.py" line="292"/>
         <source>Mianbaoduo checkout code</source>
         <translation>面包多付款二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="291"/>
+        <location filename="../ui/consumer_account_shop.py" line="293"/>
         <source>WeChat payment code</source>
         <translation>微信支付二维码</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="298"/>
+        <location filename="../ui/consumer_account_shop.py" line="300"/>
         <source>Open Jinshuju checkout</source>
         <translation>打开金数据收款页</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="299"/>
+        <location filename="../ui/consumer_account_shop.py" line="301"/>
         <source>Open Mianbaoduo for WeChat Pay or Alipay</source>
         <translation>在浏览器打开面包多支付页</translation>
     </message>
@@ -1401,7 +1437,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">请在 {time} 前付款。支付确认后，积分自动到账。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="311"/>
+        <location filename="../ui/consumer_account_shop.py" line="313"/>
         <source>Scan with WeChat before {time}</source>
         <translation>请在 {time} 前使用微信扫码</translation>
     </message>
@@ -1414,12 +1450,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">全部订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="556"/>
+        <location filename="../ui/consumer_account.py" line="590"/>
         <source>Cancel order</source>
         <translation>取消订单</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="411"/>
+        <location filename="../ui/consumer_account.py" line="444"/>
         <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>登录方式</translation>
@@ -1454,55 +1490,55 @@ This route will stay available after model selection is connected.</source>
         <translation>验证后将解除与「{identity}」的绑定。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="412"/>
+        <location filename="../ui/consumer_account.py" line="445"/>
         <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>登录设备</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="241"/>
+        <location filename="../ui/consumer_account.py" line="272"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="242"/>
-        <location filename="../ui/consumer_account.py" line="408"/>
-        <location filename="../ui/consumer_account.py" line="411"/>
+        <location filename="../ui/consumer_account.py" line="273"/>
+        <location filename="../ui/consumer_account.py" line="441"/>
+        <location filename="../ui/consumer_account.py" line="444"/>
         <source>Account and security</source>
         <translation>账号与安全</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="133"/>
+        <location filename="../ui/consumer_account_ledger.py" line="139"/>
         <source>No charges on this page.</source>
         <translation>本页暂无扣费记录。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="139"/>
+        <location filename="../ui/consumer_account_ledger.py" line="145"/>
         <source>Partial day</source>
         <translation>当天还有更早的记录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="143"/>
+        <location filename="../ui/consumer_account_ledger.py" line="149"/>
         <source>Voice input</source>
         <translation>语音输入</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="144"/>
+        <location filename="../ui/consumer_account_ledger.py" line="150"/>
         <source>Conversation title</source>
         <translation>会话命名</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="147"/>
+        <location filename="../ui/consumer_account_ledger.py" line="153"/>
         <source>{name} × {n}</source>
         <translation>{name}&#x3000;{n} 次</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="240"/>
         <source>Credits added</source>
         <translation>积分已到账</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="240"/>
         <source>Plan purchased</source>
         <translation>套餐购买成功</translation>
     </message>
@@ -1521,7 +1557,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">金数据收款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="541"/>
+        <location filename="../ui/consumer_account.py" line="575"/>
         <source>Order details</source>
         <translation>订单详情</translation>
     </message>
@@ -1530,7 +1566,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">稍后支付</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="558"/>
+        <location filename="../ui/consumer_account.py" line="592"/>
         <source>View orders</source>
         <translation>查看订单</translation>
     </message>
@@ -1540,17 +1576,17 @@ This route will stay available after model selection is connected.</source>
         <translation>订单编号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="227"/>
+        <location filename="../ui/consumer_account_shop.py" line="229"/>
         <source>Done</source>
         <translation>完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="575"/>
+        <location filename="../ui/consumer_account.py" line="609"/>
         <source>Sign out?</source>
         <translation>退出当前账号？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="575"/>
+        <location filename="../ui/consumer_account.py" line="609"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>本地工作区和历史记录会保留在这台电脑上。</translation>
     </message>
@@ -1600,7 +1636,7 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">登录</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_ledger.py" line="49"/>
+        <location filename="../ui/consumer_account_ledger.py" line="50"/>
         <source>Buy credits</source>
         <translation>购买积分</translation>
     </message>
@@ -1666,12 +1702,12 @@ This route will stay available after model selection is connected.</source>
         <translation type="vanished">账号服务暂时不可用。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_widgets.py" line="62"/>
+        <location filename="../ui/consumer_account_widgets.py" line="69"/>
         <source>, </source>
         <translation>，</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_widgets.py" line="66"/>
+        <location filename="../ui/consumer_account_widgets.py" line="73"/>
         <source>{item} ({detail})</source>
         <translation>{item}（{detail}）</translation>
     </message>
@@ -1879,32 +1915,32 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>DatasetAudit</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="199"/>
+        <location filename="../ui/conversation/presentation.py" line="200"/>
         <source>Dataset: `{name}` (`{dataset_id}`)</source>
         <translation>数据集：`{name}`（`{dataset_id}`）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="202"/>
+        <location filename="../ui/conversation/presentation.py" line="203"/>
         <source>Generation: {generation}</source>
         <translation>代数：{generation}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="205"/>
+        <location filename="../ui/conversation/presentation.py" line="206"/>
         <source>Recorded operation: `{operation}`</source>
         <translation>记录的操作：`{operation}`</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="208"/>
+        <location filename="../ui/conversation/presentation.py" line="209"/>
         <source>Recorded at: {created_at}</source>
         <translation>记录于：{created_at}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="216"/>
+        <location filename="../ui/conversation/presentation.py" line="217"/>
         <source>Input {position}: `{name}` (`{dataset_id}`)</source>
         <translation>输入 {position}：`{name}`（`{dataset_id}`）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="225"/>
+        <location filename="../ui/conversation/presentation.py" line="226"/>
         <source>alias `{alias}`</source>
         <translation>别名 `{alias}`</translation>
     </message>
@@ -3587,7 +3623,7 @@ Trigger: %2</source>
         <translation type="vanished">新建分析</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="562"/>
+        <location filename="../ui/main_window.py" line="568"/>
         <source>Find analyses</source>
         <translation>查找分析</translation>
     </message>
@@ -3600,7 +3636,7 @@ Trigger: %2</source>
         <translation type="vanished">Xenix 原生版</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="558"/>
+        <location filename="../ui/main_window.py" line="564"/>
         <source>Xenix</source>
         <translation>择析</translation>
     </message>
@@ -3609,22 +3645,22 @@ Trigger: %2</source>
         <translation type="vanished">账号</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="563"/>
+        <location filename="../ui/main_window.py" line="569"/>
         <source>Data and results</source>
         <translation>数据与成果</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="564"/>
+        <location filename="../ui/main_window.py" line="570"/>
         <source>Resize sidebar</source>
         <translation>调整侧栏宽度</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="566"/>
+        <location filename="../ui/main_window.py" line="572"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="567"/>
+        <location filename="../ui/main_window.py" line="573"/>
         <source>Knowledge</source>
         <translation>知识库</translation>
     </message>
@@ -3813,8 +3849,8 @@ Trigger: %2</source>
         <location filename="../ui/history/panel.py" line="545"/>
         <location filename="../ui/history/panel.py" line="775"/>
         <location filename="../ui/history/panel.py" line="804"/>
-        <location filename="../ui/main_window.py" line="378"/>
-        <location filename="../ui/main_window.py" line="483"/>
+        <location filename="../ui/main_window.py" line="384"/>
+        <location filename="../ui/main_window.py" line="489"/>
         <source>Untitled conversation</source>
         <translation>未命名对话</translation>
     </message>
@@ -3845,7 +3881,7 @@ Trigger: %2</source>
         <translation type="vanished">最近对话</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="376"/>
+        <location filename="../ui/main_window.py" line="382"/>
         <source>Back to project %1</source>
         <translation>返回项目 %1</translation>
     </message>
@@ -5539,53 +5575,53 @@ Text vectors: %2</source>
         <translation type="vanished">图片</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="130"/>
+        <location filename="../ui/conversation/presentation.py" line="131"/>
         <source>Error: {message}</source>
         <translation>错误：{message}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="153"/>
+        <location filename="../ui/conversation/presentation.py" line="154"/>
         <source>Thinking...</source>
         <translation>思考中...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="157"/>
-        <location filename="../ui/conversation/presentation.py" line="164"/>
+        <location filename="../ui/conversation/presentation.py" line="158"/>
+        <location filename="../ui/conversation/presentation.py" line="165"/>
         <source>tool</source>
         <translation>工具</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="159"/>
+        <location filename="../ui/conversation/presentation.py" line="160"/>
         <source>Calling `{tool_name}`...</source>
         <translation>正在调用 `{tool_name}`...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="167"/>
+        <location filename="../ui/conversation/presentation.py" line="168"/>
         <source>`{tool_name}` {status}.</source>
         <translation>`{tool_name}` {status}。</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="341"/>
+        <location filename="../ui/conversation/presentation.py" line="342"/>
         <source>completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="343"/>
+        <location filename="../ui/conversation/presentation.py" line="344"/>
         <source>failed</source>
         <translation>失败</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="345"/>
+        <location filename="../ui/conversation/presentation.py" line="346"/>
         <source>cancelled</source>
         <translation>已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="347"/>
+        <location filename="../ui/conversation/presentation.py" line="348"/>
         <source>running</source>
         <translation>运行中</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="349"/>
+        <location filename="../ui/conversation/presentation.py" line="350"/>
         <source>requested</source>
         <translation>已请求</translation>
     </message>
@@ -5716,267 +5752,267 @@ Text vectors: %2</source>
 <context>
     <name>ToolCallItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="354"/>
+        <location filename="../ui/conversation/presentation.py" line="355"/>
         <source>Running tool...</source>
         <translation>正在运行工具...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="355"/>
+        <location filename="../ui/conversation/presentation.py" line="356"/>
         <source>Ran tool</source>
         <translation>工具已运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="356"/>
+        <location filename="../ui/conversation/presentation.py" line="357"/>
         <source>Earlier messages were summarized to keep this analysis going</source>
         <translation>前面的对话已整理成摘要，分析可以继续</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="359"/>
+        <location filename="../ui/conversation/presentation.py" line="360"/>
         <source>Cancelled tool run</source>
         <translation>工具运行已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="360"/>
+        <location filename="../ui/conversation/presentation.py" line="361"/>
         <source>Searching knowledge...</source>
         <translation>正在搜索知识...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="361"/>
+        <location filename="../ui/conversation/presentation.py" line="362"/>
         <source>Searched knowledge</source>
         <translation>已搜索知识</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="362"/>
+        <location filename="../ui/conversation/presentation.py" line="363"/>
         <source>Failed to search knowledge</source>
         <translation>知识搜索失败</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="363"/>
+        <location filename="../ui/conversation/presentation.py" line="364"/>
         <source>Cancelled knowledge search</source>
         <translation>已取消知识搜索</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="364"/>
+        <location filename="../ui/conversation/presentation.py" line="365"/>
         <source>Inspecting dataset...</source>
         <translation>正在检查数据集...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="365"/>
+        <location filename="../ui/conversation/presentation.py" line="366"/>
         <source>Inspected dataset</source>
         <translation>已检查数据集</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="366"/>
+        <location filename="../ui/conversation/presentation.py" line="367"/>
         <source>Cancelled dataset inspection</source>
         <translation>数据集检查已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="367"/>
+        <location filename="../ui/conversation/presentation.py" line="368"/>
         <source>Integrating data...</source>
         <translation>正在整合数据...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="368"/>
+        <location filename="../ui/conversation/presentation.py" line="369"/>
         <source>Integrated data</source>
         <translation>数据已整合</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="369"/>
+        <location filename="../ui/conversation/presentation.py" line="370"/>
         <source>Cancelled data integration</source>
         <translation>数据整合已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="370"/>
+        <location filename="../ui/conversation/presentation.py" line="371"/>
         <source>Profiling dataset...</source>
         <translation>正在分析数据集...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="371"/>
+        <location filename="../ui/conversation/presentation.py" line="372"/>
         <source>Profiled dataset</source>
         <translation>数据集分析完成</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="372"/>
+        <location filename="../ui/conversation/presentation.py" line="373"/>
         <source>Cancelled dataset profile</source>
         <translation>数据集分析已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="373"/>
+        <location filename="../ui/conversation/presentation.py" line="374"/>
         <source>Drawing graph...</source>
         <translation>正在绘制图表...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="374"/>
+        <location filename="../ui/conversation/presentation.py" line="375"/>
         <source>Drew graph</source>
         <translation>图表已绘制</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="375"/>
+        <location filename="../ui/conversation/presentation.py" line="376"/>
         <source>Cancelled graph drawing</source>
         <translation>图表绘制已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="376"/>
+        <location filename="../ui/conversation/presentation.py" line="377"/>
         <source>Cleaning dataset...</source>
         <translation>正在清洗数据集...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="377"/>
+        <location filename="../ui/conversation/presentation.py" line="378"/>
         <source>Cleaned dataset</source>
         <translation>数据集已清洗</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="378"/>
+        <location filename="../ui/conversation/presentation.py" line="379"/>
         <source>Cancelled dataset cleaning</source>
         <translation>数据集清洗已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="379"/>
+        <location filename="../ui/conversation/presentation.py" line="380"/>
         <source>Querying dataset...</source>
         <translation>正在查询数据集...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="380"/>
+        <location filename="../ui/conversation/presentation.py" line="381"/>
         <source>Queried dataset</source>
         <translation>数据集已查询</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="381"/>
+        <location filename="../ui/conversation/presentation.py" line="382"/>
         <source>Cancelled dataset query</source>
         <translation>数据集查询已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="382"/>
+        <location filename="../ui/conversation/presentation.py" line="383"/>
         <source>Transforming dataset...</source>
         <translation>正在转换数据集...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <location filename="../ui/conversation/presentation.py" line="384"/>
         <source>Transformed dataset</source>
         <translation>数据集已转换</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <location filename="../ui/conversation/presentation.py" line="385"/>
         <source>Cancelled dataset transformation</source>
         <translation>数据集转换已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="385"/>
+        <location filename="../ui/conversation/presentation.py" line="386"/>
         <source>Generating sample data...</source>
         <translation>正在生成样例数据...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="386"/>
+        <location filename="../ui/conversation/presentation.py" line="387"/>
         <source>Generated sample data</source>
         <translation>样例数据已生成</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="387"/>
+        <location filename="../ui/conversation/presentation.py" line="388"/>
         <source>Cancelled sample data generation</source>
         <translation>已取消生成样例数据</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="390"/>
+        <location filename="../ui/conversation/presentation.py" line="391"/>
         <source>Selecting features...</source>
         <translation>正在选择特征...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="391"/>
+        <location filename="../ui/conversation/presentation.py" line="392"/>
         <source>Selected features</source>
         <translation>特征已选择</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="392"/>
+        <location filename="../ui/conversation/presentation.py" line="393"/>
         <source>Cancelled feature selection</source>
         <translation>特征选择已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="393"/>
+        <location filename="../ui/conversation/presentation.py" line="394"/>
         <source>Loading model metadata...</source>
         <translation>正在加载模型元数据...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="394"/>
+        <location filename="../ui/conversation/presentation.py" line="395"/>
         <source>Loaded model metadata</source>
         <translation>模型元数据已加载</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="395"/>
+        <location filename="../ui/conversation/presentation.py" line="396"/>
         <source>Cancelled model metadata lookup</source>
         <translation>模型元数据查询已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="396"/>
+        <location filename="../ui/conversation/presentation.py" line="397"/>
         <source>Training model...</source>
         <translation>正在训练模型...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="397"/>
+        <location filename="../ui/conversation/presentation.py" line="398"/>
         <source>Trained model</source>
         <translation>模型已训练</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="398"/>
+        <location filename="../ui/conversation/presentation.py" line="399"/>
         <source>Cancelled model training</source>
         <translation>模型训练已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="399"/>
+        <location filename="../ui/conversation/presentation.py" line="400"/>
         <source>Tuning model...</source>
         <translation>正在调优模型...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="400"/>
+        <location filename="../ui/conversation/presentation.py" line="401"/>
         <source>Tuned model</source>
         <translation>模型已调优</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="401"/>
+        <location filename="../ui/conversation/presentation.py" line="402"/>
         <source>Model tuning running in background</source>
         <translation>模型调优正在后台运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="402"/>
+        <location filename="../ui/conversation/presentation.py" line="403"/>
         <source>Cancelled model tuning</source>
         <translation>模型调优已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="403"/>
+        <location filename="../ui/conversation/presentation.py" line="404"/>
         <source>Applying model...</source>
         <translation>正在应用模型...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="404"/>
+        <location filename="../ui/conversation/presentation.py" line="405"/>
         <source>Applied model</source>
         <translation>模型已应用</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="405"/>
+        <location filename="../ui/conversation/presentation.py" line="406"/>
         <source>Model training running in background</source>
         <translation>模型训练正在后台运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="406"/>
+        <location filename="../ui/conversation/presentation.py" line="407"/>
         <source>Model apply running in background</source>
         <translation>模型应用正在后台运行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="407"/>
+        <location filename="../ui/conversation/presentation.py" line="408"/>
         <source>Checking model task...</source>
         <translation>正在检查模型任务...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="408"/>
+        <location filename="../ui/conversation/presentation.py" line="409"/>
         <source>Checked model task</source>
         <translation>模型任务已检查</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="409"/>
+        <location filename="../ui/conversation/presentation.py" line="410"/>
         <source>Cancelled model task check</source>
         <translation>模型任务检查已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="410"/>
+        <location filename="../ui/conversation/presentation.py" line="411"/>
         <source>Cancelled model apply</source>
         <translation>模型应用已取消</translation>
     </message>
@@ -6037,12 +6073,12 @@ Text vectors: %2</source>
         <translation type="vanished">预测运行已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="127"/>
+        <location filename="../ui/conversation/widgets/items.py" line="129"/>
         <source>Hide result</source>
         <translation>隐藏结果</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="127"/>
+        <location filename="../ui/conversation/widgets/items.py" line="129"/>
         <source>Show result</source>
         <translation>显示结果</translation>
     </message>
@@ -6050,12 +6086,12 @@ Text vectors: %2</source>
 <context>
     <name>UsageOverviewItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="430"/>
+        <location filename="../ui/conversation/presentation.py" line="431"/>
         <source> ({cached} cached)</source>
         <translation>（{cached} 缓存命中）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="434"/>
+        <location filename="../ui/conversation/presentation.py" line="435"/>
         <source>↑ {input}    ↓ {output}</source>
         <translation>↑ {input}    ↓ {output}</translation>
     </message>
@@ -6244,13 +6280,13 @@ Text vectors: %2</source>
         <translation type="vanished">审计</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="568"/>
+        <location filename="../ui/main_window.py" line="574"/>
         <location filename="../ui/workbench_inspector.py" line="157"/>
         <source>Tasks</source>
         <translation>后台任务</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="569"/>
+        <location filename="../ui/main_window.py" line="575"/>
         <location filename="../ui/workbench_inspector.py" line="158"/>
         <location filename="../ui/workbench_inspector.py" line="166"/>
         <source>Background tasks</source>

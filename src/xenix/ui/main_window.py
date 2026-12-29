@@ -50,6 +50,7 @@ class WorkbenchAccount:
     button: QPushButton
     admit_chat: Callable[[QWidget], bool]
     turn_finished: Callable[[], None] | None = None
+    usage_tooltip: Callable[[str, QLabel], None] | None = None
 
 
 class MainWindow(QMainWindow):
@@ -98,6 +99,8 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         self._thread_detail_view = ThreadDetailView(parent=self, fixed_model=None)
+        if account:
+            self._thread_detail_view.timeline.usage_tooltip = account.usage_tooltip
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = windows.inspector(self)
         self._inspector.hide()

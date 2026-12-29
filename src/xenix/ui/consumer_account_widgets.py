@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 from PySide6.QtCore import QCoreApplication, QSize, Qt
 from PySide6.QtWidgets import (
@@ -23,8 +24,14 @@ def _time(value: str) -> str:
     return datetime.fromisoformat(value).astimezone().strftime("%Y-%m-%d %H:%M")
 
 
-def _credits(value: float, *, signed: bool = False) -> str:
-    text = f"{value:+,.6f}" if signed else f"{value:,.6f}"
+def _credits(value: float, *, signed: bool = False, full: bool = False) -> str:
+    # The wallet stores millionths. Round only after summing the original amounts.
+    amount = Decimal(str(value)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+    if not full:
+        amount = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if not amount:
+        return "≈0" if value else "0"
+    text = f"{amount:+,f}" if signed else f"{amount:,f}"
     return text.rstrip("0").rstrip(".")
 
 

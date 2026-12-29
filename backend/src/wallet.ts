@@ -126,6 +126,7 @@ type Reserve = {
   outputLimit: number
   leaseMs: number
   turnId?: string
+  conversationId?: string
   concurrency?: number
 }
 
@@ -163,7 +164,7 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
     const deadline = new Date(now.getTime() + input.leaseMs)
     const [request] = await tx.insert(aiRequests).values({
       accountId, requestId, operation, model: input.quote?.tariff.model ?? operation, rateId: rate?.id, budget, inputLimit, outputLimit, finalDraw,
-      gatewayTariff: input.quote?.tariff, turnId: input.turnId,
+      gatewayTariff: input.quote?.tariff, turnId: input.turnId, conversationId: input.conversationId,
       inputPerMillion: rate?.inputPerMillion ?? 0, outputPerMillion: rate?.outputPerMillion ?? 0, owner: randomUUID(),
       deadline, acceptedAt: now, held: debit, charged: prepaid ? debit : 0,
       billingBasis: prepaid ? 'precharge' : null,

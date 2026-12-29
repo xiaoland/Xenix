@@ -143,6 +143,30 @@ def test_unexpected_chat_fields_are_rejected_before_sending(monkeypatch):
     assert not backend.calls
 
 
+def test_conversation_key_survives_reopening_and_scopes_both_chat_modes():
+    from datetime import UTC, datetime, timedelta
+
+    from xenix.services.llm.conversation_models import ConversationSnapshot, current_conversation_id
+    from xenix.services.storage.models import ConversationThreadRow
+
+    def snapshot(created):
+        return ConversationSnapshot(thread=ConversationThreadRow(id=42, created_at=created))
+
+    created = datetime.now(UTC)
+    key = snapshot(created).usage_id
+    assert key == snapshot(created.replace(tzinfo=None)).usage_id
+    assert key != snapshot(created + timedelta(seconds=1)).usage_id
+    with loopback() as backend:
+        chat = ConsumerLLMService(logged_in(backend.url))
+        backend.respond("POST", CHAT, stream(sample("POST " + CHAT, "stream")))
+        backend.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        with current_conversation_id.set(key):
+            ask(chat)
+            chat.complete(messages=[ProviderMessage(role="user", content="title")], tools=[])
+        assert [call.headers["x-xenix-conversation-id"] for call in backend.calls] == [key, key]
+        assert current_conversation_id.get() is None
+
+
 def test_consumer_adapters_send_only_gateway_fields_and_use_distinct_ids():
     with loopback() as backend:
         session = logged_in(backend.url)

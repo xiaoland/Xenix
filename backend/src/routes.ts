@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { checkoutRequest, pageQuery } from '../contract'
+import { checkoutRequest, conversationId, pageQuery } from '../contract'
 import { createAuthRoutes } from './auth'
 import { BillingUnavailable } from './billing'
 import { InvalidWebhook } from './payments'
@@ -74,6 +74,11 @@ function accountRoutes(app: Hono<Env>, account: Services['account']) {
     const page = pageQuery.safeParse(c.req.query())
     if (!page.success) return fail(c, 'invalid_cursor')
     return c.json(await account.entries(c.get('account').id, page.data))
+  })
+  app.get('/usage/conversations/:id', async c => {
+    const id = conversationId.safeParse(c.req.param('id'))
+    if (!id.success) return fail(c, 'invalid_request')
+    return c.json(await account.conversation(c.get('account').id, id.data))
   })
   app.get('/usage', async c => {
     const page = pageQuery.safeParse(c.req.query())

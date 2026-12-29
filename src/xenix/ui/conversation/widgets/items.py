@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 
-from PySide6.QtCore import QSize, Qt, Signal
+from collections.abc import Callable
+
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -291,7 +293,10 @@ class ConnectionRetryItem(QFrame):
 
 
 class UsageOverviewItem(QFrame):
-    def __init__(self, event: ChatbotEvent, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, event: ChatbotEvent, parent: QWidget | None = None,
+        *, tooltip: Callable[[str, QLabel], None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("chatUsageOverviewItem")
         self._event = event
@@ -304,6 +309,10 @@ class UsageOverviewItem(QFrame):
 
         label = QLabel(self)
         self._label = label
+        self._tooltip = tooltip
+        self._conversation_id: str | None = None
+        if tooltip:
+            label.installEventFilter(self)
         label.setObjectName("chatUsageOverviewLabel")
         label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         label.setWordWrap(True)
@@ -312,6 +321,12 @@ class UsageOverviewItem(QFrame):
 
         layout.addWidget(label, 1)
         self.set_event(event)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.ToolTip and self._tooltip and self._conversation_id:
+            self._tooltip(self._conversation_id, self._label)
+            return True
+        return super().eventFilter(watched, event)
 
     def set_inline(self) -> None:
         """One line beside the answer's copy action instead of a row of its own."""
@@ -323,6 +338,7 @@ class UsageOverviewItem(QFrame):
     def set_event(self, event: ChatbotEvent) -> None:
         self._event = event
         payload = UsagePayload.model_validate(event.usage_payload) if event.usage_payload else None
+        self._conversation_id = payload.conversation_id if payload else None
         self._label.setText(usage_overview_text(payload))
         _propagate_geometry_change(self)
 

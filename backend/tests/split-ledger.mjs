@@ -71,7 +71,7 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   assert.throws(() => charge(standard, { ...usage, cachedTokens: 8001 }))
   assert.ok(!('apiKey' in standard) && !('baseUrl' in standard))
   const requestId = randomUUID()
-  const intent = { accountId, sessionId, requestId, turnId: randomUUID(), operation: 'chat', inputLimit: 9000, outputLimit: 1000,
+  const intent = { accountId, sessionId, requestId, turnId: randomUUID(), conversationId: randomUUID(), operation: 'chat', inputLimit: 9000, outputLimit: 1000,
     quote: { budget: 0.05, tariff: premium } }
   function post(path, payload, key = service, endpoint = ledger) {
     return endpoint.request(path, { method: 'POST', body: JSON.stringify(payload),
@@ -87,6 +87,10 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   const { request } = await (await post('/reserve', intent)).json()
   const { id, owner } = request
   assert.equal((await (await post('/reserve', intent)).json()).replay.id, id)
+  const usagePath = '/v1/usage/conversations/' + intent.conversationId
+  const pending = await call(usagePath, { token })
+  assert.equal(pending.pending, true)
+  assert.equal(pending.charged, 0)
   const decision = { kind: 'completed', usage, charged: charge(premium, usage),
     provider: 'bailian', providerCost: providerCost(premium, usage) }
   assert.equal(decision.providerCost, '0.002400000000')
@@ -103,6 +107,7 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   assert.deepEqual(trace.rows, [{ turnId: intent.turnId, model: premium.model }])
   assert.equal(receipt.state, 'settled')
   assert.equal(receipt.charged, 0.036)
+  assert.deepEqual(await call(usagePath, { token }), { charged: receipt.charged, pending: false, since: pending.since })
   // No remote write endpoint remains, even with a valid ledger credential.
   assert.equal((await post('/cost-snapshot', {})).status, 404)
   const period = clock()

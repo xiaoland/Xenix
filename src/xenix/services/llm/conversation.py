@@ -40,6 +40,7 @@ from .compaction import (
 )
 from .conversation_messages import build_provider_messages
 from .conversation_models import (
+    current_conversation_id,
     AppendUserMessageInput,
     ConversationLiveEvent,
     ConversationSnapshot,
@@ -394,9 +395,10 @@ class LLMConversationService:
             snapshot = self._runtime.snapshot(thread_id)
             selected_model_key = fq_model_key or snapshot.thread.selected_fq_model_key
             tools = self._tool_registry.list_specs(effective_scope)
-            final_response = yield from self._sample_within_budget(
-                snapshot, tools, pending.pending_message_id, fq_model_key=selected_model_key, provider=provider
-            )
+            with current_conversation_id.set(snapshot.usage_id):
+                final_response = yield from self._sample_within_budget(
+                    snapshot, tools, pending.pending_message_id, fq_model_key=selected_model_key, provider=provider
+                )
             staged = self._exchanges.stage_response(
                 pending.pending_message_id,
                 final_response,

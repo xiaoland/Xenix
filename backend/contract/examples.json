@@ -833,7 +833,8 @@
       "request": {
         "headers": {
           "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
-          "x-request-id": "76d81827-0d68-446b-8bdb-f880b73c7914"
+          "x-request-id": "d9dc5591-4fef-4a33-b603-1ae7c79e5526",
+          "x-xenix-conversation-id": "57294ced-2454-4976-95d7-22317e11302b"
         },
         "body": {
           "model": "chat",
@@ -924,7 +925,7 @@
           "data": "[DONE]"
         }
       ],
-      "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
+      "echoedRequestId": "d9dc5591-4fef-4a33-b603-1ae7c79e5526"
     },
     "duplicate": {
       "request": {
@@ -974,7 +975,8 @@
       "request": {
         "headers": {
           "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY",
-          "x-request-id": "8b529dcf-ac08-4a32-a131-3fc0f289a816"
+          "x-request-id": "7567a4fd-6258-4260-b47e-ad17fc8888e8",
+          "x-xenix-conversation-id": "57294ced-2454-4976-95d7-22317e11302b"
         },
         "body": {
           "model": "chat",
@@ -1010,7 +1012,7 @@
           "total_tokens": 4
         }
       },
-      "echoedRequestId": "8b529dcf-ac08-4a32-a131-3fc0f289a816"
+      "echoedRequestId": "7567a4fd-6258-4260-b47e-ad17fc8888e8"
     },
     "too_large": {
       "request": {
@@ -2788,6 +2790,41 @@
         "accountId": "664ce053-a5c2-4b28-8f9c-f1f5de5f046f",
         "revokedSessions": 2,
         "auditId": "46b6d99f-1634-4137-9bd0-05c149e2e969"
+      }
+    }
+  },
+  "GET /v1/usage/conversations/{id}": {
+    "settled": {
+      "request": {
+        "params": {
+          "id": "57294ced-2454-4976-95d7-22317e11302b"
+        },
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        }
+      },
+      "status": 200,
+      "contentType": "application/json",
+      "body": {
+        "charged": 4.000004,
+        "pending": false,
+        "since": "2026-12-29T07:07:34.378Z"
+      }
+    },
+    "unauthorized": {
+      "request": {
+        "params": {
+          "id": "57294ced-2454-4976-95d7-22317e11302b"
+        }
+      },
+      "status": 401,
+      "contentType": "application/json",
+      "body": {
+        "error": {
+          "code": "session_invalid",
+          "message": "请重新登录",
+          "requestId": "83df66ad-6521-4f9b-937e-fe9b92532cd5"
+        }
       }
     }
   }

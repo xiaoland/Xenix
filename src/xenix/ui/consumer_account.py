@@ -7,17 +7,17 @@ from functools import partial
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QCursor, QKeySequence, QShortcut
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QToolTip, QVBoxLayout, QWidget,
 )
 
 from ..consumer import AccountSession, ConsumerSession
 from ..consumer_api import models
 from ..consumer_api import operations as api
 from .consumer_account_widgets import (
-    _credits, detailed,
+    _credits, _time, detailed,
     listing,
     DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, VALIDITY, WALLET,
     _button, _center, _label, _price,
@@ -57,6 +57,33 @@ class ConsumerAccountButton(QPushButton):
         session.changed.connect(self._refresh)
         session.wallet_updated.connect(self._show_available)
         self._refresh()
+
+    def show_conversation_usage(self, conversation_id: str, label: QLabel) -> None:
+        """Read the account total only when Qt requests a tooltip, never for each rendered message."""
+        if not self._session.active:
+            return
+
+        def show(text: str) -> None:
+            pos = QCursor.pos()
+            if QApplication.widgetAt(pos) is label:
+                QToolTip.showText(pos, text, label)
+
+        def received(summary: models.ConversationUsageResponse) -> None:
+            if summary.since is None:
+                show(self.tr("No linked charges for this conversation."))
+                return
+            text = self.tr("Total spent in this conversation: {credits} credits").format(
+                credits=_credits(summary.charged, full=True),
+            )
+            text += "\n" + self.tr("Tracked since {date}").format(date=_time(summary.since))
+            if summary.pending:
+                text += "\n" + self.tr("Some requests are still settling.")
+            show(text)
+
+        self._session.send(
+            api.get_conversation_usage(id=conversation_id), received,
+            lambda _code: show(self.tr("Could not load conversation spending.")),
+        )
 
     def refresh_balance(self) -> None:
         """Read the wallet again; a request already on its way is followed by one more."""
@@ -160,6 +187,9 @@ class ConsumerAccountDialog(QDialog):
         header.addWidget(self.payment_mark)
         header.addWidget(self.heading)
         header.addStretch()
+        self.precision = identify(_button("", self._render, "quiet"), "account.credit-precision")
+        self.precision.setCheckable(True)
+        header.addWidget(self.precision)
         body.addLayout(header)
         self.view = QScrollArea()
         self.view.setWidgetResizable(True)
@@ -198,6 +228,7 @@ class ConsumerAccountDialog(QDialog):
         self.auth.stop()
         self._reset_data()
         self._clear_view()
+        self.precision.setChecked(False)
         self.profile.setText("")
         self.profile.setToolTip("")
         self._message("")
@@ -397,6 +428,8 @@ class ConsumerAccountDialog(QDialog):
         me = active.account
         home = self.page == WALLET
         self.profile.setVisible(home)
+        self.precision.setVisible(self.page in (WALLET, VALIDITY, USAGE, ENTRIES))
+        self.precision.setText(self.tr("Round to two decimals") if self.precision.isChecked() else self.tr("Show all decimals"))
         purchase_complete = self.page == STORE and self.order is not None and self.order.status == "fulfilled"
         self.back.setVisible(not home and not purchase_complete)
         self.heading.setVisible(not home and not purchase_complete)
@@ -444,18 +477,19 @@ class ConsumerAccountDialog(QDialog):
                 reveal(self.view.viewport())
 
     def _render_loaded_page(self, layout: QVBoxLayout, me: models.MeResponse) -> None:
+        full = self.precision.isChecked()
         if self.page == WALLET and self.wallet:
-            render_wallet(layout, me, self.wallet, self._open)
+            render_wallet(layout, me, self.wallet, self._open, full=full)
         elif self.page == VALIDITY and self.wallet:
-            render_validity(layout, self.wallet)
+            render_validity(layout, self.wallet, full=full)
         elif self.page == STORE:
             render_store(layout, self.quotes, self.wallet, self._choose)
         elif self.page == ORDERS:
             render_orders(layout, self.orders, self._open_order)
         elif self.page == USAGE:
-            render_usage(layout, self.usage, self.next_cursor)
+            render_usage(layout, self.usage, self.next_cursor, full=full)
         elif self.page == ENTRIES:
-            render_entries(layout, me, self.wallet, self.entries)
+            render_entries(layout, me, self.wallet, self.entries, full=full)
         elif self.page == SECURITY:
             render_security(layout, self._open, self._sign_out)
         elif self.page == METHODS:

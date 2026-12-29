@@ -22,6 +22,7 @@ from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.transcription import VOCABULARY_FILE, VoiceVocabulary
 from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, VALIDITY, WALLET, ConsumerAccountButton, ConsumerAccountDialog
+from xenix.ui.consumer_account_widgets import _credits
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
 from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 
@@ -110,6 +111,74 @@ def test_hosted_sign_in_does_not_offer_the_local_wechat_double(qtbot, qapp, app_
         session.shutdown()
 
 
+@pytest.mark.parametrize(("value", "short", "full"), [
+    (0, "0", "0"),
+    (12000, "12,000", "12,000"),
+    (1.005, "1.01", "1.005"),
+    (-2.675, "-2.68", "-2.675"),
+    (0.000001, "≈0", "0.000001"),
+    (-0.002003, "≈0", "-0.002003"),
+    (99.999999, "100", "99.999999"),
+])
+def test_credit_precision(value, short, full):
+    assert _credits(value) == short
+    assert _credits(value, full=True) == full
+
+
+def test_wallet_precision_switch_uses_the_same_balance_without_refetching(qtbot, desktop):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/me")
+    backend.get("/v1/wallet", available=98.765432)
+    dialog.refresh.click()
+    qtbot.waitUntil(lambda: dialog.wallet.available == 98.765432)
+    toggle = find_control(dialog, "account.credit-precision", QPushButton)
+    count = len(backend.calls)
+    assert find_control(dialog, "account.balance", QLabel).text() == "98.77"
+    capture(dialog, "credits-rounded")
+    toggle.click()
+    assert find_control(dialog, "account.balance", QLabel).text() == "98.765432"
+    capture(dialog, "credits-expanded")
+    toggle.click()
+    assert find_control(dialog, "account.balance", QLabel).text() == "98.77"
+    assert dialog.wallet.available == 98.765432 and len(backend.calls) == count
+
+
+def test_usage_hover_reads_the_same_unrounded_conversation_total(qtbot, desktop, monkeypatch):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QHelpEvent
+    from PySide6.QtWidgets import QToolTip
+
+    from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
+    from xenix.ui.conversation.widgets import UsageOverviewItem
+
+    backend, session, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/wallet")
+    button = ConsumerAccountButton(session, lambda _: None)
+    qtbot.addWidget(button)
+    key = str(uuid4())
+    path = f"/v1/usage/conversations/{key}"
+    shown = []
+    monkeypatch.setattr(QToolTip, "showText", lambda _pos, text, _label: shown.append(text))
+    for index in (1, 2):
+        event = ChatbotEvent(
+            id=f"usage-{index}", kind=ChatbotEventKind.USAGE, author=ChatbotEventAuthor.ASSISTANT,
+            usage_payload={"input_tokens": index * 1000, "output_tokens": 20, "conversation_id": key},
+        )
+        item = UsageOverviewItem(event, tooltip=button.show_conversation_usage)
+        qtbot.addWidget(item)
+        label = item.findChild(QLabel, "chatUsageOverviewLabel")
+        monkeypatch.setattr(QApplication, "widgetAt", lambda _point, target=label: target)
+        backend.respond("GET", path, {"charged": 0.002003, "pending": False, "since": "2026-12-21T01:02:03.000Z"})
+        center = label.rect().center()
+        QApplication.sendEvent(label, QHelpEvent(QEvent.Type.ToolTip, center, label.mapToGlobal(center)))
+        qtbot.waitUntil(lambda n=index: len(shown) == n)
+        assert shown[-1].splitlines()[0] == "整个会话累计消耗 0.002003 积分"
+    assert shown[0] == shown[1]
+    assert [call.path for call in backend.calls].count(path) == 2
+
+
 def test_validity_lists_remaining_amounts_and_sources(qtbot, desktop):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
@@ -124,6 +193,10 @@ def test_validity_lists_remaining_amounts_and_sources(qtbot, desktop):
     backend.get("/v1/wallet", available=300.012345, validity=parts)
     validity.click()
     qtbot.waitUntil(lambda: dialog.loaded == VALIDITY)
+    assert [label.text() for label in find_controls(dialog, "account.validity-amount", QLabel)] == [
+        "0.01 积分", "300 积分",
+    ]
+    find_control(dialog, "account.credit-precision", QPushButton).click()
     assert [label.text() for label in find_controls(dialog, "account.validity-amount", QLabel)] == [
         "0.012345 积分", "300 积分",
     ]
@@ -695,7 +768,7 @@ def test_account_entry_keeps_the_balance_current_without_overlapping_requests(qt
     assert [call.path for call in backend.calls].count("/v1/wallet") == 5
     backend.get("/v1/wallet", available=-0.002003)
     entry.refresh_balance()
-    qtbot.waitUntil(lambda: balance.text() == "-0.002003 积分")
+    qtbot.waitUntil(lambda: balance.text() == "≈0 积分")
 
 
 def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
