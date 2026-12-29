@@ -19,13 +19,22 @@ export const accounts = pgTable('accounts', {
   email: text().unique(), // Legacy claim address. Verified addresses live in identities.
   passwordHash: text(),
   createdAt: time().defaultNow().notNull(),
-  status: text({ enum: ['active', 'legacy_pending', 'merged'] }).default('active').notNull(),
+  status: text({ enum: ['active', 'legacy_pending', 'merged', 'suspended', 'closed'] }).default('active').notNull(),
   mergedInto: uuid().references((): AnyPgColumn => accounts.id),
   legacyCheckoutAt: time(),
 }, (t) => [
-  check('accounts_status_check', sql`${t.status} in ('active', 'legacy_pending', 'merged')`),
+  check('accounts_status_check', sql`${t.status} in ('active', 'legacy_pending', 'merged', 'suspended', 'closed')`),
   check('accounts_merge_destination_check', sql`(${t.status} = 'merged') = (${t.mergedInto} is not null)`),
 ])
+
+// Client-reported notice revision at successful sign-in or order creation. Older clients omit it.
+export const noticeReceipts = pgTable('notice_receipts', {
+  id: uuid().primaryKey(),
+  accountId: uuid().notNull().references(() => accounts.id),
+  action: text({ enum: ['login', 'order'] }).notNull(),
+  revision: text().notNull(),
+  createdAt: time().notNull(),
+}, (t) => [index('notice_account_idx').on(t.accountId, t.createdAt)])
 
 export const identities = pgTable('identities', {
   id: uuid().defaultRandom().primaryKey(),

@@ -1,3 +1,4 @@
+import { recordNotice } from './notice'
 import { allowsIdentity } from './auth-access'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -19,7 +20,7 @@ export async function verifyProof(auth: AuthContext, proof: Verification) {
 }
 
 type VerifyInput = z.infer<typeof verifyRequest>
-type Verification = { id: string; input: VerifyInput; account?: Account }
+type Verification = { id: string; notice?: string; input: VerifyInput; account?: Account }
 type VerifiedChallenge = { challenge: Challenge; input: VerifyInput; account?: Account; now: Date }
 type Identity = typeof identities.$inferSelect
 
@@ -44,7 +45,7 @@ function matchesCredential(challenge: Challenge, input: VerifyInput, sign: Sign)
     : 'code' in input && matchesSecret(codeDigest!, sign(challenge.id, input.code))
 }
 
-async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, account }: Verification) {
+async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, account, notice }: Verification) {
   const { clock, sign } = auth
   const challenge = await lockedChallenge(tx, id)
   if (!challenge) return rejected('invalid_proof')
@@ -60,7 +61,11 @@ async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, 
   if (!matchesCredential(challenge, input, sign)) return rejectAttempt(tx, challenge, now)
   if (challenge.kind === 'wechat' && !challenge.wechatResult) return { pending: true } as const
 
-  return finalizeChallenge(tx, auth, { challenge, input, account, now })
+  const result = await finalizeChallenge(tx, auth, { challenge, input, account, now })
+  if ('accountId' in result && result.status === 'signed_in') {
+    await recordNotice(tx, 'login', id, result.accountId, now, notice)
+  }
+  return result
 }
 
 async function finalizeChallenge(tx: Transaction, auth: AuthContext, verified: VerifiedChallenge) {

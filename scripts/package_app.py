@@ -112,6 +112,8 @@ def _write_generated_build_info(
                 f"CONSUMER_API_URL = {consumer_api_url!r}",
                 f"CONSUMER_GATEWAY_URL = {consumer_gateway_url!r}",
                 f"CONSUMER_WEBSITE_URL = {consumer_website_url!r}",
+                f"CONSUMER_NOTICE = {os.environ.get('XENIX_CONSUMER_NOTICE', '')!r}",
+                f"ENVIRONMENT_PURCHASES = {os.environ.get('XENIX_CONSUMER_PURCHASE_SCOPE') == 'environment'!r}",
                 "",
             )
         ),

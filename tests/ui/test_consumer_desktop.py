@@ -211,7 +211,8 @@ def test_validity_lists_remaining_amounts_and_sources(qtbot, desktop):
     assert "长期有效" in find_control(dialog, "account.validity", QPushButton).text()
 
 
-def test_cashier_creates_only_the_selected_channel_after_confirmation(qtbot, desktop):
+def test_cashier_creates_only_the_selected_channel_after_confirmation(qtbot, desktop, monkeypatch):
+    monkeypatch.setattr("xenix.ui.consumer_account_shop.ENVIRONMENT_PURCHASES", True)
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
     quote = sample("GET /v1/catalog", "available")["items"][0] | {"channels": ["jinshuju", "mbd"]}
@@ -229,6 +230,12 @@ def test_cashier_creates_only_the_selected_channel_after_confirmation(qtbot, des
         "quote": quote | {"channels": ["mbd"]}, "payment": {"type": "qr", "codeUrl": url},
         "createdAt": instant(-10), "expiresAt": instant(600),
     })
+    labels = [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()]
+    assert any("/legal/#credits" in text and "/legal/#refund" in text for text in labels)
+    notice = QApplication.translate(
+        "Account", "Real payment. Credits stay here and do not transfer automatically to your public account.",
+    )
+    assert notice in labels, labels
     find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "mbd"}

@@ -5,7 +5,7 @@ import { challengeSource, loadConfig, planUpstream, pnvsSms } from '../dist/test
 import { finish, reserve } from '../dist/test-support.js'
 import { commerceTests } from './commerce.mjs'
 import { consumerFixture } from './consumer-fixture.mjs'
-import { accessList, legacyMigration, loginDelivery, wechatCallback, identityAndSessions, revocationDuringAdmission } from './consumer-auth.mjs'
+import { accountLifecycle, accessList, legacyMigration, loginDelivery, wechatCallback, identityAndSessions, revocationDuringAdmission } from './consumer-auth.mjs'
 import { modelRequests, interruptedStreams, walletSettlement } from './consumer-ai.mjs'
 import { legacyStripe, stripeOrders } from './consumer-stripe.mjs'
 import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
@@ -57,6 +57,7 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
   await t.test('0000 迁移保留历史、吊销旧会话，认领须双重证明', () => legacyMigration(fixture))
   await t.test('实际迁移后的表、列和可空约束与最新模型快照一致', () => checkInstalledSchema(fixture))
   await t.test('邮箱与短信验证码、重发、失败及尝试上限', () => loginDelivery(fixture))
+  await t.test('账号停用、恢复与注销保留账本及登录时所示版本', () => accountLifecycle(fixture))
   await t.test('可选账号名单覆盖发码、在途验证码和已登录会话', () => accessList(fixture))
   await t.test('共享出口下不同收件人互不占用配额，切换 IP 仍受同一收件人重发限制', async () => {
     const input = i => ({ purpose: 'login', identity: { kind: 'email', email: 'nat' + i + '@example.com' } })

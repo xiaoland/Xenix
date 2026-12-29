@@ -30,7 +30,7 @@ export async function jinshujuOrders({ db, env, sql, login, clock, offers, other
   const post = async (a, key, status = 200, extra = {}) => {
     const response = await a.request('/v1/orders', {
       method: 'POST', headers: { authorization: 'Bearer ' + customer.token, 'content-type': 'application/json',
-        'idempotency-key': key }, body: JSON.stringify({ quoteId: offers.pack, channel: 'jinshuju', ...extra }),
+        'idempotency-key': key, 'x-xenix-notice': '1'.repeat(32) }, body: JSON.stringify({ quoteId: offers.pack, channel: 'jinshuju', ...extra }),
     })
     assert.equal(response.status, status)
     return response.json()
@@ -105,6 +105,8 @@ export async function jinshujuOrders({ db, env, sql, login, clock, offers, other
   const contender = await post(app, randomUUID())
   await Promise.all([otherOrder, contender].map(o => deliver(app, notice(o, 3))))
   assert.equal((await lots(otherOrder.id)).length + (await lots(contender.id)).length, 1)
+  const receipt = await sql('select revision from notice_receipts where id=$1', [order.id])
+  assert.equal(receipt.rows[0].revision, '1'.repeat(32))
   const second = await post(app, randomUUID())
   await deliver(app, notice(second))
   assert.equal((await lots(second.id)).length, 0)

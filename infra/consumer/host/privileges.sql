@@ -14,7 +14,7 @@ GRANT SELECT, INSERT, UPDATE ON
 TO xenix;
 GRANT SELECT, INSERT ON
     credit_ledger, credit_grant_policies, model_rates, ai_reservation_allocations,
-    product_quotes, wallet_commands, operations_audit, payment_events
+    product_quotes, wallet_commands, operations_audit, payment_events, notice_receipts
 TO xenix;
 GRANT UPDATE ("resultId") ON wallet_commands TO xenix;
 GRANT UPDATE ("processedAt") ON payment_events TO xenix;

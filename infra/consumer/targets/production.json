@@ -39,6 +39,9 @@
     "BAILIAN_REGION": "cn-beijing"
   },
   "rehearsal": false,
+  "website": {"host": "xenix.cn"},
+  "mailWorker": {"name": "xenix-mail", "sender": "login@auth.xenix.cn"},
+  "purchaseScope": "account",
   "pricesFen": [
     1000,
     2899,

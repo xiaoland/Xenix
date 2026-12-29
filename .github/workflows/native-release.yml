@@ -30,14 +30,6 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           fetch-depth: 0
-      - name: Verify the public consumer origins against the intended deployment
-        if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true'
-        env:
-          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
-          XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
-        shell: bash
-        run: bash .github/scripts/check_release_origins.sh
       - name: Fetch main authority
         run: git fetch --no-tags origin main:refs/remotes/origin/main
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -54,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: ${{ fromJSON(vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && '["self-hosted","consumer"]' || '["self-hosted"]') }}
+        edition: ${{ fromJSON(vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && '["self-hosted","consumer"]' || '["self-hosted"]') }}
     needs: preflight
     runs-on: windows-2022
     timeout-minutes: 120
@@ -126,11 +118,14 @@ jobs:
           XENIX_TRIAL_LOCK_STATE_SECRET: ${{ secrets.XENIX_TRIAL_LOCK_STATE_SECRET }}
           XENIX_TRIAL_PURCHASE_URL: ${{ vars.XENIX_TRIAL_PURCHASE_URL }}
         run: pdm run release-package
+      - name: Load consumer deployment addresses
+        if: matrix.edition == 'consumer'
+        env:
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+        run: python .github/scripts/desktop_environment.py --release
       - name: Package and verify consumer release
         if: matrix.edition == 'consumer'
         env:
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
-          XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
           XENIX_LOCAL_API_PREVIEW: ${{ vars.XENIX_LOCAL_API_PREVIEW }}
         run: pdm run release-package-consumer
       - name: Publish directly to OSS
@@ -170,7 +165,7 @@ jobs:
   macos-sign:
     name: Sign and notarize ${{ matrix.edition }} on ${{ matrix.arch }}
     needs: preflight
-    if: vars.XENIX_MAC_RELEASE_ENABLED == 'true'
+    if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && vars.XENIX_MAC_RELEASE_ENABLED == 'true'
     environment: macos-release
     strategy:
       fail-fast: false
@@ -193,6 +188,11 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
+      - name: Load consumer deployment addresses
+        if: matrix.edition == 'consumer'
+        env:
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+        run: python .github/scripts/desktop_environment.py --release
       - name: Build signed application and notarize both app and disk image
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
@@ -201,8 +201,6 @@ jobs:
           XENIX_MAC_SIGN_IDENTITY: ${{ vars.XENIX_MAC_SIGN_IDENTITY }}
           XENIX_SPARKLE_PUBLIC_KEY: ${{ vars.XENIX_SPARKLE_PUBLIC_KEY }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
-          XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
           XENIX_TRIAL_LOCK_DAYS: ${{ matrix.edition == 'self-hosted' && vars.XENIX_TRIAL_LOCK_DAYS || '' }}
           XENIX_TRIAL_LOCK_STATE_SECRET: ${{ matrix.edition == 'self-hosted' && secrets.XENIX_TRIAL_LOCK_STATE_SECRET || '' }}
           XENIX_TRIAL_PURCHASE_URL: ${{ matrix.edition == 'self-hosted' && vars.XENIX_TRIAL_PURCHASE_URL || '' }}
@@ -251,7 +249,7 @@ jobs:
   macos-preview:
     name: Build consumer Mac preview on ${{ matrix.arch }}
     needs: preflight
-    if: vars.XENIX_MAC_PREVIEW_ENABLED == 'true' && vars.XENIX_MAC_RELEASE_ENABLED != 'true'
+    if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && vars.XENIX_MAC_PREVIEW_ENABLED == 'true' && vars.XENIX_MAC_RELEASE_ENABLED != 'true'
     environment: native-release
     strategy:
       fail-fast: false
@@ -270,12 +268,14 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
+      - name: Load consumer deployment addresses
+        env:
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+        run: python .github/scripts/desktop_environment.py --release
       - name: Package consumer preview with signed Sparkle updates
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
           XENIX_MAC_PREVIEW_BUILD: "1"
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
-          XENIX_CONSUMER_GATEWAY_URL: ${{ vars.XENIX_CONSUMER_GATEWAY_URL }}
           XENIX_LOCAL_API_PREVIEW: ${{ vars.XENIX_LOCAL_API_PREVIEW }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
           XENIX_SPARKLE_PUBLIC_KEY: ${{ vars.XENIX_SPARKLE_PUBLIC_KEY }}

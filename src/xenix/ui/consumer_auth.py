@@ -19,6 +19,7 @@ from ..consumer_api import inputs, models
 from ..consumer_api import operations as api
 from ..consumer_credentials import Credential
 from ..resources import package_resource_path
+from .consumer_notices import notice_label, set_notice
 from .design import style_button, style_input, style_text, new_combo
 from .icons import icon, wechat_icon
 from .motion import reveal
@@ -28,6 +29,7 @@ from .semantic_identity import identify
 def account_error(code: str) -> str:
     return {
         "": "",
+        "forbidden": QCoreApplication.translate("Account", "This account does not have access."),
         "invalid_request": QCoreApplication.translate("Account", "Check the information you entered."),
         "invalid_proof": QCoreApplication.translate("Account", "Verification failed. Check your code and try again."),
         "challenge_expired": QCoreApplication.translate("Account", "Verification expired. Request a new code or authorization."),
@@ -143,6 +145,8 @@ class ConsumerAuth(QWidget):
         for button in (self.submit, self.send, self.wechat, self.retry, self.forget, self.cancel):
             button.setAutoDefault(False)
             layout.addWidget(button)
+        self.notice = notice_label(purchase=False)
+        layout.addWidget(self.notice)
         style_button(self.send, "primary")
         style_button(self.submit, "primary")
         style_button(self.wechat, "secondary")
@@ -232,6 +236,7 @@ class ConsumerAuth(QWidget):
         ):
             editor.setAccessibleName(name)
             editor.setPlaceholderText(name)
+        set_notice(self.notice, purchase=False)
         self.remember.setText(self.tr("Stay signed in"))
         self.retry.setText(self.tr("Retry saved login"))
         self.forget.setText(self.tr("Remove saved login"))
@@ -294,6 +299,7 @@ class ConsumerAuth(QWidget):
         self.info.setText(self._instructions())
         self.info.setVisible(bool(self.info.text()))
         self.method.setVisible(entry and bool(self.scope) and len(self.identities) > 1)
+        self.notice.setVisible(login and not recovering and not self.session.restoring)
         self.address.setVisible(entry and not self.scope)
         self.wechat.setVisible(self.session.wechat_login and entry and not self.scope)
         self.password.setVisible(self._prompt == "legacy")

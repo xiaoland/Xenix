@@ -1,3 +1,4 @@
+export { reviewAccount } from '../src/account-review'
 export { reviewStore } from '../src/store-review'
 export { tracePayload, gatewayEvent } from '../src/traces'
 export { takeCall } from '../src/budget'

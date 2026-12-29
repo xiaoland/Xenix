@@ -2,7 +2,7 @@ name: Consumer login email CD
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - 'infra/consumer/email/**'
       - 'infra/consumer/targets/**'
@@ -16,18 +16,21 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    if: >-
+      github.repository == 'xiaoland/Xenix' &&
+      (github.ref == 'refs/heads/develop' ||
+       (github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.CONSUMER_PRODUCTION_READY == 'true'))
     permissions:
       contents: read
       actions: read
       checks: read
     runs-on: ubuntu-24.04
-    environment: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
+    environment: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
     concurrency:
       group: xenix-email-${{ github.ref_name }}
       cancel-in-progress: false
     env:
-      XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
+      XENIX_TARGET: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).name }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6

@@ -73,92 +73,97 @@
 <context>
     <name>Account</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="31"/>
+        <location filename="../ui/consumer_auth.py" line="32"/>
+        <source>This account does not have access.</source>
+        <translation>このアカウントにはアクセス権がありません。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="33"/>
         <source>Check the information you entered.</source>
         <translation>入力内容を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="32"/>
+        <location filename="../ui/consumer_auth.py" line="34"/>
         <source>Verification failed. Check your code and try again.</source>
         <translation>認証に失敗しました。認証コードを確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="33"/>
+        <location filename="../ui/consumer_auth.py" line="35"/>
         <source>Verification expired. Request a new code or authorization.</source>
         <translation>認証の有効期限が切れました。認証コードを再取得するか、もう一度アクセスを許可してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="34"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>Your session has expired. Sign in again.</source>
         <translation>ログインの有効期限が切れました。もう一度ログインしてください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="35"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>このログイン情報は別のアカウントに登録されています。お困りの場合はサポートにお問い合わせください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="36"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>Keep at least one sign-in method.</source>
         <translation>ログイン方法を少なくとも1つ残してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="37"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>操作を完了するには、もう一度本人確認を行ってください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="38"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>WeChat authorization was denied.</source>
         <translation>WeChat でアクセスが拒否されました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>WeChat での認証がキャンセルされました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>リクエストが多すぎます。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="41"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>Could not send a code. Try again later.</source>
         <translation>認証コードを送信できませんでした。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="42"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>現在 WeChat を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="43"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>接続に失敗しました。ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="44"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>The account service returned an invalid response.</source>
         <translation>アカウントサービスからの応答に誤りがあります。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="45"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>記録が見つかりません。表示を更新して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="46"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>一覧が変更されました。表示を更新して最新の記録を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="47"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>価格または利用条件が変更されました。表示を更新し、新しい内容を確認してから購入してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="48"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>Payment is unavailable. Try again later.</source>
         <translation>現在お支払いできません。しばらくしてから再度お試しください。</translation>
     </message>
@@ -167,44 +172,69 @@
         <translation type="vanished">現在 WeChat Pay を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="49"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>注文に変更がありました。表示を更新して注文状況を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="50"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>注文が競合しています。再度購入する前に「注文」で現在の注文状況を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Could not keep you signed in on this device. Sign in again next time.</source>
         <translation>このデバイスでログイン状態を維持できませんでした。次回はもう一度ログインしてください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="52"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
         <translation>保存したログイン情報を削除できませんでした。別のデバイスからこのログインを取り消してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="53"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>保存したログイン情報を確認できませんでした。ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="54"/>
+        <location filename="../ui/consumer_auth.py" line="56"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>このパソコンからログアウトしました。サーバー上では有効期限までログイン状態が続く場合があります。ログイン済みの別のデバイスからこのログインを取り消せます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="55"/>
+        <location filename="../ui/consumer_auth.py" line="57"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>現在アカウントサービスを利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="67"/>
+        <location filename="../ui/consumer_auth.py" line="69"/>
         <source>WeChat</source>
         <translation>WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="188"/>
+        <source>Real payment. Credits stay here and do not transfer automatically to your public account.</source>
+        <translation>実際に決済されます。ポイントは正式版に自動移行されません。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="31"/>
+        <source>Purchase terms</source>
+        <translation>購入条件</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="32"/>
+        <source>Refund policy</source>
+        <translation>返金ポリシー</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="34"/>
+        <source>Terms of service</source>
+        <translation>利用規約</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="35"/>
+        <source>Privacy notice</source>
+        <translation>プライバシーについて</translation>
     </message>
 </context>
 <context>
@@ -821,7 +851,7 @@
     </message>
     <message>
         <location filename="../ui/consumer_account.py" line="446"/>
-        <location filename="../ui/consumer_account_shop.py" line="219"/>
+        <location filename="../ui/consumer_account_shop.py" line="226"/>
         <source>Credit validity</source>
         <translation>クレジットの有効期限</translation>
     </message>
@@ -948,7 +978,7 @@
     </message>
     <message>
         <location filename="../ui/consumer_account_ledger.py" line="107"/>
-        <location filename="../ui/consumer_account_shop.py" line="241"/>
+        <location filename="../ui/consumer_account_shop.py" line="248"/>
         <source>Refunded</source>
         <translation>返金済み</translation>
     </message>
@@ -1043,27 +1073,27 @@
         <translation>リクエスト ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="33"/>
+        <location filename="../ui/consumer_account_shop.py" line="35"/>
         <source>{days}-day plan, renew manually</source>
         <translation>{days} 日間のプラン（手動更新）</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="35"/>
+        <location filename="../ui/consumer_account_shop.py" line="37"/>
         <source>Credit pack, valid for {days} days</source>
         <translation>クレジットパック（{days} 日間有効）</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="36"/>
+        <location filename="../ui/consumer_account_shop.py" line="38"/>
         <source>Credit pack, no expiry</source>
         <translation>クレジットパック（無期限）</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="84"/>
+        <location filename="../ui/consumer_account_shop.py" line="86"/>
         <source>Copy order ID</source>
         <translation>注文番号をコピー</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="106"/>
+        <location filename="../ui/consumer_account_shop.py" line="108"/>
         <source>No offers are available.</source>
         <translation>現在購入できる商品はありません。</translation>
     </message>
@@ -1073,43 +1103,43 @@
     </message>
     <message>
         <location filename="../ui/consumer_account_ledger.py" line="86"/>
-        <location filename="../ui/consumer_account_shop.py" line="39"/>
+        <location filename="../ui/consumer_account_shop.py" line="41"/>
         <source>{credits} credits</source>
         <translation>{credits} クレジット</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="128"/>
+        <location filename="../ui/consumer_account_shop.py" line="130"/>
         <source>Buy</source>
         <translation>購入</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="134"/>
+        <location filename="../ui/consumer_account_shop.py" line="136"/>
         <source>Purchased credits never expire.</source>
         <translation>購入したクレジットに有効期限はありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="147"/>
+        <location filename="../ui/consumer_account_shop.py" line="149"/>
         <source>Amount due</source>
         <translation>お支払い金額</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="153"/>
-        <location filename="../ui/consumer_account_shop.py" line="223"/>
+        <location filename="../ui/consumer_account_shop.py" line="155"/>
+        <location filename="../ui/consumer_account_shop.py" line="230"/>
         <source>Payment method</source>
         <translation>お支払い方法</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="174"/>
+        <location filename="../ui/consumer_account_shop.py" line="176"/>
         <source>Payment page provided by Jinshuju</source>
         <translation>決済ページは金数据が提供します</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="185"/>
+        <location filename="../ui/consumer_account_shop.py" line="192"/>
         <source>Retry order</source>
         <translation>注文を再試行</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="136"/>
+        <location filename="../ui/consumer_account_shop.py" line="138"/>
         <source>Renewals start after the current period. Credits become available when the new period starts.</source>
         <translation>更新したプランは現在の期間が終了した後に始まります。新しいクレジットはその時点から利用できます。</translation>
     </message>
@@ -1118,52 +1148,52 @@
         <translation type="vanished">金数据でお支払い</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="236"/>
+        <location filename="../ui/consumer_account_shop.py" line="243"/>
         <source>Awaiting payment confirmation</source>
         <translation>決済の確認待ち</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="245"/>
         <source>Awaiting payment</source>
         <translation>支払い待ち</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="245"/>
         <source>Closing</source>
         <translation>終了処理中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="239"/>
+        <location filename="../ui/consumer_account_shop.py" line="246"/>
         <source>Closed</source>
         <translation>終了</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="239"/>
+        <location filename="../ui/consumer_account_shop.py" line="246"/>
         <source>Paid, applying credits</source>
         <translation>支払い済み、クレジット付与中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="240"/>
+        <location filename="../ui/consumer_account_shop.py" line="247"/>
         <source>Credits added</source>
         <translation>クレジットが追加されました</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="240"/>
+        <location filename="../ui/consumer_account_shop.py" line="247"/>
         <source>Plan purchased</source>
         <translation>プランを購入しました</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="240"/>
+        <location filename="../ui/consumer_account_shop.py" line="247"/>
         <source>Refund in progress</source>
         <translation>返金処理中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="248"/>
+        <location filename="../ui/consumer_account_shop.py" line="255"/>
         <source>No orders yet.</source>
         <translation>注文はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="265"/>
+        <location filename="../ui/consumer_account_shop.py" line="272"/>
         <source>Checkout is closed. If you paid, check your order status.</source>
         <translation>お支払いの受付は終了しました。お支払い済みの場合は注文状況をご確認ください。</translation>
     </message>
@@ -1186,12 +1216,12 @@
         <translation type="vanished">金数据でお支払い</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="48"/>
+        <location filename="../ui/consumer_account_shop.py" line="50"/>
         <source>WeChat Pay</source>
         <translation>WeChat Pay</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="47"/>
+        <location filename="../ui/consumer_account_shop.py" line="49"/>
         <source>WeChat Pay or Alipay via Mianbaoduo</source>
         <translation>面包多で WeChat Pay または Alipay</translation>
     </message>
@@ -1206,47 +1236,47 @@
         <translation>注文の詳細</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="260"/>
+        <location filename="../ui/consumer_account_shop.py" line="267"/>
         <source>Payment code expired. Checking the order status…</source>
         <translation>支払い用 QR コードの有効期限が切れました。注文状況を確認中…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="266"/>
+        <location filename="../ui/consumer_account_shop.py" line="273"/>
         <source>Preparing payment code…</source>
         <translation>支払い用 QR コードを準備中…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="291"/>
+        <location filename="../ui/consumer_account_shop.py" line="298"/>
         <source>Jinshuju checkout code</source>
         <translation>金数据のお支払い用 QR コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="292"/>
+        <location filename="../ui/consumer_account_shop.py" line="299"/>
         <source>Mianbaoduo checkout code</source>
         <translation>面包多の決済用 QR コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="293"/>
+        <location filename="../ui/consumer_account_shop.py" line="300"/>
         <source>WeChat payment code</source>
         <translation>WeChat Pay の QR コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="300"/>
+        <location filename="../ui/consumer_account_shop.py" line="307"/>
         <source>Open Jinshuju checkout</source>
         <translation>金数据の決済ページを開く</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="301"/>
+        <location filename="../ui/consumer_account_shop.py" line="308"/>
         <source>Open Mianbaoduo for WeChat Pay or Alipay</source>
         <translation>ブラウザで面包多の決済ページを開く</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="311"/>
+        <location filename="../ui/consumer_account_shop.py" line="318"/>
         <source>Scan in WeChat by {time}. Credits are added automatically.</source>
         <translation>{time} までに WeChat で読み取ってください。お支払い後に自動で反映されます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="313"/>
+        <location filename="../ui/consumer_account_shop.py" line="320"/>
         <source>Scan with WeChat before {time}</source>
         <translation>{time} までに WeChat でスキャンしてください</translation>
     </message>
@@ -1265,43 +1295,43 @@
         <translation>注文を確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="110"/>
-        <location filename="../ui/consumer_account_shop.py" line="207"/>
+        <location filename="../ui/consumer_account_shop.py" line="112"/>
+        <location filename="../ui/consumer_account_shop.py" line="214"/>
         <source>{n} credits available</source>
         <translation>{n} クレジット利用可能</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="74"/>
+        <location filename="../ui/consumer_account_shop.py" line="76"/>
         <source>Order ID</source>
         <translation>注文番号</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="186"/>
+        <location filename="../ui/consumer_account_shop.py" line="193"/>
         <source>Continue to payment</source>
         <translation>支払いに進む</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="214"/>
+        <location filename="../ui/consumer_account_shop.py" line="221"/>
         <source>Product</source>
         <translation>商品</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="217"/>
+        <location filename="../ui/consumer_account_shop.py" line="224"/>
         <source>Paid amount</source>
         <translation>お支払い金額</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="222"/>
+        <location filename="../ui/consumer_account_shop.py" line="229"/>
         <source>Jinshuju</source>
         <translation>金数据</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="225"/>
+        <location filename="../ui/consumer_account_shop.py" line="232"/>
         <source>Order placed</source>
         <translation>注文日時</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="229"/>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Done</source>
         <translation>完了</translation>
     </message>
@@ -1403,143 +1433,143 @@
 <context>
     <name>ConsumerAuth</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="227"/>
+        <location filename="../ui/consumer_auth.py" line="231"/>
         <source>Verify with</source>
         <translation>認証方法</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="229"/>
+        <location filename="../ui/consumer_auth.py" line="233"/>
         <source>Phone number or email</source>
         <translation>携帯電話番号またはメールアドレス</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="230"/>
+        <location filename="../ui/consumer_auth.py" line="234"/>
         <source>6-digit code</source>
         <translation>6桁の認証コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="231"/>
+        <location filename="../ui/consumer_auth.py" line="235"/>
         <source>Old password</source>
         <translation>以前のパスワード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="235"/>
+        <location filename="../ui/consumer_auth.py" line="240"/>
         <source>Stay signed in</source>
         <translation>ログイン状態を維持</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="236"/>
+        <location filename="../ui/consumer_auth.py" line="241"/>
         <source>Retry saved login</source>
         <translation>自動ログインを再試行</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="237"/>
+        <location filename="../ui/consumer_auth.py" line="242"/>
         <source>Remove saved login</source>
         <translation>保存したログイン情報を削除</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="254"/>
+        <location filename="../ui/consumer_auth.py" line="259"/>
         <source>WeChat authorization will open in your browser.</source>
         <translation>ブラウザーで WeChat の認証画面が開きます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="262"/>
+        <location filename="../ui/consumer_auth.py" line="267"/>
         <source>Code sent to {recipient}</source>
         <translation>{recipient} に認証コードを送信しました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="273"/>
+        <location filename="../ui/consumer_auth.py" line="278"/>
         <source>Sign in with WeChat</source>
         <translation>WeChat でログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="273"/>
+        <location filename="../ui/consumer_auth.py" line="278"/>
         <source>Link WeChat</source>
         <translation>WeChat と連携</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="275"/>
+        <location filename="../ui/consumer_auth.py" line="280"/>
         <source>Signing in…</source>
         <translation>ログイン中…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="277"/>
+        <location filename="../ui/consumer_auth.py" line="282"/>
         <source>Enter your old password</source>
         <translation>以前のアカウントのパスワードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="279"/>
+        <location filename="../ui/consumer_auth.py" line="284"/>
         <source>Verify your identity</source>
         <translation>本人確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="283"/>
+        <location filename="../ui/consumer_auth.py" line="288"/>
         <source>Enter verification code</source>
         <translation>認証コードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="285"/>
+        <location filename="../ui/consumer_auth.py" line="290"/>
         <source>Sign in to Xenix</source>
         <translation>Xenix にログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="287"/>
+        <location filename="../ui/consumer_auth.py" line="292"/>
         <source>Link a sign-in method</source>
         <translation>ログイン方法を追加</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="307"/>
-        <location filename="../ui/consumer_auth.py" line="312"/>
+        <location filename="../ui/consumer_auth.py" line="313"/>
+        <location filename="../ui/consumer_auth.py" line="318"/>
         <source>Sign in</source>
         <translation>ログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="307"/>
+        <location filename="../ui/consumer_auth.py" line="313"/>
         <source>Back</source>
         <translation>戻る</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="310"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
         <source>Check authorization</source>
         <translation>認証状況を確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="312"/>
+        <location filename="../ui/consumer_auth.py" line="318"/>
         <source>Verify</source>
         <translation>認証</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="314"/>
+        <location filename="../ui/consumer_auth.py" line="320"/>
         <source>Open WeChat authorization</source>
         <translation>WeChat の認証画面を開く</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="314"/>
+        <location filename="../ui/consumer_auth.py" line="320"/>
         <source>Send code</source>
         <translation>認証コードを送信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="330"/>
+        <location filename="../ui/consumer_auth.py" line="336"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>リクエストが多すぎます。{n} 秒後にもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="335"/>
+        <location filename="../ui/consumer_auth.py" line="341"/>
         <source>Code or password is incorrect.</source>
         <translation>認証コードまたはパスワードが正しくありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="337"/>
+        <location filename="../ui/consumer_auth.py" line="343"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>ブラウザーで WeChat の認証を完了してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="343"/>
+        <location filename="../ui/consumer_auth.py" line="349"/>
         <source>Resend in {n}s</source>
         <translation>{n} 秒後に再送信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="343"/>
+        <location filename="../ui/consumer_auth.py" line="349"/>
         <source>Resend</source>
         <translation>再送信</translation>
     </message>

@@ -13,6 +13,7 @@ from pydantic import ValidationError as InvalidResponse
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
+from .build_info import CONSUMER_NOTICE
 from .consumer_api import models
 from .consumer_api import operations as api
 from .consumer_credentials import Credential, CredentialStore
@@ -115,6 +116,8 @@ class ConsumerSession(QObject):
             self._network = QNetworkAccessManager(self)
         request = QNetworkRequest(QUrl(self.api_url + operation.path))
         request.setTransferTimeout(timeout_ms)
+        if CONSUMER_NOTICE and (operation.path.endswith("/verify") or operation.path == "/v1/orders"):
+            request.setRawHeader(b"X-Xenix-Notice", CONSUMER_NOTICE.encode("ascii"))
         request.setAttribute(
             QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.ManualRedirectPolicy,
         )

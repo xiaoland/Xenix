@@ -13,7 +13,7 @@ export function commerceRoutes(app: Hono<Env>, service: Services['commerce'], co
   bind(app, 'GET /v1/catalog', () => service.catalog())
   bind(app, 'POST /v1/orders', async ({ body, headers }, c) => {
     const start = Date.now()
-    const order = await service.create(c.get('account'), headers['idempotency-key'], body.quoteId, body.channel)
+    const order = await service.create(c.get('account'), headers['idempotency-key'], body.quoteId, body.channel, c.req.header('X-Xenix-Notice'))
     trace(config, order.id, start, { stage: 'commerce.order', result: order.status })
     return order
   })

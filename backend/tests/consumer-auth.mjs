@@ -2,7 +2,7 @@ import { checkPrivileges } from './privileges.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { createApp, loadConfig, migrateForward } from '../dist/test-support.js'
+import { createApp, loadConfig, migrateForward, reviewAccount } from '../dist/test-support.js'
 import { chat, emailInput, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
 
 
@@ -234,4 +234,28 @@ export async function accessList({ db, env, clock, logins, challenge, outbox }) 
   const { challengeId } = await challenge(emailInput('sent-before-change@example.com'))
   const { code } = await outbox(challengeId)
   assert.equal((await request('/v1/auth/challenges/' + challengeId + '/verify', { code })).status, 403)
+}
+
+export async function accountLifecycle({ application, env, call, challenge, verify, outbox, sql }) {
+  const { challengeId } = await challenge(emailInput('close@example.com'))
+  const headers = { 'x-xenix-notice': 'e'.repeat(32) }
+  const { token, accountId } = await verify(challengeId, { code: (await outbox(challengeId)).code }, { headers })
+  const receipt = await sql('select revision from notice_receipts where id=$1', [challengeId])
+  assert.equal(receipt.rows[0].revision, headers['x-xenix-notice'])
+  const command = action => ({ action, key: randomUUID(), accountId, ticket: 'support-1', reason: '本人已确认' })
+  const review = input => reviewAccount(application.commerce, loadConfig(env), input)
+  const suspend = command('suspend-account')
+  assert.deepEqual(await review(suspend), await review(suspend))
+  await call('/v1/me', { token, status: 401, code: 'session_invalid' })
+  assert.equal((await review(command('restore-account'))).status, 'active')
+  await call('/v1/me', { token, status: 401, code: 'session_invalid' })
+  const close = command('close-account')
+  await sql('update wallets set debt=1 where "accountId"=$1', [accountId])
+  await assert.rejects(review(close), /state_conflict/)
+  await sql('update wallets set debt=0 where "accountId"=$1', [accountId])
+  assert.equal((await review(close)).status, 'closed')
+  await assert.rejects(review(command('restore-account')), /state_conflict/)
+  const old = await sql('select * from identities where "accountId"=$1', [accountId])
+  assert.ok(old.rows.every(id => id.removedAt && !id.subject.includes('@')))
+  assert.equal((await sql('select * from credit_ledger where "accountId"=$1', [accountId])).rowCount, 1)
 }

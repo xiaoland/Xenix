@@ -35,6 +35,7 @@ jobs:
         run: python .github/scripts/service_revision.py verify
       - uses: ./.github/actions/setup-native
       - run: pdm run prepare
+      - run: python .github/scripts/desktop_environment.py
       - name: Exercise desktop registration, repeat login, billing, voice and unpaid checkout
         env:
           XENIX_LIVE: '1'

@@ -30,6 +30,8 @@ def login(qtbot):
 
 def test_simple_login_starts_with_one_input_and_two_actions(login):
     _, auth, _ = login
+    assert auth.notice.isVisible() and auth.notice.openExternalLinks()
+    assert "/legal/#terms" in auth.notice.text() and "/legal/#privacy" in auth.notice.text()
     assert [w for w in auth.findChildren(QLineEdit) if w.isVisible()] == [auth.address]
     assert {w for w in auth.findChildren(QPushButton) if w.isVisible()} == {auth.send, auth.wechat}
     assert not any(w.isVisible() for w in (auth.method, auth.remember, auth.info, auth.feedback))

@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout,
 )
 
+from ..build_info import ENVIRONMENT_PURCHASES
+from .consumer_notices import notice_label
 from .design import COLORS, separator, style_button, style_panel
 from .icons import icon, wechat_icon
 from ..consumer_api import models
@@ -182,6 +184,11 @@ def render_checkout(
         option.clicked.connect(lambda _checked=False, method=channel: select(method))
         layout.addWidget(identify_repeated_item(option, role="account.payment-method", item_reference=channel))
     layout.addStretch(1)
+    if ENVIRONMENT_PURCHASES:
+        layout.addWidget(_center(QCoreApplication.translate(
+            "Account", "Real payment. Credits stay here and do not transfer automatically to your public account.",
+        ), "caption"))
+    layout.addWidget(notice_label(purchase=True))
     pay = _button(QCoreApplication.translate("ConsumerAccountDialog", "Retry order") if retry
                   else QCoreApplication.translate("ConsumerAccountDialog", "Continue to payment"), confirm, "primary")
     pay.setMinimumHeight(42)

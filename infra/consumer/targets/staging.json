@@ -51,6 +51,7 @@
     "BAILIAN_REGION": "cn-beijing"
   },
   "rehearsal": true,
+  "purchaseScope": "environment",
   "pricesFen": [
     100,
     290,

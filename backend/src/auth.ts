@@ -48,7 +48,7 @@ function challengeVerifyRoute(publicRoutes: Hono<Env>, auth: AuthService) {
     const input = await body(c, verifyRequest)
     if (!id.success || !input.success) return fail(c, 'invalid_request')
     const account = await auth.identify(c.req.header('Authorization'))
-    const result = await auth.verify({ id: id.data, input: input.data, account })
+    const result = await auth.verify({ id: id.data, input: input.data, account, notice: c.req.header('X-Xenix-Notice') })
     if ('error' in result) return fail(c, result.error, { retryAfter: result.retryAfter })
     if ('pending' in result) return c.json({ status: 'pending' } satisfies z.output<typeof pendingResponse>, 202)
     return c.json(result satisfies z.output<typeof verifyResponse>)

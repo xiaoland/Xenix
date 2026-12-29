@@ -12,7 +12,10 @@ type Rehearsal = {
   };
 };
 
-type Target = Rehearsal | { rehearsal: false };
+type Target = (Rehearsal | { rehearsal: false }) & {
+  pricesFen?: number[];
+  purchaseScope?: "environment" | "account";
+};
 
 export function readTarget(name: string): Target {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error("Invalid target name");

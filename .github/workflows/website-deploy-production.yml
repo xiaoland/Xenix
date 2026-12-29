@@ -99,6 +99,7 @@ jobs:
         env:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
           VITE_CONSUMER_LIVE: ${{ vars.VITE_CONSUMER_LIVE }}
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
           VITE_LEGAL_EDITION: ${{ vars.VITE_LEGAL_EDITION }}
           LEGAL_PROVIDER: ${{ vars.LEGAL_PROVIDER }}
           LEGAL_ADDRESS: ${{ vars.LEGAL_ADDRESS }}

@@ -1,3 +1,4 @@
+import { recordNotice } from './notice'
 import { pageResult, type Page } from './pagination'
 import {
   activeQuotes, accountOrder, accountOrders, orderByKey, lastPeriod, lockQuotedProduct, pendingEvents, dueOrders,
@@ -237,7 +238,7 @@ export class Commerce {
     return pageResult(rows, limit, row => orderView(row, now, this.jinshuju))
   }
 
-  async create(account: Account, key: string, quoteId: string, channel: CheckoutChannel) {
+  async create(account: Account, key: string, quoteId: string, channel: CheckoutChannel, notice?: string) {
     const order = await this.db.transaction(async (tx) => {
       if (!await lockActiveSession(tx, account, this.clock)) {
         throw new BusinessError('session_invalid')
@@ -263,6 +264,7 @@ export class Commerce {
         createdAt: now, expiresAt, nextCheck: form ? expiresAt : now,
         ...(form && { providerId: form, action: formLink(form, id) }),
       }).returning()
+      await recordNotice(tx, 'order', id, account.id, now, notice)
       return row!
     })
     if (order.status === 'pending_payment' && !order.action) await this.advance(order.id)

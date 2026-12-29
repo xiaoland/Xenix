@@ -101,92 +101,97 @@
 <context>
     <name>Account</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="31"/>
+        <location filename="../ui/consumer_auth.py" line="32"/>
+        <source>This account does not have access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="33"/>
         <source>Check the information you entered.</source>
         <translation>Check the information you entered.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="32"/>
+        <location filename="../ui/consumer_auth.py" line="34"/>
         <source>Verification failed. Check your code and try again.</source>
         <translation>Verification failed. Check your code and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="33"/>
+        <location filename="../ui/consumer_auth.py" line="35"/>
         <source>Verification expired. Request a new code or authorization.</source>
         <translation>Verification expired. Request a new code or authorization.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="34"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>Your session has expired. Sign in again.</source>
         <translation>Your session has expired. Sign in again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="35"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>This identity belongs to another account. Contact support if you need help.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="36"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>Keep at least one sign-in method.</source>
         <translation>Keep at least one sign-in method.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="37"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>Verify your identity again to complete this action.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="38"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>WeChat authorization was denied.</source>
         <translation>WeChat authorization was denied.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>WeChat authorization was cancelled.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>Too many requests. Try again shortly.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="41"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>Could not send a code. Try again later.</source>
         <translation>Could not send a code. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="42"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>WeChat is unavailable. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="43"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>Connection failed. Check your network and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="44"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>The account service returned an invalid response.</source>
         <translation>The account service returned an invalid response.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="45"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>Record not found. Refresh and try again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="46"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>The list changed. Refresh to see the latest records.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="47"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>The price or terms changed. Refresh and review the new offer before buying.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="48"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>Payment is unavailable. Try again later.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -195,44 +200,69 @@
         <translation type="vanished">WeChat Pay is unavailable. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="49"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>The order changed. Refresh to check its status.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="50"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>Order conflict. Check Orders before buying again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Could not keep you signed in on this device. Sign in again next time.</source>
         <translation>Could not keep you signed in on this device. Sign in again next time.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="52"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
         <translation>Could not remove the saved sign-in information. Revoke this session on another device.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="53"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>Could not verify the saved session. Check the connection and retry.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="54"/>
+        <location filename="../ui/consumer_auth.py" line="56"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="55"/>
+        <location filename="../ui/consumer_auth.py" line="57"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>Account service unavailable. Try again later.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="67"/>
+        <location filename="../ui/consumer_auth.py" line="69"/>
         <source>WeChat</source>
         <translation>WeChat</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_account_shop.py" line="188"/>
+        <source>Real payment. Credits stay here and do not transfer automatically to your public account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="31"/>
+        <source>Purchase terms</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="32"/>
+        <source>Refund policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="34"/>
+        <source>Terms of service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="35"/>
+        <source>Privacy notice</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -813,7 +843,7 @@
     </message>
     <message>
         <location filename="../ui/consumer_account.py" line="446"/>
-        <location filename="../ui/consumer_account_shop.py" line="219"/>
+        <location filename="../ui/consumer_account_shop.py" line="226"/>
         <source>Credit validity</source>
         <translation type="unfinished"></translation>
     </message>
@@ -867,8 +897,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="110"/>
-        <location filename="../ui/consumer_account_shop.py" line="207"/>
+        <location filename="../ui/consumer_account_shop.py" line="112"/>
+        <location filename="../ui/consumer_account_shop.py" line="214"/>
         <source>{n} credits available</source>
         <translation>{n} credits available</translation>
     </message>
@@ -1006,7 +1036,7 @@
     </message>
     <message>
         <location filename="../ui/consumer_account_ledger.py" line="107"/>
-        <location filename="../ui/consumer_account_shop.py" line="241"/>
+        <location filename="../ui/consumer_account_shop.py" line="248"/>
         <source>Refunded</source>
         <translation>Refunded</translation>
     </message>
@@ -1147,17 +1177,17 @@
         <translation>Request ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="33"/>
+        <location filename="../ui/consumer_account_shop.py" line="35"/>
         <source>{days}-day plan, renew manually</source>
         <translation>{days}-day plan, renew manually</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="35"/>
+        <location filename="../ui/consumer_account_shop.py" line="37"/>
         <source>Credit pack, valid for {days} days</source>
         <translation>Credit pack, valid for {days} days</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="36"/>
+        <location filename="../ui/consumer_account_shop.py" line="38"/>
         <source>Credit pack, no expiry</source>
         <translation>Credit pack, no expiry</translation>
     </message>
@@ -1166,99 +1196,99 @@
         <translation type="vanished">Pay with WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="106"/>
+        <location filename="../ui/consumer_account_shop.py" line="108"/>
         <source>No offers are available.</source>
         <translation>No offers are available.</translation>
     </message>
     <message>
         <location filename="../ui/consumer_account_ledger.py" line="86"/>
-        <location filename="../ui/consumer_account_shop.py" line="39"/>
+        <location filename="../ui/consumer_account_shop.py" line="41"/>
         <source>{credits} credits</source>
         <translation>{credits} credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="185"/>
+        <location filename="../ui/consumer_account_shop.py" line="192"/>
         <source>Retry order</source>
         <translation>Retry order</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="128"/>
+        <location filename="../ui/consumer_account_shop.py" line="130"/>
         <source>Buy</source>
         <translation>Buy</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="84"/>
+        <location filename="../ui/consumer_account_shop.py" line="86"/>
         <source>Copy order ID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="134"/>
+        <location filename="../ui/consumer_account_shop.py" line="136"/>
         <source>Purchased credits never expire.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="136"/>
+        <location filename="../ui/consumer_account_shop.py" line="138"/>
         <source>Renewals start after the current period. Credits become available when the new period starts.</source>
         <translation>Renewals start after the current period. Credits become available when the new period starts.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="147"/>
+        <location filename="../ui/consumer_account_shop.py" line="149"/>
         <source>Amount due</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="153"/>
-        <location filename="../ui/consumer_account_shop.py" line="223"/>
+        <location filename="../ui/consumer_account_shop.py" line="155"/>
+        <location filename="../ui/consumer_account_shop.py" line="230"/>
         <source>Payment method</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="174"/>
+        <location filename="../ui/consumer_account_shop.py" line="176"/>
         <source>Payment page provided by Jinshuju</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="186"/>
+        <location filename="../ui/consumer_account_shop.py" line="193"/>
         <source>Continue to payment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="217"/>
+        <location filename="../ui/consumer_account_shop.py" line="224"/>
         <source>Paid amount</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="222"/>
+        <location filename="../ui/consumer_account_shop.py" line="229"/>
         <source>Jinshuju</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="225"/>
+        <location filename="../ui/consumer_account_shop.py" line="232"/>
         <source>Order placed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="245"/>
         <source>Awaiting payment</source>
         <translation>Awaiting payment</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="238"/>
+        <location filename="../ui/consumer_account_shop.py" line="245"/>
         <source>Closing</source>
         <translation>Closing</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="239"/>
+        <location filename="../ui/consumer_account_shop.py" line="246"/>
         <source>Closed</source>
         <translation>Closed</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="239"/>
+        <location filename="../ui/consumer_account_shop.py" line="246"/>
         <source>Paid, applying credits</source>
         <translation>Paid, applying credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="311"/>
+        <location filename="../ui/consumer_account_shop.py" line="318"/>
         <source>Scan in WeChat by {time}. Credits are added automatically.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1267,12 +1297,12 @@
         <translation type="vanished">Fulfilled</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="240"/>
+        <location filename="../ui/consumer_account_shop.py" line="247"/>
         <source>Refund in progress</source>
         <translation>Refund in progress</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="248"/>
+        <location filename="../ui/consumer_account_shop.py" line="255"/>
         <source>No orders yet.</source>
         <translation>No orders yet.</translation>
     </message>
@@ -1281,7 +1311,7 @@
         <translation type="vanished">Ordered</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="214"/>
+        <location filename="../ui/consumer_account_shop.py" line="221"/>
         <source>Product</source>
         <translation>Product</translation>
     </message>
@@ -1312,52 +1342,52 @@
         <translation type="vanished">Order ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="260"/>
+        <location filename="../ui/consumer_account_shop.py" line="267"/>
         <source>Payment code expired. Checking the order status…</source>
         <translation>Payment code expired. Checking the order status…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="236"/>
+        <location filename="../ui/consumer_account_shop.py" line="243"/>
         <source>Awaiting payment confirmation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="265"/>
+        <location filename="../ui/consumer_account_shop.py" line="272"/>
         <source>Checkout is closed. If you paid, check your order status.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="266"/>
+        <location filename="../ui/consumer_account_shop.py" line="273"/>
         <source>Preparing payment code…</source>
         <translation>Preparing payment code…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="291"/>
+        <location filename="../ui/consumer_account_shop.py" line="298"/>
         <source>Jinshuju checkout code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="292"/>
+        <location filename="../ui/consumer_account_shop.py" line="299"/>
         <source>Mianbaoduo checkout code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="293"/>
+        <location filename="../ui/consumer_account_shop.py" line="300"/>
         <source>WeChat payment code</source>
         <translation>WeChat payment code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="300"/>
+        <location filename="../ui/consumer_account_shop.py" line="307"/>
         <source>Open Jinshuju checkout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="301"/>
+        <location filename="../ui/consumer_account_shop.py" line="308"/>
         <source>Open Mianbaoduo for WeChat Pay or Alipay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="313"/>
+        <location filename="../ui/consumer_account_shop.py" line="320"/>
         <source>Scan with WeChat before {time}</source>
         <translation>Scan with WeChat before {time}</translation>
     </message>
@@ -1453,22 +1483,22 @@
         <translation>{name} × {n}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="240"/>
+        <location filename="../ui/consumer_account_shop.py" line="247"/>
         <source>Credits added</source>
         <translation>Credits added</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="240"/>
+        <location filename="../ui/consumer_account_shop.py" line="247"/>
         <source>Plan purchased</source>
         <translation>Plan purchased</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="48"/>
+        <location filename="../ui/consumer_account_shop.py" line="50"/>
         <source>WeChat Pay</source>
         <translation>WeChat Pay</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="47"/>
+        <location filename="../ui/consumer_account_shop.py" line="49"/>
         <source>WeChat Pay or Alipay via Mianbaoduo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1487,12 +1517,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="74"/>
+        <location filename="../ui/consumer_account_shop.py" line="76"/>
         <source>Order ID</source>
         <translation>Order ID</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account_shop.py" line="229"/>
+        <location filename="../ui/consumer_account_shop.py" line="236"/>
         <source>Done</source>
         <translation>Done</translation>
     </message>
@@ -1643,7 +1673,7 @@
         <translation type="vanished">WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="227"/>
+        <location filename="../ui/consumer_auth.py" line="231"/>
         <source>Verify with</source>
         <translation>Verify with</translation>
     </message>
@@ -1656,7 +1686,7 @@
         <translation type="vanished">Code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="231"/>
+        <location filename="../ui/consumer_auth.py" line="235"/>
         <source>Old password</source>
         <translation>Old password</translation>
     </message>
@@ -1673,27 +1703,27 @@
         <translation type="vanished">Stay signed in on this Windows account</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="236"/>
+        <location filename="../ui/consumer_auth.py" line="241"/>
         <source>Retry saved login</source>
         <translation>Retry saved login</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="237"/>
+        <location filename="../ui/consumer_auth.py" line="242"/>
         <source>Remove saved login</source>
         <translation>Remove saved login</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="279"/>
+        <location filename="../ui/consumer_auth.py" line="284"/>
         <source>Verify your identity</source>
         <translation>Verify your identity</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="287"/>
+        <location filename="../ui/consumer_auth.py" line="292"/>
         <source>Link a sign-in method</source>
         <translation>Link a sign-in method</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="285"/>
+        <location filename="../ui/consumer_auth.py" line="290"/>
         <source>Sign in to Xenix</source>
         <translation>Sign in to Xenix</translation>
     </message>
@@ -1702,7 +1732,7 @@
         <translation type="vanished">Sign in to use Xenix AI and manage credits. Your local workspace stays on this device.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="307"/>
+        <location filename="../ui/consumer_auth.py" line="313"/>
         <source>Back</source>
         <translation>Back</translation>
     </message>
@@ -1711,103 +1741,103 @@
         <translation type="vanished">Use offline</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="229"/>
+        <location filename="../ui/consumer_auth.py" line="233"/>
         <source>Phone number or email</source>
         <translation>Phone number or email</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="230"/>
+        <location filename="../ui/consumer_auth.py" line="234"/>
         <source>6-digit code</source>
         <translation>6-digit code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="235"/>
+        <location filename="../ui/consumer_auth.py" line="240"/>
         <source>Stay signed in</source>
         <translation>Stay signed in</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="254"/>
+        <location filename="../ui/consumer_auth.py" line="259"/>
         <source>WeChat authorization will open in your browser.</source>
         <translation>WeChat authorization will open in your browser.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="262"/>
+        <location filename="../ui/consumer_auth.py" line="267"/>
         <source>Code sent to {recipient}</source>
         <translation>Code sent to {recipient}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="273"/>
+        <location filename="../ui/consumer_auth.py" line="278"/>
         <source>Sign in with WeChat</source>
         <translation>Sign in with WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="273"/>
+        <location filename="../ui/consumer_auth.py" line="278"/>
         <source>Link WeChat</source>
         <translation>Link WeChat</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="275"/>
+        <location filename="../ui/consumer_auth.py" line="280"/>
         <source>Signing in…</source>
         <translation>Signing in…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="277"/>
+        <location filename="../ui/consumer_auth.py" line="282"/>
         <source>Enter your old password</source>
         <translation>Enter your old password</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="283"/>
+        <location filename="../ui/consumer_auth.py" line="288"/>
         <source>Enter verification code</source>
         <translation>Enter verification code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="307"/>
-        <location filename="../ui/consumer_auth.py" line="312"/>
+        <location filename="../ui/consumer_auth.py" line="313"/>
+        <location filename="../ui/consumer_auth.py" line="318"/>
         <source>Sign in</source>
         <translation>Sign in</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="310"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
         <source>Check authorization</source>
         <translation>Check authorization</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="312"/>
+        <location filename="../ui/consumer_auth.py" line="318"/>
         <source>Verify</source>
         <translation>Verify</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="314"/>
+        <location filename="../ui/consumer_auth.py" line="320"/>
         <source>Open WeChat authorization</source>
         <translation>Open WeChat authorization</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="314"/>
+        <location filename="../ui/consumer_auth.py" line="320"/>
         <source>Send code</source>
         <translation>Send code</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="330"/>
+        <location filename="../ui/consumer_auth.py" line="336"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>Too many requests. Try again in {n}s.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="335"/>
+        <location filename="../ui/consumer_auth.py" line="341"/>
         <source>Code or password is incorrect.</source>
         <translation>Code or password is incorrect.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="343"/>
+        <location filename="../ui/consumer_auth.py" line="349"/>
         <source>Resend in {n}s</source>
         <translation>Resend in {n}s</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="343"/>
+        <location filename="../ui/consumer_auth.py" line="349"/>
         <source>Resend</source>
         <translation>Resend</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="337"/>
+        <location filename="../ui/consumer_auth.py" line="343"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>Finish WeChat authorization in your browser.</translation>
     </message>
