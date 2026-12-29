@@ -110,17 +110,27 @@ class OssReleaseStore:
             f"part_size={_UPLOAD_PART_SIZE} threads=4 resumable=true",
             flush=True,
         )
-        oss2.resumable_upload(
-            self.bucket,
-            key,
-            str(path),
-            store=self.checkpoint_store,
-            headers=headers,
-            multipart_threshold=_UPLOAD_THRESHOLD,
-            part_size=_UPLOAD_PART_SIZE,
-            progress_callback=_ProgressHeartbeat(operation=f"upload:{key}"),
-            num_threads=4,
-        )
+        # Keep the same checkpoint store across transient network disconnects.
+        for attempt in range(4):
+            try:
+                oss2.resumable_upload(
+                    self.bucket,
+                    key,
+                    str(path),
+                    store=self.checkpoint_store,
+                    headers=headers,
+                    multipart_threshold=_UPLOAD_THRESHOLD,
+                    part_size=_UPLOAD_PART_SIZE,
+                    progress_callback=_ProgressHeartbeat(operation=f"upload:{key}"),
+                    num_threads=4,
+                )
+                break
+            except oss2.exceptions.RequestError:
+                if attempt == 3:
+                    raise
+                delay = 2 ** attempt
+                print(f"upload_interrupted key={key} retry_in={delay}s", flush=True)
+                time.sleep(delay)
         print(f"upload_complete key={key}", flush=True)
 
     def put_bytes_mutable(self, key: str, data: bytes) -> None:

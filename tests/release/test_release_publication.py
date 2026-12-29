@@ -403,3 +403,22 @@ def test_consumer_release_never_replaces_self_hosted_downloads(tmp_path: Path) -
             expected_commit=consumer.manifest["commit"], expected_promotion_pr=42,
             expected_repository="xiaoland/Xenix", edition="self-hosted",
         )
+
+
+def test_upload_reuses_checkpoint_after_disconnect(tmp_path, monkeypatch):
+    from scripts import oss_release_store as transport
+
+    installer = tmp_path / "installer"
+    installer.write_bytes(b"installer")
+    store = transport.OssReleaseStore(object(), public_origin="https://example.org", checkpoint_root=tmp_path)
+    checkpoints = []
+
+    def upload(*args, **kwargs):
+        checkpoints.append(kwargs["store"])
+        if len(checkpoints) == 1:
+            raise transport.oss2.exceptions.RequestError(ConnectionResetError())
+
+    monkeypatch.setattr(transport.time, "sleep", lambda _: None)
+    monkeypatch.setattr(transport.oss2, "resumable_upload", upload)
+    store.upload_file("published/installer", installer, immutable=False)
+    assert checkpoints == [store.checkpoint_store, store.checkpoint_store]
