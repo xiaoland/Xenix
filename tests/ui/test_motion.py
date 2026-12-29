@@ -3,7 +3,9 @@
 import pytest
 from PySide6.QtCore import QAbstractAnimation, QPoint, Qt
 from PySide6.QtGui import QColor, QWheelEvent
-from PySide6.QtWidgets import QApplication, QPushButton, QScrollBar, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication, QPushButton, QScrollBar, QStyle, QStyleOptionComboBox, QToolButton, QVBoxLayout, QWidget,
+)
 
 from xenix.ui import motion
 from xenix.ui.conversation.composer import ChatComposer
@@ -70,6 +72,21 @@ def test_back_to_latest_yields_to_reader_and_does_not_sweep_long_history(qtbot, 
     bar.setValue(0)
     timeline.scroll_to_bottom_button.click()
     assert bar.value() == bar.maximum() and timeline._jump.state() == QAbstractAnimation.State.Stopped
+
+
+def test_composer_shows_model_name_when_it_fits(qtbot):
+    composer = ChatComposer()
+    qtbot.addWidget(composer)
+    label = "DeepSeek-V4.1-Flash"
+    composer.set_model_options([("cloud/flash", label), ("cloud/small", "Small")])
+    composer.show()
+    picker = composer.model_picker
+    option = QStyleOptionComboBox()
+    picker.initStyleOption(option)
+    field = picker.style().subControlRect(
+        QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, picker,
+    )
+    assert picker.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, field.width()) == label
 
 
 def test_composer_picker_wheel_focus_and_long_names(qtbot):

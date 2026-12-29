@@ -340,6 +340,14 @@ def style_progress_bar(bar: QProgressBar) -> None:
     bar.setPalette(palette)
 
 
+def _combo_field_width(combo: QComboBox, option: QStyleOptionComboBox) -> int:
+    field = combo.style().subControlRect(
+        QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, combo,
+    )
+    icon_width = 0 if option.currentIcon.isNull() else option.iconSize.width() + 4
+    return field.width() - icon_width
+
+
 class _ElidingCombo(QComboBox):
     """Stock painting; only the current text is elided, where styles would clip it under the arrow."""
 
@@ -348,10 +356,7 @@ class _ElidingCombo(QComboBox):
         option = QStyleOptionComboBox()
         self.initStyleOption(option)
         painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
-        field = self.style().subControlRect(
-            QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, self,
-        )
-        room = field.width() - (option.iconSize.width() + 4 if not option.currentIcon.isNull() else 0)
+        room = _combo_field_width(self, option)
         option.currentText = self.fontMetrics().elidedText(option.currentText, Qt.TextElideMode.ElideRight, room)
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
@@ -404,8 +409,15 @@ def new_combo(parent: QWidget | None = None, *, compact: bool = False) -> QCombo
 
 def fit_combo(combo: QComboBox, minimum: int, maximum: int) -> None:
     """Bound the field to its longest choice without widening the composer."""
-    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-    combo.setFixedWidth(max(minimum, min(maximum, combo.sizeHint().width())))
+    # Qt's size hint can underestimate the space taken by the styled drop-down arrow.
+    combo.ensurePolished()
+    option = QStyleOptionComboBox()
+    combo.initStyleOption(option)
+    option.rect.setWidth(maximum)
+    margins = maximum - _combo_field_width(combo, option)
+    metrics = combo.fontMetrics()
+    longest = max((metrics.horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0)
+    combo.setFixedWidth(max(minimum, min(maximum, longest + margins)))
     combo.view().setMinimumWidth(min(360, combo.view().sizeHintForColumn(0)))
 
 
