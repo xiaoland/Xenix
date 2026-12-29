@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="择析 Xenix 是桌面上的 AI 数据分析工作台。支持数据整理、可视化、模型训练和结果解读。" />
-    <title>择析 Xenix · AI 数据分析工作台</title>
+    <meta name="description" content="择析是帮你干数据脏活的 Data Agent。从合并、清洗数据，到制作图表、训练模型、解读结果，在桌面上用对话完成。" />
+    <title>择析 Xenix，帮你干数据脏活的 Data Agent</title>
     <link rel="icon" href="/images/xenix/app-icon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts"></script>
@@ -13,46 +13,49 @@
     <a class="skip" href="#main">跳到正文</a>
     <header class="wrap mast">
       <a href="#top" class="brand"><img width="36" height="36" src="/images/xenix/app-icon.svg" alt="" />择析 Xenix</a>
-      <nav aria-label="首页导航"><a href="#example">分析示例</a><a href="#credits">积分计费</a><a href="#faq">常见问题</a></nav>
+      <nav aria-label="首页导航"><a href="#work">能做什么</a><a href="#example">分析示例</a><a href="#faq">常见问题</a></nav>
       <a class="primary small" href="#download">下载择析</a>
     </header>
     <main id="main">
       <section class="hero wrap">
         <div class="intro">
           <h1>择析 Xenix</h1>
-          <p>AI 数据分析工作台</p>
+          <p>帮你干数据脏活的 Data Agent</p>
           <a href="#download" class="primary">下载桌面版 <span aria-hidden="true">↓</span></a>
-          <a href="#example" class="text-link">查看示例</a>
+          <a href="#example" class="text-link">看分析示例</a>
         </div>
         <a href="/images/xenix/analysis.png" class="shot" aria-label="放大查看 Windows 版分析结果">
           <img fetchpriority="high" src="/images/xenix/analysis.png" width="1890" height="1185" alt="择析桌面端根据门店月报生成四家店的销售额、增幅和排名" />
         </a>
       </section>
-      <section id="example" class="band">
-        <div class="wrap split">
-          <div>
-            <h2>门店经营分析</h2>
-            <p>11 月，番禺店销售额增长 24%，增幅最高。天河店多卖了 12,900 元，增加额最多。</p>
-            <a class="text-link" href="#example" download="门店月报.csv">下载示例表格 <span aria-hidden="true">↓</span></a>
-          </div>
-          <table>
-            <caption>门店月报.csv <span>示例数据 · 单位为元</span></caption>
-            <thead><tr><th scope="col">门店</th><th scope="col">10 月销售额</th><th scope="col">11 月销售额</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">天河店</th><td>86,000</td><td>98,900</td></tr>
-              <tr><th scope="row">越秀店</th><td>76,000</td><td>73,720</td></tr>
-              <tr><th scope="row">海珠店</th><td>67,000</td><td>72,360</td></tr>
-              <tr><th scope="row">番禺店</th><td>50,000</td><td>62,000</td></tr>
-            </tbody>
-          </table>
+      <section id="work" class="band">
+        <div class="wrap split work">
+          <h2>数据无处不在。</h2>
+          <dl>
+            <div><dt>了解世界</dt><dd>把一千条顾客评价按主题归类，看看最近大家为什么不满意。</dd></div>
+            <div><dt>数据即产品</dt><dd>把供应商发来的报价单合在一起，统一规格、去掉重复项，做成一份可直接使用的商品目录。</dd></div>
+            <div><dt>数据驱动业务</dt><dd>拿历史成交记录训练模型，给新一批销售线索排出跟进顺序。</dd></div>
+          </dl>
         </div>
       </section>
-      <section class="wrap split ask">
+      <section id="example" class="wrap split ask">
         <div>
-          <h2>用业务问题发起分析</h2>
-          <p>新建分析，点回形针添加月报。在输入框里打字，或者点麦克风直接说。</p>
-          <blockquote>11 月哪家店增长最快？按销售额环比增幅排序，用表格列出各店两个月的销售额和增幅。</blockquote>
-          <p>择析会把排名和计算用到的数字列在一起，方便你对照原表核实。</p>
+          <h2>哪家店增长最快？</h2>
+          <p>把四家店的月报交给择析。按销售额增幅看，番禺店排第一，增长了 24%。</p>
+          <details class="source">
+            <summary>核对原始数据</summary>
+            <table>
+              <caption>门店月报.csv <span>示例数据，单位为元</span></caption>
+              <thead><tr><th scope="col">门店</th><th scope="col">10 月销售额</th><th scope="col">11 月销售额</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">天河店</th><td>86,000</td><td>98,900</td></tr>
+                <tr><th scope="row">越秀店</th><td>76,000</td><td>73,720</td></tr>
+                <tr><th scope="row">海珠店</th><td>67,000</td><td>72,360</td></tr>
+                <tr><th scope="row">番禺店</th><td>50,000</td><td>62,000</td></tr>
+              </tbody>
+            </table>
+          </details>
+          <a class="text-link" href="#example" download="门店月报.csv">下载示例表格 <span aria-hidden="true">↓</span></a>
         </div>
         <a href="/images/xenix/ask.png" class="shot" aria-label="放大查看如何添加表格并提问">
           <img loading="lazy" src="/images/xenix/ask.png" width="1890" height="1185" alt="在新建分析中添加门店月报.csv，并输入对销售额的提问" />
@@ -61,9 +64,8 @@
       <section class="contrast" id="compare">
         <div class="wrap split">
           <div>
-            <h2>对比分析结果</h2>
-            <p>在同一段对话里接着问「如果按实际增加的金额来排，第一名还是它吗？」</p>
-            <p>番禺店增长了 24%，增幅最大。天河店上个月的销售额更高，虽然只增长了 15%，却比番禺店多增加了 900 元。</p>
+            <h2>谁的销售额增加最多？</h2>
+            <p>接着问一句，择析会沿用刚才的月报。这次排第一的是天河店，销售额增加了 12,900 元，比番禺店多增 900 元。</p>
           </div>
           <div class="plot">
             <div class="switch" role="group" aria-label="切换门店排名依据">
@@ -71,28 +73,25 @@
               <button aria-pressed="false" data-by="amount">看增加额</button>
             </div>
             <ol aria-live="polite"></ol>
-            <small>根据示例月报计算，点击可切换排名。</small>
+            <small>示例月报，11 月与 10 月对比</small>
           </div>
         </div>
       </section>
-      <section class="wrap split pricing" id="credits">
-        <div>
-          <h2>积分计费</h2>
-          <p id="offer">消费版云端分析按用量计费，积分按次购买。</p>
-          <a class="text-link" data-legal hidden href="/legal/#credits">查看积分商品和计费说明 ↗</a>
-        </div>
+      <section class="wrap split results">
+        <h2>可复用的分析成果</h2>
         <dl>
-          <div><dt>对话与分析</dt><dd>根据模型和用量计费。一次分析可能需要多次模型调用，使用的上下文也会计入用量。</dd></div>
-          <div><dt>语音输入</dt><dd>语音转写按时长计费，发送转写后的问题会另计分析用量。</dd></div>
-          <div><dt>自动命名</dt><dd>为新会话生成标题也会消耗积分。你可以在设置中关闭自动命名。</dd></div>
+          <div><dt>数据集</dt><dd>清洗结果单独保存，原始文件留在原处。</dd></div>
+          <div><dt>图表和报告</dt><dd>从会话中打开图表、查看报告，回头也能找到当时的分析过程。</dd></div>
+          <div><dt>模型</dt><dd>训练和评估过的模型，可以用于下一批结构相同的数据。</dd></div>
         </dl>
       </section>
       <section id="faq" class="wrap split faq">
         <h2>常见问题</h2>
         <div>
-          <details><summary>要先学会写公式吗？</summary><p>不用。可以先说清楚想比较什么，再补充时间范围和统计方式。例如「按月汇总销售额，排除已退款的订单」。</p></details>
-          <details><summary>表格中的内容会发到云端吗？</summary><p>使用云端 AI 时，问题、列名、部分数据、对话上下文和工具结果可能交给模型服务商处理。语音输入会发送音频。请先去掉个人信息和商业秘密，试用时建议先用示例表格。</p></details>
+          <details><summary>需要会编程吗？</summary><p>不用。可以先说清楚想比较什么，再补充时间范围和统计方式。例如「按月汇总销售额，排除已退款的订单」。</p></details>
+          <details><summary>表格中的内容会发到云端吗？</summary><p>使用云端 AI 时，问题、列名、部分数据、对话上下文和工具结果可能交给模型服务商处理。语音输入会发送音频。请先去掉个人信息和商业秘密。</p></details>
           <details><summary>怎么确认结果算对了？</summary><p>让择析列出用到的字段、筛选条件和计算过程，抽几行对照原表。AI 可能出错，重要决策前请独立复核。</p></details>
+          <details><summary>使用择析怎么计费？</summary><p>消费版的云端分析按模型和用量计费。语音转写按时长计费，自动命名会话也会消耗积分，可在设置中关闭。购买积分不会自动续费。<a data-legal hidden href="/legal/#credits">查看计费说明</a></p></details>
           <details><summary>付款后没看到积分怎么办？</summary><p>先查看账户里的订单和积分明细，避免重复付款。仍未到账，请保留订单编号，<a data-legal hidden href="/legal/#refund">查看退款政策，</a>联系售后处理。请勿发送验证码或支付密码。</p></details>
         </div>
       </section>

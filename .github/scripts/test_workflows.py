@@ -32,6 +32,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIsNone(changed("base", "head", "pyproject.toml"))
         self.assertEqual(changed("base", "head", "backend/package.json"), "0.8.1")
 
+    @patch("release_versions.version")
+    def test_site_does_not_release_on_metadata_only_changes(self, version):
+        version.side_effect = ["0.1.0", "0.1.0", "0.1.0", "0.2.0"]
+        self.assertIsNone(changed("base", "head", "website/package.json"))
+        self.assertEqual(changed("base", "head", "website/package.json"), "0.2.0")
+
     def test_workflow_boundaries(self):
         for file in sorted(FOLDER.glob("*.yml")):
             ci = file.stem.endswith("-ci") or file.stem == "consumer-journey"

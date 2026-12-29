@@ -16,6 +16,10 @@ The root path `/` is the public Xenix homepage.
 - 设置 `PUBLIC_DOWNLOAD_PAGE` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
 - 设计变量见 `src/variables.css`。示例 CSV 和两种排名从首页月报读取。两张图片取自 Windows 消费版实际窗口（2026-12-29，dde0708a），经云端真实登录后使用该月报提问。图标沿用桌面端 `src/xenix/resources/app-icon.svg`。
 
+## 独立版本
+
+官网的版本来源是 `website/package.json`。提交 `website` 变更片段后，Knope 在 Version PR 中计算官网版本并更新 `website/CHANGELOG.md`。日常推送先经官网 CI，再由独立的预演 CD 从源码部署。正式站仅在 main 上官网版本变化且官网 CI 通过时由自己的 CD 构建和发布。单独调整依赖、桌面端或消费后端发版均不会连带发版官网。
+
 ## Required Runtime Configuration
 
 `XENIX_CONSUMER_DOWNLOAD_URL` is required. It has no default value by design.

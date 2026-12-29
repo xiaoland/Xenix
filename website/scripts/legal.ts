@@ -13,9 +13,11 @@ if (edition) {
     PROVIDER: requireEnv("LEGAL_PROVIDER"),
     ADDRESS: requireEnv("LEGAL_ADDRESS"),
     CONTACT: contact,
-    NOTICE: edition === "draft" ? "内部审阅稿 · 尚未生效" : "生效日期 " + edition,
+    NOTICE: edition === "draft" ? "内部审阅稿，尚未生效" : "生效日期 " + edition,
   };
-  const text = readFileSync("legal/consumer.html", "utf8").replace(/@@([A-Z]+)@@/g, (_, name) =>
+  const text = readFileSync("legal/consumer.html", "utf8")
+    .replace("@@TOKENS@@", readFileSync("src/variables.css", "utf8"))
+    .replace(/@@([A-Z]+)@@/g, (_, name) =>
     values[name].replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"));
   for (const id of ["terms", "credits", "refund", "privacy", "account"]) {
     if (!text.includes('id="' + id + '"')) throw new Error("Missing policy section " + id);

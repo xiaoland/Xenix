@@ -4,10 +4,7 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "website/**"
-      - ".github/workflows/website-*.yml"
-  workflow_dispatch:
+    paths: ["website/package.json"]
 
 concurrency:
   group: website-production
@@ -19,8 +16,21 @@ permissions:
   checks: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      website: ${{ steps.release.outputs.website }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: release
+        run: python3 .github/scripts/release_versions.py
+
   deploy-production:
-    if: github.ref == 'refs/heads/main' && (vars.XENIX_CONSUMER_DOWNLOAD_URL != '' || github.event_name == 'workflow_dispatch')
+    needs: version
+    if: needs.version.outputs.website != '' && vars.XENIX_CONSUMER_DOWNLOAD_URL != ''
     runs-on: ubuntu-latest
     environment: production
     defaults:

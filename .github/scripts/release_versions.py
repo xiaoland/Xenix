@@ -1,4 +1,4 @@
-"""Plan service deployment and desktop tagging from component changes, independently."""
+"""Report independent versions changed by a main branch push."""
 import json
 import os
 import subprocess
@@ -24,9 +24,10 @@ def main():
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         if changed(before, head, "backend/package.json"):
             print("backend=true", file=output)
-        desktop = changed(before, head, "pyproject.toml")
-        if desktop:
-            print("desktop=" + desktop, file=output)
+        for unit, path in (("desktop", "pyproject.toml"), ("website", "website/package.json")):
+            release = changed(before, head, path)
+            if release:
+                print(f"{unit}={release}", file=output)
 
 
 if __name__ == "__main__":

@@ -48,8 +48,8 @@ export function mountDownload(app: HTMLElement) {
   const editionSelect = app.querySelector("select");
   const editionLabels: Record<Edition, string> = {
     consumer: "Windows",
-    "consumer-macos-arm64": "Mac · Apple 芯片",
-    "consumer-macos-x86_64": "Mac · Intel",
+    "consumer-macos-arm64": "Mac，Apple 芯片",
+    "consumer-macos-x86_64": "Mac，Intel",
   };
   const instructions = app.querySelector<HTMLElement>("#download-platforms")!;
   const macGuide = app.querySelector<HTMLElement>(".mac-guide")!;
@@ -73,7 +73,7 @@ export function mountDownload(app: HTMLElement) {
       instructions.textContent = "Apple 芯片版需要 macOS 14 或更高版本，Intel 版需要 macOS 15 或更高版本。在苹果菜单 →「关于本机」中查看芯片，M 系列请选择 Apple 芯片。";
       if (edition && !preview) instructions.textContent += " 下载后将 Xenix Consumer 拖入「应用程序」。";
     } else {
-      instructions.textContent = "Windows 版 · 下载后双击安装程序，按提示完成安装。";
+      instructions.textContent = "Windows 版，下载后双击安装程序，按提示完成安装。";
     }
   }
 
@@ -93,7 +93,7 @@ export function mountDownload(app: HTMLElement) {
         editionSelect.add(placeholder);
       }
       for (const edition of availableEditions) {
-        const label = editionLabels[edition] + (previews.includes(edition) ? " · 预览版" : "");
+        const label = editionLabels[edition] + (previews.includes(edition) ? "，预览版" : "");
         editionSelect.add(new Option(label, edition));
       }
       editionPicker.hidden = availableEditions.length < 2;

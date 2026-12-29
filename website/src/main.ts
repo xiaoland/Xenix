@@ -17,7 +17,7 @@ if (downloadPage) {
 }
 if (import.meta.env.VITE_CONSUMER_LIVE !== "true") {
   document.querySelector<HTMLElement>("#download-hint")!.textContent =
-    "当前公开下载版支持本地使用，账号和云端服务尚未开放。";
+    "支持 Windows 和 macOS。当前公开版本仅提供本地功能。";
 }
 
 mountExample();
