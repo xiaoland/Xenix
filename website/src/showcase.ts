@@ -3,13 +3,13 @@ import type { APNG } from "apng-js";
 type Player = Awaited<ReturnType<APNG["getPlayer"]>>;
 
 // Keep just the visible recording decoded. The still is also the reduced-motion fallback.
-function mountPlayer(figure: HTMLElement) {
+export function mountShowcase() {
+  const figure = document.querySelector<HTMLElement>(".gallery")!;
   const slides = [...figure.querySelectorAll<HTMLAnchorElement>(".shot")];
   const canvases = slides.map((slide) => slide.querySelector("canvas")!);
   const button = figure.querySelector<HTMLButtonElement>(".playback")!;
-  const title = figure.querySelector<HTMLElement>(".slide-title");
+  const title = figure.querySelector<HTMLElement>(".slide-title")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const carousel = slides.length > 1;
   let enabled = !reduced.matches;
   let visible = false;
   let index = 0;
@@ -43,14 +43,14 @@ function mountPlayer(figure: HTMLElement) {
       if (!response.ok) throw new Error("Recording unavailable");
       const recording = parse(await response.arrayBuffer());
       if (recording instanceof Error) throw recording;
-      if (carousel) recording.numPlays = 1;
+      recording.numPlays = 1;
       if (request.signal.aborted) return;
       canvas.width = recording.width;
       canvas.height = recording.height;
       const decoded = await recording.getPlayer(canvas.getContext("2d")!);
       if (request.signal.aborted) return;
       player = decoded;
-      if (carousel) player.on("end", queueNext);
+      player.on("end", queueNext);
       canvas.hidden = false;
       if (shouldPlay()) player.play();
     } catch {
@@ -67,10 +67,9 @@ function mountPlayer(figure: HTMLElement) {
   }
 
   function update() {
-    const label = carousel ? "轮播" : "演示";
-    button.setAttribute("aria-label", (enabled ? "暂停" : "播放") + label);
+    button.setAttribute("aria-label", enabled ? "暂停轮播" : "播放轮播");
     button.classList.toggle("paused", !enabled);
-    if (title) title.setAttribute("aria-live", enabled ? "off" : "polite");
+    title.setAttribute("aria-live", enabled ? "off" : "polite");
     clearTimeout(advance);
     if (!shouldPlay()) player?.pause();
     else if (player?.ended) queueNext();
@@ -92,10 +91,8 @@ function mountPlayer(figure: HTMLElement) {
     index = (next + slides.length) % slides.length;
     const slide = slides[index];
     slide.hidden = false;
-    if (title) {
-      title.textContent = slide.dataset.label!;
-      slide.setAttribute("aria-label", `放大演示，${title.textContent}，第 ${index + 1} 段，共 ${slides.length} 段`);
-    }
+    title.textContent = slide.dataset.label!;
+    slide.setAttribute("aria-label", `放大演示，${title.textContent}，第 ${index + 1} 段，共 ${slides.length} 段`);
     update();
   }
 
@@ -107,20 +104,14 @@ function mountPlayer(figure: HTMLElement) {
     update();
   }, { threshold: .2 }).observe(figure);
 
-  const stage = figure.querySelector<HTMLElement>(".slides");
-  if (stage) {
-    figure.querySelector(".previous")!.addEventListener("click", () => select(index - 1));
-    figure.querySelector(".next")!.addEventListener("click", () => select(index + 1));
-    let start = 0;
-    stage.addEventListener("touchstart", (event) => { start = event.touches[0].clientX; }, { passive: true });
-    stage.addEventListener("touchend", (event) => {
-      const distance = event.changedTouches[0].clientX - start;
-      if (Math.abs(distance) > 45) select(index + (distance < 0 ? 1 : -1));
-    });
-  }
+  const stage = figure.querySelector<HTMLElement>(".slides")!;
+  figure.querySelector(".previous")!.addEventListener("click", () => select(index - 1));
+  figure.querySelector(".next")!.addEventListener("click", () => select(index + 1));
+  let start = 0;
+  stage.addEventListener("touchstart", (event) => { start = event.touches[0].clientX; }, { passive: true });
+  stage.addEventListener("touchend", (event) => {
+    const distance = event.changedTouches[0].clientX - start;
+    if (Math.abs(distance) > 45) select(index + (distance < 0 ? 1 : -1));
+  });
   select(0);
-}
-
-export function mountShowcase() {
-  for (const figure of document.querySelectorAll<HTMLElement>(".gallery, #walkthrough")) mountPlayer(figure);
 }

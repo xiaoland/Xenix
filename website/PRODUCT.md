@@ -32,7 +32,7 @@ web
 
 ## Evidence on Hand
 
-轮播和演示来自 Windows 消费版。三幅插图解释工作场景。截图、实录与插图来源见 [官网素材说明](README.md#首页素材)。
+轮播来自 Windows 消费版，官网可交互图表与成果面板共用同一个门店案例。三幅插图解释工作场景。截图、实录与插图来源见 [官网素材说明](README.md#首页素材)。
 
 ## Product Principles
 
