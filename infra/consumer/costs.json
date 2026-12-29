@@ -1,0 +1,8 @@
+{
+  "project": "xenix",
+  "group": "xenix",
+  "distribution": {
+    "bucket": "xenix",
+    "region": "cn-hangzhou"
+  }
+}

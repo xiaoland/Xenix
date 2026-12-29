@@ -53,7 +53,7 @@ resource "alicloud_ram_role" "deploy" {
       }
     }]
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "delivery" })
 }
 
 resource "alicloud_ecs_command" "deploy" {
@@ -132,7 +132,7 @@ resource "alicloud_ram_policy" "deploy" {
       },
     ] : [])
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "delivery" })
 }
 
 resource "alicloud_ram_role_policy_attachment" "deploy" {

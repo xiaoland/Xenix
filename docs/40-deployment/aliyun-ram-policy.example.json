@@ -3,10 +3,16 @@
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["oss:GetObject", "oss:PutObject", "oss:ListObjects"],
+      "Action": ["oss:GetObject", "oss:PutObject", "oss:ListParts", "oss:AbortMultipartUpload"],
+      "Resource": ["acs:oss:*:*:REPLACE_RELEASE_BUCKET/published/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["oss:DeleteObject"],
       "Resource": [
-        "acs:oss:*:*:REPLACE_RELEASE_BUCKET",
-        "acs:oss:*:*:REPLACE_RELEASE_BUCKET/published/*"
+        "acs:oss:*:*:REPLACE_RELEASE_BUCKET/published/*.nupkg",
+        "acs:oss:*:*:REPLACE_RELEASE_BUCKET/published/release-manifests/*",
+        "acs:oss:*:*:REPLACE_RELEASE_BUCKET/published/consumer/release-manifests/*"
       ]
     }
   ]

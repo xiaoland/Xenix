@@ -10,7 +10,7 @@ resource "alicloud_ram_role" "sms" {
       Principal = { Service = ["ecs.aliyuncs.com"] }
     }]
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "backend" })
 }
 
 resource "alicloud_ram_policy" "sms" {
@@ -23,7 +23,7 @@ resource "alicloud_ram_policy" "sms" {
       Resource = ["*"]
     }]
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "backend" })
 }
 
 resource "alicloud_ram_role_policy_attachment" "sms" {

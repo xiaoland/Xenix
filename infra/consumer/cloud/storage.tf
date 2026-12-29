@@ -1,7 +1,8 @@
 resource "alicloud_oss_bucket" "delivery" {
-  bucket        = local.target.bucket
-  storage_class = "Standard"
-  tags          = local.tags
+  resource_group_id = local.consumer_group
+  bucket            = local.target.bucket
+  storage_class     = "Standard"
+  tags              = merge(local.tags, { Component = "storage" })
   lifecycle_rule {
     id      = "postgres-recovery"
     prefix  = "recovery/"

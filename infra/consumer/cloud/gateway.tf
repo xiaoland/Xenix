@@ -5,8 +5,9 @@ resource "alicloud_fcv3_concurrency_config" "gateway" {
 }
 
 resource "alicloud_log_project" "gateway" {
-  project_name = local.target.fc.logProject
-  tags         = local.tags
+  resource_group_id = local.consumer_group
+  project_name      = local.target.fc.logProject
+  tags              = merge(local.tags, { Component = "observability" })
 }
 
 resource "alicloud_log_store" "gateway" {
@@ -37,7 +38,7 @@ resource "alicloud_ram_role" "gateway_logs" {
       Principal = { Service = ["fc.aliyuncs.com"] }
     }]
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "observability" })
 }
 
 resource "alicloud_ram_policy" "gateway_logs" {
@@ -50,7 +51,7 @@ resource "alicloud_ram_policy" "gateway_logs" {
       Resource = ["acs:log:${local.target.region}:${data.alicloud_account.deploy.id}:project/${alicloud_log_project.gateway.project_name}/logstore/${alicloud_log_store.gateway.logstore_name}"]
     }]
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "observability" })
 }
 
 resource "alicloud_ram_role_policy_attachment" "gateway_logs" {

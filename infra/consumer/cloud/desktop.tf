@@ -18,6 +18,7 @@ resource "alicloud_ram_policy" "desktop" {
       Resource = ["acs:oss:*:${data.alicloud_account.deploy.id}:${local.preview.bucket}/published/${local.preview.prefix}/*"]
     }]
   })
+  tags = merge(local.tags, { Component = "delivery" })
 }
 
 resource "alicloud_ram_role_policy_attachment" "desktop" {

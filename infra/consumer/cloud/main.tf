@@ -17,15 +17,23 @@ variable "ssh_public_key" {
   type = string
 }
 
+# This group is shared by deployment states. Its lifetime is independent of any one deployment.
+data "alicloud_resource_manager_resource_groups" "consumer" {
+  status = "OK"
+}
+
 locals {
-  name = "xenix-${local.target.name}"
-  tags = { Project = "xenix", Environment = local.target.name }
+  costs          = jsondecode(file("${path.module}/../costs.json"))
+  consumer_group = [for group in data.alicloud_resource_manager_resource_groups.consumer.groups : group.id if group.name == local.costs.group][0]
+  name           = "xenix-${local.target.name}"
+  tags           = { Project = local.costs.project, Environment = local.target.name }
 }
 
 resource "alicloud_vpc" "network" {
-  vpc_name   = local.name
-  cidr_block = "${local.target.network}.0.0/16"
-  tags       = local.tags
+  resource_group_id = local.consumer_group
+  vpc_name          = local.name
+  cidr_block        = "${local.target.network}.0.0/16"
+  tags              = merge(local.tags, { Component = "network" })
 }
 
 resource "alicloud_vswitch" "app" {
@@ -33,7 +41,7 @@ resource "alicloud_vswitch" "app" {
   zone_id      = "${local.target.region}-e"
   vswitch_name = "${local.name}-app"
   cidr_block   = "${local.target.network}.0.0/24"
-  tags         = local.tags
+  tags         = merge(local.tags, { Component = "backend" })
 }
 
 resource "alicloud_vswitch" "fc" {
@@ -42,19 +50,21 @@ resource "alicloud_vswitch" "fc" {
   zone_id      = "${local.target.region}-${each.key}"
   vswitch_name = "${local.name}-fc-${each.key}"
   cidr_block   = each.value
-  tags         = local.tags
+  tags         = merge(local.tags, { Component = "gateway" })
 }
 
 resource "alicloud_security_group" "app" {
+  resource_group_id   = local.consumer_group
   security_group_name = "${local.name}-app"
   vpc_id              = alicloud_vpc.network.id
-  tags                = local.tags
+  tags                = merge(local.tags, { Component = "backend" })
 }
 
 resource "alicloud_security_group" "fc" {
+  resource_group_id   = local.consumer_group
   security_group_name = "${local.name}-fc"
   vpc_id              = alicloud_vpc.network.id
-  tags                = local.tags
+  tags                = merge(local.tags, { Component = "gateway" })
 }
 
 resource "alicloud_security_group_rule" "web" {
@@ -75,12 +85,14 @@ resource "alicloud_security_group_rule" "ledger" {
 }
 
 resource "alicloud_ecs_key_pair" "recovery" {
-  key_pair_name = "${local.name}-recovery"
-  public_key    = var.ssh_public_key
-  tags          = local.tags
+  resource_group_id = local.consumer_group
+  key_pair_name     = "${local.name}-recovery"
+  public_key        = var.ssh_public_key
+  tags              = merge(local.tags, { Component = "backend" })
 }
 
 resource "alicloud_instance" "app" {
+  resource_group_id          = local.consumer_group
   instance_name              = local.name
   host_name                  = local.name
   image_id                   = "ubuntu_24_04_x64_20G_alibase_20261123.vhd"
@@ -98,7 +110,8 @@ resource "alicloud_instance" "app" {
   system_disk_category       = "cloud_essd_entry"
   system_disk_size           = 20
   http_tokens                = "required"
-  tags                       = local.tags
+  tags                       = merge(local.tags, { Component = "backend" })
+  volume_tags                = merge(local.tags, { Component = "backend" })
   lifecycle {
     prevent_destroy = true
   }

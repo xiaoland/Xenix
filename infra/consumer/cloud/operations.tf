@@ -38,7 +38,7 @@ resource "alicloud_ram_policy" "operations" {
       }
     ]
   })
-  tags = local.tags
+  tags = merge(local.tags, { Component = "observability" })
 }
 
 resource "alicloud_ram_role_policy_attachment" "operations" {
