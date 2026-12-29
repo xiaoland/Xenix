@@ -109,3 +109,14 @@ class WorkflowTests(unittest.TestCase):
     def test_journey_verifies_each_service_by_inputs(self, differs):
         service_revision.main("verify")
         self.assertEqual(differs.call_args_list, [call("api"), call("gateway")])
+
+    def test_promotion_and_rehearsal_use_the_pr_head(self):
+        def workflow(file):
+            return yaml.load((FOLDER / file).read_text(), Loader=yaml.BaseLoader)
+        live = workflow("native-ci.yml")["jobs"]["live"]
+        self.assertEqual(live["env"]["CANDIDATE"], "${{ github.event.pull_request.head.sha }}")
+        promote = workflow("version-promotion.yml")["jobs"]["promote"]
+        commands = [step.get("run", "") for step in promote["steps"]]
+        checks = next(command for command in commands if "await_workflow.py" in command)
+        self.assertEqual(set(checks.split()[2:]), {"native-ci.yml", "consumer-backend-ci.yml"})
+        self.assertLess(commands.index(checks), commands.index("bash .github/scripts/merge_promotion.sh"))

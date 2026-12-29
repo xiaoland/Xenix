@@ -12,6 +12,7 @@ class ReleaseInputs(unittest.TestCase):
             ("backend/src/edge.ts", False, True),
             ("backend/contract/index.ts", True, True),
             ("backend/drizzle/new.sql", True, False),
+            ("infra/consumer/ops/target.py", True, False),
             ("analytics/consumer.sql", False, False),
             ("backend/tests/new.mjs", False, False),
         ]

@@ -74,3 +74,20 @@ export async function checkAnalytics({ sql }) {
   `)
   assert.deepEqual(result.rows, [{ calls:true, billed:true, turns:true, signups:true, net:true, safe:true }])
 }
+
+// The generator compares snapshots. Also compare what PostgreSQL actually installed:
+// hand-edited SQL can apply successfully while silently omitting a modeled column.
+export async function checkInstalledSchema({ sql }) {
+  const metadata = async name => JSON.parse(await readFile(new URL('../drizzle/meta/' + name, import.meta.url), 'utf8'))
+  const { entries } = await metadata('_journal.json')
+  const latest = await metadata(entries.at(-1).tag.slice(0, 4) + '_snapshot.json')
+  const expected = Object.values(latest.tables).flatMap(table => Object.values(table.columns).map(column =>
+    [table.name, column.name, column.notNull]))
+  const { rows } = await sql(`
+    select c.relname as relation, a.attname as field, a.attnotnull as required
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_class c on c.oid = a.attrelid
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+      and a.attnum > 0 and not a.attisdropped`)
+  assert.deepEqual(rows.map(({ relation, field, required }) => [relation, field, required]).sort(), expected.sort())
+}

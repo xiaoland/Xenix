@@ -4,6 +4,17 @@
 
 深圳测试环境使用独立的业务与 AI 地址。见[部署与验收手册](../infra/consumer/README.md)。设置 `LEDGER_SERVICE_SECRET` 后，业务进程关闭模型转发并在回环地址提供私有账务接口。只有网关进程需要上游模型密钥。本地单进程联调沿用默认设置。
 
+## 按改动定位代码
+
+| 要改什么 | 入口与职责 |
+| --- | --- |
+| 登录和身份管理 | [HTTP](src/auth.ts) 解析请求和响应。[发起验证](src/auth-issue.ts)、[凭据校验](src/auth-verify.ts)和[账号变更](src/auth-account.ts)分别处理业务判断与事务。复用[身份和会话查询](src/auth-store.ts)。 |
+| 商品、渠道、付款和退款 | [订单 HTTP](src/commerce-http.ts) 调用[交易服务](src/commerce.ts)。展示和下单共用渠道规则。商品取价、幂等键、账户订单和恢复队列在[订单查询](src/order-store.ts)。 |
+| 预扣与结算 | [私有协议](src/private-ledger.ts) 调用[账本服务](src/ledger-service.ts)。[钱包](src/wallet.ts)持有事务和账户锁。[积分算法](src/credits.ts)处理定点数和批次分配，预扣和还欠共用[批次顺序](src/wallet-store.ts)。 |
+| 运营写入与查询 | [运营接口](src/operations.ts) 负责鉴权与参数映射。[管理服务](src/admin-service.ts) 通过[审计命令](src/audit.ts)统一写入幂等记录。经营报表由[分析视图](../analytics/README.md)提供。 |
+
+事务与锁顺序由业务操作决定。可复用查询、排序和条件写入归对应的数据访问模块，交易中的单次写入可与事务放在一起。`pnpm check` 检查未使用的符号、运行时循环、HTTP 与数据访问的直接依赖，以及网关和 API 打包边界。静态检查不能证明事务正确，改动并发与幂等规则时仍需 PostgreSQL 行为测试。
+
 ## 本地联调
 
 在 `backend/` 使用 Node 22.12 以上、pnpm 10.28.1。开发机已有 PostgreSQL 专用实例 `127.0.0.1:55492/xenix_credits`。下列入口连接维护库只为创建和删除随机命名的测试库，迁移及所有业务写入均在临时库进行。不要对维护库运行 `db:migrate`。
@@ -71,7 +82,9 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 
 `GET /healthz` 检查迁移后的订单表。进程启动及每个 `WALLET_RECOVERY_INTERVAL_MS` 周期处理通知、未完订单、退款、超期预占、积分过期和认证清理。渠道请求在订单事务提交后执行。订单创建后 30 分钟进入关单流程，渠道确认前不视为已关闭。
 
-`WECHAT_PAY_PROVIDER` 默认 `disabled`，当前仅有隔离的 Native v3 double，未对接真实微信商户。生产配置及非回环监听拒绝 double。未开启微信支付时目录为空，Stripe 只保留兼容入口，不列为桌面购买渠道。真实渠道接入前还需验证商户身份、证书、签名、账单日界、退款、旧账迁移和运营策略。
+钱包、身份清理和交易恢复任务分别防止重入。慢任务只推迟自己的下一次执行。收到停服信号时先停止调度、停止公共和内部 HTTP 接入，等在途请求和任务结束后再关闭数据库连接池。
+
+`WECHAT_PAY_PROVIDER` 默认 `disabled`，当前仅有隔离的 Native v3 double，未对接真实微信商户。生产配置及非回环监听拒绝 double。关闭微信直连时，金数据或面包多仍可按已配置的商品和渠道提供订单。Stripe 只保留兼容入口，不列为桌面购买渠道。真实渠道接入前还需验证商户身份、证书、签名、账单日界、退款、旧账迁移和运营策略。
 
 ### 面包多普通作品查单（默认关闭）
 
@@ -100,6 +113,10 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 ## 发布前数据变更
 
 只追加新迁移。CI 对比 PR 基准中的 SQL、快照和 journal，`pnpm db:migrate` 先在独立连接获取会话锁，再逐条核对目标库的顺序、时间和 SHA-256。碰到冲突先停止，查明环境和发布制品版本。不要重写历史或修改目标库记录以跳过校验。
+
+`pnpm check` 在临时副本运行 Drizzle 生成器，发现漏交迁移时停止。CI 也比对实际迁移后的表、列和可空约束，并用[运行角色授权](../infra/consumer/host/privileges.sql)跑 HTTP 测试。迁移连接的锁等待为 5 秒，单条语句为 60 秒，事务空闲上限为 30 秒。
+
+[DDL 检查](scripts/ddl_policy.py) 从 0011 之后执行。业务数据回填、匿名过程块、并发建索引和显式事务控制需独立处理。需要审查的变更在 `backend/migration-reviews/<迁移名>.json` 写入 SQL 的 `sha256` 及三段说明。用 `compatibility` 说明旧应用是否还能读写及实测依据，`locking` 说明锁与耗时，`forwardRepair` 说明修复步骤。CI 检查文件和摘要，兼容性结论仍由改动者验证。
 
 结构变更先扩展，部署兼容读写，再用独立身份设置 `BACKFILL_DATABASE_URL`。执行 `pnpm db:backfill gateway-model 100` 只回填一批历史网关模型名，依据是该笔交易已经记录的计价快照。不修改原始费率或扣款。每批独立提交，重启可续跑，跳过正在写入的行。用量不再变化时复查遗漏和账本总额，再通过新迁移收缩结构。退款、支付和运营任务不进入结构迁移。
 

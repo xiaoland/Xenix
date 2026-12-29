@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-for entry in infra/consumer/host/*.sh infra/consumer/ops/*.sh .github/scripts/*.sh; do
+for entry in infra/consumer/host/*.sh infra/consumer/analytics/*.sh infra/consumer/ops/*.sh .github/scripts/*.sh; do
   bash -n "$entry"
 done
 node --check infra/consumer/jinshuju/browser.mjs

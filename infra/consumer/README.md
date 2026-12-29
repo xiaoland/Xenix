@@ -127,24 +127,30 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 ## 消费版服务自动发布
 
-[Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 检查迁移、契约、单元测试和工作流边界，不上传可部署的服务包。[Consumer Backend CD](../../.github/workflows/consumer-backend-cd.yml) 在目标分支收到相关变更时独立启动，先核实相同仓库、分支与精确提交的 push 检查通过，再从 CD 自己的检出目录安装锁定依赖、构建、取得短期凭据并部署。CI 失败时先修检查。部署失败且提交未变时只重跑 CD。正式发布保持关闭。
+[消费后端 CI](../../.github/workflows/consumer-backend-ci.yml) 负责检查源代码、迁移历史、实际 PostgreSQL 权限、契约和交付脚本。三个 CD 工作流分别等待同一仓库、分支、提交的 push CI，由各自的检出目录构建和交付，CI 不提供发布包。
 
-仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。前者用于日常构建和预演，后者只用于已启用的正式发布。设置目标与启用生产发布是两个独立操作。
+| 变更 | 入口及执行范围 | 失败时的恢复边界 |
+| --- | --- | --- |
+| 消费 API、账本、迁移、主机配置与查单程序 | [API CD](../../.github/workflows/consumer-backend-cd.yml) 用 [deploy.py](ops/deploy.py) 将带摘要的包推送到私有 OSS，再通过云助手通知 ECS 取包。主机在安装锁内迁移和授权，再切换应用并重启服务。 | 恢复主机应用与配置。保留已提交的数据库变更，回填另行执行。 |
+| 模型转发、实时语音、FC 规格与运行时层 | [网关 CD](../../.github/workflows/consumer-gateway-cd.yml) 用 [deploy_gateway.py](ops/deploy_gateway.py) 发布新版本，校验路由和别名后切换。 | 只恢复本次变更涉及的 FC 别名。 |
+| 聚合视图和 BI 授权 | [分析 CD](../../.github/workflows/consumer-analytics-cd.yml) 用 [deploy_analytics.py](ops/deploy_analytics.py) 核对 SQL 摘要，独立云助手命令与 API 安装共用主机文件锁。 | SQL 事务失败时不写确认摘要。通过新提交更正视图，不重启服务。 |
 
-1. GitHub 的 `staging` 环境仅允许 `develop` 分支。串行部署任务用 OIDC 换取 50 分钟的阿里云身份。环境变量 `DEPLOY_PROVIDER`、`DEPLOY_ROLE`、`DEPLOY_BUCKET`、`DEPLOY_COMMAND`、`DEPLOY_INSTANCE` 取自 [Terraform](cloud/deploy.tf) 的 `deployment` 输出。更换云助手命令后需同步命令 ID。
-2. [部署程序](ops/deploy.py) 核对当前提交、未修改的受控源文件及 CD 构建结果中的版本标记。先把网关代码及锁定的运行时层发布为 FC 候选版本，公网别名保持不动。云助手通过私有 OSS 接收本次 CD 构建的主机包，在现有 ECS 上运行迁移、切换应用和查单程序。主机探测成功后再更新网关别名。业务进程会短暂重启。不会替换登录状态、密钥、模型配置或执行数据回填。
-3. 通过两个公网入口检查健康状态、响应头 `X-Xenix-Revision` 与提交前 16 位一致、匿名请求返回 401。主机安装失败会尝试本地回退。若更新后探测失败，流水线尝试恢复已切换的应用和网关。数据库只做正向迁移，迁移需要兼容上一版应用。
+三个工作流都接收目标分支的推送，按组件串行。API 和网关各自比较线上响应头 `X-Xenix-Revision` 指向的源码与目标提交，不要求两端构建号相同。变更范围见[发布输入](ops/service_inputs.py)和[运行时依赖清单](../../backend/services.json)。共用契约可能影响两端。CI 按打包后的实际依赖检测遗漏。分析视图单独使用 SQL 摘要。需要新列的视图先发布兼容的结构扩展，再更新视图。锁只解决并发写入，无法保证两个工作流的先后顺序。
+
+仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。预演来自 `develop`。正式发布要求启用 `CONSUMER_PRODUCTION_READY` 并在 `main` 更新后端版本。只修改清单不会开启正式发布。
+
+GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 换取 30 分钟的临时凭据。三个角色共享该环境的信任条件，权限按职责拆分。只有 API 和分析流程使用实例 ID，分别指定自己的命令 ID。变更 [Terraform](cloud/deploy.tf) 后同步对应环境的角色、命令、身份提供方和交付桶变量。不要将长期密钥写入 GitHub 工作流。
 
 [FC 规格和日志配置](ops/fc_release.py)从选定的 `targets/<name>.json` 的 `fc` 字段读取。CPU、内存、单实例并发、超时、日志目标和写入角色随候选版本固化。函数级 `reservedConcurrency` 独立于版本，由 [Terraform](cloud/gateway.tf) 接管，不创建常驻实例。既有配额首次用函数名导入，先检查 plan。修改配额、日志库、角色或[告警](cloud/alerts.tf)时先应用对应目标的 Terraform，再发依赖这些配置的版本。普通 CD 不能替代这一步。切回旧版本不会撤销配额或恢复账本。恢复工具的 `--settings-only` 只提交环境变量，若草稿代码、层或受管规格与现网不同会停止。
 
-[发布记录](ops/release_journal.py)在操作主机前以禁止覆盖方式写入现有私有交付桶 `actions/<函数名>/pending.json`。仅记录提交号、原构建号、前后函数版本和随机对象前缀。部署前核对公网域名的函数、路径、方法和别名，切换前后再次核对。
+[发布记录](ops/release_journal.py)按组件分别写入私有交付桶的 `actions/<component>/` 前缀。API 和网关各有自己的 `pending.json`，确认后写入 `confirmed`。业务包和签名 URL 只用于当次传送。
 
 | 情况 | 处理 |
 | --- | --- |
-| 主机回执超时或无法读取 | 先撤下交付包，再通过相同云助手命令取安装锁，核实活动目录、完成标志和应用构建号。验证成功继续切换，不重复执行迁移。 |
-| 作业被取消 | 下一次实际部署先检查挂起记录。候选已上线且两端健康则确认，其他可归属本轮的状态恢复原组合并复核。没有常驻恢复任务。 |
-| 别名被第三方修改或无法确认恢复 | 保留记录并停止。核实域名、别名、两端构建号和云助手结果，确认所需组合后再恢复。不要为解锁直接删除记录。 |
-| 迁移已落库 | 回退仅恢复应用、服务配置与网关版本，数据库保持前向。 |
+| 主机回执超时 | 移除当次交付包，再通过原云助手命令核验活动目录、完成标志和构建号。若新应用已生效且探测成功，直接确认。 |
+| 作业被取消 | 下次发布先处理该组件的挂起记录。确认候选已经健康上线，或只恢复该组件的上一版本。 |
+| 别名被第三方修改 | 保留记录并停止。核对域名、别名与版本后再恢复。不要手工删除记录解锁。 |
+| 迁移已提交 | 已运行的结构迁移保持不变。先核对旧应用与新结构的兼容性，通过追加迁移修复。 |
 
 重跑同一提交只需重跑失败的 CD 作业。已有更新提交则从最新目标分支启动 CD。不要在日志或工单里粘贴签名 URL 或访问凭据。
 
@@ -154,7 +160,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 - 升级二进制时同步修改清单中的版本、来源、压缩包成员路径和摘要。CD 按目标函数、层名、摘要与运行环境查找已有版本。缺失时校验原始二进制并以可执行权限发布，未变的层直接复用。函数同时绑定两个具体版本，启动命令为 `/opt/bin/node /code/edge.mjs`，AgentGateway 位于 Node 同目录。
 - 首次把已有网关从 LATEST 迁到版本管理时，以运维身份在选定目标上运行 `"$py" -B infra/consumer/ops/bootstrap_alias.py`。它先保存原函数快照，核对代码与运行配置，再把原域名的单条路由绑定到别名。已迁移时只读取当前别名。证书更新、并发观测与恢复均使用同一别名。
-- [发布流程](ops/deploy.py) 使用发布接口直接返回的版本号。部署前记录现网版本，验证两端健康和匿名拒绝。失败时若别名仍然指向本轮候选，切回原版本并回退主机应用。失败候选可以保留在 LATEST，不能将其作为现网判断依据。数据库迁移只前进，模型路由和计费配置独立管理。
+- [网关发布流程](ops/deploy_gateway.py) 读取发布接口返回的版本号。切换前后核验域名与别名，检查健康状态、运行版本和匿名拒绝。失败时只在别名仍指向本轮候选时切回原版本。
 - 普通 CD 无需读取函数代码或环境变量。部署角色不授予删除层、删除版本、创建别名或更新域名的权限。清理旧版本前需先核实别名、触发器和回退引用。不要把云 SDK 响应、下载链接、远端函数配置或密钥打印到日志。
 
 2026-12-29 深圳预演记录见 [CD 第 2 次执行](https://github.com/xiaoland/Xenix/actions/runs/52337598302/attempts/2)。网关业务包从 82,750,147 字节降到 1,377,462 字节，复用了两个 v1 私有层。计时口径为成功的部署作业，不含等待 CI、首次建层和失败重试。旧作业耗时 35 分 14 秒，这次耗时 2 分 37 秒。传输速度有波动。

@@ -11,4 +11,4 @@
 
 `provider_balances` 仅供运维查询。账户余额变化包含充值、赠额和其他业务的开支，不能用来计算单笔请求价格或向个人追扣。
 
-在主机执行 `runuser -u xenixbi -- psql -X -d xenix -c 'TABLE xenix_bi.cashflow'` 即可独立查询。接入外部 BI 时沿用视图授权。视图清单和权限在[主机安装脚本](../infra/consumer/host/install.sh)中核对。
+在主机执行 `runuser -u xenixbi -- psql -X -d xenix -c 'TABLE xenix_bi.cashflow'` 即可独立查询。接入外部 BI 时沿用视图授权。视图清单和授权由[分析 SQL](consumer.sql)定义，通过[分析 CD](../.github/workflows/consumer-analytics-cd.yml)按摘要独立发布。依赖新列时先部署结构扩展，再更新视图。

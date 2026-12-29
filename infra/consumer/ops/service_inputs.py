@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 BUILD = json.loads((ROOT / "backend/services.json").read_text())
 COMMON = ("backend/contract/", "backend/.node-version", "backend/pnpm-lock.yaml", "backend/tsconfig.json",
           "backend/scripts/bundle.mjs", "backend/scripts/build-options.mjs", "backend/services.json")
-HOST = ("backend/drizzle/", "infra/consumer/host/", "infra/consumer/jinshuju/poll",
+HOST = ("backend/drizzle/", "infra/consumer/ops/target.py", "infra/consumer/host/", "infra/consumer/jinshuju/poll",
         "infra/consumer/jinshuju/browser.mjs", "infra/consumer/jinshuju/reader-policy.mjs",
         "infra/consumer/jinshuju/xenix-jsj-viewer.service")
 TARGET_KEYS = {

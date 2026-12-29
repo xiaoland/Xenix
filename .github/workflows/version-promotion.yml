@@ -44,11 +44,11 @@ jobs:
           REVISION: ${{ env.CANDIDATE }}
           NUMBER: ${{ github.event.number }}
         run: bash .github/scripts/open_promotion.sh
-      - name: Require Native CI including the live desktop rehearsal
+      - name: Require both main checks including the live desktop rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
           CHECK_EVENT: pull_request
-        run: python3 .github/scripts/await_workflow.py native-ci.yml
+        run: python3 .github/scripts/await_workflow.py native-ci.yml consumer-backend-ci.yml
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         id: merger
         with:

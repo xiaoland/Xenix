@@ -9,7 +9,7 @@
 ## Branch Promotion and Release
 
 - `develop` is the mutable integration line. An ordinary push to `develop` does not run Native CI.
-- Promote accepted work through one same-repository GitHub PR whose head is `develop` and base is `main`. Native CI is scoped to PRs targeting `main`; its single stable `Native CI` check is required before merge.
+- Promote accepted work through one same-repository GitHub PR whose head is `develop` and base is `main`. The required checks are `Native CI` and `Consumer backend checks`. Native CI includes the real Windows consumer journey for the candidate on the rehearsal services.
 - Do not locally merge `develop` into `main` and push the result. Do not open feature-branch PRs directly to `main`.
 - A merged promotion makes its resulting `main` state release-eligible. When the user requests a release, the Coding Agent follows the [Windows release procedure](docs/40-deployment/windows-distribution.md#one-tag-release-procedure).
 - A release tag may select the current or an older eligible promotion result. After creating the local tag and before pushing it, run `pdm run release-identity --require-tag --require-promotion --repository xiaoland/Xenix`. The remote release workflow repeats this check.
@@ -33,7 +33,7 @@ desktop: patch
 支持查看本次调用的积分结算结果。
 ```
 
-[Version PR](.github/workflows/version-pr.yml) 在 develop 接收变更后汇总片段，只改对应组件的版本和 CHANGELOG。没有待发片段时不创建 PR。首次配置需要为仅安装到本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，在仓库设置变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。合并版本 PR 不执行部署。保留 `vX.Y.Z` 给桌面发布，不要为后端或官网变更创建桌面标签。官网继续按路径触发，后端镜像单独记录版本和提交。
+[Version PR](.github/workflows/version-pr.yml) 在 develop 接收变更后汇总片段，只改对应组件的版本和 CHANGELOG。没有待发片段时不创建 PR。首次配置需要为仅安装到本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，在仓库设置变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。合并 Version PR 会更新 develop 并触发预演。启用 `CONSUMER_PRODUCTION_READY` 后，[晋级工作流](.github/workflows/version-promotion.yml)等待预演发布成功，按同一提交创建 develop 到 main 的 PR，等待两项必过检查并合并。后端版本变化由[各自独立的 CD](infra/consumer/README.md#消费版服务自动发布)发布。桌面版本变化才创建 `vX.Y.Z` 标签，官网继续按路径触发。
 
 
 ## Regression Postmortems

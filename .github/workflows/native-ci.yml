@@ -17,6 +17,8 @@ jobs:
     if: github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    env:
+      CANDIDATE: ${{ github.event.pull_request.head.sha }}
     permissions:
       actions: write
       checks: read
@@ -36,7 +38,6 @@ jobs:
       - name: Require the actual candidate's deployed consumer journey
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE: ${{ github.event.pull_request.head.sha }}
         run: bash .github/scripts/dispatch_journey.sh
   native-ci:
     name: Native CI

@@ -37,4 +37,7 @@ def wait(workflow):
 
 
 if __name__ == "__main__":
-    wait(sys.argv[1])
+    if not sys.argv[1:]:
+        raise SystemExit("Expected one or more workflow filenames")
+    for workflow in sys.argv[1:]:
+        wait(workflow)
