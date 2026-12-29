@@ -71,11 +71,41 @@ export async function commerceTests(t, dependencies) {
   await t.test('对账发现漏单，按原单补发，错金额和交易号冲突不入账', () => reconciliation(fixture))
   await t.test('同批次预占与已消费阻止退款，合并双证及会话与账本隔离', () => accountMerge(fixture))
 
+  await t.test('积分包逐单保留下单时的期限，从实际到账时计时', () => packValidity(fixture))
+
   const { buy, pay, sql, token, offers } = fixture
   const interrupted = await buy(offers.pack)
   await pay(interrupted.id)
   await sql('update orders set "nextCheck" = now() where id=$1', [interrupted.id])
   return { id: interrupted.id, token }
+}
+
+async function packValidity({ request, clock, offers, buy, pay, get, recover, advance, credit, sql }) {
+  const id = 'validity-pack'
+  await request(product, { id, body: { kind: 'pack', name: '有期限的积分包', active: true, reason } })
+  const offer = (version, validDays) => request(quote, {
+    id, body: { ...offers.terms, version, validDays, effectiveAt: clock().toISOString() },
+  })
+  const original = await buy((await offer(1, null)).id)
+  advance(1000)
+  const annual = await buy((await offer(2, 365)).id)
+  advance(1000)
+  const short = await offer(3, 90)
+  await pay(original.id)
+  await pay(annual.id)
+  await recover()
+  const latest = await credit(short.id)
+  for (const [orderId, days] of [[original.id, null], [annual.id, 365], [latest, 90]]) {
+    const order = await get(orderId)
+    assert.equal(order.status, 'fulfilled')
+    assert.equal(order.quote.validDays, days)
+    const { rows: [lot] } = await sql('select "startsAt", "expiresAt" from credit_lots where "sourceRef"=$1', [orderId])
+    if (days === null) assert.equal(lot.expiresAt, null)
+    else {
+      assert.ok(lot.startsAt > new Date(order.createdAt))
+      assert.equal(lot.expiresAt - lot.startsAt, days * 86400_000)
+    }
+  }
 }
 
 async function catalogVersions({ request, token, advance, clock, env, offers }) {

@@ -206,8 +206,8 @@ def test_catalog_labels_fit_after_app_style_is_applied(qtbot, desktop):
     sign_in(qtbot, backend, dialog)
     pack = sample("GET /v1/catalog", "available")["items"][0]
     quotes = [
-        pack | {"quoteId": str(uuid4()), "channels": ["jinshuju"], "credits": quantity, "amount": price}
-        for quantity, price in [(100, 1000), (300, 2899), (500, 4688)]
+        pack | {"quoteId": str(uuid4()), "channels": ["jinshuju"], "credits": quantity, "amount": price, "validDays": days}
+        for quantity, price, days in [(100, 1000, 365), (300, 2899, 90), (500, 4688, None)]
     ]
     backend.respond("GET", "/v1/catalog", {"items": quotes})
     find_control(dialog, "account.store", QPushButton).click()
@@ -218,6 +218,7 @@ def test_catalog_labels_fit_after_app_style_is_applied(qtbot, desktop):
     for row in rows:
         assert row.isVisible()
         for label in row.parentWidget().findChildren(QLabel):
+            assert "有效" not in label.text()
             if label.text():
                 assert label.height() >= label.minimumSizeHint().height()
                 assert label.height() >= label.heightForWidth(label.width())
@@ -607,11 +608,12 @@ def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(
         assert any(price in label.text() for label in dialog.view.widget().findChildren(QLabel))
 
 
-def test_jinshuju_receipt_shows_channel_and_id_without_reopening_checkout(qtbot, desktop):
+@pytest.mark.parametrize(("days", "validity"), [(365, "365 天有效"), (90, "90 天有效"), (None, "长期有效")])
+def test_jinshuju_receipt_shows_purchased_terms_without_reopening_checkout(qtbot, desktop, days, validity):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
     order = sample("GET /v1/orders/{id}", "fulfilled")
-    order = order | {"quote": order["quote"] | {"channels": ["jinshuju"]}}
+    order = order | {"quote": order["quote"] | {"channels": ["jinshuju"], "validDays": days}}
     backend.respond("GET", "/v1/orders", {"items": [order], "nextCursor": None})
     find_control(dialog, "account.orders", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
@@ -621,6 +623,7 @@ def test_jinshuju_receipt_shows_channel_and_id_without_reopening_checkout(qtbot,
     qtbot.waitUntil(lambda: dialog.order is not None and dialog.wallet is not None and dialog.refresh.isEnabled())
     labels = dialog.view.widget().findChildren(QLabel)
     assert any(dialog.tr("Jinshuju") in line.text() for line in labels)
+    assert {"积分有效期", validity} <= {label.text() for label in labels if label.isVisible()}
     assert not find_controls(dialog, "account.open-checkout", QPushButton)
     number = find_control(dialog, "account.order-id", QLabel)
     assert number.isVisible() and number.text() == order["id"]

@@ -119,7 +119,7 @@ def render_store(
         details.setSpacing(5)
         details.addWidget(_label(credits_label(quote), "title"))
         details.addWidget(_label(quote.name, "caption"))
-        if quote.validDays or quote.kind == "plan":
+        if quote.kind == "plan":
             details.addWidget(_label(quote_terms(quote), "caption"))
         row.addLayout(details, 1)
         price = _label(_price(quote), "heading")
@@ -215,6 +215,8 @@ def render_receipt(
            quote.name if complete and quote.kind == "pack" else detailed(quote.name, credits_label(quote)))
     if complete:
         _field(layout, QCoreApplication.translate("ConsumerAccountDialog", "Paid amount"), _price(quote))
+    if quote.kind == "pack" and order.status in ("paid", "fulfilled", "refund_pending", "refunded"):
+        _field(layout, QCoreApplication.translate("ConsumerAccountDialog", "Credit validity"), quote_terms(quote))
     method = payment_label(quote.channels[0])
     if quote.channels == ["jinshuju"]:
         method = detailed(method, QCoreApplication.translate("ConsumerAccountDialog", "Jinshuju"))
