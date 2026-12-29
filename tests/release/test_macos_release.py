@@ -68,6 +68,16 @@ def test_missing_failed_or_older_release_does_not_change_live_pointers():
     store.put_bytes_mutable.assert_not_called()
 
 
+def test_self_hosted_can_ship_while_consumer_release_is_disabled():
+    store = Mock()
+    store.exists.return_value = False
+    selected = [download for download in downloads() if "/self-hosted/" in download.prefix]
+    publish(store, selected, "1.6.4", editions=("self-hosted",))
+    assert store.upload_file.call_count == len(ARCHITECTURES)
+    with pytest.raises(ValueError, match="Missing"):
+        publish(store, selected[:-1], "1.6.4", editions=("self-hosted",))
+
+
 def test_publication_verifies_all_images_aliases_and_appcasts():
     store = Mock()
     store.exists.return_value = False

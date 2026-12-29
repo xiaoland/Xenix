@@ -23,6 +23,10 @@ prices = ",".join(map(str, target["pricesFen"]))
 revision = hashlib.sha256(f"{template}\n{prices}\n{scope}".encode()).hexdigest()[:32]
 
 with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+    if sys.platform == "win32" and "previewDownloads" in target and "--release" not in sys.argv:
+        cfg = target["previewDownloads"]
+        origin = f"https://{cfg['bucket']}.oss-{cfg['region']}.aliyuncs.com/published/{cfg['prefix']}"
+        print(f"XENIX_COMPONENT_BASE_URL={origin}", file=output)
     print(f"XENIX_CONSUMER_NOTICE={revision}", file=output)
     print(f"XENIX_CONSUMER_PURCHASE_SCOPE={scope}", file=output)
     print(f"XENIX_CONSUMER_API_URL={api}", file=output)

@@ -171,3 +171,15 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, r
     assert config["trial_lock_days"] == 0
     assert not config["trial_lock_state_secret"]
     assert not config["trial_purchase_url"]
+
+
+def test_preview_downloads_components_without_subscribing_to_an_update_feed():
+    from xenix.release_config import ReleaseConfig
+
+    origin = "https://downloads.example.org/preview/alpha"
+    config = ReleaseConfig.from_environment({"XENIX_COMPONENT_BASE_URL": origin + "/"})
+    assert config.artifact_url("runtime.zip") == origin + "/runtime.zip"
+    assert config.update_feed_url == config.setup_url == ""
+    assert config.artifact_url("../other.zip") == ""
+    stable = ReleaseConfig.from_environment({"RELEASES_OSS_PUBLIC_URL": "https://example.org/stable"})
+    assert stable.artifact_url("runtime.zip") == "https://example.org/stable/runtime.zip"

@@ -121,8 +121,12 @@ def signed_download(
         return Download("published/" + relative, image, digest, xml.read_bytes())
 
 
-def publish(store: OssReleaseStore, downloads: list[Download], version: str, *, preview: bool = False) -> None:
-    editions = ("consumer",) if preview else EDITIONS
+def publish(
+    store: OssReleaseStore, downloads: list[Download], version: str, *, preview: bool = False,
+    editions: tuple[str, ...] = EDITIONS,
+) -> None:
+    if preview:
+        editions = ("consumer",)
     expected = {"published/" + channel(e, a) for e in editions for a in ARCHITECTURES}
     if len(downloads) != len(expected) or {d.prefix for d in downloads} != expected:
         raise ValueError("Missing or unexpected macOS downloads")
@@ -154,7 +158,10 @@ def publish(store: OssReleaseStore, downloads: list[Download], version: str, *, 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", action="store_true", help="Publish the two ad-hoc consumer builds")
-    preview = parser.parse_args().preview
+    parser.add_argument("--editions", nargs="+", choices=EDITIONS, default=EDITIONS)
+    args = parser.parse_args()
+    preview = args.preview
+    editions = ("consumer",) if preview else tuple(args.editions)
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     version_tuple(version)
     if os.environ["GITHUB_REF"] != f"refs/tags/v{version}":
@@ -165,7 +172,7 @@ def main() -> None:
     public_key = os.environ["XENIX_SPARKLE_PUBLIC_KEY"].strip()
     tool = sparkle_distribution() / "bin/sign_update"
     downloads = []
-    for edition in (("consumer",) if preview else EDITIONS):
+    for edition in editions:
         application = release["application"] | release["editions"][edition]
         for arch in ARCHITECTURES:
             stem = Path(application["main_exe"]).stem
@@ -191,7 +198,7 @@ def main() -> None:
             if store.exists(key):
                 xml.write_bytes(store.read(key))
                 verify_feed(tool, private_key, xml)
-    publish(store, downloads, version, preview=preview)
+    publish(store, downloads, version, preview=preview, editions=editions)
     if preview:
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
             print(f"消费版双架构预览包和更新源已验证。`XENIX_CONSUMER_MAC_PREVIEW_URL={origin}/macos/consumer`", file=summary)

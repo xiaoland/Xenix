@@ -25,6 +25,7 @@ jobs:
       tag: ${{ steps.identity.outputs.tag }}
       commit: ${{ steps.identity.outputs.commit }}
       promotion_pr: ${{ steps.identity.outputs.promotion_pr }}
+      editions: ${{ vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && '["self-hosted","consumer"]' || '["self-hosted"]' }}
       protocol_version: ${{ steps.identity.outputs.protocol_version }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -46,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: ${{ fromJSON(vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && '["self-hosted","consumer"]' || '["self-hosted"]') }}
+        edition: ${{ fromJSON(needs.preflight.outputs.editions) }}
     needs: preflight
     runs-on: windows-2022
     timeout-minutes: 120
@@ -95,22 +96,7 @@ jobs:
       - run: pdm run prepare
       - run: pdm run check
 
-      - name: Restore locked OCR inputs
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: build/knowledge-ocr/downloads
-          key: knowledge-ocr-inputs-v1-${{ runner.os }}-${{ hashFiles('native/knowledge_ocr/runtime.lock.json') }}
-      - name: Restore verified OCR output
-        id: ocr-output-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: dist/knowledge-ocr
-          key: knowledge-ocr-output-v1-${{ runner.os }}-vs2022-${{ hashFiles('native/knowledge_ocr/**', 'scripts/build_knowledge_ocr_runtime.py', 'scripts/knowledge_ocr_*.py', 'release.toml') }}
-      - name: Build or verify native OCR runtime
-        env:
-          OCR_CACHE_HIT: ${{ steps.ocr-output-cache.outputs.cache-hit }}
-        shell: pwsh
-        run: ./.github/scripts/build_ocr.ps1
+      - uses: ./.github/actions/windows-ocr
       - name: Package and verify self-hosted release
         if: matrix.edition == 'self-hosted'
         env:
@@ -165,18 +151,16 @@ jobs:
   macos-sign:
     name: Sign and notarize ${{ matrix.edition }} on ${{ matrix.arch }}
     needs: preflight
-    if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && vars.XENIX_MAC_RELEASE_ENABLED == 'true'
+    if: vars.XENIX_MAC_RELEASE_ENABLED == 'true'
     environment: macos-release
     strategy:
       fail-fast: false
       matrix:
-        edition: [self-hosted, consumer]
+        edition: ${{ fromJSON(needs.preflight.outputs.editions) }}
         arch: [arm64, x86_64]
         include:
           - {arch: arm64, os: macos-15}
           - {arch: x86_64, os: macos-15-intel}
-          - {edition: self-hosted, title: Xenix}
-          - {edition: consumer, title: Xenix Consumer}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
@@ -210,7 +194,7 @@ jobs:
           MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
           MAC_NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
           QT_QPA_PLATFORM: offscreen
-        run: bash scripts/sign_macos.sh "${{ matrix.edition }}" "${{ matrix.title }}"
+        run: bash scripts/sign_macos.sh "${{ matrix.edition }}" "${{ matrix.edition == 'consumer' && 'Xenix Consumer' || 'Xenix' }}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: notarized-${{ matrix.edition }}-${{ matrix.arch }}
@@ -244,7 +228,7 @@ jobs:
           OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
           OSS_BUCKET: ${{ vars.OSS_BUCKET }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
-        run: .venv/bin/python scripts/publish_macos.py
+        run: .venv/bin/python scripts/publish_macos.py --editions ${{ join(fromJSON(needs.preflight.outputs.editions), ' ') }}
 
   macos-preview:
     name: Build consumer Mac preview on ${{ matrix.arch }}
