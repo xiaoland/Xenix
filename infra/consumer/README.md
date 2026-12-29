@@ -6,15 +6,22 @@
 | --- | --- |
 | [业务健康检查](https://xenix-stg.hadream.ltd/healthz) | ECS 上的 Nginx、Hono、PostgreSQL 17。登录、账户、商品及用量 |
 | [网关健康检查](https://xenix-stg-ai.hadream.ltd/healthz) | 深圳 FC 的独立 HTTPS 域名。桌面直接发送对话、工具请求、命名、实时语音与向量输入 |
-| `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\staging`，禁用遥测导出 |
+| `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\<目标名>`，禁用遥测导出 |
 
-桌面自动预演通过公开注册和登录界面发起真实验证。发信走 Cloudflare Email Sending，收信使用现有 Stalwart 的 IMAPS。每次在目标清单所列收件地址中加一个唯一标签，同一账号再次登录前记录收件 UID，仅读取之后收到的匹配邮件。主线预演不持有阿里云部署凭据，不读取数据库、主机文件或金数据管理后台。短信与新微信付款由真人参与的场次单独记录。历史交易核对由查单系统负责，不作为桌面测试中的新付款。
+### 桌面自动化
 
-预演邮箱是普通收信账号。服务器端登录服务密钥保存在私有状态中，对应 Worker 的 `SERVICE_KEY`。邮箱按正常注册流程投递。IMAP 邮箱密码仅保存在受保护的 GitHub 环境 `CONSUMER_IMAP_PASSWORD` 和本地私有状态 `private/journey-imap`。切勿打印邮件、验证码或访问令牌。
+[晋级检查](../../.github/workflows/native-ci.yml) 在 develop 到 main 的 PR 上按候选提交启动[桌面流程](../../.github/workflows/consumer-backend-ci.yml)。单独复跑可在 Consumer Backend CI 中选择 develop 并启用 `journey_only`。每次由同一个 Linux 任务编译并启动候选后端、网关和 Agentgateway，对空白 PostgreSQL 17 执行迁移，通过管理接口写入[测试商品](../../tests/fixtures/consumer/catalog.json)。签名、账务服务凭据和数据库随任务销毁。桌面使用 Qt 无屏模式，业务和网关请求只发至本机。任务结束前在临时库核对两次登录及订单的条款展示版本。
 
-[邮件流水线](../../.github/workflows/consumer-mail.yml) 在 develop 的邮件或目标配置变更后更新已存在的预演 Worker。先在目标清单配置 `mail` 与 `mailWorker`，核实发信域名，首次开通时从仓库外写入密钥。工作流从清单生成 Wrangler 配置，验证已存在的服务密钥名称，部署后验证匿名请求被拒绝，不发送真实验证码。生产发信域和发件人需要独立配置。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。20:00:31 已确认服务端投递，收件人确认邮件进入收件箱。
+- 仓库变量 `CONSUMER_JOURNEY_ENVIRONMENT` 指定存放凭据的 GitHub 环境，当前为 `consumer-e2e`。环境变量有 `CONSUMER_IMAP_ADDRESS`、`CONSUMER_IMAP_HOST`、`EMAIL_WORKER_URL`、`EMAIL_SENDER`、`BAILIAN_BASE_URL`。三个密钥分别是专用收件箱的 `CONSUMER_IMAP_PASSWORD`、测试发信服务的 `EMAIL_WORKER_SECRET` 和百炼的 `BAILIAN_API_KEY`。测试没有部署权限，也不读取预演业务配置。
+- [测试发信 Worker](automation/wrangler.json) 和预演共用已验证的发信域，发件人、Worker 和密钥各自独立。首次部署或更新时，从仓库根目录用官网锁定的 Wrangler 和 `--config infra/consumer/automation/wrangler.json` 发布。轮换时同步替换 Worker 的 `SERVICE_KEY` 和测试环境的 `EMAIL_WORKER_SECRET`。收件箱按每次运行的唯一地址和新邮件 UID 取码。日志不得包含邮件正文、验证码或密钥。
+- 真实邮件、合成音频转写和百炼主线路推理会发生供应商用量，费用仍归对应云账号。未覆盖备用线路、已部署的 FC 与 ECS 网络或平台安装包。自动下单只验证生成二维码和请求关单，表单标识随机生成，不连接商户。真实短信与付款需要另行安排有人操作的场次。
+- 发布验证检查服务健康和版本。需要在部署环境实测模型时使用下方现有会话的命令。仅选择部署目标不会创建账号。
 
-验证码接口由 Nginx 覆写单值 `X-Forwarded-For`。Hono 仅在信任本机代理时取其合法地址并记录来源摘要。发送按收件目标加锁，邮箱间隔 30 秒，真实 PNVS 间隔 60 秒，15 分钟最多 5 次。认证挑战不使用 Nginx 的共享 IP 限速。正式开放前要确认通道费用告警及异常发送处理。
+### 预演邮件与验证码
+
+[邮件流水线](../../.github/workflows/consumer-mail.yml) 在 develop 的邮件或目标配置变更后更新已存在的预演 Worker。先在目标清单配置 `mail` 与 `mailWorker`，核实发信域名，首次开通时从仓库外写入密钥。工作流从清单生成 Wrangler 配置，验证已存在的服务密钥名称，部署后验证匿名请求被拒绝，不发送真实验证码。生产发信域和发件人需要独立配置。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。
+
+验证码接口由 Nginx 覆写单值 `X-Forwarded-For`。Hono 仅在信任本机代理时取其合法地址并记录来源摘要。发送按收件目标加锁，邮箱间隔 30 秒，真实 PNVS 间隔 60 秒，15 分钟最多 5 次。Nginx 不按共享出口 IP 对整站限流。正式开放前要确认通道费用告警及异常发送处理。
 
 ## 拓扑和费用
 
@@ -91,13 +98,11 @@
 
 旧测试价格下的欠额演练。测试账号注册获得 100 积分，13,022 个输入 Token 和 1 个输出 Token 共结算 104.196 积分，余额 −4.196。同一请求重试返回 409，新请求返回 402，余额不变。迁移后再次恢复到同机临时库，账号、流水、已结算数、总扣费、批次余额及欠额均一致。下列首轮测量早于小数计费切换。
 
-以下命令从仓库根目录执行。业务测试使用真实收件箱的独立标签地址，真实调用模型，会使用测试积分并产生少量模型和云费用。禁止并行运行登录测试。恢复演练仅在无写入的短窗口执行。
+从仓库根目录选择目标。模型检查读取已登录账号的 `XENIX_SESSION_TOKEN`，会实际消耗该账号积分和供应商用量。通过私密环境注入令牌，用完后清除。恢复演练独立执行，无需用户令牌，在无写入的短窗口进行。
 
 ```bash
 . infra/consumer/ops/env.sh
-# 单独运行，显式配置 CONSUMER_IMAP_ADDRESS、CONSUMER_IMAP_HOST 和 CONSUMER_IMAP_PASSWORD。
-# 会注册真实邮箱账号并调用模型，环境部署与恢复自身均不触发。
-XENIX_LIVE=1 "$py" infra/consumer/ops/smoke.py
+"$py" infra/consumer/ops/smoke.py
 "$py" infra/consumer/ops/latency.py
 "$py" infra/consumer/ops/remote.py < infra/consumer/host/check-restore.sh
 ```
@@ -207,13 +212,13 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 
 日常发布无需管理机。重建已有 staging 环境中的服务、凭据和路由时，先核对 Terraform 输出、运行配置、数据库备份及已验证的 `develop` 提交。使用该提交的干净检出和成功运行 ID。
 
-在仓库根目录先用 `export XENIX_TARGET=staging` 指定本次操作的目标，再执行 `. infra/consumer/ops/env.sh`。私钥、证书、备份和 Terraform 状态保存在 `XENIX_DEPLOY_STATE`，默认位于用户主目录的 `.local/state/xenix/terraform/staging`。Node、lego、虚拟环境、uv 缓存和构建临时文件在 `XENIX_DEPLOY_TOOLS`。macOS 外置工作盘默认共用该卷下的 `.dev-cache/xenix/staging`，其他环境需显式指定工具路径。管理机需要已登录的阿里云 CLI。首次准备 Python 依赖时执行 `uv venv "$tools/venv" --python 3.12`，再执行 `uv pip install --python "$py" -r infra/consumer/ops/requirements.txt`。当前管理机已准备好。
+在仓库根目录先用 `export XENIX_TARGET=staging` 指定本次操作的目标，再执行 `. infra/consumer/ops/env.sh`。私钥、证书、备份和 Terraform 状态保存在 `XENIX_DEPLOY_STATE`，默认位于用户主目录的 `.local/state/xenix/terraform/<目标名>`。Node、lego、虚拟环境、uv 缓存和构建临时文件在 `XENIX_DEPLOY_TOOLS`。macOS 外置工作盘默认使用该卷下的 `.dev-cache/xenix/<目标名>`，其他位置需显式指定工具路径。管理机需要已登录的阿里云 CLI。首次准备 Python 依赖时执行 `uv venv "$tools/venv" --python 3.12`，再执行 `uv pip install --python "$py" -r infra/consumer/ops/requirements.txt`。当前管理机已准备好。
 
 ```bash
 "$py" -B infra/consumer/ops/recover.py "$RUN_ID"
 ```
 
-先核验 CI 的提交和结论，导出干净的 Git 源码并本地重建。默认仅校验构建结果、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。确认需要恢复时才追加 `--provision`，会重新安装应用、FC、密钥与运行配置并调用真实模型复查。该命令不还原数据库和支付浏览器登录态。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
+先核验 CI 的提交和结论，导出干净的 Git 源码并本地重建。默认仅校验构建结果、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。确认需要恢复时才追加 `--provision`，会重新安装应用、FC、密钥与运行配置。模型实测另行执行。该命令不还原数据库和支付浏览器登录态。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
 
 ## 状态、密钥与证书
 
@@ -241,8 +246,6 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 
 上线前的剩余工作按[交付顺序](../../docs/40-deployment/consumer-readiness.md)推进。不要将测试邮箱或预演凭据带入生产。
 
-### 账号访问范围与自动化
+### 账号访问范围
 
-未设置 `AUTH_ALLOWLIST` 时开放注册。要启用时，在目标的私密配置目录放置 `auth-allowlist.txt`，每行一个邮箱、内地手机号或显式的收件箱别名规则（例如 `qa+*@example.org`）。精确邮箱不会自动包含别名。通过主机配置同步后重启后端生效，移除文件再同步可恢复开放。名单不进仓库。启用后只开放符合规则的手机与邮箱，旧验证码和既有会话也受检查。已开始的计费与付款可继续结算。
-
-真实邮箱测试在 Actions 使用独立的 `CONSUMER_IMAP_ADDRESS`、`CONSUMER_IMAP_HOST` 和密钥 `CONSUMER_IMAP_PASSWORD`。测试账号不享受豁免，手动启用名单前需自行选择是否列入测试收件箱别名。选择部署环境不再隐式执行注册。
+未设置 `AUTH_ALLOWLIST` 时开放注册。要启用时，在目标的私密配置目录放置 `auth-allowlist.txt`，每行一个完整邮箱或内地手机号，按规范化后的标识精确匹配。通过主机配置同步后重启后端生效，移除文件再同步可恢复开放。名单不进仓库。启用后只开放符合规则的手机与邮箱，旧验证码和既有会话也受检查。已开始的计费与付款可继续结算。

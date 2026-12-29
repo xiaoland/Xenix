@@ -111,8 +111,6 @@ jobs:
         run: python .github/scripts/desktop_environment.py --release
       - name: Package and verify consumer release
         if: matrix.edition == 'consumer'
-        env:
-          XENIX_LOCAL_API_PREVIEW: ${{ vars.XENIX_LOCAL_API_PREVIEW }}
         run: pdm run release-package-consumer
       - name: Publish directly to OSS
         id: publish
@@ -260,7 +258,6 @@ jobs:
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
           XENIX_MAC_PREVIEW_BUILD: "1"
-          XENIX_LOCAL_API_PREVIEW: ${{ vars.XENIX_LOCAL_API_PREVIEW }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
           XENIX_SPARKLE_PUBLIC_KEY: ${{ vars.XENIX_SPARKLE_PUBLIC_KEY }}
           QT_QPA_PLATFORM: offscreen

@@ -316,10 +316,10 @@ def main() -> int:
     release_environment = dict(os.environ)
     consumer_url = gateway_url = website_url = ""
     if args.edition == "consumer":
+        from scripts.release_urls import public_url
         from xenix.consumer import CONSUMER_API_ENV, CONSUMER_GATEWAY_ENV, LOCAL_CONSUMER_API, normalize_consumer_url
 
         if website := os.environ.get("XENIX_CONSUMER_WEBSITE_URL"):
-            from scripts.release_urls import public_url
             website_url = public_url(website)
         consumer_url = normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
         gateway_url = normalize_consumer_url(os.environ.get(CONSUMER_GATEWAY_ENV) or consumer_url)
@@ -328,14 +328,12 @@ def main() -> int:
             if name.startswith(("OTEL_", "XENIX_OTEL_")):
                 del release_environment[name]
         if os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
-            from scripts.release_urls import validate_consumer_api
-            validate_consumer_api(consumer_url, os.environ)
-            validate_consumer_api(gateway_url, os.environ)
-            if consumer_url != LOCAL_CONSUMER_API and consumer_url == gateway_url:
+            public_url(consumer_url)
+            public_url(gateway_url)
+            if consumer_url == gateway_url:
                 raise ValueError("Set a separate XENIX_CONSUMER_GATEWAY_URL for the consumer distribution")
         release_environment["RELEASES_OSS_PUBLIC_URL"] = os.environ.get("XENIX_CONSUMER_UPDATE_FEED", "")
         if sys.platform == "win32" and os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
-            from scripts.release_urls import public_url
             from scripts.windows_release import windows_release
 
             origin = public_url(os.environ.get("RELEASES_OSS_PUBLIC_URL", ""))

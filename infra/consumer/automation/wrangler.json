@@ -1,0 +1,27 @@
+{
+  "main": "../email/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "name": "xenix-e2e-mail",
+  "routes": [
+    {
+      "pattern": "ci-mailer.xenix.cn",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "SENDER": "ci@auth-stg.xenix.cn"
+  },
+  "send_email": [
+    {
+      "name": "MAIL",
+      "allowed_sender_addresses": [
+        "ci@auth-stg.xenix.cn"
+      ]
+    }
+  ]
+}

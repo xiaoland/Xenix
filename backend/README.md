@@ -2,7 +2,7 @@
 
 消费后端负责账号、会话、商品与报价、订单、支付与退款、套餐期、积分钱包、模型准入、用量和运营审计。客户端契约以 [Zod 导出](contract/index.ts) 和 [真实 HTTP 样例](contract/examples.json) 为准。
 
-深圳测试环境使用独立的业务与 AI 地址。见[部署与验收手册](../infra/consumer/README.md)。设置 `LEDGER_SERVICE_SECRET` 后，业务进程关闭模型转发并在回环地址提供私有账务接口。只有网关进程需要上游模型密钥。本地单进程联调沿用默认设置。
+深圳预演环境使用独立的业务与 AI 地址。见[部署与验收手册](../infra/consumer/README.md)。设置 `LEDGER_SERVICE_SECRET` 后，业务进程关闭模型转发并在回环地址提供私有账务接口。只有网关进程需要上游模型密钥。本地单进程联调沿用默认设置。
 
 ## 按改动定位代码
 
@@ -47,7 +47,7 @@ Invoke-RestMethod -Method Post -Uri "$origin/v1/payments/webhooks/wechat" -Heade
 
 - `notify=true` 返回已签名的原始通知和请求头，须按原字节提交。原样重发可测重复通知，改正文可测验签失败。省略 `notify` 只改渠道状态，返回 204，后台查单会继续处理。支付可设 `pending`、`paid`、`closed`、`pay_on_close`。退款用 `{"action":"refund","refundId":"…","result":"succeeded","notify":true}`，结果可为 `pending`、`succeeded` 或 `failed`。仅已支付和退款终态可请求通知。
 - 故障注入向同一路径提交 `{"action":"fault","operation":"createPayment","result":"lost_response"}`。操作名可选 `createPayment`、`queryPayment`、`closePayment`、`createRefund`、`queryRefund`、`bill`。`unknown` 跳过本次渠道操作，`lost_response` 执行但丢弃结果，`normal` 解除故障。故障配置和签名材料限当前进程，渠道交易与退款状态保存在测试库中。
-- `pnpm test` 使用独立的本地临时库，验证旧库迁移、实际 HTTP 样例、签名和渠道竞态、账号隔离及跨进程恢复。开发机可将 `XENIX_TEST_DATABASE_URL` 显式设为指定维护库，CI 沿用原有独立服务。
+- `pnpm test` 使用独立的本地临时库，验证旧库迁移、实际 HTTP 样例、签名和渠道竞态、账号隔离及跨进程恢复。测试和本地联调只用 `XENIX_TEST_DATABASE_URL` 指定的本机 PostgreSQL 维护连接，默认端口 55492。各自另建随机数据库，不读取业务 `DATABASE_URL`。CI 为每个任务启动 PostgreSQL 服务。
 
 ## 运营与恢复
 
@@ -68,7 +68,7 @@ The API defaults to `127.0.0.1:8788`. Development and test mode on loopback supp
 
 可用余额为当前可用批次之和扣除欠额。托管模型按估算输入或一秒语音费用预扣，余额为正时最多预扣当前可用额。收到回执后只记差额，明确失败退回，网关退出且没有最终回执时保留已扣金额。有正常输出但无用量的文本与向量请求按估算结算。模型预算仅供校验，零余额或欠额无法发起新的付费请求。新到账和释放的可用积分先抵欠，抵欠不会产生第二笔消费。仍有欠额时不得合并到其他账号规避还款。
 
-验证码按收件目标限制，跨登录、绑定和二次验证共享 30 秒重发间隔与 15 分钟 5 次的额度。短信与邮箱不按出口 IP 共享发送额度。默认只取 TCP 对端。仅当后端只监听本机且唯一受控的前置代理把 `X-Forwarded-For` 覆写成单个连接地址时，才设置 `TRUST_LOCAL_PROXY=true`。伪造、多值及无效地址不能覆盖真实来源。来源在数据库中保留 HMAC 摘要。真实开放前另设短信通道的总预算、告警和熔断。
+验证码按收件目标限制，登录、绑定和二次验证共享 15 分钟 5 次的额度。邮箱重发间隔 30 秒，PNVS 短信 60 秒。短信与邮箱不按出口 IP 共享发送额度。默认只取 TCP 对端。仅当后端只监听本机且唯一受控的前置代理把 `X-Forwarded-For` 覆写成单个连接地址时，才设置 `TRUST_LOCAL_PROXY=true`。伪造、多值及无效地址不能覆盖真实来源。来源在数据库中保留 HMAC 摘要。真实开放前另设短信通道的总预算、告警和熔断。
 
 本地单进程配置 `MODEL_API_URL`、`MODEL_API_KEY` 以及所需的 `CHAT_MODEL`、`EMBEDDING_MODEL`。向量需给出维数 `EMBEDDING_DIMENSIONS` 和向量空间标识 `EMBEDDING_PROFILE`，向量语义或维度改变时更换标识。`AI_OUTPUT_PARAMETER` 指定上游参数名。`CHAT_CONTEXT_WINDOW` 由账号接口告知桌面端，未给出时桌面端按 128,000 处理。分离网关从每条模型路由读取真实上限，桌面显示各线路共用的最小上下文窗口。请求字节数只用于保守预占，分词由上游完成，最终按实际用量结算。可选的 `AI_MAX_CONCURRENT` 限制单账号同时预占数，默认关闭。余额不足以覆盖预占时，仍然只允许最后一笔可能透支的请求在途。
 

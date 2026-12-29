@@ -141,14 +141,13 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, r
 
     if rehearsal:
         monkeypatch.setenv("XENIX_CONSUMER_WEBSITE_URL", "https://preview.example.org/")
-        monkeypatch.setenv("XENIX_LOCAL_API_PREVIEW", "1")
     else:
         monkeypatch.delenv("XENIX_CONSUMER_WEBSITE_URL", raising=False)
-        monkeypatch.setenv("XENIX_CONSUMER_API_URL", "https://api.example.invalid")
-        monkeypatch.delenv("XENIX_CONSUMER_GATEWAY_URL", raising=False)
-        with pytest.raises(ValueError, match="separate"):
-            package_app.main()
-        monkeypatch.setenv("XENIX_CONSUMER_GATEWAY_URL", "https://ai.example.invalid")
+    monkeypatch.setenv("XENIX_CONSUMER_API_URL", "https://api.example.invalid")
+    monkeypatch.delenv("XENIX_CONSUMER_GATEWAY_URL", raising=False)
+    with pytest.raises(ValueError, match="separate"):
+        package_app.main()
+    monkeypatch.setenv("XENIX_CONSUMER_GATEWAY_URL", "https://ai.example.invalid")
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://old.invalid")
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=private")
     monkeypatch.setattr(package_app, "_stage_sources", lambda *_: None)
@@ -160,7 +159,8 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, r
         assert kwargs["edition"] == "consumer"
         info = runpy.run_path(str(stage / "src/xenix/_generated_build_info.py"))
         assert info["CONSUMER_WEBSITE_URL"] == ("https://preview.example.org" if rehearsal else "")
-        assert info["CONSUMER_GATEWAY_URL"] == ("http://127.0.0.1:8788" if rehearsal else "https://ai.example.invalid")
+        assert info["CONSUMER_API_URL"] == "https://api.example.invalid"
+        assert info["CONSUMER_GATEWAY_URL"] == "https://ai.example.invalid"
         configs.append(runpy.run_path(str(stage / "src/xenix/_generated_release_config.py"))["RELEASE_CONFIG"])
 
     monkeypatch.setattr(package_app, "_run_pyinstaller", capture)

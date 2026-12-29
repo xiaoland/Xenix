@@ -18,6 +18,8 @@ from uuid import uuid4
 from cryptography.hazmat.primitives import serialization as pem
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from desktop_environment import notice_revision
+
 ROOT = Path(__file__).resolve().parents[2]
 INFRA = ROOT / "infra/consumer"
 SERVICES = ROOT / "backend/dist/services"
@@ -138,6 +140,9 @@ def run(tmp):
         offers = seed(origin, backend["ADMIN_TOKEN"], catalog)
     backend.update(JINSHUJU_MERCHANT="journey", JINSHUJU_OFFERS=offers, JINSHUJU_POLLING="true", JINSHUJU_ACCEPT_NEW="true")
     client = {k: v for k, v in os.environ.items() if k not in {"EMAIL_WORKER_SECRET", "BAILIAN_API_KEY", "JOURNEY_DATABASE_URL"}}
+    scope = catalog["purchaseScope"]
+    revision = notice_revision([pack["amount"] for pack in catalog["packs"]], scope)
+    client.update(XENIX_CONSUMER_NOTICE=revision, XENIX_CONSUMER_PURCHASE_SCOPE=scope)
     with (
         running(api, backend, origin + "/healthz"),
         running(["nginx", "-p", tmp, "-c", tmp / "nginx.conf"], shared, "https://localhost:8789/gateway-config", tmp / "ledger.crt"),
@@ -145,6 +150,13 @@ def run(tmp):
     ):
         subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "--tb=short", "-p", "no:randomly",
                         "tests/runtime/consumer_live.py"], env=client, check=True)
+
+    # Only the runner can inspect this job's disposable database. The desktop has no DB credentials.
+    query = "SELECT action, revision FROM notice_receipts ORDER BY action"
+    receipts = subprocess.check_output(["psql", "-XAt", backend["DATABASE_URL"], "-c", query], text=True)
+    if receipts.splitlines() != [f"login|{revision}", f"login|{revision}", f"order|{revision}"]:
+        raise RuntimeError("The two logins and the order must record the desktop notice revision")
+    print("JOURNEY 两次登录和一笔订单均记录了本次商品与条款对应的展示版本")
 
 
 if __name__ == "__main__":
