@@ -17,7 +17,8 @@ const config = ".wrangler/site.json";
 const origin = `https://${website.host}`;
 
 async function build() {
-  const env = { ...process.env, VITE_LEGAL_EDITION: "draft", VITE_DOWNLOAD_PAGE: requireEnv("PUBLIC_DOWNLOAD_PAGE") };
+  requireEnv("XENIX_CONSUMER_DOWNLOAD_URL");
+  const env = { ...process.env, VITE_LEGAL_EDITION: "draft" };
   for (const step of ["build", "verify:dist"]) execFileSync("pnpm", ["run", step], { stdio: "inherit", env });
   writeFileSync("dist/_headers", "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n");
   writeFileSync("dist/robots.txt", "User-agent: *\nDisallow: /\n");

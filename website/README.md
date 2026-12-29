@@ -7,13 +7,19 @@ Mac 预览版使用 `XENIX_CONSUMER_MAC_PREVIEW_URL`，指向已验证的 `macos
 Standalone Xenix website for Cloudflare Pages plus a Cloudflare Worker API.
 The root path `/` is the public Xenix homepage.
 
+## 官网下载
+
+首页构建时只写入已经校验的公开版下载地址。Windows x64 和能识别架构的 Mac 直接下载安装包。部分 Mac 浏览器统一报告 MacIntel，此时让用户自行选择芯片。手机和平板可以选择版本或复制链接。设备信息仅在本地用于选择安装包。
+
+下载不再提交手机号或邮箱，也不需要调用 Worker。旧站的下载 API 和 D1 表继续兼容此前版本，保留既有数据。官方 Google Material Icons 的 SVG 取自 [固定版本](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src)，按需原样打包，随站点分发 [Apache 2.0 许可证](public/material-icons-license.txt)。
+
 ## 消费版预演
 
 `develop` 上的官网变更先跑 Website CI。Website rehearsal CD 独立安装依赖并构建，按 `CONSUMER_REHEARSAL_TARGET` 指定的部署清单创建 Cloudflare 静态资源 Worker 和自定义域名。无需运行 API 或绑定 D1。PR 的临时预览和正式 Pages 仍有各自的流程。
 
-- 部署清单中的 `website` 指定域名和 Worker 名。官网与内部安装包分开交付，预演官网使用 `VITE_SITE_URL` 指向公开下载区域。内部包在 Consumer desktop preview CD 完成后从部署清单的 `previewDownloads` 目录单独提供。
+- 部署清单中的 `website` 指定域名和 Worker 名。官网与内部安装包分开交付，预演和正式官网均按公开发行配置生成直链。内部包在 Consumer desktop preview CD 完成后从部署清单的 `previewDownloads` 目录单独提供。
 - 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站使用正式拟定价格和条款审阅稿。正式商用下载由单独的生效日期开关控制。
-- 设置 `PUBLIC_DOWNLOAD_PAGE` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
+- 设置公开下载地址后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
 - 设计变量见 `src/variables.css`。示例 CSV 和两种排名从首页月报读取。两张图片取自 Windows 消费版实际窗口（2026-12-29，dde0708a），经云端真实登录后使用该月报提问。图标沿用桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## 独立版本
@@ -55,7 +61,6 @@ Production GitHub Actions secrets:
 
 Optional variables:
 
-- `VITE_API_ORIGIN`: set when the page should call a Worker origin instead of same-origin `/api`.
 - `VITE_SITE_URL`: public site origin used by future metadata expansion.
 - `XENIX_PREVIEW_WORKER_PREFIX`: preview Worker prefix. Defaults to `xenix-website`.
 - `XENIX_WORKER_ZONE_NAME`: Cloudflare zone name for the Worker route when Wrangler cannot infer it.

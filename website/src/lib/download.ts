@@ -38,3 +38,24 @@ export type DownloadResponse =
         | "invalid_contact"
         | "download_contact_persist_failed";
     };
+
+const DOWNLOAD_CONFIGURATION = {
+  consumer: "XENIX_CONSUMER_DOWNLOAD_URL",
+  "consumer-macos-arm64": "XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL",
+  "consumer-macos-x86_64": "XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL",
+} as const satisfies Record<Edition, DownloadVariable>;
+
+export type DownloadTarget = { url: string; preview?: boolean };
+
+export function configuredDownload(env: Partial<Record<DownloadVariable, string>>, edition: Edition): DownloadTarget | null {
+  const key = DOWNLOAD_CONFIGURATION[edition];
+  if (env[key]?.trim()) {
+    const url = downloadAddress(key, env[key]);
+    return url ? { url } : null;
+  }
+  if (edition === defaultEdition) return null;
+  const base = downloadAddress("XENIX_CONSUMER_MAC_PREVIEW_URL", env.XENIX_CONSUMER_MAC_PREVIEW_URL);
+  if (!base) return null;
+  const arch = edition === "consumer-macos-arm64" ? "arm64" : "x86_64";
+  return { url: `${base}/${arch}/Xenix.dmg`, preview: true };
+}

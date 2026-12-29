@@ -33,6 +33,11 @@ jobs:
     if: needs.version.outputs.website != '' && vars.XENIX_CONSUMER_DOWNLOAD_URL != ''
     runs-on: ubuntu-latest
     environment: production
+    env:
+      XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
+      XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL }}
+      XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL }}
+      XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
     defaults:
       run:
         working-directory: website
@@ -60,7 +65,6 @@ jobs:
       - name: Check required deployment variables
         run: bash ../.github/scripts/check_website.sh release
         env:
-          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_PAGES_PROJECT_NAME: ${{ vars.XENIX_PAGES_PROJECT_NAME }}
           XENIX_WORKER_NAME: ${{ vars.XENIX_WORKER_NAME }}
           XENIX_WORKER_ROUTE: ${{ vars.XENIX_WORKER_ROUTE }}
@@ -69,7 +73,6 @@ jobs:
 
       - run: pnpm run check
         env:
-          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_D1_DATABASE_NAME: ${{ vars.XENIX_D1_DATABASE_NAME }}
           XENIX_D1_DATABASE_ID: ${{ vars.XENIX_D1_DATABASE_ID }}
 
@@ -85,10 +88,6 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
-          XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL }}
-          XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL }}
-          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_WORKER_NAME: ${{ vars.XENIX_WORKER_NAME }}
           XENIX_WORKER_ROUTE: ${{ vars.XENIX_WORKER_ROUTE }}
           XENIX_WORKER_ZONE_NAME: ${{ vars.XENIX_WORKER_ZONE_NAME }}
@@ -98,7 +97,6 @@ jobs:
       - name: Build Pages
         run: pnpm run build && pnpm run verify:dist
         env:
-          VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN }}
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
           VITE_CONSUMER_LIVE: ${{ vars.VITE_CONSUMER_LIVE }}
           VITE_LEGAL_EDITION: ${{ vars.VITE_LEGAL_EDITION }}

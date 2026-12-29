@@ -12,7 +12,7 @@
     "dev:worker": "tsx scripts/run-worker.ts dev",
     "build": "vite build && tsx scripts/legal.ts",
     "build:worker": "tsx scripts/run-worker.ts dry-run",
-    "check": "tsc --noEmit && pnpm run build && pnpm run verify:dist && pnpm run build:worker",
+    "check": "tsc --noEmit && tsx --test scripts/download.test.ts && pnpm run build && pnpm run verify:dist && pnpm run build:worker",
     "smoke:download": "tsx scripts/smoke-download.ts",
     "deploy:worker": "tsx scripts/run-worker.ts deploy",
     "deploy:worker:preview": "tsx scripts/deploy-preview-worker.ts",
