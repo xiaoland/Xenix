@@ -1,5 +1,6 @@
 """Summarize real requests, including failed attempts, from this job's log and disposable DB."""
 from collections import defaultdict
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -21,12 +22,18 @@ def timeline(log, ledger):
     for line in log.splitlines():
         if line.startswith(("JOURNEY ", "XENIX-VOICE ")):
             steps.append(line)
+        elif line.startswith(("WARNING ", "ERROR ")) and "xenix." in line:
+            steps.append(line)
         elif line.startswith('{'):
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(event, dict) and event.get("event") in ("xenix.gateway", "xenix.backend", "xenix.agentgateway"):
+            if not isinstance(event, dict):
+                continue
+            if event.get("event") == "xenix.proxy" and event.get("requestId") not in (None, "", "-"):
+                event["traceId"] = sha256(event["requestId"].encode()).hexdigest()[:32]
+            if event.get("event") in ("xenix.gateway", "xenix.backend", "xenix.agentgateway", "xenix.proxy"):
                 events[event.get("traceId")].append(event)
     yield "## 消费版桌面流程"
     yield ""

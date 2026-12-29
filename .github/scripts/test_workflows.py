@@ -63,6 +63,15 @@ class WorkflowTests(unittest.TestCase):
                             self.assertNotIn("gh run download", command)
                             self.assertNotIn("/actions/artifacts/", command)
 
+    def test_ledger_proxy_failure_and_desktop_warning_are_in_the_report(self):
+        logs = ('WARNING xenix.consumer_gateway Gateway /v1/chat/completions status=503 request=abc\n'
+                '{"event":"xenix.proxy","requestId":"abc","path":"/settle","status":502}\n'
+                '{"event":"xenix.proxy","requestId":"-","path":"/gateway-config","status":200}')
+        report = "\n".join(timeline(logs, '{"traceId":"ba7816bf8f01cfea414140de5dae2223","charged":0.1}'))
+        self.assertIn("status=503", report)
+        self.assertIn('      {"event": "xenix.proxy", "requestId": "abc", "path": "/settle", "status": 502', report)
+        self.assertIn("/gateway-config", report)
+
     def test_failed_voice_survives_even_without_a_ledger_entry(self):
         logs = ('JOURNEY 登录成功\nXENIX-VOICE 1: text="销售收入"\n'
                 '{"event":"xenix.gateway","traceId":"other","stage":"reserve"}\n'
