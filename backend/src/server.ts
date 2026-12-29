@@ -1,9 +1,8 @@
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
-import { createApp } from './app'
+import { createApp, createPrivateLedger } from './app'
 import { loadConfig } from './config'
 import { openDatabase } from './db'
-import { createPrivateLedger } from './private-ledger'
 import { startRecovery } from './recovery'
 
 const config = loadConfig()

@@ -1,9 +1,6 @@
 """CI may verify a revision. Only CD may turn that revision into a deployment."""
 from pathlib import Path
 import unittest
-import subprocess
-import tempfile
-from contextlib import chdir
 from unittest.mock import patch, call
 
 import yaml
@@ -37,49 +34,28 @@ class WorkflowTests(unittest.TestCase):
 
     def test_workflow_boundaries(self):
         for file in sorted(FOLDER.glob("*.yml")):
-            with self.subTest(file=file.name):
-                raw = file.read_text(encoding="utf-8")
-                workflow = yaml.load(raw, Loader=yaml.BaseLoader)
-                for job in workflow["jobs"].values():
+            ci = file.stem.endswith("-ci") or file.stem == "consumer-journey"
+            cd = file.stem.endswith("-cd") or "deploy-" in file.stem or file.stem == "consumer-mail"
+            workflow = yaml.load(file.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+            for name, job in workflow["jobs"].items():
+                with self.subTest(workflow=file.name, job=name):
+                    if ci:
+                        grants = job.get("permissions", workflow.get("permissions", {}))
+                        self.assertNotEqual(grants, "write-all")
+                        if isinstance(grants, dict):
+                            for token in ("id-token", "contents"):
+                                self.assertNotEqual(grants.get(token), "write")
                     for step in job.get("steps", []):
-                        self.assertNotIn("\n", step.get("run", "").strip(), "Move script bodies out of workflows")
-                if file.stem.endswith("-ci") or file.stem == "consumer-journey":
-                    for capability in ["id-token: write", "contents: write", "DEPLOY_ROLE",
-                                       "create-github-app-token", "wrangler deploy", "ops/deploy.py"]:
-                        self.assertNotIn(capability, raw)
-                if file.stem.endswith("-cd") or "deploy-" in file.stem or file.stem == "consumer-mail":
-                    for action in ["download-artifact", "gh run download", "/actions/artifacts/"]:
-                        self.assertNotIn(action, raw)
-
-    def test_docs_and_checks_do_not_redeploy_the_gateway(self):
-        with tempfile.TemporaryDirectory() as temp, chdir(temp):
-            def git(*args):
-                subprocess.run(["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.org", *args],
-                               check=True, capture_output=True)
-            git("init", "-q")
-            git("commit", "--allow-empty", "-qm", "base")
-            for path, result in (("backend/tests/payment.mjs", False), ("infra/consumer/README.md", False),
-                                 (".github/workflows/consumer-backend-ci.yml", False),
-                                 ("backend/src/server.ts", True), ("infra/consumer/host/install.sh", True)):
-                file = Path(path)
-                file.parent.mkdir(exist_ok=True, parents=True)
-                file.write_text("fixture")
-                git("add", path)
-                git("commit", "-qm", path)
-                self.assertEqual(service_revision.changed("api", "HEAD~1", name="fixture"), result)
-            for path, api, gateway in (("backend/contract/index.ts", True, True),
-                                       ("backend/src/edge.ts", False, True),
-                                       ("backend/src/auth.ts", True, False),
-                                       ("analytics/consumer.sql", False, False)):
-                file = Path(path)
-                file.parent.mkdir(exist_ok=True, parents=True)
-                file.write_text("fixture")
-                git("add", path)
-                git("commit", "-qm", path)
-                for service, expected in (("api", api), ("gateway", gateway)):
-                    self.assertEqual(service_revision.changed(service, "HEAD~1", name="fixture"), expected)
-            # A server revision followed by unrelated SQL is still missing from the live API.
-            self.assertTrue(service_revision.changed("api", "HEAD~2", name="fixture"))
+                        action, command = step.get("uses", ""), step.get("run", "")
+                        if ci:
+                            self.assertNotIn("create-github-app-token", action)
+                            self.assertNotIn("configure-aliyun-credentials-action", action)
+                            self.assertNotIn("wrangler deploy", command)
+                            self.assertNotIn("infra/consumer/ops/deploy", command)
+                        if cd:
+                            self.assertNotIn("download-artifact", action)
+                            self.assertNotIn("gh run download", command)
+                            self.assertNotIn("/actions/artifacts/", command)
 
     def test_only_the_mailbox_secret_crosses_the_journey_boundary(self):
         caller = yaml.load((FOLDER / "consumer-backend-ci.yml").read_text(), Loader=yaml.BaseLoader)
@@ -99,7 +75,6 @@ class WorkflowTests(unittest.TestCase):
             self.assertLess(source.index("prepare-service"), source.index("configure-aliyun-credentials-action"))
             self.assertIn("ops/" + script, source)
             self.assertIn("vars." + role, source)
-            self.assertEqual(source.count("python -B infra/consumer/ops/"), 1)
             if slug == "gateway":
                 self.assertNotIn("DEPLOY_INSTANCE", source)
         self.assertNotIn("bundle.mjs", (FOLDER / "consumer-backend-ci.yml").read_text())

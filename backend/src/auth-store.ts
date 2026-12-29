@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notExists } from 'drizzle-orm'
 import { activeIdentities } from './accounts'
 import type { Database, Transaction } from './db'
 import { authChallenges, identities, sessions } from './schema'
@@ -6,10 +6,6 @@ import type { Clock } from './clock'
 import { type Challenge, type Target } from './auth-context'
 
 export const challengeWindowMs = 15 * 60_000
-
-export async function advisoryLock(tx: Transaction, key: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`)
-}
 
 export function findIdentity(tx: Transaction, target: Target) {
   return tx.select().from(identities).where(and(

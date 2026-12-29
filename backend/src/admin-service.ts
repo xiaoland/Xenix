@@ -1,4 +1,5 @@
-import { desc, eq, sql } from 'drizzle-orm'
+import { advisoryLock } from './db'
+import { desc, eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import {
   accountMergeRequest, accountMergeResponse, productResponse, reconciliationItem, reconciliationScan,
@@ -24,7 +25,7 @@ export function adminService(service: Commerce, config: Config) {
     const { kind, name, active } = body
     const family = kind === 'plan' ? body.family : null
     return command('product', id, { key, body }, productResponse, async (tx, auditId) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'product:' + id}, 0))`)
+      await advisoryLock(tx, 'product:' + id)
       const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update')
       if (before && (before.kind !== kind || before.family !== family)) throw new BusinessError('state_conflict')
       const after = { id, kind, family, name, active }

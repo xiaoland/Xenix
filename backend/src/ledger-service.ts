@@ -6,7 +6,9 @@ import type { Database } from './db'
 import { desktopTiming, gatewayTiming, trace } from './traces'
 import { finish, recordUsage, reserve } from './wallet'
 import { validUsage } from './usage'
-import { ownedRequest } from './request-store'
+import { acceptedRequest, bindReceipt, ownedRequest, requestSummary } from './request-store'
+import type { Account } from './accounts'
+import type { Limits, Reservation, Settlement } from './gateway'
 
 const credits = z.number().nonnegative().max(2_147_483_647).multipleOf(0.000001)
 const usage = z.strictObject({
@@ -35,13 +37,15 @@ export const admission = z.strictObject({
   quote: z.strictObject({ budget: credits, hold: credits.optional(), trustAboveCredits: credits.max(2_147_483_647).optional(), tariff }),
 })
 
-export async function admitRequest(db: Database, config: Config, clock: Clock, input: z.infer<typeof admission>) {
+function reservationPolicy(config: Config) {
+  return { concurrency: config.AI_MAX_CONCURRENT, leaseMs: config.AI_TIMEOUT_MS + 5000 }
+}
+
+async function admitRequest(db: Database, config: Config, clock: Clock, input: z.infer<typeof admission>) {
   const started = Date.now()
   const { desktop, ...intent } = input
   if (desktop) trace(config, intent.requestId, started - desktop.connectMs, { stage: 'desktop.connect', desktop }, intent.turnId, started)
-  const result = await reserve(db, {
-    ...intent, concurrency: config.AI_MAX_CONCURRENT, leaseMs: config.AI_TIMEOUT_MS + 5000,
-  }, clock)
+  const result = await reserve(db, { ...intent, ...reservationPolicy(config) }, clock)
   trace(config, intent.requestId, started,
     { stage: 'ledger.reserve', result: result.request ? 'ok' : result.error ?? 'replay' }, intent.turnId)
   if (!result.request) return result
@@ -50,7 +54,7 @@ export async function admitRequest(db: Database, config: Config, clock: Clock, i
 }
 
 // Commit usage evidence before finalizing. Recovery can complete this step after an interruption.
-export async function settleRequest(db: Database, config: Config, clock: Clock, input: z.infer<typeof settlement>) {
+async function settleRequest(db: Database, config: Config, clock: Clock, input: z.infer<typeof settlement>) {
   const { id, owner, decision, timing } = input
   const started = Date.now()
   const row = await ownedRequest(db, id, owner)
@@ -69,3 +73,34 @@ export async function settleRequest(db: Database, config: Config, clock: Clock, 
   trace(config, row.requestId, started, { stage: 'ledger.settle', result: outcome }, row.turnId)
   return { state: result.state, outcome: result.outcome, charged: result.charged }
 }
+
+async function settleLocal(db: Database, clock: Clock, request: Reservation, decision: Settlement) {
+  if (decision.kind === 'release') return finish(db, request, clock, decision.failure)
+  if (await recordUsage(db, request, decision.usage, decision.kind === 'interrupted', clock)) {
+    return finish(db, request, clock)
+  }
+}
+
+export function ledgerService(db: Database, config: Config, clock: Clock) {
+  return {
+    admit: admitRequest.bind(null, db, config, clock),
+    settle: settleRequest.bind(null, db, config, clock),
+    bindReceipt: bindReceipt.bind(null, db),
+    async status(accountId: string, id: string) {
+      const row = await acceptedRequest(db, accountId, id)
+      return row && requestSummary(row)
+    },
+    async alreadyAccepted(accountId: string, id: string) {
+      return Boolean(await acceptedRequest(db, accountId, id))
+    },
+    admitLocal(account: Account, limits: Limits) {
+      return reserve(db, {
+        ...limits, accountId: account.id, sessionId: account.sessionId,
+        ...reservationPolicy(config),
+      }, clock)
+    },
+    settleLocal: settleLocal.bind(null, db, clock),
+  }
+}
+
+export type LedgerService = ReturnType<typeof ledgerService>

@@ -4,12 +4,12 @@ import { z } from 'zod'
 import type { challengeResponse } from '../contract'
 import { opaqueToken, sessionIsActive, type Account } from './accounts'
 import type { AuthProviders } from './auth-providers'
-import type { Database, Transaction } from './db'
+import { advisoryLock, type Database, type Transaction } from './db'
 import { authChallenges } from './schema'
 import { trace } from './traces'
 import { takeCall } from './budget'
 import { rejected, type AuthContext, type Challenge, type ChallengeInput, type Sign, type Target } from './auth-context'
-import { activeIdentity, advisoryLock, challengeWindowMs, recentChallenges, replaceChallenges } from './auth-store'
+import { activeIdentity, challengeWindowMs, recentChallenges, replaceChallenges } from './auth-store'
 
 const retrySeconds = 30
 const challengeMs = 5 * 60_000

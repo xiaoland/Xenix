@@ -4,9 +4,9 @@ import {
 } from './order-store'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm'
+import { and, eq, gte, isNull, lt } from 'drizzle-orm'
 import { lockAccount, lockActiveSession, type Account } from './accounts'
-import type { Database, Transaction } from './db'
+import { advisoryLock, type Database, type Transaction } from './db'
 import { BusinessError } from './errors'
 import { formLink, type JinshujuStore } from './jinshuju'
 import type { Channel, CheckoutChannel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote, PaymentFact, RefundFact } from './payments'
@@ -107,7 +107,7 @@ function matchesOrder(order: Order | undefined, scope: Scope, fact: PaymentFact 
 async function claimExternalId(tx: Transaction, order: Order, externalId: string, refundId?: string) {
   const { channel, merchant } = order
   const scope = JSON.stringify([channel, merchant, refundId ? 'refund' : 'payment', externalId])
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${scope}, 0))`)
+  await advisoryLock(tx, scope)
   const table = refundId ? refunds : orders
   const [existing] = await tx.select({ id: table.id }).from(table).where(and(eq(table.channel, channel),
     eq(table.merchant, merchant), eq(refundId ? refunds.providerRefundId : orders.transactionId, externalId)))

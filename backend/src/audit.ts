@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import { digest } from './accounts'
 import type { Commerce } from './commerce'
 import type { Config } from './config'
-import type { Transaction } from './db'
+import { advisoryLock, type Transaction } from './db'
 import { BusinessError } from './errors'
 import { operationsAudit } from './schema'
 
@@ -19,7 +19,7 @@ export function auditCommands({ db, clock }: Commerce, config: Config) {
     const key = input.key
     const inputHash = digest(JSON.stringify([action, reference, input.body]))
     return db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'admin:' + actor + ':' + key}, 0))`)
+      await advisoryLock(tx, 'admin:' + actor + ':' + key)
       const [old] = await tx.select().from(operationsAudit).where(and(
         eq(operationsAudit.actor, actor), eq(operationsAudit.key, key)))
       if (old) {

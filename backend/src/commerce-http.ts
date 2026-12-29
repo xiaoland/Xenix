@@ -1,20 +1,16 @@
 import type { Hono } from 'hono'
 import { bind } from './contract-routes'
 import { endpoints } from '../contract'
-import { administration } from './operations'
-import type { Commerce } from './commerce'
+import type { Services } from './app'
 import type { Config } from './config'
-import { requireAccount } from './session-http'
 import { fail, type Env } from './http'
 import { trace } from './traces'
 import { matchesSecret } from './accounts'
 import { paidEvent } from './jinshuju'
 import type { wechatDouble } from './wechat'
 
-export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config, wechat?: ReturnType<typeof wechatDouble>) {
-  const { db, clock } = service
+export function commerceRoutes(app: Hono<Env>, service: Services['commerce'], config: Config, wechat?: ReturnType<typeof wechatDouble>) {
   bind(app, 'GET /v1/catalog', () => service.catalog())
-  app.use('/v1/orders/*', requireAccount(db, clock))
   bind(app, 'POST /v1/orders', async ({ body, headers }, c) => {
     const start = Date.now()
     const order = await service.create(c.get('account'), headers['idempotency-key'], body.quoteId, body.channel)
@@ -51,5 +47,4 @@ export function commerceRoutes(app: Hono<Env>, service: Commerce, config: Config
       return channel === 'wechat' ? c.body(null, 204) : c.json({ received: true })
     })
   }
-  administration(app, service, config)
 }

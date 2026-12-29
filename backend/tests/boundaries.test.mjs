@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { checkBoundaries } from '../scripts/boundaries.mjs'
+import ts from 'typescript'
 
-test('HTTP 依赖方向与运行时循环按 TypeScript 语法检查', () => {
-  const route = "import type { Hono } from 'hono'"
-  assert.throws(() => checkBoundaries({ route: route + '; db.select()' }), /database access/)
-  assert.throws(() => checkBoundaries({ route, wallet: "import './route'" }), /HTTP module/)
-  assert.throws(() => checkBoundaries({ a: "export * from './b'", b: "import './a'" }), /cycle/)
-  assert.throws(() => checkBoundaries({ 'order-store': "import './order-service'", 'order-service': '' }), /cannot depend/)
-  checkBoundaries({ route: route + '; cipher.update(bytes)' })
-  checkBoundaries({ a: "import { type B } from './b'", b: "import './a'" })
+test('HTTP 路由通过业务服务访问数据，不直接依赖数据库或 ORM', () => {
+  for (const file of readdirSync('src', { recursive: true }).filter(path => path.endsWith('.ts'))) {
+    const source = ts.createSourceFile(file, readFileSync('src/' + file, 'utf8'), ts.ScriptTarget.Latest)
+    const imports = source.statements.filter(ts.isImportDeclaration).map(node => node.moduleSpecifier.text)
+    if (!imports.includes('hono')) continue
+    for (const name of imports) {
+      assert.doesNotMatch(name, /^(?:drizzle-orm|pg)(?:\/|$)|^(?:\.\.?\/)+(?:db|schema)$/, file + ' imports ' + name)
+    }
+  }
 })

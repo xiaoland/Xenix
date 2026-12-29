@@ -13,7 +13,9 @@
 | 预扣与结算 | [私有协议](src/private-ledger.ts) 调用[账本服务](src/ledger-service.ts)。[钱包](src/wallet.ts)持有事务和账户锁。[积分算法](src/credits.ts)处理定点数和批次分配，预扣和还欠共用[批次顺序](src/wallet-store.ts)。 |
 | 运营写入与查询 | [运营接口](src/operations.ts) 负责鉴权与参数映射。[管理服务](src/admin-service.ts) 通过[审计命令](src/audit.ts)统一写入幂等记录。经营报表由[分析视图](../analytics/README.md)提供。 |
 
-事务与锁顺序由业务操作决定。可复用查询、排序和条件写入归对应的数据访问模块，交易中的单次写入可与事务放在一起。`pnpm check` 检查未使用的符号、运行时循环、HTTP 与数据访问的直接依赖，以及网关和 API 打包边界。静态检查不能证明事务正确，改动并发与幂等规则时仍需 PostgreSQL 行为测试。
+[应用装配](src/app.ts)建立服务，[HTTP 路由](src/routes.ts)处理协议、身份上下文和响应。业务数据访问从服务层开始，统一使用 Drizzle ORM。查询和写入可以直接留在负责事务的服务内。多处复用或有独立含义的查询再提取，例如[可用积分批次的顺序](src/wallet-store.ts)。PostgreSQL 事务咨询锁由[数据库模块](src/db.ts)统一封装。
+
+`pnpm check` 检查类型、未使用的符号、迁移及实际打包依赖。`pnpm test` 检查路由对 ORM 的直接依赖，并用 PostgreSQL 和 HTTP 验证业务行为。
 
 ## 本地联调
 
@@ -116,7 +118,7 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 
 `pnpm check` 在临时副本运行 Drizzle 生成器，发现漏交迁移时停止。CI 也比对实际迁移后的表、列和可空约束，并用[运行角色授权](../infra/consumer/host/privileges.sql)跑 HTTP 测试。迁移连接的锁等待为 5 秒，单条语句为 60 秒，事务空闲上限为 30 秒。
 
-[DDL 检查](scripts/ddl_policy.py) 从 0011 之后执行。业务数据回填、匿名过程块、并发建索引和显式事务控制需独立处理。需要审查的变更在 `backend/migration-reviews/<迁移名>.json` 写入 SQL 的 `sha256` 及三段说明。用 `compatibility` 说明旧应用是否还能读写及实测依据，`locking` 说明锁与耗时，`forwardRepair` 说明修复步骤。CI 检查文件和摘要，兼容性结论仍由改动者验证。
+[DDL 检查](scripts/ddl_policy.py)将业务回填、过程块、并发建索引和事务控制留给独立操作。已执行的 0001 包含历史钱包转换，保持原样。改表时在变更说明中交代对在用版本的影响、锁等待和修复方法，尤其注意删列、修改类型和新增必填字段。
 
 对迁移文件或运行授权的变更，[兼容检查](../.github/scripts/check_rollback.sh)还会按 push 的前一提交或 PR 的基线单独构建旧 API，在新结构和应用角色下验证注册、会话、钱包、用量、商品与订单查询。仅适用于已有 `backend/services.json` 的独立部署版本。该检查不推断跳过多个版本时实际运行的构建号，也不覆盖支付写入或跨版本长连接。
 

@@ -1,12 +1,11 @@
 import type { Hono } from 'hono'
 import { matchesSecret } from './accounts'
-import type { Commerce } from './commerce'
 import type { Config } from './config'
 import { bind } from './contract-routes'
 import { fail, type Env } from './http'
-import { adminService } from './admin-service'
+import type { adminService } from './admin-service'
 
-export function administration(app: Hono<Env>, service: Commerce, config: Config) {
+export function administration(app: Hono<Env>, admin: ReturnType<typeof adminService>, config: Config) {
   app.use('/v1/admin/*', async (c, next) => {
     if (!config.ADMIN_TOKEN || !matchesSecret('Bearer ' + config.ADMIN_TOKEN, c.req.header('Authorization') ?? '')) {
       return fail(c, 'forbidden')
@@ -14,7 +13,6 @@ export function administration(app: Hono<Env>, service: Commerce, config: Config
     await next()
   })
 
-  const admin = adminService(service, config)
   bind(app, 'PUT /v1/admin/catalog/products/{id}', ({ params, headers, body }) => admin.product(params.id, headers['idempotency-key'], body))
   bind(app, 'POST /v1/admin/catalog/products/{id}/quotes', ({ params, headers, body }) => admin.quote(params.id, headers['idempotency-key'], body))
   bind(app, 'POST /v1/admin/model-rates', ({ headers, body }) => admin.rate(headers['idempotency-key'], body))

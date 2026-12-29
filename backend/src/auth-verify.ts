@@ -2,17 +2,18 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { callbackQuery, verifyRequest } from '../contract'
 import { identitySummary, issueSession, lockAccount, lockActiveSession, matchesSecret, opaqueToken, verifyLegacyPassword, type Account } from './accounts'
-import type { Transaction } from './db'
+import { advisoryLock, type Transaction } from './db'
 import { accounts, authChallenges, identities } from './schema'
 import type { Clock } from './clock'
 import { createWallet, grantSignupCredits } from './wallet'
 import { rejected, type AuthContext, type Challenge, type Sign } from './auth-context'
-import { advisoryLock, consumeChallenge, findIdentity, insertIdentity, lockedChallenge } from './auth-store'
+import { consumeChallenge, findIdentity, insertIdentity, lockedChallenge } from './auth-store'
 
 const proofMs = 5 * 60_000
 const maxAttempts = 5
 
-export function verifyProof(auth: AuthContext, proof: Verification) {
+export async function verifyProof(auth: AuthContext, proof: Verification) {
+  if (!auth.config.AUTH_SECRET) return rejected('invalid_proof')
   return auth.db.transaction(tx => verifyChallenge(tx, auth, proof))
 }
 

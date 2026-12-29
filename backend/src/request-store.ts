@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, lte, or } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { aiRequestResponse } from '../contract'
 import type { Database, Transaction } from './db'
@@ -26,7 +26,7 @@ export async function acceptedRequest(db: Database | Transaction, accountId: str
 export async function bindReceipt(db: Database, id: string, owner: string, reference: string) {
   const recorded = await db.update(aiRequests).set({ providerRequestId: reference })
     .where(and(eq(aiRequests.id, id), eq(aiRequests.owner, owner), eq(aiRequests.state, 'reserved'),
-      eq(aiRequests.operation, 'transcription'), sql`(${aiRequests.providerRequestId} is null or ${aiRequests.providerRequestId} = ${reference})`))
+      eq(aiRequests.operation, 'transcription'), or(isNull(aiRequests.providerRequestId), eq(aiRequests.providerRequestId, reference))))
     .returning({ id: aiRequests.id })
   return recorded.length > 0
 }

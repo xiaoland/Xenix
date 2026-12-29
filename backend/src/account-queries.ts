@@ -1,11 +1,10 @@
 import { ledgerPage, usagePage } from './account-store'
 import { profile, type ModelAvailability } from './profile'
-import { Hono } from 'hono'
 import { z } from 'zod'
-import { pageQuery, type entriesResponse, type usageResponse, type walletResponse } from '../contract'
+import { type pageQuery, type entriesResponse, type usageResponse } from '../contract'
 import type { Database } from './db'
 import { requestSummary } from './request-store'
-import { fail, type Env } from './http'
+import { BusinessError } from './errors'
 import type { Clock } from './clock'
 import { walletBalance } from './wallet'
 
@@ -29,37 +28,32 @@ function usagePosition(cursor?: string) {
 
 /** 仅挂在已认证路由下。账号来自会话，流水按账本编号、用量按完成时间和请求编号翻页。 */
 export function accountQueries(db: Database, config: ModelAvailability, clock: Clock, billingEnabled: boolean) {
-  const routes = new Hono<Env>()
-  routes.get('/me', async c => c.json(await profile(db, config, clock, billingEnabled, c.get('account'))))
-  routes.get('/wallet', async (c) => {
-    const balance = await walletBalance(db, c.get('account').id, clock())
-    return c.json(balance satisfies z.output<typeof walletResponse>)
-  })
-  routes.get('/wallet/entries', async (c) => {
-    const query = pageQuery.safeParse(c.req.query())
-    if (!query.success) return fail(c, 'invalid_cursor')
-    const { cursor, limit = 50 } = query.data
+  type Page = z.output<typeof pageQuery>
+  async function entries(accountId: string, { cursor, limit = 50 }: Page) {
     const position = cursor === undefined ? undefined : ledgerCursor.safeParse(decodeCursor(cursor))
-    if (position && !position.success) return fail(c, 'invalid_cursor')
-    const rows = await ledgerPage(db, c.get('account').id, limit, position?.data ? BigInt(position.data) : undefined)
+    if (position && !position.success) throw new BusinessError('invalid_cursor')
+    const rows = await ledgerPage(db, accountId, limit, position?.data ? BigInt(position.data) : undefined)
     const items = rows.slice(0, limit).map(({ id, createdAt, ...entry }) => ({
       ...entry, id: id.toString(), createdAt: createdAt.toISOString(),
     }))
-    return c.json({
+    return {
       items, nextCursor: rows.length > limit ? encodeCursor(items.at(-1)!.id) : null,
-    } satisfies z.output<typeof entriesResponse>)
-  })
-  routes.get('/usage', async (c) => {
-    const query = pageQuery.safeParse(c.req.query())
-    if (!query.success) return fail(c, 'invalid_cursor')
-    const { cursor, limit = 50 } = query.data
+    } satisfies z.output<typeof entriesResponse>
+  }
+
+  async function usage(accountId: string, { cursor, limit = 50 }: Page) {
     const position = usagePosition(cursor)
-    if (position === null) return fail(c, 'invalid_cursor')
-    const rows = await usagePage(db, c.get('account').id, limit, position)
-    return c.json({
+    if (position === null) throw new BusinessError('invalid_cursor')
+    const rows = await usagePage(db, accountId, limit, position)
+    return {
       items: rows.slice(0, limit).map(requestSummary),
       nextCursor: rows.length > limit ? encodeCursor(`${rows[limit - 1]!.finishedAt!.toISOString()}~${rows[limit - 1]!.id}`) : null,
-    } satisfies z.output<typeof usageResponse>)
-  })
-  return routes
+    } satisfies z.output<typeof usageResponse>
+  }
+
+  return {
+    profile: profile.bind(null, db, config, clock, billingEnabled),
+    balance: (accountId: string) => walletBalance(db, accountId, clock()),
+    entries, usage,
+  }
 }
