@@ -4,7 +4,8 @@ import { mountExample } from "./example";
 
 const legal = Boolean(import.meta.env.VITE_LEGAL_EDITION);
 document.querySelectorAll<HTMLElement>("[data-legal]").forEach((element) => element.hidden = !legal);
-if (import.meta.env.VITE_CONSUMER_LIVE !== "true") {
+declare const __CLOUD_CLIENT__: boolean;
+if (!__CLOUD_CLIENT__) {
   document.querySelector<HTMLElement>("#download-hint")!.textContent =
     "公开版目前仅提供本地功能。";
 }

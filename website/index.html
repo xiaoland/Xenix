@@ -30,7 +30,7 @@
           </div>
           <small id="platform-note">适用于 Windows 和 macOS</small>
         </div>
-        <figure class="gallery" aria-label="择析实机演示" aria-roledescription="轮播图">
+        <figure class="gallery" aria-label="择析数据分析" aria-roledescription="轮播图">
           <div class="slides">
             <a class="shot" href="/images/xenix/hero-inspector.png" data-label="查看图表与数据">
               <img fetchpriority="high" src="/images/xenix/dataset.png" width="1625" height="1138" alt="在图表旁查看门店月报和数据集" />
@@ -80,6 +80,8 @@
         <div>
           <h2>哪家店增长最快？</h2>
           <p>番禺店，环比增长 <strong>24%</strong>。</p>
+          <h3>按增加的金额算呢？</h3>
+          <p>天河店，多卖了 <strong>12,900 元</strong>。</p>
           <details class="source">
             <summary>核对原始数据</summary>
             <table>
@@ -93,34 +95,17 @@
               </tbody>
             </table>
           </details>
-          <a class="text-link" href="#example" download="门店月报.csv">下载示例表格</a>
         </div>
         <figure id="walkthrough">
-          <a class="shot" href="/images/xenix/monthly-report.png" aria-label="放大查看门店月报实机演示">
+          <a class="shot" href="/images/xenix/monthly-report.png" aria-label="放大查看门店月报分析">
             <img loading="lazy" src="/images/xenix/ask.png" width="1625" height="1138" alt="添加门店月报，提问并追问两种排名" />
             <canvas hidden aria-hidden="true"></canvas>
           </a>
           <figcaption>
-            <span>Windows 实录，等待已缩短</span>
+            <a class="text-link" href="#example" download="门店月报.csv">下载示例表格</a>
             <button type="button" class="playback" aria-label="播放演示"></button>
           </figcaption>
         </figure>
-      </section>
-      <section class="contrast" id="compare">
-        <div class="wrap split">
-          <div>
-            <h2>哪家店增收最多？</h2>
-            <p>天河店，多卖了 12,900 元。</p>
-          </div>
-          <div class="plot">
-            <div class="switch" role="group" aria-label="切换门店排名依据">
-              <button aria-pressed="false" data-by="rate">看增幅</button>
-              <button aria-pressed="true" data-by="amount">看增加额</button>
-            </div>
-            <ol aria-live="polite"></ol>
-            <small>示例月报，11 月与 10 月对比</small>
-          </div>
-        </div>
       </section>
       <section class="wrap split results">
         <div>

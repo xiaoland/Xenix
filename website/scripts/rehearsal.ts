@@ -2,22 +2,16 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { requireEnv } from "./env";
+import { readTarget } from "./target";
 import { runWrangler } from "./wrangler";
 
-type Target = {
-  rehearsal: boolean;
-  website: { host: string; worker: string };
-};
-const name = requireEnv("XENIX_TARGET");
-if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error("Invalid target name");
-const target: Target = JSON.parse(readFileSync(`../infra/consumer/targets/${name}.json`, "utf8"));
+const target = readTarget(requireEnv("XENIX_TARGET"));
 if (!target.rehearsal) throw new Error("Expected a rehearsal target");
 const { website } = target;
 const config = ".wrangler/site.json";
 const origin = `https://${website.host}`;
 
 async function build() {
-  requireEnv("XENIX_CONSUMER_DOWNLOAD_URL");
   const env = { ...process.env, VITE_LEGAL_EDITION: "draft" };
   for (const step of ["build", "verify:dist"]) execFileSync("pnpm", ["run", step], { stdio: "inherit", env });
   writeFileSync("dist/_headers", "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n");

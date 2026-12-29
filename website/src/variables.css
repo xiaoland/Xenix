@@ -6,9 +6,6 @@
   --line: #deddd7;
   --accent: #ed6609;
   --focus: #a84000;
-  --dark: #222225;
-  --inverse: #f8f7f4;
-  --on-dark: #d3d3d1;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --title: clamp(2.7rem, 5.35vw, 5.1rem);
   --heading: clamp(1.95rem, 3.25vw, 3rem);

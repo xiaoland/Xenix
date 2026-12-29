@@ -1,5 +1,6 @@
-import { configuredDownload, editions, downloadPaths } from "./src/lib/download";
+import { downloadPaths } from "./src/lib/download";
 import { defineConfig } from "vite";
+import { installersFor, readTarget } from "./scripts/target";
 import { DEFAULT_WORKER_PORT, loadLocalDevVars, optionalEnv } from "./scripts/env";
 
 export default defineConfig(({ command }) => {
@@ -8,13 +9,13 @@ export default defineConfig(({ command }) => {
   }
   const workerPort = optionalEnv("WORKER_PORT") ?? DEFAULT_WORKER_PORT;
 
-  // Send only validated public installer URLs to the browser.
-  const installers = Object.fromEntries(editions.flatMap((edition) => {
-    const target = configuredDownload(process.env, edition);
-    return target ? [[edition, target]] : [];
-  }));
+  const name = optionalEnv("XENIX_TARGET");
+  const deployment = name ? readTarget(name) : undefined;
   return {
-    define: { __INSTALLERS__: JSON.stringify(installers) },
+    define: {
+      __INSTALLERS__: JSON.stringify(installersFor(deployment, process.env)),
+      __CLOUD_CLIENT__: deployment?.rehearsal || process.env.VITE_CONSUMER_LIVE === "true",
+    },
     server: {
       proxy: { "/api": `http://127.0.0.1:${workerPort}` },
     },

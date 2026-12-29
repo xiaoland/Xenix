@@ -1,6 +1,6 @@
 # Xenix Website
 
-官网只提供消费版。Windows 安装包指向发布目录下的 `consumer/Xenix-Setup.exe`。旧自托管和 Headless 变量不再生效。
+官网只提供消费版。正式官网的 Windows 安装包指向发布目录下的 `consumer/Xenix-Setup.exe`。旧自托管和 Headless 变量不再生效。
 
 Mac 预览版使用 `XENIX_CONSUMER_MAC_PREVIEW_URL`，指向已验证的 `macos/consumer` 目录。正式版按架构优先，未配置的平台自动隐藏。详见 [Mac 分发](../docs/40-deployment/macos-distribution.md)。
 
@@ -9,7 +9,7 @@ The root path `/` is the public Xenix homepage.
 
 ## 官网下载
 
-首页构建时只写入已经校验的公开版下载地址。Windows x64 和能识别架构的 Mac 直接下载安装包。部分 Mac 浏览器统一报告 MacIntel，此时让用户自行选择芯片。手机和平板可以选择版本或复制链接。设备信息仅在本地用于选择安装包。
+首页构建时写入当前环境的下载地址。Windows x64 和能识别架构的 Mac 直接下载安装包。部分 Mac 浏览器统一报告 MacIntel，此时让用户自行选择芯片。手机和平板可以选择版本或复制链接。设备信息仅在本地用于选择安装包。
 
 下载不再提交手机号或邮箱，也不需要调用 Worker。旧站的下载 API 和 D1 表继续兼容此前版本，保留既有数据。官方 Google Material Icons 的 SVG 取自 [固定版本](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src)，按需原样打包，随站点分发 [Apache 2.0 许可证](public/material-icons-license.txt)。
 
@@ -17,10 +17,10 @@ The root path `/` is the public Xenix homepage.
 
 `develop` 上的官网变更先跑 Website CI。Website rehearsal CD 独立安装依赖并构建，按 `CONSUMER_REHEARSAL_TARGET` 指定的部署清单创建 Cloudflare 静态资源 Worker 和自定义域名。无需运行 API 或绑定 D1。PR 的临时预览和正式 Pages 仍有各自的流程。
 
-- 部署清单中的 `website` 指定域名和 Worker 名。官网与内部安装包分开交付，预演和正式官网均按公开发行配置生成直链。内部包在 Consumer desktop preview CD 完成后从部署清单的 `previewDownloads` 目录单独提供。
+- 官网和桌面端按同一份环境清单分发。部署清单的 `website` 指定域名和 Worker，`previewDownloads` 指定三种消费版安装包的 OSS 位置。Consumer desktop preview CD 重新打包后更新这些固定地址，用户直接在对应环境的官网下载安装。正式站沿用 Native Release 发布的公开地址。
 - 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站使用正式拟定价格和条款审阅稿。正式商用下载由单独的生效日期开关控制。
-- 设置公开下载地址后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
-- 设计变量见 `src/variables.css`。示例 CSV 和两种排名使用同一份月报。
+- 设置 `XENIX_TARGET` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
+- 设计变量见 `src/variables.css`。示例 CSV 从页面中的门店月报生成。
 
 ## 首页素材
 
