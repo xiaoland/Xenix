@@ -24,7 +24,7 @@ from .consumer import ConsumerSession, error_code
 from .consumer_api import inputs, models
 from .consumer_api import operations as api
 from .exceptions import ValidationError
-from .services.ai_providers import AIProviderConfig
+from .services.ai_providers import AIModelOption, AIProviderConfig
 from .services.embedding_protocol import parse_embeddings_response
 from .services.embedding_service import (
     MAX_EMBEDDING_DIMENSIONS,
@@ -312,6 +312,12 @@ class ConsumerLLMService(LLMService):
     def __init__(self, session: ConsumerSession, titles_off: Path | None = None) -> None:
         super().__init__(ConsumerConversationSettings(session, titles_off))
         self.session = session
+
+    def model_options(self) -> list[AIModelOption]:
+        options = super().model_options()
+        for option in options:
+            option.label = MODEL_NAME if option.model_key == "chat" else option.model_key
+        return options
 
     def validate_fq_model_key(self, fq_model_key: str) -> str:
         # A send begun before sign-in may still carry the generic model alias.

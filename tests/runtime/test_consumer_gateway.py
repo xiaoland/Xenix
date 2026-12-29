@@ -51,6 +51,7 @@ def test_account_offers_model_choices_without_an_effort_override():
         service = ConsumerLLMService(session)
         assert service.validate_fq_model_key("xenix-cloud/chat") == "xenix-cloud/DeepSeek-V4.1-Flash"
         assert service.default_fq_model_key() == "xenix-cloud/DeepSeek-V4.1-Flash"
+        assert [m.label for m in service.model_options()] == session.active.account.chatModels
         assert [m.fq_model_key for m in service.model_options()] == [
             "xenix-cloud/DeepSeek-V4.1-Flash", "xenix-cloud/Qwen4-Max", "xenix-cloud/glm-5.3-flash"
         ]

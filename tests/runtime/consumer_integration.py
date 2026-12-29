@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QPushButton
 
 from scripts.ui_lab.driver import configure_scenario_application
 from scripts.ui_lab.registry import get_scenario
@@ -285,7 +285,7 @@ def test_isolated_consumer_desktop(qapp, qtbot, app_paths, monkeypatch):
             _check_embedding_usage(dialog, qtbot, handles[0].agent.embedding)
 
         try:
-            assert isinstance(composer.model_picker, QLabel) and composer.model_picker.text() == "Xenix AI"
+            assert isinstance(composer.model_picker, QComboBox) and composer.model_picker.currentText() == "Xenix AI"
             assert session.credentials is None
             draft = "请简短回复以验证本地联调。"
             composer.editor.setPlainText(draft)
