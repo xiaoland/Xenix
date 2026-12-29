@@ -19,7 +19,7 @@ const ciHost = process.env.GITHUB_ACTIONS === 'true' && adminUrl.hostname === '1
 assert.ok((devHost || ciHost) && !adminUrl.search && adminUrl.protocol === 'postgres:',
   'Tests require the designated local PostgreSQL instance')
 
-async function disposableDatabase(t) {
+export async function disposableDatabase(t) {
   const parent = new pg.Client({ connectionString: adminUrl.href })
   await parent.connect()
   const dbName = 'xenix_credits_test_' + randomUUID().replaceAll('-', '')

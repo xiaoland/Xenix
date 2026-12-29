@@ -118,6 +118,8 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 
 [DDL 检查](scripts/ddl_policy.py) 从 0011 之后执行。业务数据回填、匿名过程块、并发建索引和显式事务控制需独立处理。需要审查的变更在 `backend/migration-reviews/<迁移名>.json` 写入 SQL 的 `sha256` 及三段说明。用 `compatibility` 说明旧应用是否还能读写及实测依据，`locking` 说明锁与耗时，`forwardRepair` 说明修复步骤。CI 检查文件和摘要，兼容性结论仍由改动者验证。
 
+对迁移文件或运行授权的变更，[兼容检查](../.github/scripts/check_rollback.sh)还会按 push 的前一提交或 PR 的基线单独构建旧 API，在新结构和应用角色下验证注册、会话、钱包、用量、商品与订单查询。仅适用于已有 `backend/services.json` 的独立部署版本。该检查不推断跳过多个版本时实际运行的构建号，也不覆盖支付写入或跨版本长连接。
+
 结构变更先扩展，部署兼容读写，再用独立身份设置 `BACKFILL_DATABASE_URL`。执行 `pnpm db:backfill gateway-model 100` 只回填一批历史网关模型名，依据是该笔交易已经记录的计价快照。不修改原始费率或扣款。每批独立提交，重启可续跑，跳过正在写入的行。用量不再变化时复查遗漏和账本总额，再通过新迁移收缩结构。退款、支付和运营任务不进入结构迁移。
 
 ## 验证码与渠道预算

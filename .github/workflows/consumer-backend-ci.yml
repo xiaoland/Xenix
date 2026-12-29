@@ -61,6 +61,11 @@ jobs:
       - run: pnpm build
       - run: pnpm db:migrate
       - run: pnpm test
+      - name: Check the previous API against the migrated database
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash ../.github/scripts/check_rollback.sh
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.14.2"
