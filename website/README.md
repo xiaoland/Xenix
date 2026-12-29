@@ -26,8 +26,8 @@ The root path `/` is the public Xenix homepage.
 
 `public/images/xenix/` 下的图像分为三类，方便替换时保持一致。
 
-- `chart.png`、`analysis.png`、`conclusion.png`、`dataset.png`、`results.png` 与 `ask.png` 均来自 2026 年 12 月 29 日 Windows 消费版真实窗口。使用示例月报和专用测试身份，调用预演模型，未使用客户数据。轮播支持手动切换，点图可放大。
-- `monthly-report.png` 是从同一客户端真实问答过程编码的 APNG，保留全窗口，缩短等待。进入视口才加载和播放。开启减少动态效果时，轮播和实录默认静止，可手动播放。
+- 首页的界面截图来自 2026 年 12 月 29 日的 Windows 消费版。示例月报和咖啡店订单均为演示数据，实际分析由预演环境完成。
+- 四段 `hero-*.png` 和下方的 `monthly-report.png` 均为实录 APNG，保留完整应用窗口，缩短等候时间。首屏按片段切换，点图可放大查看。进入视口才加载当前动图，启用减少动态效果时默认显示静帧，可手动播放。
 - `discover.avif`、`product.avif` 和 `business.avif` 为本页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。应用图标来自桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## 独立版本

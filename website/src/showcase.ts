@@ -1,107 +1,126 @@
-type Animation = { play(): void; pause(): void };
+import type { APNG } from "apng-js";
 
-// Autoplay only a visible figure. A manual pause survives scrolling away and back.
-function playback(figure: HTMLElement, label: string, animation: Animation) {
+type Player = Awaited<ReturnType<APNG["getPlayer"]>>;
+
+// Keep just the visible recording decoded. The still is also the reduced-motion fallback.
+function mountPlayer(figure: HTMLElement) {
+  const slides = [...figure.querySelectorAll<HTMLAnchorElement>(".shot")];
+  const canvases = slides.map((slide) => slide.querySelector("canvas")!);
   const button = figure.querySelector<HTMLButtonElement>(".playback")!;
+  const title = figure.querySelector<HTMLElement>(".slide-title");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const carousel = slides.length > 1;
   let enabled = !reduced.matches;
   let visible = false;
+  let index = 0;
+  let player: Player | undefined;
+  let pending: AbortController | undefined;
+  let advance: number | undefined;
+
+  function shouldPlay() {
+    return enabled && visible && !document.hidden;
+  }
+
+  function queueNext() {
+    // Keep the result readable. Inside the zoom viewer repeat the selected recording.
+    advance = window.setTimeout(() => {
+      if (!shouldPlay()) return;
+      if (figure.contains(button)) select(index + 1);
+      else player?.play();
+    }, 1500);
+  }
+
+  async function load() {
+    const request = new AbortController();
+    pending = request;
+    button.setAttribute("aria-busy", "true");
+    const slide = slides[index];
+    const canvas = canvases[index];
+    try {
+      const [{ default: parse }, response] = await Promise.all([
+        import("apng-js"), fetch(slide.href, { signal: request.signal }),
+      ]);
+      if (!response.ok) throw new Error("Recording unavailable");
+      const recording = parse(await response.arrayBuffer());
+      if (recording instanceof Error) throw recording;
+      if (carousel) recording.numPlays = 1;
+      if (request.signal.aborted) return;
+      canvas.width = recording.width;
+      canvas.height = recording.height;
+      const decoded = await recording.getPlayer(canvas.getContext("2d")!);
+      if (request.signal.aborted) return;
+      player = decoded;
+      if (carousel) player.on("end", queueNext);
+      canvas.hidden = false;
+      if (shouldPlay()) player.play();
+    } catch {
+      if (request.signal.aborted) return;
+      // Keep the poster and let the visitor retry or choose a different recording.
+      enabled = false;
+      update();
+    } finally {
+      if (pending === request) {
+        pending = undefined;
+        button.removeAttribute("aria-busy");
+      }
+    }
+  }
+
   function update() {
+    const label = carousel ? "轮播" : "演示";
     button.setAttribute("aria-label", (enabled ? "暂停" : "播放") + label);
     button.classList.toggle("paused", !enabled);
-    if (visible && enabled && !document.hidden) animation.play();
-    else animation.pause();
+    if (title) title.setAttribute("aria-live", enabled ? "off" : "polite");
+    clearTimeout(advance);
+    if (!shouldPlay()) player?.pause();
+    else if (player?.ended) queueNext();
+    else if (player) player.play();
+    else if (!pending) void load();
   }
-  function setEnabled(value: boolean) {
-    enabled = value;
+
+  function select(next: number) {
+    pending?.abort();
+    pending = undefined;
+    button.removeAttribute("aria-busy");
+    player?.pause();
+    player = undefined;
+    const old = slides[index];
+    old.hidden = true;
+    const canvas = canvases[index];
+    canvas.hidden = true;
+    canvas.width = 0;
+    index = (next + slides.length) % slides.length;
+    const slide = slides[index];
+    slide.hidden = false;
+    if (title) {
+      title.textContent = slide.dataset.label!;
+      slide.setAttribute("aria-label", `放大演示，${title.textContent}，第 ${index + 1} 段，共 ${slides.length} 段`);
+    }
     update();
   }
-  button.addEventListener("click", () => setEnabled(!enabled));
-  reduced.addEventListener("change", () => setEnabled(!reduced.matches));
+
+  button.addEventListener("click", () => { enabled = !enabled; update(); });
+  reduced.addEventListener("change", () => { enabled = !reduced.matches; update(); });
   document.addEventListener("visibilitychange", update);
   new IntersectionObserver(([entry]) => {
     visible = entry.intersectionRatio >= .2;
     update();
   }, { threshold: .2 }).observe(figure);
-  update();
-  return () => setEnabled(false);
+
+  const stage = figure.querySelector<HTMLElement>(".slides");
+  if (stage) {
+    figure.querySelector(".previous")!.addEventListener("click", () => select(index - 1));
+    figure.querySelector(".next")!.addEventListener("click", () => select(index + 1));
+    let start = 0;
+    stage.addEventListener("touchstart", (event) => { start = event.touches[0].clientX; }, { passive: true });
+    stage.addEventListener("touchend", (event) => {
+      const distance = event.changedTouches[0].clientX - start;
+      if (Math.abs(distance) > 45) select(index + (distance < 0 ? 1 : -1));
+    });
+  }
+  select(0);
 }
 
-export function mountGallery() {
-  const gallery = document.querySelector<HTMLElement>(".gallery")!;
-  const slides = [...gallery.querySelectorAll<HTMLAnchorElement>(".shot")];
-  const title = gallery.querySelector<HTMLElement>(".slide-title")!;
-  let index = 0;
-  let timer: number | undefined;
-  function show(next: number) {
-    slides[index].hidden = true;
-    index = (next + slides.length) % slides.length;
-    const slide = slides[index];
-    slide.hidden = false;
-    title.textContent = slide.dataset.label!;
-    slide.setAttribute("aria-label", `放大截图，${title.textContent}，第 ${index + 1} 张，共 ${slides.length} 张`);
-  }
-  show(0);
-  const pause = playback(gallery, "轮播", {
-    play() {
-      title.setAttribute("aria-live", "off");
-      timer ??= window.setInterval(() => show(index + 1), 6500);
-    },
-    pause() { clearInterval(timer); timer = undefined; },
-  });
-  function step(delta: number) {
-    pause();
-    title.setAttribute("aria-live", "polite");
-    show(index + delta);
-  }
-  gallery.querySelector(".previous")!.addEventListener("click", () => step(-1));
-  gallery.querySelector(".next")!.addEventListener("click", () => step(1));
-  const stage = gallery.querySelector<HTMLElement>(".slides")!;
-  stage.addEventListener("focusin", pause);
-  let start = 0;
-  stage.addEventListener("touchstart", (event) => { start = event.touches[0].clientX; }, { passive: true });
-  stage.addEventListener("touchend", (event) => {
-    const distance = event.changedTouches[0].clientX - start;
-    if (Math.abs(distance) > 45) step(distance < 0 ? 1 : -1);
-  });
-}
-
-// Decode the recording on first play, without making the initial page pay for every frame.
-export function mountDemo() {
-  const demo = document.querySelector<HTMLElement>("#walkthrough")!;
-  const link = demo.querySelector("a")!;
-  const canvas = demo.querySelector("canvas")!;
-  const button = demo.querySelector<HTMLButtonElement>(".playback")!;
-  let player: Animation | undefined;
-  let playing = false;
-  let loading = false;
-
-  async function load() {
-    loading = true;
-    button.setAttribute("aria-busy", "true");
-    try {
-      const [{ default: parse }, response] = await Promise.all([import("apng-js"), fetch(link.href)]);
-      if (!response.ok) throw new Error("Recording unavailable");
-      const recording = parse(await response.arrayBuffer());
-      if (recording instanceof Error) throw recording;
-      canvas.width = recording.width;
-      canvas.height = recording.height;
-      player = await recording.getPlayer(canvas.getContext("2d")!);
-      canvas.hidden = false;
-      if (playing) player.play();
-    } catch {
-      button.hidden = true;
-      demo.querySelector("figcaption span")!.textContent = "添加月报，输入问题";
-    } finally {
-      button.removeAttribute("aria-busy");
-    }
-  }
-  playback(demo, "演示", {
-    play() {
-      playing = true;
-      if (player) player.play();
-      else if (!loading) void load();
-    },
-    pause() { playing = false; player?.pause(); },
-  });
+export function mountShowcase() {
+  for (const figure of document.querySelectorAll<HTMLElement>(".gallery, #walkthrough")) mountPlayer(figure);
 }

@@ -116,9 +116,9 @@ body:has(dialog[open]) { overflow: hidden; }
 #viewer form { padding: 0 .75rem; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .magnify { display: inline-flex; gap: .35rem; align-items: center; min-height: 44px; font-size: .94rem; --icon: url("./icons/zoom_in.svg"); }
 .zoomed .magnify { --icon: url("./icons/zoom_out.svg"); }
-.enlarged { overflow: auto; overscroll-behavior: contain; max-height: calc(94dvh - 3rem); width: min(95vw, 1440px, 134dvh); }
-.enlarged :is(img, canvas) { display: block; width: 100%; cursor: zoom-in; }
-.zoomed :is(img, canvas) { width: 1890px; max-width: none; cursor: zoom-out; }
+.enlarged { overflow: auto; overscroll-behavior: contain; max-height: calc(94dvh - 3rem); max-width: min(95vw, 1440px); }
+.enlarged :is(img, canvas) { display: block; max-width: inherit; max-height: inherit; cursor: zoom-in; }
+.zoomed :is(img, canvas) { max-width: none; max-height: none; cursor: zoom-out; }
 #platforms { width: min(90vw, 29rem); padding: 1.35rem 1.6rem 1.7rem; }
 #platforms form { justify-content: space-between; }
 #platforms h2 { font-size: 1.45rem; }

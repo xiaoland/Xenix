@@ -1,5 +1,5 @@
 import { mountDownloads } from "./download";
-import { mountGallery, mountDemo } from "./showcase";
+import { mountShowcase } from "./showcase";
 import { mountExample } from "./example";
 
 const legal = Boolean(import.meta.env.VITE_LEGAL_EDITION);
@@ -11,8 +11,7 @@ if (import.meta.env.VITE_CONSUMER_LIVE !== "true") {
 
 void mountDownloads();
 mountExample();
-mountGallery();
-mountDemo();
+mountShowcase();
 
 const menu = document.querySelector<HTMLButtonElement>(".menu")!;
 const mast = document.querySelector("header")!;
@@ -36,9 +35,6 @@ const viewer = document.querySelector<HTMLDialogElement>("#viewer")!;
 const zoom = viewer.querySelector<HTMLButtonElement>(".magnify")!;
 const viewport = viewer.querySelector<HTMLElement>(".enlarged")!;
 const large = viewport.querySelector("img")!;
-const demo = document.querySelector<HTMLAnchorElement>("#walkthrough .shot")!;
-const canvas = demo.querySelector("canvas")!;
-const play = document.querySelector<HTMLButtonElement>("#walkthrough .playback")!;
 
 function setZoom(enabled: boolean, x = .5, y = .5) {
   zoom.setAttribute("aria-pressed", String(enabled));
@@ -58,20 +54,22 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>(".shot")) {
     const image = link.querySelector("img")!;
     large.src = image.src;
     large.alt = image.alt;
-    if (link === demo) {
+    const canvas = link.querySelector("canvas");
+    const play = link.closest("figure")?.querySelector<HTMLButtonElement>(".playback");
+    if (canvas && play) {
+      const controls = play.parentElement!;
+      const next = play.nextSibling;
       viewport.appendChild(canvas);
       zoom.parentElement!.insertBefore(play, zoom.nextSibling);
+      viewer.addEventListener("close", () => {
+        link.appendChild(canvas);
+        controls.insertBefore(play, next);
+      }, { once: true });
     }
     viewer.showModal();
     setZoom(false);
   });
 }
-viewer.addEventListener("close", () => {
-  if (viewport.contains(canvas)) {
-    demo.appendChild(canvas);
-    document.querySelector("#walkthrough figcaption")!.appendChild(play);
-  }
-});
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
