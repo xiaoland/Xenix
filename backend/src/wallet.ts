@@ -1,3 +1,4 @@
+import { allowsAccount, type Allowlist } from './auth-access'
 import { allocateHold, creditCost, maxCredit, micro, scale, sumCredits } from './credits'
 import { acceptedRequest, overdueRequests, requestById } from './request-store'
 import {
@@ -117,6 +118,7 @@ export async function walletBalance(db: Database, accountId: string, now: Date) 
 }
 
 type Reserve = {
+  allowlist?: Allowlist
   quote?: { tariff: NonNullable<AIRequest['gatewayTariff']>; budget: number; hold?: number; trustAboveCredits?: number }
   accountId: string
   sessionId: string
@@ -134,7 +136,7 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
   return db.transaction(async (tx) => {
     const { accountId, sessionId, requestId, operation, inputLimit, outputLimit } = input
     const now = await lockActiveSession(tx, { id: accountId, sessionId }, clock)
-    if (!now) return { error: 'session_invalid' } as const
+    if (!now || !await allowsAccount(tx, input.allowlist, accountId)) return { error: 'session_invalid' } as const
     const existing = await acceptedRequest(tx, accountId, requestId)
     if (existing) {
       const { id, state, charged } = existing
@@ -303,7 +305,7 @@ export async function moveCredits(tx: Transaction, lot: Lot,
   const { accountId, id: lotId } = lot
   const fromFrozen = kind === 'refund_release' || kind === 'refund_revoke'
   const amount = fromFrozen ? lot.frozen : lot.available
-  if (!amount || (kind !== 'merge_revoke' && amount !== lot.granted)) throw new WalletCommandConflict()
+  if (!amount || (kind !== 'merge_revoke' && sumCredits(amount, lot.spent) !== lot.granted)) throw new WalletCommandConflict()
   const record = await command(tx, {
     accountId, kind, reference, parameters: { lotId, amount }, createdAt: now,
   })

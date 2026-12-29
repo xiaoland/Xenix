@@ -3,8 +3,24 @@ BEGIN;
 CREATE SCHEMA IF NOT EXISTS xenix_bi;
 REVOKE ALL ON SCHEMA xenix_bi FROM PUBLIC;
 
+-- Owner-only classification. No addresses, identities or test flags in the business tables.
+CREATE TABLE IF NOT EXISTS xenix_bi.automation_sources (
+    source_type text NOT NULL CHECK (source_type IN ('mailbox','fixture')),
+    digest bytea NOT NULL CHECK (octet_length(digest)=32),
+    PRIMARY KEY (source_type, digest)
+);
+
 CREATE OR REPLACE VIEW xenix_bi.activation WITH (security_barrier = true) AS
-WITH first_chat AS (
+WITH automated AS (
+    SELECT i."accountId" FROM public.identities i
+    JOIN xenix_bi.automation_sources s ON s.source_type='mailbox'
+      AND s.digest=sha256(convert_to(regexp_replace(i.subject, '[+][0-9a-f]{32}@', '@'), 'UTF8'))
+    WHERE i.kind='email' AND i.subject ~ '[+][0-9a-f]{32}@'
+    UNION
+    SELECT a.id FROM public.accounts a
+    JOIN xenix_bi.automation_sources s ON s.source_type='fixture'
+      AND s.digest=sha256(convert_to(a.id::text, 'UTF8'))
+), first_chat AS (
     SELECT "accountId", min("finishedAt") AS activated FROM public.ai_requests
     WHERE operation = 'chat' AND state = 'settled' AND outcome = 'completed' GROUP BY 1
 ), first_payment AS (
@@ -12,11 +28,13 @@ WITH first_chat AS (
     WHERE "paidAt" IS NOT NULL GROUP BY 1
 )
 SELECT (a."createdAt" AT TIME ZONE 'Asia/Shanghai')::date AS signup_day,
-       count(*) AS accounts,
-       count(*) FILTER (WHERE c.activated < a."createdAt" + interval '24 hours') AS activated_24h,
-       count(p.purchased) AS ever_paid
+       count(*) FILTER (WHERE t."accountId" IS NULL) AS accounts,
+       count(*) FILTER (WHERE t."accountId" IS NULL AND c.activated < a."createdAt" + interval '24 hours') AS activated_24h,
+       count(p.purchased) FILTER (WHERE t."accountId" IS NULL) AS ever_paid,
+       count(t."accountId") AS automated_accounts
 FROM public.accounts a LEFT JOIN first_chat c ON a.id=c."accountId"
 LEFT JOIN first_payment p ON a.id=p."accountId"
+LEFT JOIN automated t ON a.id=t."accountId"
 WHERE a.status = 'active'
 GROUP BY 1;
 

@@ -212,15 +212,12 @@ class TargetTests(unittest.TestCase):
     def test_login_worker_uses_the_selected_sender_and_domain(self):
         import target
 
-        with patch.dict(target.target, mail="https://login.example.org/login", rehearsal=True,
+        with patch.dict(target.target, mail="https://login.example.org/login",
                         mailWorker=dict(name="test-mail", sender="test@example.org")):
             cfg = target.mail_config()
             self.assertEqual(cfg["routes"], [dict(pattern="login.example.org", custom_domain=True)])
             self.assertEqual(cfg["vars"]["SENDER"], "test@example.org")
             self.assertEqual(cfg["send_email"][0]["allowed_sender_addresses"], ["test@example.org"])
-            target.target.pop("inbox", None)
-            target.target["rehearsal"] = False
-            self.assertEqual(target.mail_config(), cfg)
             del target.target["mailWorker"]
             with self.assertRaises(ValueError):
                 target.mail_config()
@@ -233,8 +230,7 @@ class TargetTests(unittest.TestCase):
             base = Path(tmp)
             (base / "targets").mkdir()
             cfg = dict(target.target, name="third", api="api", gateway="ai", zone="example.org",
-                       rehearsal=False, readerDir="/opt/custom-reader", network="10.213", delivery={})
-            cfg.pop("inbox", None)
+                       readerDir="/opt/custom-reader", network="10.213", delivery={})
             (base / "targets/third.json").write_text(json.dumps(cfg))
             with patch.object(target, "ROOT", base):
                 self.assertEqual(target.read("third"), cfg)

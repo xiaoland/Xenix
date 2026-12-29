@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from locations import state, tools_dir
+from locations import tools_dir
 from target import target
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -41,9 +41,7 @@ def recover(run_id: int, provision: bool):
         subprocess.run(["bash", "infra/consumer/ops/release.sh", "check"], cwd=stage, check=True)
         if provision:
             # Infrastructure recovery includes credentials and configuration. Routine CD only replaces code.
-            if target["rehearsal"]:
-                os.environ["CONSUMER_IMAP_PASSWORD"] = (state / "private/journey-imap").read_text().strip()
-            for name in ("host", "gateway", "runtime_config") + (("smoke",) if target["rehearsal"] else ()):
+            for name in ("host", "gateway", "runtime_config"):
                 subprocess.run([tools / "venv/bin/python", "-B", f"infra/consumer/ops/{name}.py"],
                                cwd=stage, check=True)
 

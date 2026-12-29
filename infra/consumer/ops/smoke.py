@@ -2,6 +2,7 @@
 from target import api as API, gateway as AI, target
 
 import json
+import os
 import time
 import uuid
 from decimal import Decimal
@@ -10,9 +11,9 @@ from urllib.request import Request, urlopen
 
 from inbox import LoginInbox, tagged_address
 
-if not target["rehearsal"]:
-    raise SystemExit("This probe requires a rehearsal target")
-EMAIL = tagged_address(target["inbox"]["address"])
+if os.getenv("XENIX_LIVE") != "1":
+    raise SystemExit("Set XENIX_LIVE=1 to create a real account and use the model gateway")
+EMAIL = tagged_address(os.environ["CONSUMER_IMAP_ADDRESS"])
 
 
 def check(condition, label):

@@ -1754,7 +1754,7 @@
       "body": {
         "error": {
           "code": "forbidden",
-          "message": "需要运营权限",
+          "message": "当前账号无权访问",
           "requestId": "2530bdb4-cd90-4826-b933-788dc22c73a6"
         }
       }
@@ -2037,7 +2037,7 @@
       "body": {
         "error": {
           "code": "forbidden",
-          "message": "需要运营权限",
+          "message": "当前账号无权访问",
           "requestId": "1142069c-cc87-4112-ab37-91e41fc352e3"
         }
       }
@@ -2663,7 +2663,7 @@
       "body": {
         "error": {
           "code": "forbidden",
-          "message": "需要运营权限",
+          "message": "当前账号无权访问",
           "requestId": "434a8290-4dfb-4450-adba-f1b23e2d08de"
         }
       }

@@ -1,4 +1,4 @@
-"""Opt-in native journey against a deployed rehearsal target. No payment or SMS without the attended option."""
+"""Opt-in native journey against an explicitly selected deployment. No payment or SMS without the attended option."""
 
 from __future__ import annotations
 
@@ -195,7 +195,7 @@ def metered(session, bot, calls, balance, required, *, conversation, disabled=Fa
 def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
     from infra.consumer.ops.target import api as origin, gateway, target
 
-    assert target["rehearsal"] and os.environ["XENIX_LIVE"] == "1"
+    assert os.environ["XENIX_LIVE"] == "1"
     attended = "XENIX_PAYMENT_FEN" in os.environ
     if attended:
         assert QApplication.platformName() != "offscreen"
@@ -204,7 +204,7 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
     else:
         from infra.consumer.ops.inbox import tagged_address
 
-        address = tagged_address(target["inbox"]["address"])
+        address = tagged_address(os.environ["CONSUMER_IMAP_ADDRESS"])
     write_saved_locale(app_paths, "zh_CN")
     session = ConsumerSession(origin, gateway_url=gateway)
     services = []

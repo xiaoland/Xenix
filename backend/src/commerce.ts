@@ -10,7 +10,8 @@ import { advisoryLock, type Database, type Transaction } from './db'
 import { BusinessError } from './errors'
 import { formLink, type JinshujuStore } from './jinshuju'
 import type { Channel, CheckoutChannel, Fact, OrderView, PaymentEvent, PaymentProvider, Quote, PaymentFact, RefundFact } from './payments'
-import { creditLots, discrepancies, orders, paymentEvents, planPeriods, refunds } from './schema'
+import { sumCredits, unusedPrice } from './credits'
+import { aiRequests, creditLots, discrepancies, orders, paymentEvents, planPeriods, refunds } from './schema'
 import type { Clock } from './clock'
 import { grantCredits, moveCredits } from './wallet'
 
@@ -72,8 +73,18 @@ export async function freezeRefund(tx: Transaction, id: string, clock: Clock, re
   if ((order.channel === 'mbd' || order.channel === 'jinshuju') && review !== 'reviewed-store')
     throw new BusinessError('refund_ineligible')
   const [lot] = await tx.select().from(creditLots).where(orderLot(id))
-  if (!lot || lot.accountId !== order.accountId || lot.available !== order.quote.credits
-      || lot.granted !== lot.available || (lot.expiresAt && lot.expiresAt <= now)) throw new BusinessError('refund_ineligible')
+  if (!lot || lot.accountId !== order.accountId || lot.granted !== order.quote.credits || lot.available <= 0
+      || sumCredits(lot.available, lot.spent) !== lot.granted
+      || (lot.expiresAt && lot.expiresAt <= now)) throw new BusinessError('refund_ineligible')
+  if (lot.spent > 0) {
+    if (order.channel !== 'jinshuju' || order.family) throw new BusinessError('refund_ineligible')
+    // A precharge already sits in spent, but settlement may return it to the lot.
+    const [unfinished] = await tx.select({ id: aiRequests.id }).from(aiRequests).where(and(
+      eq(aiRequests.accountId, order.accountId), eq(aiRequests.state, 'reserved'))).limit(1)
+    if (unfinished) throw new BusinessError('refund_ineligible')
+  }
+  const amount = unusedPrice(order.quote.amount, lot.available, lot.granted)
+  if (!amount) throw new BusinessError('refund_ineligible')
   if (order.family) {
     const [last] = await lastPeriod(tx, order.accountId, order.family)
     if (last?.orderId !== id || last.status !== 'granted') throw new BusinessError('refund_ineligible')
@@ -81,7 +92,7 @@ export async function freezeRefund(tx: Transaction, id: string, clock: Clock, re
   }
   const [refund] = await tx.insert(refunds).values({
     orderId: id, channel: order.channel, merchant: order.merchant, status: 'pending',
-    amount: order.quote.amount, currency: order.quote.currency, createdAt: now,
+    amount, currency: order.quote.currency, createdAt: now,
   }).returning()
   await moveCredits(tx, lot, 'refund_freeze', refund!.id, now)
   await tx.update(orders).set({ status: 'refund_pending', nextCheck: now }).where(byId(id))
@@ -101,7 +112,7 @@ function discrepanciesFor(tx: Transaction, { channel, merchant }: Scope, now: Da
 
 function matchesOrder(order: Order | undefined, scope: Scope, fact: PaymentFact | RefundFact): order is Order {
   return Boolean(order && order.channel === scope.channel && order.merchant === scope.merchant
-    && order.quote.amount === fact.amount && order.quote.currency === fact.currency)
+    && (fact.kind === 'refund' && order.channel === 'jinshuju' || order.quote.amount === fact.amount) && order.quote.currency === fact.currency)
 }
 
 async function claimExternalId(tx: Transaction, order: Order, externalId: string, refundId?: string) {
@@ -178,7 +189,7 @@ async function applyRefund(tx: Transaction, { order, now, issue }: OrderUpdate, 
 
 async function settleRefund(tx: Transaction, { order, now, issue }: OrderUpdate, refundId: string, success: boolean) {
   const [lot] = await tx.select().from(creditLots).where(orderLot(order.id))
-  if (!lot || lot.accountId !== order.accountId || lot.frozen !== order.quote.credits) return issue('frozen_mismatch')
+  if (!lot || lot.accountId !== order.accountId || lot.frozen <= 0 || sumCredits(lot.frozen, lot.spent) !== order.quote.credits) return issue('frozen_mismatch')
   await moveCredits(tx, lot, success ? 'refund_revoke' : 'refund_release', refundId, now)
   if (order.family) await tx.update(planPeriods).set({ status: success ? 'revoked' : 'granted' })
     .where(eq(planPeriods.orderId, order.id))
@@ -363,8 +374,8 @@ async function delivered(tx: Transaction, order: Order) {
   if (!order.fulfilledAt) return false
   const [lot] = await tx.select().from(creditLots).where(orderLot(order.id))
   if (!lot || lot.accountId !== order.accountId || lot.granted !== order.quote.credits) return false
-  if (order.status === 'refund_pending' && lot.frozen !== lot.granted) return false
-  if (order.status === 'refunded' && lot.expired !== lot.granted) return false
+  if (order.status === 'refund_pending' && sumCredits(lot.frozen, lot.spent) !== lot.granted) return false
+  if (order.status === 'refunded' && sumCredits(lot.expired, lot.spent) !== lot.granted) return false
   if (!order.family) return true
   const [term] = await tx.select().from(planPeriods).where(eq(planPeriods.orderId, order.id))
   const state = order.status === 'refunded' ? 'revoked' : order.status === 'refund_pending' ? 'frozen' : 'granted'

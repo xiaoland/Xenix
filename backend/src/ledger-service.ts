@@ -39,7 +39,7 @@ export const admission = z.strictObject({
 })
 
 function reservationPolicy(config: Config) {
-  return { concurrency: config.AI_MAX_CONCURRENT, leaseMs: config.AI_TIMEOUT_MS + 5000 }
+  return { allowlist: config.AUTH_ALLOWLIST, concurrency: config.AI_MAX_CONCURRENT, leaseMs: config.AI_TIMEOUT_MS + 5000 }
 }
 
 async function admitRequest(db: Database, config: Config, clock: Clock, input: z.infer<typeof admission>) {

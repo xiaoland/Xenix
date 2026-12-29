@@ -54,7 +54,7 @@ export async function pendingWechat(db: Database, digest: string, now: Date) {
   return challenge
 }
 
-export function listIdentities(db: Database, accountId: string) {
+export function listIdentities(db: Database | Transaction, accountId: string) {
   return db.select().from(identities).where(activeIdentities(accountId))
     .orderBy(asc(identities.verifiedAt), asc(identities.id))
 }

@@ -1,3 +1,4 @@
+import { allowsIdentity } from './auth-access'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { callbackQuery, verifyRequest } from '../contract'
@@ -47,6 +48,7 @@ async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, 
   const { clock, sign } = auth
   const challenge = await lockedChallenge(tx, id)
   if (!challenge) return rejected('invalid_proof')
+  if (!allowsIdentity(auth.config.AUTH_ALLOWLIST, challenge)) return rejected('forbidden')
   if (!matchesChallengeAccount(challenge, account)) {
     return rejected('session_invalid')
   }

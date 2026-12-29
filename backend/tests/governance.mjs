@@ -72,6 +72,11 @@ export async function checkAnalytics({ sql }) {
         and column_name in ('id','accountId','requestId','turnId','email','subject','merchant','transactionId')) = 0 safe
   `)
   assert.deepEqual(result.rows, [{ calls:true, billed:true, turns:true, signups:true, net:true, safe:true }])
+  await sql(`insert into xenix_bi.automation_sources
+    select 'fixture', sha256(convert_to(id::text,'UTF8')) from accounts where status='active' limit 1`)
+  const classified = await sql('select sum(automated_accounts) as automated from xenix_bi.activation')
+  assert.equal(Number(classified.rows[0].automated), 1)
+  await sql('delete from xenix_bi.automation_sources')
 }
 
 // The generator compares snapshots. Also compare what PostgreSQL actually installed:

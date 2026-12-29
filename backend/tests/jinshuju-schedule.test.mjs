@@ -48,3 +48,11 @@ test('rate limits, authentication, permissions and interactive challenges halt r
   assert.equal(restriction('访问过于频繁'),'RATE_LIMIT')
   assert.equal(restriction('暂无数据'),undefined)
 })
+
+test('fresh closures share a quick catch-up, older orders share the daily windows', () => {
+  const expires = new Date('2026-12-28T10:02:00Z')
+  for (const [minute, due] of [[2, 5], [9, 15], [18, 60], [63, 360]]) {
+    assert.equal(nextReview(new Date(Date.UTC(2026, 11, 28, 10, minute)), expires).getTime(),
+      Date.UTC(2026, 11, 28, 10, due))
+  }
+})

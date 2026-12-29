@@ -36,7 +36,7 @@ async function run(mode: string) {
       mode === 'verify' ? eq(orders.status, 'fulfilled') : full ? or(open, eq(orders.status, 'closed')) : open))
     const receiptForOrder = receipts(input, form)
     const service = new Commerce(db, () => new Date(), {})
-    const unpaidClosed: string[] = []
+    const unpaidClosed = new Map<number, string[]>()
     let conflicts = 0
     let checked = 0
     const timing = {
@@ -58,7 +58,11 @@ async function run(mode: string) {
       }
       if (!event) {
         if (mode === 'verify') throw new Error('missing')
-        if (order.status === 'closed') unpaidClosed.push(order.id)
+        if (order.status === 'closed') {
+          const at = nextReview(now, order.expiresAt).getTime()
+          if (!unpaidClosed.has(at)) unpaidClosed.set(at, [])
+          unpaidClosed.get(at)!.push(order.id)
+        }
         continue
       }
       if (event.fact.kind !== 'payment' || event.fact.status !== 'paid') throw new Error('status')
@@ -75,9 +79,9 @@ async function run(mode: string) {
       observed('fulfilled')
       checked++
     }
-    if (unpaidClosed.length) {
-      await db.update(orders).set({ nextCheck: nextReview(now) })
-        .where(and(inArray(orders.id, unpaidClosed), eq(orders.status, 'closed')))
+    for (const [at, ids] of unpaidClosed) {
+      await db.update(orders).set({ nextCheck: new Date(at) })
+        .where(and(inArray(orders.id, ids), eq(orders.status, 'closed')))
     }
     console.log('JSJ ' + mode + ' checked=' + checked + ' waiting=' + (work.length - checked) + ' conflicts=' + conflicts)
     if (conflicts) process.exitCode = 1

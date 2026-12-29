@@ -22,8 +22,6 @@ def read(name):
     ipaddress.ip_network(cfg["network"] + ".0.0/16")
     if urlparse(cfg["mail"]).scheme != "https" or not urlparse(cfg["mail"]).hostname:
         raise ValueError("An HTTPS mail worker is required")
-    if not cfg["rehearsal"] and "inbox" in cfg:
-        raise ValueError("The automation inbox belongs to a rehearsal target")
     return cfg
 
 

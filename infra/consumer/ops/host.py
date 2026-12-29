@@ -99,6 +99,12 @@ def config():
         "ADMIN_TOKEN": (priv / "admin").read_text().strip(),
         "WALLET_RECOVERY_INTERVAL_MS": "30000",
     }
+    access = priv / "auth-allowlist.txt"
+    if access.exists():
+        entries = [item.strip() for item in access.read_text().splitlines() if item.strip()]
+        if not entries or any(not re.fullmatch(r"[a-zA-Z0-9@+.*_-]+", item) for item in entries):
+            raise ValueError("Invalid or empty auth-allowlist.txt")
+        attrs["AUTH_ALLOWLIST"] = ",".join(entries)
     attrs.update(shared())
     attrs.update(jinshuju_settings(priv / "jinshuju.json"))
     return "".join(k + "=" + v + "\n" for k, v in attrs.items()).encode()

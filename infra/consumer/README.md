@@ -86,7 +86,9 @@
 
 ```bash
 . infra/consumer/ops/env.sh
-"$py" infra/consumer/ops/smoke.py
+# 单独运行，显式配置 CONSUMER_IMAP_ADDRESS、CONSUMER_IMAP_HOST 和 CONSUMER_IMAP_PASSWORD。
+# 会注册真实邮箱账号并调用模型，环境部署与恢复自身均不触发。
+XENIX_LIVE=1 "$py" infra/consumer/ops/smoke.py
 "$py" infra/consumer/ops/latency.py
 "$py" infra/consumer/ops/remote.py < infra/consumer/host/check-restore.sh
 ```
@@ -229,3 +231,9 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 2026-12-28 Windows 实付记录。通过真实短信注册，赠送 100 积分。基础包支付 1 元，自动入账 100 积分一次。分析、自动命名和语音共扣 0.059363 积分，余额 199.940637。三档金数据表单的主题色与桌面主操作色一致，按钮文字为白色。现场付款时间与自动到账时间不能用两列同源的入账时间估算。
 
 上线前的剩余工作按[交付顺序](../../docs/40-deployment/consumer-readiness.md)推进。不要将测试邮箱或预演凭据带入生产。
+
+### 账号访问范围与自动化
+
+未设置 `AUTH_ALLOWLIST` 时开放注册。要启用时，在目标的私密配置目录放置 `auth-allowlist.txt`，每行一个邮箱、内地手机号或显式的收件箱别名规则（例如 `qa+*@example.org`）。精确邮箱不会自动包含别名。通过主机配置同步后重启后端生效，移除文件再同步可恢复开放。名单不进仓库。启用后只开放符合规则的手机与邮箱，旧验证码和既有会话也受检查。已开始的计费与付款可继续结算。
+
+真实邮箱测试在 Actions 使用独立的 `CONSUMER_IMAP_ADDRESS`、`CONSUMER_IMAP_HOST` 和密钥 `CONSUMER_IMAP_PASSWORD`。测试账号不享受豁免，手动启用名单前需自行选择是否列入测试收件箱别名。选择部署环境不再隐式执行注册。

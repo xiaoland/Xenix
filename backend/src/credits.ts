@@ -16,6 +16,12 @@ export function sumCredits(...values: number[]) {
   return total / scale
 }
 
+// Round once to the nearest fen, including an exact half fen.
+export function unusedPrice(amountFen: number, available: number, granted: number) {
+  const units = BigInt(micro(granted))
+  return Number((2n * BigInt(amountFen) * BigInt(micro(available)) + units) / (2n * units))
+}
+
 export function creditCost(rate: { inputPerMillion: number; outputPerMillion: number }, usage: Usage) {
   const numerator = BigInt(rate.inputPerMillion) * BigInt(usage.inputTokens)
     + BigInt(rate.outputPerMillion) * BigInt(usage.outputTokens)

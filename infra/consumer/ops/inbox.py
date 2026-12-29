@@ -37,8 +37,8 @@ class LoginInbox:
     def __init__(self, target: dict, recipient: str):
         self.address = recipient
         self.sender = target["mailWorker"]["sender"]
-        self.account = target["inbox"]["address"]
-        self.host = target["inbox"]["host"]
+        self.account = os.environ["CONSUMER_IMAP_ADDRESS"]
+        self.host = os.environ["CONSUMER_IMAP_HOST"]
         self.previous = self._messages()
 
     def _messages(self, *, read_new: bool = False):

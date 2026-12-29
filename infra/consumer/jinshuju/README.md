@@ -54,3 +54,9 @@
 2. 执行 `systemctl start xenix-jsj@verify`。应看到验证笔数大于零且没有等待项。失败时先看 `journalctl -u xenix-jsj-viewer -u xenix-jsj@verify`。
 3. 执行 `systemctl enable --now xenix-jsj.timer`。运行状态与上一次结果通过 `systemctl status xenix-jsj.timer xenix-jsj@settle.service` 查看。
 4. 停用时先关表单新收款，核对待处理订单，再执行 `systemctl disable --now xenix-jsj.timer`，待本轮结束后执行 `systemctl stop xenix-jsj-viewer.socket xenix-jsj-viewer.service`。此操作不清理凭据，长期停用时应撤销协作授权并清除独立浏览器配置。
+
+### 按订单退回未消费余额
+
+先核对订单号、支付流水、原始实付金额（分）和账号，在审核命令中用原金额发起 `freeze-refund`。返回的 `refundAmount` 才是应退分数，等于实付分乘以本批可用积分占发放量的比例，最后一次四舍五入到分。冻结后再向渠道退款。历史商品按下单快照处理，赠额、其他订单和已消费部分不参与。计费未完成时先等结算，过期、无余额、舍入不足一分等情况需单独复核。
+
+渠道有最终结果后，用同一交易和冻结编号、真实渠道退款编号、准确的应退分数提交 `confirm-refund`。成功核减冻结部分，失败按原期限恢复。未知结果保持冻结并向渠道核查。每次操作保留幂等键。此命令只记账，不向支付渠道划款。

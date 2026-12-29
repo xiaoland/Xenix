@@ -141,4 +141,19 @@ export async function jinshujuOrders({ db, env, sql, login, clock, offers, other
   assert.equal((await read(order.id)).status, 'refunded')
   assert.equal((await lots(order.id))[0].available, 0)
   assert.equal((await sql("select * from operations_audit where action like 'jinshuju-%'")).rowCount, 2)
+  const partial = { ...freeze, orderId: second.id, transactionId: 'QaPack-4', key: randomUUID(), reason: '剩余部分按比例退款' }
+  await sql('update credit_lots set spent=granted/2, available=granted/2 where "sourceRef"=$1', [second.id])
+  const quote = await review(partial)
+  assert.equal(quote.refundAmount, Math.round(second.quote.amount / 2))
+  const result = { ...partial, action: 'confirm-refund', refundId: quote.refundId, key: randomUUID(),
+    providerRefundId: 'JSJ-refund-2', result: 'failed', amount: quote.refundAmount }
+  await assert.rejects(review({ ...result, amount: partial.amount }), /state_conflict/)
+  assert.equal((await review(result)).status, 'fulfilled')
+  assert.equal((await lots(second.id))[0].available, second.quote.credits / 2)
+  const retry = await review({ ...partial, key: randomUUID() })
+  const success = { ...result, key: randomUUID(), refundId: retry.refundId, providerRefundId: 'JSJ-refund-3', result: 'succeeded' }
+  for (let n = 0; n < 2; n++) assert.equal((await review(success)).status, 'refunded')
+  const [returned] = await lots(second.id)
+  assert.equal(returned.expired, second.quote.credits / 2)
+  assert.equal(returned.spent, second.quote.credits / 2)
 }

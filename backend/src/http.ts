@@ -9,7 +9,7 @@ export type Env = { Variables: { account: Account } }
 export type ConnectionInfo = typeof getConnInfo
 
 const messages: Record<ErrorCode, string> = {
-  forbidden: '需要运营权限',
+  forbidden: '当前账号无权访问',
   quote_changed: '报价已变更，请重新选择',
   idempotency_conflict: '请求标识已用于其他操作',
   order_state_conflict: '当前状态无法关闭订单',

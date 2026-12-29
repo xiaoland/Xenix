@@ -18,16 +18,16 @@ export const storeReview = z.discriminatedUnion('action', [
   z.strictObject({ ...common, action: z.literal('confirm-refund'), refundId: z.uuid(),
     providerRefundId: reference, result: z.enum(['succeeded', 'failed']) }),
 ])
-const response = z.object({ auditId: z.uuid(), orderId: z.uuid(), status: z.string(), refundId: z.uuid().optional() })
+const response = z.object({ auditId: z.uuid(), orderId: z.uuid(), status: z.string(), refundId: z.uuid().optional(), refundAmount: z.int32().positive().optional() })
 
 // Offline only. MBD requires a fresh merchant lookup. Jinshuju payments require a verified event or the autonomous reader.
-// An operator may record an external refund only for a previously frozen whole lot.
+// An operator may record an external refund only for the previously frozen balance.
 export async function reviewStore(service: Commerce, config: Config, raw: unknown) {
   const input = storeReview.parse(raw)
   const { orderId, transactionId, amount, currency } = input
   if (!config.ADMIN_ACTOR || !config.ADMIN_TOKEN) throw new BusinessError('forbidden')
   const [lookup] = await service.db.select().from(orders).where(eq(orders.id, orderId))
-  if (!lookup || lookup.quote.amount !== amount || lookup.quote.currency !== currency)
+  if (!lookup || (input.action !== 'confirm-refund' && lookup.quote.amount !== amount) || lookup.quote.currency !== currency)
     throw new BusinessError('state_conflict')
   const store = service.jinshuju
   const mbd = service.providers.mbd
@@ -49,6 +49,7 @@ export async function reviewStore(service: Commerce, config: Config, raw: unknow
     const order = await lockedOrder(tx, orderId)
     const before = { status: order.status }
     let refundId: string | undefined
+    let refundAmount = amount
     if (input.action === 'check-payment') {
       if (!fact || typeof fact === 'string' || fact.status !== 'paid' || fact.transactionId !== transactionId
         || fact.orderId !== order.id || fact.amount !== amount || fact.currency !== currency) {
@@ -61,7 +62,9 @@ export async function reviewStore(service: Commerce, config: Config, raw: unknow
     } else {
       if (order.transactionId !== transactionId) throw new BusinessError('state_conflict')
       if (input.action === 'freeze-refund') {
-        refundId = (await freezeRefund(tx, orderId, service.clock, 'reviewed-store')).id
+        const frozen = await freezeRefund(tx, orderId, service.clock, 'reviewed-store')
+        refundId = frozen.id
+        refundAmount = frozen.amount
       } else {
         refundId = input.refundId
         if (!await applyFact(tx, provider, {
@@ -71,7 +74,7 @@ export async function reviewStore(service: Commerce, config: Config, raw: unknow
       }
     }
     const [updated] = await tx.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId))
-    const summary = { auditId, orderId, status: updated!.status, ...(refundId && { refundId }) }
+    const summary = { auditId, orderId, status: updated!.status, ...(refundId && { refundId, refundAmount }) }
     return { result: summary, before, after: summary }
   })
   if (record.status === 'paid') await service.advance(orderId)

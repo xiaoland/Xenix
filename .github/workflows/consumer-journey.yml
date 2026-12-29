@@ -38,6 +38,8 @@ jobs:
       - name: Exercise desktop registration, repeat login, billing, voice and unpaid checkout
         env:
           XENIX_LIVE: '1'
+          CONSUMER_IMAP_ADDRESS: ${{ vars.CONSUMER_IMAP_ADDRESS }}
+          CONSUMER_IMAP_HOST: ${{ vars.CONSUMER_IMAP_HOST }}
           CONSUMER_IMAP_PASSWORD: ${{ secrets.CONSUMER_IMAP_PASSWORD }}
           QT_QPA_PLATFORM: offscreen
           OTEL_SDK_DISABLED: 'true'

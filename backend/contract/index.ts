@@ -6,8 +6,8 @@ const units = z.number().int().nonnegative()
 const creditBalance = z.number()
 const creditQuantity = creditBalance.nonnegative()
 const token = z.base64url().length(43)
-const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
-const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
+export const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
+export const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
 const identityKind = z.enum(['email', 'sms', 'wechat'])
 export const modelLabel = z.string().max(160).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/)
 const operation = z.enum(['chat', 'embedding', 'title', 'transcription'])
@@ -358,10 +358,10 @@ function endpoint<const K extends Record<string, unknown>, const E extends reado
 export const endpoints = {
   'GET /healthz': endpoint({ responses: ok(z.object({ status: z.literal('ok') })) }),
   'POST /v1/auth/challenges': endpoint({ headers: optionalAuth, body: challengeRequest, responses: { 201: challengeResponse } },
-    'invalid_request', 'session_invalid', 'not_found', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
+    'invalid_request', 'session_invalid', 'not_found', 'forbidden', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
   'POST /v1/auth/challenges/{id}/verify': endpoint({
     params: challengePath, headers: optionalAuth, body: verifyRequest, responses: { 200: verifyResponse, 202: pendingResponse },
-  }, 'invalid_request', 'session_invalid', 'invalid_proof', 'identity_conflict',
+  }, 'invalid_request', 'session_invalid', 'forbidden', 'invalid_proof', 'identity_conflict',
   'challenge_expired', 'rate_limited', 'identity_provider_unavailable', 'request_too_large'),
   'GET /v1/auth/wechat/callback': endpoint({ query: callbackQuery, responses: ok(callbackResponse) },
     'invalid_callback', 'challenge_expired', 'identity_provider_unavailable'),

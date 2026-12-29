@@ -1,3 +1,4 @@
+import { allowsAccount } from './auth-access'
 import { identitySummary, sessionAccount, type Account } from './accounts'
 import { accountChanges } from './auth-account'
 import { signer, type AuthContext } from './auth-context'
@@ -9,7 +10,10 @@ export function authService({ db, config, providers, clock }: Omit<AuthContext, 
   const sign = signer(config)
   const auth = { db, config, providers, clock, sign }
   return {
-    identify: (authorization?: string) => sessionAccount(db, clock(), authorization),
+    async identify(authorization?: string) {
+      const account = await sessionAccount(db, clock(), authorization)
+      if (account && await allowsAccount(db, config.AUTH_ALLOWLIST, account.id)) return account
+    },
     issue: issueChallenge.bind(null, auth),
     verify: verifyProof.bind(null, auth),
     wechatCallback: wechatCallback.bind(null, auth),

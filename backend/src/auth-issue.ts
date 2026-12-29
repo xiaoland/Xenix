@@ -1,3 +1,4 @@
+import { allowsIdentity } from './auth-access'
 import { randomInt, randomUUID } from 'node:crypto'
 import { and, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
@@ -127,6 +128,7 @@ export async function issueChallenge(auth: AuthContext, input: ChallengeInput, a
   const { db, providers, sign } = auth
   const target = await challengeTarget(db, providers, input, account)
   if (!target) return rejected('not_found')
+  if (!allowsIdentity(auth.config.AUTH_ALLOWLIST, target)) return rejected('forbidden')
   const { kind, subject } = target
   if (!providerAvailable(providers, target)) return rejected('delivery_unavailable')
 

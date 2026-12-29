@@ -2,7 +2,7 @@ import { checkPrivileges } from './privileges.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { migrateForward } from '../dist/test-support.js'
+import { createApp, loadConfig, migrateForward } from '../dist/test-support.js'
 import { chat, emailInput, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
 
 
@@ -212,4 +212,26 @@ export async function revocationDuringAdmission({ login, sql, fetchApi, clock })
   assert.equal(result.status, 401)
   assert.equal((await result.json()).error.code, 'session_invalid')
   assert.equal((await sql('select 1 from ai_requests where "requestId" = $1', [id])).rowCount, 0)
+}
+
+export async function accessList({ db, env, clock, logins, challenge, outbox }) {
+  const token = logins.signedIn.token
+  const app = entries => createApp(db, loadConfig({ ...env, AUTH_ALLOWLIST: entries }), { clock })
+  const closed = app('13812345678,shared+*@example.com')
+  const request = (url, data) => closed.request(url, { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+  const send = data => request('/v1/auth/challenges', data)
+  assert.throws(() => app(''))
+  assert.throws(() => app('*@example.com'))
+  const me = target => target.request('/v1/me', { headers: { authorization: 'Bearer ' + token } })
+  assert.equal((await me(closed)).status, 401)
+  assert.equal((await me(app('ALICE@example.com'))).status, 200)
+  for (const recipient of ['other@example.com', 'shared@example.com', 'shared+a@example.net']) {
+    assert.equal((await send(emailInput(recipient))).status, 403)
+  }
+  assert.equal((await send({ purpose: 'login', identity: { kind: 'sms', phone: '13812345679' } })).status, 403)
+  assert.equal((await send(emailInput('shared+one@example.com'))).status, 201)
+  const { challengeId } = await challenge(emailInput('sent-before-change@example.com'))
+  const { code } = await outbox(challengeId)
+  assert.equal((await request('/v1/auth/challenges/' + challengeId + '/verify', { code })).status, 403)
 }
