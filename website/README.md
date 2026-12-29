@@ -20,7 +20,15 @@ The root path `/` is the public Xenix homepage.
 - 部署清单中的 `website` 指定域名和 Worker 名。官网与内部安装包分开交付，预演和正式官网均按公开发行配置生成直链。内部包在 Consumer desktop preview CD 完成后从部署清单的 `previewDownloads` 目录单独提供。
 - 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站使用正式拟定价格和条款审阅稿。正式商用下载由单独的生效日期开关控制。
 - 设置公开下载地址后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
-- 设计变量见 `src/variables.css`。示例 CSV 和两种排名从首页月报读取。两张图片取自 Windows 消费版实际窗口（2026-12-29，dde0708a），经云端真实登录后使用该月报提问。图标沿用桌面端 `src/xenix/resources/app-icon.svg`。
+- 设计变量见 `src/variables.css`。示例 CSV 和两种排名使用同一份月报。
+
+## 首页素材
+
+`public/images/xenix/` 下的图像分为三类，方便替换时保持一致。
+
+- `chart.png`、`analysis.png`、`conclusion.png`、`dataset.png`、`results.png` 与 `ask.png` 均来自 2026 年 12 月 29 日 Windows 消费版真实窗口。使用示例月报和专用测试身份，调用预演模型，未使用客户数据。轮播支持手动切换，点图可放大。
+- `monthly-report.png` 是从同一客户端真实问答过程编码的 APNG，保留全窗口，缩短等待。进入视口才加载和播放。开启减少动态效果时，轮播和实录默认静止，可手动播放。
+- `discover.avif`、`product.avif` 和 `business.avif` 为本页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。应用图标来自桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## 独立版本
 

@@ -30,7 +30,7 @@ function installerList(copyLinks: boolean) {
     const anchor = link(edition, target);
     if (target.preview) {
       const badge = document.createElement("small");
-      badge.textContent = "预览版";
+      badge.textContent = edition === "consumer-macos-arm64" ? "macOS 14+" : "macOS 15+";
       anchor.appendChild(badge);
     }
     row.appendChild(anchor);
@@ -56,7 +56,7 @@ function installerList(copyLinks: boolean) {
   list.appendChild(feedback);
   if (editions.some((id) => __INSTALLERS__[id]?.preview)) {
     const note = document.createElement("small");
-    note.textContent = "Mac 预览版尚未通过 Apple 公证。Apple 芯片版需要 macOS 14 或以上，Intel 版需要 macOS 15 或以上。";
+    note.textContent = "Mac 预览版尚未通过 Apple 公证。";
     list.appendChild(note);
   }
   return list;

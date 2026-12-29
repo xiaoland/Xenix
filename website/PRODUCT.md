@@ -32,7 +32,7 @@ web
 
 ## Evidence on Hand
 
-`public/images/xenix/analysis.png` 和 `ask.png` 来自 Windows 消费版。页面提供截图使用的示例月报，用户可复算、追问。
+轮播和演示来自 Windows 消费版。三幅插图解释工作场景。截图、实录与插图来源见 [官网素材说明](README.md#首页素材)。
 
 ## Product Principles
 

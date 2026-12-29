@@ -18,6 +18,11 @@ export function mountExample() {
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.by === by));
     const ordered = [...shops].sort((a, b) => b[by] - a[by]);
     const peak = Math.max(...ordered.map((shop) => Math.abs(shop[by])));
+    const first = ordered[0];
+    document.querySelector("#compare h2")!.textContent = by === "rate" ? "哪家店增长最快？" : "哪家店增收最多？";
+    document.querySelector("#compare p")!.textContent = by === "rate"
+      ? `${first.name}，环比增长 ${first.rate * 100}%。`
+      : `${first.name}，多卖了 ${first.amount.toLocaleString("zh-CN")} 元。`;
     const items = ordered.map((shop) => {
       const value = shop[by];
       const line = document.createElement("li");
@@ -36,5 +41,5 @@ export function mountExample() {
   for (const button of buttons) {
     button.addEventListener("click", () => rank(button.dataset.by === "amount" ? "amount" : "rate"));
   }
-  rank("rate");
+  rank("amount");
 }
