@@ -3,31 +3,7 @@ name: Consumer Backend CI
 on:
   push:
     branches: [develop, main]
-    paths:
-      - 'pyproject.toml'
-      - 'website/package.json'
-      - 'backend/**'
-      - 'analytics/**'
-      - 'infra/consumer/**'
-      - '.github/workflows/consumer-*.yml'
-      - '.github/scripts/await_workflow.py'
-      - '.github/scripts/release_versions.py'
-      - '.github/scripts/*.sh'
-      - '.github/scripts/test_workflows.py'
-      - '.github/scripts/service_revision.py'
   pull_request:
-    paths:
-      - analytics/**
-      - infra/consumer/**
-      - backend/**
-      - scripts/generate_consumer_api.py
-      - scripts/check_consumer_api.py
-      - src/xenix/consumer_api/**
-      - .github/workflows/consumer-*.yml
-      - .github/scripts/**
-      - .github/actions/**
-      - .github/workflows/native*.yml
-      - .github/workflows/version*.yml
   workflow_dispatch:
     inputs:
       journey_only:
@@ -44,6 +20,7 @@ permissions:
 
 jobs:
   backend:
+    name: Consumer backend checks
     if: inputs.journey_only != true
     runs-on: ubuntu-24.04
     services:
@@ -71,7 +48,7 @@ jobs:
           package_json_file: backend/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: backend/.node-version
           cache: pnpm
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile

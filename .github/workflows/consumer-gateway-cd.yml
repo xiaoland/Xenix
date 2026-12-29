@@ -1,0 +1,57 @@
+name: Consumer Gateway CD
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xenix-gateway-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  gateway:
+    if: >-
+      github.repository == 'xiaoland/Xenix' &&
+      (github.ref == 'refs/heads/develop' ||
+       (github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.CONSUMER_PRODUCTION_READY == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      id-token: write
+    env:
+      XENIX_TARGET: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).name }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-service
+        id: prepare
+        with:
+          component: gateway
+      - name: Obtain short-lived gateway credentials
+        if: steps.prepare.outputs.publish == 'true'
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        id: sts
+        with:
+          oidc-provider-arn: ${{ vars.DEPLOY_PROVIDER }}
+          role-to-assume: ${{ vars.GATEWAY_DEPLOY_ROLE }}
+          role-session-name: xenix-gateway-${{ github.run_id }}
+          role-session-expiration: 1800
+      - name: Publish and verify gateway
+        if: steps.prepare.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_ROLE: ${{ vars.GATEWAY_DEPLOY_ROLE }}
+          DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIBABA_CLOUD_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+        run: python -B infra/consumer/ops/deploy_gateway.py

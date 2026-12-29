@@ -8,9 +8,10 @@ import type { Clock } from './clock'
 import type { Config } from './config'
 import type { Database } from './db'
 import { desktopTiming, gatewayTiming, trace } from './traces'
-import { requestSummary } from './gateway'
+import { requestSummary } from './request-store'
 import { aiRequests } from './schema'
-import { finish, recordUsage, reserve, validUsage } from './wallet'
+import { finish, recordUsage, reserve } from './wallet'
+import { validUsage } from './usage'
 
 const credits = z.number().nonnegative().max(2_147_483_647).multipleOf(0.000001)
 const usage = z.strictObject({

@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 28
     environment: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
     concurrency:
-      group: xenix-deploy-${{ github.ref_name }}
+      group: xenix-journey-${{ github.ref_name }}
       cancel-in-progress: false
     env:
       XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
@@ -42,3 +42,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           OTEL_SDK_DISABLED: 'true'
         run: pdm run python -B -m pytest -q -s --tb=short -p no:randomly tests/runtime/consumer_live.py
+      - name: Confirm no incompatible release overtook the journey
+        env:
+          REQUESTED: ${{ inputs.revision }}
+        run: python .github/scripts/service_revision.py verify

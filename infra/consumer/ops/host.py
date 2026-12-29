@@ -143,7 +143,6 @@ def deploy():
         add("fullchain.pem", cert.read_bytes())
         add("tls.key", cert.with_suffix(".key").read_bytes())
         add("backend.env", config() + b"XENIX_REVISION=" + md.hexdigest()[:16].encode() + b"\n")
-        add("analytics.sql", (src / "analytics/consumer.sql").read_bytes())
         for n in ("nginx.conf", "xenix.service"):
             add(n, render(host / n))
     deliver(archive.getvalue())

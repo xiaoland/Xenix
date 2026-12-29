@@ -1,3 +1,5 @@
+import { validUsage, type Usage } from './usage'
+export type { Usage } from './usage'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm'
@@ -12,7 +14,6 @@ import {
 type Lot = typeof creditLots.$inferSelect
 export type AIRequest = typeof aiRequests.$inferSelect
 export type Operation = AIRequest['operation']
-export type Usage = { inputTokens: number; outputTokens: number; cachedTokens?: number; audioSeconds?: number }
 type WalletCommand = typeof walletCommands.$inferInsert
 const maxCredit = 2_147_483_647
 const scale = 1_000_000
@@ -260,14 +261,6 @@ export async function reserve(db: Database, input: Reserve, clock: Clock) {
     }
     return { request: request! } as const
   })
-}
-
-export function validUsage(request: Pick<AIRequest, 'inputLimit' | 'outputLimit'>, usage: Usage) {
-  return Number.isSafeInteger(usage.inputTokens) && Number.isSafeInteger(usage.outputTokens)
-    && usage.inputTokens >= 0 && usage.inputTokens <= request.inputLimit
-    && usage.outputTokens >= 0 && usage.outputTokens <= request.outputLimit
-    && (usage.cachedTokens === undefined || (Number.isSafeInteger(usage.cachedTokens)
-      && usage.cachedTokens >= 0 && usage.cachedTokens <= usage.inputTokens))
 }
 
 export async function recordUsage(db: Database, request: Pick<AIRequest, 'id' | 'accountId' | 'owner' | 'inputLimit' | 'outputLimit'>, usage: Usage, interrupted: boolean, clock: Clock, gatewayCharge?: number, supplier?: { provider?: string; providerCost?: string; estimated?: boolean }) {

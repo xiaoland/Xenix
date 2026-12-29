@@ -1,35 +1,20 @@
 import OpenAI from 'openai'
 import { countTokens, setMergeCacheSize } from 'gpt-tokenizer/encoding/o200k_base'
-import { and, eq } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import type { z } from 'zod'
 import {
   chatChunk, chatRequest, chatResponse, embeddingRequest, embeddingResponse, embeddingUsage, modelUsage, requestId,
-  type aiRequestResponse,
 } from '../contract'
 import type { ModelConfig as Config } from './config'
-import type { Database } from './db'
 import { body, errorBody, fail, type Env } from './http'
-import { aiRequests } from './schema'
 import type { Clock } from './clock'
-import { finish, recordUsage, reserve, validUsage, type AIRequest, type Operation, type Usage } from './wallet'
+import type { reserve, AIRequest, Operation } from './wallet'
+import { validUsage, type Usage } from './usage'
 
 const responseLimit = 32 * 1024 * 1024
 const eventLimit = 1024 * 1024
 const upstreamModel = (config: Config, operation: Operation) => operation === 'chat' ? config.CHAT_MODEL : config.EMBEDDING_MODEL
 type Failure = 'model_failed' | 'missing_usage' | 'invalid_usage'
-
-export function requestSummary(request: AIRequest): z.output<typeof aiRequestResponse> {
-  const { requestId, operation, state, charged, inputTokens, outputTokens, outcome, acceptedAt, finishedAt } = request
-  return {
-    requestId, operation, model: operation, state, charged,
-    ...(request.billingBasis && { billingBasis: request.billingBasis }),
-    inputTokens: state === 'settled' && operation !== 'transcription' ? inputTokens : null,
-    outputTokens: state === 'settled' && operation !== 'transcription' ? outputTokens : null,
-    ...(request.audioSeconds != null && state === 'settled' && { audioSeconds: request.audioSeconds }),
-    outcome, acceptedAt: acceptedAt.toISOString(), finishedAt: finishedAt?.toISOString() ?? null,
-  }
-}
 
 function tokenUsage(usage: { prompt_tokens: number; completion_tokens?: number }, raw: unknown): Usage {
   const source = usageField(raw) as { prompt_tokens_details?: { cached_tokens?: number }; prompt_cache_hit_tokens?: number }
@@ -37,11 +22,6 @@ function tokenUsage(usage: { prompt_tokens: number; completion_tokens?: number }
   const hits = source?.prompt_cache_hit_tokens
   const cachedTokens = details !== undefined && hits !== undefined && hits !== details ? -1 : details ?? hits ?? 0
   return { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens ?? 0, cachedTokens }
-}
-
-async function acceptedRequest(db: Database, accountId: string, id: string) {
-  const [request] = await db.select().from(aiRequests).where(and(eq(aiRequests.accountId, accountId), eq(aiRequests.requestId, id)))
-  return request
 }
 
 // Keep enough time to collect final usage after disconnect, then cancel the upstream.
@@ -127,35 +107,6 @@ function usableOutput(delta: Completion) {
 
 function overlayModel(value: unknown, model: Operation) {
   return typeof value === 'object' && value !== null ? { ...value, model } : value
-}
-
-export function createGateway(db: Database, config: Config, clock: Clock) {
-  const routes = new Hono<Env>()
-
-  if (!config.LEDGER_SERVICE_SECRET) {
-    const gateway: Gateway = {
-      config, clock,
-      async alreadyAccepted(c, id) { return Boolean(await acceptedRequest(db, c.get('account').id, id)) },
-      admit(c, input) {
-        const account = c.get('account')
-        return reserve(db, {
-          ...input, accountId: account.id, sessionId: account.sessionId,
-          leaseMs: config.AI_TIMEOUT_MS + 5000, concurrency: config.AI_MAX_CONCURRENT,
-        }, clock)
-      },
-      settle: (request, decision) => settleLocal(db, clock, request, decision),
-    }
-    routes.route('/', inferenceRoutes(gateway))
-  }
-  routes.get('/ai/requests/:requestId', async (c) => {
-    const id = requestId.safeParse(c.req.param('requestId'))
-    if (!id.success) return fail(c, 'not_found')
-    c.header('X-Request-ID', id.data)
-    const request = await acceptedRequest(db, c.get('account').id, id.data)
-    return request ? c.json(requestSummary(request)) : fail(c, 'not_found')
-  })
-
-  return routes
 }
 
 export type Limits = Pick<AIRequest, 'inputLimit' | 'outputLimit' | 'operation' | 'requestId'>
@@ -365,13 +316,6 @@ function terminal(gateway: Gateway, request: Reservation, decision: Settlement) 
   // If the ledger never receives this decision, recovery retains only the original debit.
   const result = gateway.settle(request, decision)
   return gateway.hosted ? result.catch(() => undefined) : result
-}
-
-export async function settleLocal(db: Database, clock: Clock, request: Reservation, decision: Settlement) {
-  if (decision.kind === 'release') return finish(db, request, clock, decision.failure)
-  if (await recordUsage(db, request, decision.usage, decision.kind === 'interrupted', clock)) {
-    return finish(db, request, clock)
-  }
 }
 
 type UsageReceipt = { usage: Usage; estimated?: boolean; frame: z.output<typeof chatChunk> }

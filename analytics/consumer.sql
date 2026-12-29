@@ -81,4 +81,12 @@ SELECT provider, period, currency, amount,
        amount - lag(amount) OVER (PARTITION BY provider,currency ORDER BY period) AS net_change,
        "observedAt" FROM public.ai_cost_snapshots WHERE scope='account';
 REVOKE ALL ON ALL TABLES IN SCHEMA xenix_bi FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'xenixbi') THEN
+    GRANT USAGE ON SCHEMA xenix_bi TO xenixbi;
+    GRANT SELECT ON xenix_bi.activation, xenix_bi.cashflow, xenix_bi.inference, xenix_bi.ai_reconciliation TO xenixbi;
+    REVOKE ALL ON xenix_bi.provider_balances FROM xenixbi;
+  END IF;
+END $$;
 COMMIT;

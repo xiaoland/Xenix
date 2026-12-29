@@ -1,5 +1,28 @@
 data "alicloud_account" "deploy" {}
 
+locals {
+  delivery_components = {
+    api       = { role = "Deploy", policy = "Delivery" }
+    gateway   = { role = "PublishGateway", policy = "GatewayDelivery" }
+    analytics = { role = "PublishViews", policy = "ViewDelivery" }
+  }
+}
+
+moved {
+  from = alicloud_ram_role.deploy
+  to   = alicloud_ram_role.deploy["api"]
+}
+
+moved {
+  from = alicloud_ram_policy.deploy
+  to   = alicloud_ram_policy.deploy["api"]
+}
+
+moved {
+  from = alicloud_ram_role_policy_attachment.deploy
+  to   = alicloud_ram_role_policy_attachment.deploy["api"]
+}
+
 # Trust the protected GitHub environment configured for this deployment.
 resource "alicloud_ims_oidc_provider" "github" {
   oidc_provider_name = "${local.target.rolePrefix}GitHub"
@@ -12,7 +35,8 @@ resource "alicloud_ims_oidc_provider" "github" {
 }
 
 resource "alicloud_ram_role" "deploy" {
-  role_name            = "${local.target.rolePrefix}Deploy"
+  for_each             = local.delivery_components
+  role_name            = "${local.target.rolePrefix}${each.value.role}"
   max_session_duration = 3600
   assume_role_policy_document = jsonencode({
     Version = "1"
@@ -55,23 +79,27 @@ locals {
 }
 
 resource "alicloud_ram_policy" "deploy" {
-  policy_name = "${local.target.rolePrefix}Delivery"
+  rotate_strategy = "DeleteOldestNonDefaultVersionWhenLimitExceeded"
+  for_each        = local.delivery_components
+  policy_name     = "${local.target.rolePrefix}${each.value.policy}"
   policy_document = jsonencode({
     Version = "1"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = ["oss:PutObject", "oss:GetObject", "oss:DeleteObject", "oss:AbortMultipartUpload"]
-        Resource = ["acs:oss:*:${data.alicloud_account.deploy.id}:${alicloud_oss_bucket.delivery.id}/actions/*"]
-      },
+        Resource = ["acs:oss:*:${data.alicloud_account.deploy.id}:${alicloud_oss_bucket.delivery.id}/actions/${each.key}/*"]
+      }
+      ], each.key != "gateway" ? [
       {
         Effect = "Allow"
         Action = ["ecs:InvokeCommand"]
         Resource = [
           "acs:ecs:${local.target.region}:${data.alicloud_account.deploy.id}:instance/${alicloud_instance.app.id}",
-          "acs:ecs:${local.target.region}:${data.alicloud_account.deploy.id}:command/${alicloud_ecs_command.deploy.id}",
+          "acs:ecs:${local.target.region}:${data.alicloud_account.deploy.id}:command/${each.key == "analytics" ? alicloud_ecs_command.views.id : alicloud_ecs_command.deploy.id}",
         ]
-      },
+      }
+      ] : [], each.key == "gateway" ? [
       {
         Effect   = "Allow"
         Action   = ["fc:GetCustomDomain"]
@@ -102,23 +130,39 @@ resource "alicloud_ram_policy" "deploy" {
         Action   = ["fc:ListLayerVersions", "fc:CreateLayerVersion", "fc:GetLayerVersion"]
         Resource = concat(local.gateway_layers, [for layer in local.gateway_layers : "${layer}/versions/*"])
       },
-    ]
+    ] : [])
   })
   tags = local.tags
 }
 
 resource "alicloud_ram_role_policy_attachment" "deploy" {
-  role_name   = alicloud_ram_role.deploy.role_name
-  policy_name = alicloud_ram_policy.deploy.policy_name
+  for_each    = local.delivery_components
+  role_name   = alicloud_ram_role.deploy[each.key].role_name
+  policy_name = alicloud_ram_policy.deploy[each.key].policy_name
   policy_type = "Custom"
 }
 
 output "deployment" {
   value = {
-    provider = alicloud_ims_oidc_provider.github.arn
-    role     = alicloud_ram_role.deploy.arn
-    command  = alicloud_ecs_command.deploy.id
-    instance = alicloud_instance.app.id
-    bucket   = alicloud_oss_bucket.delivery.id
+    provider          = alicloud_ims_oidc_provider.github.arn
+    role              = alicloud_ram_role.deploy["api"].arn
+    gateway_role      = alicloud_ram_role.deploy["gateway"].arn
+    analytics_role    = alicloud_ram_role.deploy["analytics"].arn
+    analytics_command = alicloud_ecs_command.views.id
+    command           = alicloud_ecs_command.deploy.id
+    instance          = alicloud_instance.app.id
+    bucket            = alicloud_oss_bucket.delivery.id
   }
+}
+
+
+resource "alicloud_ecs_command" "views" {
+  name = "${local.name}-views"
+  type = "RunShellScript"
+  command_content = base64encode(replace(
+  file("${path.module}/../analytics/receive.sh"), "@@REGION@@", local.target.region))
+  enable_parameter = true
+  working_dir      = "/var/tmp"
+  timeout          = 180
+  lifecycle { create_before_destroy = true }
 }

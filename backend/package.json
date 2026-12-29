@@ -12,7 +12,7 @@
     "dev:isolated": "vite-node scripts/dev-isolated.ts",
     "build": "vite build",
     "start": "node dist/server.js",
-    "check": "tsc --noEmit && drizzle-kit check",
+    "check": "tsc --noEmit && drizzle-kit check && node scripts/check-build.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/migrate.js",
     "db:backfill": "node scripts/backfill.mjs",

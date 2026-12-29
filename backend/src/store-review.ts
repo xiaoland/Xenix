@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Lookup, PaymentFact } from './payments'
 import type { Config } from './config'
 import { applyFact, type Commerce, freezeRefund, lockedOrder } from './commerce'
-import { BusinessError } from './http'
+import { BusinessError } from './errors'
 import { auditCommands } from './operations'
 import { orders } from './schema'
 

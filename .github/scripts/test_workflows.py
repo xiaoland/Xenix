@@ -4,7 +4,7 @@ import unittest
 import subprocess
 import tempfile
 from contextlib import chdir
-from unittest.mock import patch
+from unittest.mock import patch, call
 
 import yaml
 
@@ -66,7 +66,20 @@ class WorkflowTests(unittest.TestCase):
                 file.write_text("fixture")
                 git("add", path)
                 git("commit", "-qm", path)
-                self.assertEqual(service_revision.changed("HEAD~1"), result)
+                self.assertEqual(service_revision.changed("api", "HEAD~1", name="fixture"), result)
+            for path, api, gateway in (("backend/contract/index.ts", True, True),
+                                       ("backend/src/edge.ts", False, True),
+                                       ("backend/src/auth.ts", True, False),
+                                       ("analytics/consumer.sql", False, False)):
+                file = Path(path)
+                file.parent.mkdir(exist_ok=True, parents=True)
+                file.write_text("fixture")
+                git("add", path)
+                git("commit", "-qm", path)
+                for service, expected in (("api", api), ("gateway", gateway)):
+                    self.assertEqual(service_revision.changed(service, "HEAD~1", name="fixture"), expected)
+            # A server revision followed by unrelated SQL is still missing from the live API.
+            self.assertTrue(service_revision.changed("api", "HEAD~2", name="fixture"))
 
     def test_only_the_mailbox_secret_crosses_the_journey_boundary(self):
         caller = yaml.load((FOLDER / "consumer-backend-ci.yml").read_text(), Loader=yaml.BaseLoader)
@@ -76,11 +89,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(callee["on"]["workflow_call"]["secrets"][name]["required"], "true")
         self.assertIn("environment", callee["jobs"]["journey"])
 
-    def test_backend_builds_locally_before_receiving_cloud_credentials(self):
-        source = (FOLDER / "consumer-backend-cd.yml").read_text(encoding="utf-8")
-        positions = [source.index(part) for part in ("await_workflow.py", "install --frozen-lockfile",
-                     "node scripts/bundle.mjs", "configure-aliyun-credentials-action", "ops/deploy.py")]
-        self.assertEqual(positions, sorted(positions))
-        checks = (FOLDER / "consumer-backend-ci.yml").read_text(encoding="utf-8")
-        self.assertNotIn("upload-artifact", checks)
-        self.assertNotIn("bundle.mjs", checks)
+    def test_each_target_has_its_own_release_and_rollback_boundary(self):
+        action = (FOLDER.parent / "actions/prepare-service/action.yml").read_text()
+        self.assertLess(action.index("await_workflow.py"), action.index("node scripts/bundle.mjs"))
+        for slug, script, role in (("backend", "deploy.py", "DEPLOY_ROLE"),
+                                   ("gateway", "deploy_gateway.py", "GATEWAY_DEPLOY_ROLE"),
+                                   ("analytics", "deploy_analytics.py", "ANALYTICS_DEPLOY_ROLE")):
+            source = (FOLDER / f"consumer-{slug}-cd.yml").read_text()
+            self.assertLess(source.index("prepare-service"), source.index("configure-aliyun-credentials-action"))
+            self.assertIn("ops/" + script, source)
+            self.assertIn("vars." + role, source)
+            self.assertEqual(source.count("python -B infra/consumer/ops/"), 1)
+            if slug == "gateway":
+                self.assertNotIn("DEPLOY_INSTANCE", source)
+        self.assertNotIn("bundle.mjs", (FOLDER / "consumer-backend-ci.yml").read_text())
+
+    @patch("service_revision.differs", return_value=False)
+    @patch.dict("os.environ", REQUESTED="a"*40, GITHUB_SHA="a"*40)
+    def test_journey_verifies_each_service_by_inputs(self, differs):
+        service_revision.main("verify")
+        self.assertEqual(differs.call_args_list, [call("api"), call("gateway")])

@@ -12,7 +12,8 @@ import { Commerce, freezeRefund, reconcile, refundView, retryIssue, type Issue }
 import type { Config } from './config'
 import { bind, pagePosition, pageResult } from './contract-routes'
 import type { Transaction } from './db'
-import { BusinessError, fail, type Env } from './http'
+import { BusinessError } from './errors'
+import { fail, type Env } from './http'
 import {
   accounts, aiRequests, authChallenges, creditGrantPolicies, creditLots, discrepancies, identities, modelRates,
   operationsAudit, orders, products, quotes, refunds, sessions, subscriptions, wallets,

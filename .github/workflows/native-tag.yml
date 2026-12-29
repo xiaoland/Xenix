@@ -27,7 +27,7 @@ jobs:
         if: steps.versions.outputs.desktop != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/await_workflow.py consumer-backend-cd.yml
+        run: python3 .github/scripts/service_revision.py release
       - name: Confirm release identity and the promoted version
         if: steps.versions.outputs.desktop != ''
         env:
