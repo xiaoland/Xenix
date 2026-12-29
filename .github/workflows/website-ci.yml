@@ -9,7 +9,9 @@ on:
   push:
     branches:
       - main
+      - develop
     paths:
+      - "infra/consumer/targets/**"
       - "website/**"
       - ".github/workflows/website-*.yml"
       - ".github/scripts/check_legal.sh"
