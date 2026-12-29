@@ -116,6 +116,9 @@ http {{
 
 
 def run(tmp):
+    required = ("CONSUMER_IMAP_PASSWORD", "EMAIL_WORKER_SECRET", "BAILIAN_API_KEY")
+    if missing := [name for name in required if not os.environ.get(name)]:
+        raise SystemExit("Missing journey credentials: " + ", ".join(missing))
     catalog = json.loads((ROOT / "tests/fixtures/consumer/catalog.json").read_text())
     host = "127.0.0.1"
     origin, gateway = f"http://{host}:8788", f"http://{host}:9000"
@@ -123,7 +126,7 @@ def run(tmp):
     shared = dict(PATH=os.environ["PATH"], HOME=str(tmp), TMPDIR=str(tmp),
                   LEDGER_SERVICE_SECRET=secrets.token_urlsafe(48), EMBEDDING_DIMENSIONS="1024",
                   EMBEDDING_PROFILE="aliyun-text-embedding-v4-1024", AI_TIMEOUT_MS="600000")
-    backend = dict(shared, DATABASE_URL=os.environ["DATABASE_URL"], AUTH_PUBLIC_ORIGIN="https://localhost",
+    backend = dict(shared, DATABASE_URL=os.environ["JOURNEY_DATABASE_URL"], AUTH_PUBLIC_ORIGIN="https://localhost",
                    AUTH_SECRET=secrets.token_urlsafe(48), ADMIN_TOKEN=secrets.token_urlsafe(48),
                    ADMIN_ACTOR="journey", EMAIL_PROVIDER="worker", EMAIL_WORKER_URL=os.environ["EMAIL_WORKER_URL"],
                    EMAIL_WORKER_SECRET=os.environ["EMAIL_WORKER_SECRET"], GATEWAY_CATALOG_FILE=str(tmp / "catalog.json"),
@@ -134,7 +137,7 @@ def run(tmp):
     with running(api, backend, origin + "/healthz"):
         offers = seed(origin, backend["ADMIN_TOKEN"], catalog)
     backend.update(JINSHUJU_MERCHANT="journey", JINSHUJU_OFFERS=offers, JINSHUJU_POLLING="true", JINSHUJU_ACCEPT_NEW="true")
-    client = {k: v for k, v in os.environ.items() if k not in {"EMAIL_WORKER_SECRET", "BAILIAN_API_KEY", "DATABASE_URL"}}
+    client = {k: v for k, v in os.environ.items() if k not in {"EMAIL_WORKER_SECRET", "BAILIAN_API_KEY", "JOURNEY_DATABASE_URL"}}
     with (
         running(api, backend, origin + "/healthz"),
         running(["nginx", "-p", tmp, "-c", tmp / "nginx.conf"], shared, "https://localhost:8789/gateway-config", tmp / "ledger.crt"),

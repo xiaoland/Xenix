@@ -8,4 +8,4 @@ node scripts/bundle.mjs
 ln -s ../drizzle dist/drizzle
 export DATABASE_URL="postgres://postgres:journey@127.0.0.1:$PGPORT/journey"
 node dist/services/migrate.mjs
-echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+echo "JOURNEY_DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"

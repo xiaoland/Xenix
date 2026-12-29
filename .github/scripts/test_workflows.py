@@ -39,7 +39,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_workflow_boundaries(self):
         for file in sorted(FOLDER.glob("*.yml")):
-            ci = file.stem.endswith("-ci") or file.stem == "consumer-journey"
+            ci = file.stem.endswith("-ci")
             cd = file.stem.endswith("-cd") or "deploy-" in file.stem or file.stem == "consumer-mail"
             workflow = yaml.load(file.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
             for name, job in workflow["jobs"].items():
@@ -64,13 +64,11 @@ class WorkflowTests(unittest.TestCase):
 
     def test_journey_uses_job_local_services_and_its_own_credentials(self):
         caller = yaml.load((FOLDER / "consumer-backend-ci.yml").read_text(), Loader=yaml.BaseLoader)
-        callee = (FOLDER / "consumer-journey.yml").read_text()
-        job = yaml.load(callee, Loader=yaml.BaseLoader)["jobs"]["journey"]
-        self.assertNotIn("secrets", caller["jobs"]["journey"])
+        job = caller["jobs"]["journey"]
         self.assertIn("postgres", job["services"])
         self.assertIn("CONSUMER_JOURNEY_ENVIRONMENT", job["environment"])
         for deployment_input in ("XENIX_TARGET", "REHEARSAL_TARGET", "desktop_environment.py"):
-            self.assertNotIn(deployment_input, callee)
+            self.assertNotIn(deployment_input, str(job))
 
     def test_each_target_has_its_own_release_and_rollback_boundary(self):
         action = (FOLDER.parent / "actions/prepare-service/action.yml").read_text()
