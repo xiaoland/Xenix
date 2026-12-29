@@ -8,7 +8,7 @@ const sender = 'noreply@example.org'
 async function deliver(settings, to = recipient, auth = 'Bearer fixture', code = '123456') {
   const sent = []
   const env = {
-    SERVICE_KEY: 'fixture', SENDER: sender, DELIVERY: 'restricted',
+    SERVICE_KEY: 'fixture', SENDER: sender,
     MAIL: { async send(mail) { sent.push(mail); return { messageId: 'fixture' } } },
     ...settings,
   }
@@ -19,35 +19,23 @@ async function deliver(settings, to = recipient, auth = 'Bearer fixture', code =
   return { status: reply.status, sent }
 }
 
-test('未授权、缺收件人、错误地址或不合规验证码均不投递', async () => {
-  const restricted = { RECIPIENT: recipient }
-  assert.deepEqual(await deliver(restricted, recipient, ''), { status: 403, sent: [] })
+test('拒绝未授权请求、无效发件人、多收件人和不合规验证码', async () => {
+  assert.deepEqual(await deliver({}, recipient, ''), { status: 403, sent: [] })
   for (const result of [
-    await deliver({}),
-    await deliver(restricted, 'bob@example.org'),
-    await deliver(restricted, recipient, 'Bearer fixture', 'abc'),
-    await deliver({ DELIVERY: 'public' }, 'a@example.org,b@example.org'),
-    await deliver({ DELIVERY: 'public', SENDER: '' }),
+    await deliver({}, ''),
+    await deliver({}, recipient, 'Bearer fixture', 'abc'),
+    await deliver({}, 'a@example.org,b@example.org'),
+    await deliver({ SENDER: '' }),
   ]) assert.deepEqual(result, { status: 400, sent: [] })
 })
 
-test('从绑定读取发件人，按配置选择指定收件人或公开投递', async () => {
-  for (const [settings, to] of [
-    [{ RECIPIENT: recipient }, recipient],
-    [{ DELIVERY: 'public' }, 'bob@example.org'],
-  ]) {
-    const { status, sent } = await deliver(settings, to)
+test('登录邮件按请求逐个送达不同域名和带标签的邮箱', async () => {
+  for (const to of [recipient, 'bob@example.net', 'checks+unique@example.com']) {
+    const { status, sent } = await deliver({}, to)
     assert.equal(status, 204)
     assert.equal(sent.length, 1)
     assert.equal(sent[0].from, sender)
     assert.equal(sent[0].to, to)
     assert.equal(sent[0].subject, 'Xenix 登录验证码')
   }
-})
-
-test('只允许指定邮箱和同一邮箱的加号地址', async () => {
-  const settings = { EXTRA_RECIPIENT: 'checks@example.org' }
-  assert.equal((await deliver(settings, 'checks+unique@example.org')).status, 204)
-  assert.equal((await deliver(settings, 'checks+unique@other.example.org')).status, 400)
-  assert.equal((await deliver(settings, 'checks-extra@example.org')).status, 400)
 })

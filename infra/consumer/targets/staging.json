@@ -40,9 +40,7 @@
   "delivery": {
     "PNVS_SIGN": "恒创联众",
     "PNVS_TEMPLATE": "100001",
-    "BAILIAN_REGION": "cn-beijing",
-    "SMS_DAILY_LIMIT": "5",
-    "SMS_RECIPIENT_NAMESPACE": "pnvs-staging"
+    "BAILIAN_REGION": "cn-beijing"
   },
   "inbox": {"address": "xenix-staging@hadream.ltd", "host": "mail.hadream.ltd"},
   "rehearsal": true,

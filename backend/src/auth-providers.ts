@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { Config } from './config'
 import { loopback } from './config'
 import { pnvsSms } from './pnvs'
@@ -6,8 +6,7 @@ import type { Clock } from './clock'
 
 type Delivery = { subject: string; code: string; challengeId: string; expiresAt: Date }
 type DeliveryResult = 'accepted' | 'throttled' | 'unavailable' | 'rejected'
-export interface SmsCodeSender { allowed?(phone: string): boolean; send(input: Delivery): Promise<DeliveryResult> }
-export interface EmailCodeSender { send(input: Delivery): Promise<DeliveryResult> }
+export interface CodeSender { send(input: Delivery): Promise<DeliveryResult> }
 
 type WechatResult =
   | { result: 'approved'; appId: string; subject: string }
@@ -19,7 +18,7 @@ export interface WechatLoginProvider {
   exchangeCode(code: string, callbackUrl: string): Promise<WechatResult>
 }
 
-class CodeSenderDouble implements SmsCodeSender, EmailCodeSender {
+class CodeSenderDouble implements CodeSender {
   private outbox = new Map<string, Delivery>()
   result: DeliveryResult | 'timeout' = 'accepted'
 
@@ -83,7 +82,7 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const origin = AUTH_PUBLIC_ORIGIN ?? `http://${host}:${PORT}`
   const callbackUrl = new URL('/v1/auth/wechat/callback', origin).toString()
   if (SMS_PROVIDER === 'pnvs' || EMAIL_PROVIDER === 'worker') {
-    const email: EmailCodeSender | undefined = EMAIL_PROVIDER === 'worker' ? {
+    const email: CodeSender | undefined = EMAIL_PROVIDER === 'worker' ? {
       async send({ subject, code }) {
         const response = await fetch(config.EMAIL_WORKER_URL!, {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
@@ -96,8 +95,7 @@ export function createAuthProviders(config: Config, clock: Clock) {
     } : undefined
     const sms = SMS_PROVIDER === 'pnvs' ? pnvsSms({
       roleName: config.PNVS_ROLE!, signName: config.PNVS_SIGN!, templateCode: config.PNVS_TEMPLATE!,
-    }, phone => !config.SMS_RECIPIENT_MAC || createHmac('sha256', config.AUTH_SECRET!)
-      .update(config.SMS_RECIPIENT_NAMESPACE + ':' + phone).digest('hex') === config.SMS_RECIPIENT_MAC) : undefined
+    }) : undefined
     return { callbackUrl, email, sms, controls: undefined }
   }
   if (process.env.NODE_ENV === 'production' || NODE_ENV === 'production'
@@ -108,7 +106,7 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const sms = SMS_PROVIDER === 'double' ? new CodeSenderDouble(clock) : undefined
   const wechat = WECHAT_LOGIN_PROVIDER === 'double' ? new WechatLoginDouble(origin, clock) : undefined
   return {
-    email: email as EmailCodeSender | undefined, sms: sms as SmsCodeSender | undefined,
+    email: email as CodeSender | undefined, sms: sms as CodeSender | undefined,
     wechat: wechat as WechatLoginProvider | undefined, callbackUrl,
     controls: email || sms || wechat ? { email, sms, wechat } : undefined,
   }

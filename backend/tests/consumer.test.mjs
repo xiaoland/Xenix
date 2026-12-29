@@ -35,19 +35,18 @@ test('按模型的真实上限预占，长中文提示不按 UTF-8 字节数拒�
   assert.equal(planUpstream(embedding, 'embed', { input: Array(11).fill('a') }), undefined)
 })
 
-test('PNVS 只向受控号码发送一次当前挑战，禁用重试与验证码回传', async () => {
+test('PNVS 为每个手机号投递各自的挑战，禁用重试与验证码回传', async () => {
   const sent = []
-  const sender = pnvsSms({ roleName: 'fixture', signName: '测试', templateCode: '100001' }, phone => phone === '+8613000000000', {
+  const sender = pnvsSms({ roleName: 'fixture', signName: '测试', templateCode: '100001' }, {
     async sendSmsVerifyCode(request) {
       sent.push(request)
       return { body: { code: 'OK', success: true } }
     },
   })
   const delivery = { subject: '+8613000000000', code: '012345', challengeId: 'test' }
-  assert.equal(await sender.send({ ...delivery, subject: '+8613000000001' }), 'rejected')
   assert.equal(await sender.send(delivery), 'accepted')
-  assert.equal(sent.length, 1)
-  assert.equal(sent[0].phoneNumber, '13000000000')
+  assert.equal(await sender.send({ ...delivery, subject: '+8613000000001', challengeId: 'next' }), 'accepted')
+  assert.deepEqual(sent.map(r => [r.phoneNumber, r.outId]), [['13000000000', 'test'], ['13000000001', 'next']])
   assert.deepEqual(JSON.parse(sent[0].templateParam), { code: delivery.code, min: '5' })
   assert.equal(sent[0].autoRetry, 0)
   assert.equal(sent[0].returnVerifyCode, false)

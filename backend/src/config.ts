@@ -35,9 +35,7 @@ const serviceSchema = z.object({
   SMS_DAILY_LIMIT: integer(0, 2_147_483_647).optional(),
   PNVS_SIGN: z.string().min(1).optional(),
   PNVS_TEMPLATE: z.string().min(1).optional(),
-  SMS_RECIPIENT_NAMESPACE: z.string().min(1).optional(),
   PNVS_ROLE: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(),
-  SMS_RECIPIENT_MAC: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   WECHAT_LOGIN_PROVIDER: provider,
   WECHAT_PAY_PROVIDER: provider,
   MBD_DAILY_LIMIT: integer(0, 10_000).default(10_000),
@@ -111,14 +109,11 @@ function validateLogin(config: Config, issue: ConfigIssue) {
   if (mail && (!config.EMAIL_WORKER_URL || !config.EMAIL_WORKER_SECRET)) {
     issue('EMAIL_PROVIDER', 'Email delivery requires a worker URL and credential')
   }
-  if (sms && (!config.PNVS_ROLE || !config.PNVS_SIGN || !config.PNVS_TEMPLATE || config.SMS_DAILY_LIMIT === undefined)) {
-    issue('SMS_PROVIDER', 'PNVS requires role, signature, template and explicit SMS budget')
+  if (sms && (!config.PNVS_ROLE || !config.PNVS_SIGN || !config.PNVS_TEMPLATE)) {
+    issue('SMS_PROVIDER', 'PNVS requires role, signature and template')
   }
   if ((sms || mail) && (!config.AUTH_PUBLIC_ORIGIN?.startsWith('https://') || !config.AUTH_SECRET)) {
     issue('AUTH_PUBLIC_ORIGIN', 'Code delivery requires HTTPS and an authentication secret')
-  }
-  if (Boolean(config.SMS_RECIPIENT_MAC) !== Boolean(config.SMS_RECIPIENT_NAMESPACE)) {
-    issue('SMS_RECIPIENT_MAC', 'Recipient digest and namespace must be configured together')
   }
   const double = [config.EMAIL_PROVIDER, config.SMS_PROVIDER, config.WECHAT_LOGIN_PROVIDER].includes('double')
   if (double && (config.NODE_ENV === 'production' || !loopback(config.HOST))) {

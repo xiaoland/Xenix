@@ -217,11 +217,10 @@ class TargetTests(unittest.TestCase):
             cfg = target.mail_config()
             self.assertEqual(cfg["routes"], [dict(pattern="login.example.org", custom_domain=True)])
             self.assertEqual(cfg["vars"]["SENDER"], "test@example.org")
-            self.assertEqual(cfg["vars"]["DELIVERY"], "restricted")
             self.assertEqual(cfg["send_email"][0]["allowed_sender_addresses"], ["test@example.org"])
             target.target.pop("inbox", None)
             target.target["rehearsal"] = False
-            self.assertEqual(target.mail_config()["vars"]["DELIVERY"], "public")
+            self.assertEqual(target.mail_config(), cfg)
             del target.target["mailWorker"]
             with self.assertRaises(ValueError):
                 target.mail_config()
@@ -247,7 +246,7 @@ class TargetTests(unittest.TestCase):
                 self.assertIn(b"server_name api.example.org", conf)
                 self.assertIn(b"10.213.0.10", conf)
                 self.assertIn(b"/opt/custom-reader", target.render(cd.HOST / "apply-ci.sh"))
-                self.assertNotIn("SMS_RECIPIENT_NAMESPACE", target.settings())
+                self.assertEqual(target.settings()["PNVS_ROLE"], cfg["rolePrefix"] + "Sms")
 
 
 if __name__ == "__main__":

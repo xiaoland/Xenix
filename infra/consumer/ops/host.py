@@ -99,10 +99,6 @@ def config():
         "ADMIN_TOKEN": (priv / "admin").read_text().strip(),
         "WALLET_RECOVERY_INTERVAL_MS": "30000",
     }
-    if target["rehearsal"]:
-        attrs["SMS_RECIPIENT_MAC"] = (priv / "sms-recipient.mac").read_text().strip()
-    else:
-        attrs["SMS_DAILY_LIMIT"] = str(int((priv / "sms-daily-limit").read_text()))
     attrs.update(shared())
     attrs.update(jinshuju_settings(priv / "jinshuju.json"))
     return "".join(k + "=" + v + "\n" for k, v in attrs.items()).encode()

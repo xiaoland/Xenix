@@ -24,9 +24,8 @@ export async function checkHistory({ databaseUrl, sql }) {
 export async function checkBudgets({ db, env, clock, sql }) {
   const cfg = { DATABASE_URL: env.DATABASE_URL, SMS_PROVIDER: 'pnvs', AUTH_SECRET: env.AUTH_SECRET,
     AUTH_PUBLIC_ORIGIN: 'https://business.example', PNVS_ROLE: 'DedicatedSms', PNVS_SIGN: 'Test', PNVS_TEMPLATE: 'T1', SMS_DAILY_LIMIT: '2' }
-  assert.throws(() => loadConfig({ ...cfg, SMS_DAILY_LIMIT: undefined }))
+  assert.equal(loadConfig({ ...cfg, SMS_DAILY_LIMIT: undefined }).SMS_DAILY_LIMIT, undefined)
   assert.throws(() => loadConfig({ ...cfg, PNVS_ROLE: undefined }))
-  assert.throws(() => loadConfig({ ...cfg, SMS_RECIPIENT_NAMESPACE: 'incomplete' }))
   const publicLogin = { ...cfg, XENIX_ENVIRONMENT: 'another-region', EMAIL_PROVIDER: 'worker',
     EMAIL_WORKER_URL: 'https://email.example/login', EMAIL_WORKER_SECRET: 'a'.repeat(48) }
   assert.equal(loadConfig(publicLogin).SMS_PROVIDER, 'pnvs')

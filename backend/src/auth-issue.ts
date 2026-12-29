@@ -128,7 +128,7 @@ export async function issueChallenge(auth: AuthContext, input: ChallengeInput, a
   const target = await challengeTarget(db, providers, input, account)
   if (!target) return rejected('not_found')
   const { kind, subject } = target
-  if (!providerAvailable(providers, target) || (kind === 'sms' && providers.sms?.allowed?.(subject!) === false)) return rejected('delivery_unavailable')
+  if (!providerAvailable(providers, target)) return rejected('delivery_unavailable')
 
   const draft = challengeDraft(sign, input, target, account, source)
   const { state, claimToken, code } = draft

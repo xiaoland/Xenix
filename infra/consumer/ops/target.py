@@ -22,8 +22,8 @@ def read(name):
     ipaddress.ip_network(cfg["network"] + ".0.0/16")
     if urlparse(cfg["mail"]).scheme != "https" or not urlparse(cfg["mail"]).hostname:
         raise ValueError("An HTTPS mail worker is required")
-    if not cfg["rehearsal"] and ("inbox" in cfg or "SMS_RECIPIENT_NAMESPACE" in cfg["delivery"]):
-        raise ValueError("Test-only delivery controls require a rehearsal target")
+    if not cfg["rehearsal"] and "inbox" in cfg:
+        raise ValueError("The automation inbox belongs to a rehearsal target")
     return cfg
 
 
@@ -61,11 +61,9 @@ def mail_config():
     config.update(
         main=str(template.parent / config["main"]), name=worker["name"],
         routes=[dict(pattern=url.hostname, custom_domain=True)],
-        vars=dict(SENDER=sender, DELIVERY="restricted" if target["rehearsal"] else "public"),
+        vars=dict(SENDER=sender),
         send_email=[dict(name="MAIL", allowed_sender_addresses=[sender])],
     )
-    if target.get("inbox"):
-        config["vars"]["EXTRA_RECIPIENT"] = target["inbox"]["address"]
     return config
 
 
