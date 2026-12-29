@@ -5,6 +5,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'scripts/**'
+      - 'website/public/images/xenix/macos-first-open.png'
       - 'native/macos/**'
       - 'xenix.spec'
       - 'pyproject.toml'

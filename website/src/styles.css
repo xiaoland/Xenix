@@ -35,7 +35,7 @@ nav { gap: clamp(1rem, 3.2vw, 3.2rem); font-size: .95rem; }
 .versions { min-width: 2.75rem; padding-inline: .65rem; border-radius: 0 var(--radius) var(--radius) 0; position: relative; }
 .versions::after { content: ""; position: absolute; left: 0; height: 40%; width: 1px; background: #ffffff5c; }
 .text-link { gap: .4rem; margin-right: auto; min-height: 44px; color: var(--ink); font-size: 1rem; font-weight: 520; }
-details a { font-weight: 520; text-decoration: underline; text-underline-offset: .35em; text-decoration-color: #9c9a94; }
+details a, #platform-note a, .installers small a { font-weight: 520; text-decoration: underline; text-underline-offset: .35em; text-decoration-color: #9c9a94; }
 .back { gap: .4rem; }
 #platform-note { margin-top: .85rem; font-size: .86rem; }
 .split, .hero { display: grid; grid-template-columns: 4fr 5fr; align-items: center; column-gap: var(--gap); row-gap: 2rem; padding-block: var(--section); }
@@ -94,6 +94,10 @@ figcaption span { margin-right: auto; }
   .answers .subjects button[aria-pressed=true]::after { opacity: 1; }
 }
 .faq { align-items: start; }
+.open-guide { display: block; padding-bottom: 1.5rem; }
+.open-guide img { display: block; margin-top: 1rem; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); cursor: zoom-in; }
+#platform-note a, .installers small a { color: var(--ink); white-space: nowrap; }
+#platform-note a:hover, .installers small a:hover { color: var(--focus); }
 summary { font-weight: 600; font-size: 1.1rem; }
 details { border-bottom: 1px solid var(--line); }
 summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.15rem; }
@@ -116,7 +120,7 @@ body:has(dialog[open]) { overflow: hidden; }
 #platforms h2 { font-size: 1.45rem; }
 #platforms p { margin: .65rem 0 1rem; font-size: .925rem; line-height: 1.6; }
 .installers > div { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
-.installers a { min-height: 3.9rem; display: flex; align-items: center; flex: 1; gap: .6rem; font-weight: 560; }
+.installers > div > a { min-height: 3.9rem; display: flex; align-items: center; flex: 1; gap: .6rem; font-weight: 560; }
 .installers > small:not(:empty) { margin-top: .9rem; }
 .installers a small { font-size: .8rem; }
 .menu, .close, .copy { min-width: 44px; min-height: 44px; color: inherit; }
@@ -126,12 +130,12 @@ body:has(dialog[open]) { overflow: hidden; }
 
 /* Google Material Icons, bundled locally. */
 :is(.playback, .previous, .next, .download-action .primary, .magnify, .versions, .close, .copy, .menu)::before,
-:is(.installers a, .text-link[download], .back, summary)::after {
+:is(.installers > div > a, .text-link[download], .back, summary)::after {
   content: ""; display: block; flex: none; width: 1.25rem; height: 1.25rem;
   background: currentColor; mask: var(--icon) center / contain no-repeat;
 }
-.download-action .primary, .installers a, .text-link[download] { --icon: url("./icons/download.svg"); }
-.installers a::after { margin-left: auto; }
+.download-action .primary, .installers > div > a, .text-link[download] { --icon: url("./icons/download.svg"); }
+.installers > div > a::after { margin-left: auto; }
 .versions, summary { --icon: url("./icons/expand_more.svg"); }
 details[open] summary::after { transform: rotate(180deg); }
 .close, .expanded .menu { --icon: url("./icons/close.svg"); }
@@ -200,7 +204,7 @@ details[open] summary::after { transform: rotate(180deg); }
   h2 + p { margin-top: .9rem; }
   summary { font-size: 1.06rem; }
   #platforms { width: 100%; max-width: 100%; max-height: 93dvh; margin: auto 0 0; padding: 1rem var(--gutter) calc(1.35rem + env(safe-area-inset-bottom)); border-radius: 8px 8px 0 0; }
-  .installers a { font-size: .96rem; gap: .35rem; }
+  .installers > div > a { font-size: .96rem; gap: .35rem; }
   footer { padding-block: 2rem; }
   footer nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
   footer nav a, .back { display: inline-flex; align-items: center; min-height: 44px; }

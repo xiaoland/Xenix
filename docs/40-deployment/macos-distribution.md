@@ -57,7 +57,9 @@ done
 
 ## 未公证的 Mac 消费版
 
-预览版通过 [Native Release](../../.github/workflows/native-release.yml) 的版本标签和主线检查。应用使用临时签名，Sparkle 用长期 Ed25519 密钥验证更新源和镜像。未公证的 DMG 在应用旁附带[首次打开图解](../../scripts/macos-first-open.png)，说明如何在「系统设置 → 隐私与安全性」中选择「仍要打开」。公证版不附带此图。下载页提供 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。出现损坏或恶意软件警告时应停止安装。
+预览版通过 [Native Release](../../.github/workflows/native-release.yml) 的版本标签和主线检查。应用使用临时签名，Sparkle 用长期 Ed25519 密钥验证更新源和镜像。未公证的 DMG 在应用旁附带和官网相同的[首次打开图解](../../website/public/images/xenix/macos-first-open.png)，说明如何在「系统设置 → 隐私与安全性」中选择「仍要打开」。公证版不附带此图。下载页提供 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。出现损坏或恶意软件警告时应停止安装。
+
+图解取自 macOS 15 的访达、系统拦截提示和隐私与安全性设置。替换图片时只截取相关窗口，检查不含账户和设备信息，再在仓库根目录用 `rsvg-convert -z 2 scripts/macos-first-open.svg -o website/public/images/xenix/macos-first-open.png` 更新共用图片。
 
 1. 在受保护的 `native-release` 环境中配置 `XENIX_CONSUMER_API_URL`、`RELEASES_OSS_PUBLIC_URL`、OSS 凭据、`XENIX_SPARKLE_PUBLIC_KEY` 和 Secret `XENIX_SPARKLE_PRIVATE_KEY`。密钥生成和备份见下节。禁止使用日常 CI 的一次性密钥。仅在验证分发链路且线上账号服务未开放时，可使用 [本地 API 预览配置](windows-distribution.md#本地-api-预览)。
 2. 设置仓库变量 `XENIX_MAC_PREVIEW_ENABLED=true`。同时启用 `XENIX_MAC_RELEASE_ENABLED` 时只执行正式发布。两个架构都要通过原生测试、打包冒烟和离线重启。

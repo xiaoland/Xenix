@@ -9,6 +9,16 @@ const names: Record<Edition, string> = {
   "consumer-macos-x86_64": "Mac（Intel 芯片）",
 };
 
+function addOpeningGuide(note: HTMLElement) {
+  const guide = document.querySelector<HTMLAnchorElement>("#mac-help .open-guide")!;
+  const link = document.createElement("a");
+  link.href = guide.href;
+  link.target = guide.target;
+  link.rel = guide.rel;
+  link.textContent = "查看图解";
+  note.appendChild(link);
+}
+
 function link(edition: Edition, target: DownloadTarget) {
   const anchor = document.createElement("a");
   anchor.href = target.url;
@@ -57,6 +67,7 @@ function installerList(copyLinks: boolean) {
   if (editions.some((id) => __INSTALLERS__[id]?.preview)) {
     const note = document.createElement("small");
     note.textContent = "Mac 预览版尚未通过 Apple 公证。";
+    addOpeningGuide(note);
     list.appendChild(note);
   }
   return list;
@@ -81,6 +92,7 @@ export async function mountDownloads() {
     button.replaceWith(anchor);
   }
   document.querySelector<HTMLElement>(".versions")!.hidden = false;
-  document.querySelector<HTMLElement>("#platform-note")!.textContent =
-    names[edition] + (target.preview ? "预览版，尚未通过 Apple 公证" : "");
+  const note = document.querySelector<HTMLElement>("#platform-note")!;
+  note.textContent = names[edition] + (target.preview ? "预览版，尚未通过 Apple 公证。" : "");
+  if (target.preview) addOpeningGuide(note);
 }

@@ -91,7 +91,8 @@ def build_image(app: Path) -> Path:
         if public:
             subprocess.run(["xcrun", "stapler", "validate", stage / app.name], check=True)
         else:
-            shutil.copyfile(Path(__file__).with_name("macos-first-open.png"), stage / "打不开？看这里.png")
+            guide = Path(__file__).resolve().parents[1] / "website/public/images/xenix/macos-first-open.png"
+            shutil.copyfile(guide, stage / "打不开？看这里.png")
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
         image = Path(temporary) / output.name
         subprocess.run(

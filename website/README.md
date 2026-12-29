@@ -30,6 +30,7 @@ The root path `/` is the public Xenix homepage.
 - 四段 `hero-*.png` 和 `monthly-report.png` 均为实录 APNG，保留完整应用窗口，缩短等候时间。首屏按片段切换，点图可放大查看。进入视口才加载当前动图，启用减少动态效果时默认显示静帧，可手动播放。
 - `answer-*.png` 是 Windows 原生 `ChatTimeline` 和 `AnswerPanel` 的截图。带 `-motion` 的 APNG 记录了预算滑块、排名切换和退款选行。演示使用示例问题及回答，预算与退款基于 `tests/ui/fixtures/answers/`，销售排名使用门店月报数据。窄版在更窄的会话中另行录制，保留主要指标。
 - `inspector*.png` 来自 Windows 原生 `WorkbenchInspector`。用三个案例的示例解读和来源展示成果详情。宽屏并排使用三个窄面板，平板和手机按可用宽度选择对应截图。
+- `macos-first-open.png` 是官网和未公证 DMG 共用的 Mac 首次打开图解。真机截图和制作说明见 [Mac 分发](../docs/40-deployment/macos-distribution.md#未公证的-mac-消费版)。
 - `discover.avif`、`product.avif` 和 `business.avif` 为本页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。应用图标来自桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## 独立版本
