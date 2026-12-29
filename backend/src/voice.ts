@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ClientRequest } from 'node:http'
+import { errorInfo } from './traces'
 import { debuglog } from 'node:util'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
@@ -94,7 +95,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
       // A partial duration on a failed connection is not a final receipt.
       const billed = audioBytes && !error ? seconds : undefined
       await hooks.settle(reservation, billed, cancelled, audioBytes ? 'missing_usage' : 'model_failed')
-        .catch(error => detail('settlement_failed', { message: String(error) }))
+        .catch(error => detail('settlement_failed', { error: errorInfo(error) }))
     }
     if (error) cancelled = true
     if (error) reply({ type: 'error', error: { code: error } })
@@ -148,7 +149,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
             parameters: { format: 'pcm', sample_rate: 16000, ...(context && { vocabulary }) },
           },
         }))
-      }).catch(error => { detail('bind_failed', { message: String(error) }); return end('service_unavailable') })
+      }).catch(error => { detail('bind_failed', { error: errorInfo(error) }); return end('service_unavailable') })
     })
     ws.on('message', data => {
       if (phase === 'closed') return
@@ -187,34 +188,40 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
       }
     })
   }
+  function invalidClientFrame(reason: string, extra?: Record<string, unknown>) {
+    detail('invalid_client_frame', { reason, ...extra })
+    void end('invalid_request')
+  }
   client.on('message', (raw, binary) => {
     try {
-      if (binary) return void end('invalid_request')
+      if (binary) return invalidClientFrame('expected_json')
       const event = transcriptionClientEvent.parse(JSON.parse(raw.toString()))
       if (phase === 'init' && event.type === 'session.update') {
         void connect(event.session.input_audio_transcription.corpus?.text ?? '').catch(error => {
-          detail('setup_failed', { message: String(error) })
+          detail('setup_failed', { error: errorInfo(error) })
           return end('service_unavailable')
         })
-      } else if (phase !== 'ready') return void end('invalid_request')
+      } else if (phase !== 'ready') return invalidClientFrame('unexpected_phase', { type: event.type })
       else if (event.type === 'session.finish') finish()
       else if (event.type === 'input_audio_buffer.append') {
         const pcm = Buffer.from(event.audio, 'base64')
-        if (!pcm.length || pcm.length % 2 || pcm.toString('base64') !== event.audio) return void end('invalid_request')
+        if (!pcm.length || pcm.length % 2 || pcm.toString('base64') !== event.audio) {
+          return invalidClientFrame('invalid_pcm16', { encodedLength: event.audio.length, bytes: pcm.length })
+        }
         frames++
         audioBytes += pcm.length
         if (audioBytes > secondsLimit * 32000) return void end('request_too_large')
         up!.send(pcm)
-      } else void end('invalid_request')
-    } catch { void end('invalid_request') }
+      } else invalidClientFrame('unexpected_event', { type: event.type })
+    } catch (error) { invalidClientFrame('parse_error', { error: errorInfo(error) }) }
   })
-  const cancel = () => {
-    if (phase !== 'closed') detail('client_disconnected', {})
+  const cancel = (info: Record<string, unknown>) => {
+    if (phase !== 'closed') detail('client_disconnected', info)
     cancelled = true
     if (phase === 'ready') finish()
     else if (phase !== 'stopping') void end('interrupted')
   }
-  client.on('close', cancel)
-  client.on('error', cancel)
+  client.on('close', (code, reason) => cancel({ code, reason: reason.toString() }))
+  client.on('error', error => cancel({ error: errorInfo(error) }))
   reply({ type: 'session.created' })
 }

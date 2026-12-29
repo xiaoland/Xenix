@@ -212,7 +212,7 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 
 排障从失败的一侧保留原始原因。对外返回业务错误码时同时留下请求编号、阶段、上游回执和异常链。测试要验证收到的诊断信息能区分失败原因，即使请求尚未进入账本或遥测导出失败。不要记录认证凭据、签名查询串或数据库绑定参数。
 
-- API 和私网账本可查 `http.request`、`ledger.http` 的方法、路径、状态和异常。未到应用时，从主机 `/var/log/nginx/xenix-access.log` 按请求编号对照代理状态和耗时。
+- API 和私网账本可查 `http.request`、`ledger.http` 的方法、路径、状态和异常。登录失败先看 `reason`，区分未带凭据、会话过期、已撤销和账号状态。网关使用 JWT 异常类型区分签名、时效等问题。入参错误看 `error` 里的 JSON 解析位置或字段路径。未到应用时，从主机 `/var/log/nginx/xenix-access.log` 按请求编号对照代理状态和耗时。
 - 发码失败用桌面请求编号找 `auth.challenge`。已投递的邮件和短信可按登录挑战编号查询 Cloudflare Ray、邮件编号或 PNVS 回执。投递受理不代表已收件。
 - 转发故障查 `model`、`upstream` 和 `settle`，分别比较路由配置版本、模型、上游拒绝原因、出错帧、用量和账本回执。Agentgateway 进程的启动与退出信息在同一 FC 日志库，按时间和配置版本关联。
 - 用订单编号查 `commerce.receipt` 的凭证冲突与履约结果，表单级异常查 `commerce.reader` 和查看器的 journal。恢复任务及成本查询异常分别查 `recovery.job` 与 `billing.collect`。部署失败先查作业中的服务错误码、请求号及调用位置，主机安装可按云助手调用编号追查。

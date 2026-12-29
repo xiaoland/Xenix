@@ -205,7 +205,8 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   const { config, clock } = gateway
   const id = requestId.safeParse(c.req.header('X-Request-ID'))
   const conversation = conversationId.optional().safeParse(c.req.header('X-Xenix-Conversation-ID'))
-  if (!id.success || !conversation.success) return fail(c, 'invalid_request')
+  if (!id.success) return fail(c, 'invalid_request', { reason: 'X-Request-ID: ' + id.error.message })
+  if (!conversation.success) return fail(c, 'invalid_request', { reason: 'X-Xenix-Conversation-ID: ' + conversation.error.message })
   c.header('X-Request-ID', id.data)
   const statusUrl = `/v1/ai/requests/${id.data}`
   const model = upstreamModel(config, operation)
@@ -220,7 +221,9 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   if (!plan) return fail(c, 'request_too_large')
   const { upstream, wantsStream, inputLimit, outputLimit, embeddingCount } = plan
   const title = payload.model === 'title'
-  if (title && (wantsStream || !('messages' in payload) || payload.tools?.length)) return fail(c, 'invalid_request')
+  if (title && (wantsStream || !('messages' in payload) || payload.tools?.length)) {
+    return fail(c, 'invalid_request', { reason: 'title requires non-streaming chat without tools' })
+  }
   if (gateway.hosted && 'messages' in upstream) {
     // Provider defaults apply unless the caller specified an output length.
     if ('messages' in payload && !payload.max_tokens && !payload.max_completion_tokens) {

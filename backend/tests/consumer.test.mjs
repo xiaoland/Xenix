@@ -12,6 +12,26 @@ import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
 import { hostedPrecharge, hostedEstimates } from './precharge.mjs'
 import { splitLedger } from './split-ledger.mjs'
 
+test('语音客户端失败可区分二进制帧、解析失败和时序错误', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { speechSession } = await import('../dist/test-support.js')
+  for (const [message, binary, reason] of [
+    ['abc', true, 'expected_json'], ['{', false, 'parse_error'],
+    ['{"type":"session.finish"}', false, 'unexpected_phase'],
+  ]) {
+    const events = []
+    const socket = Object.assign(new EventEmitter(), { close() {} })
+    speechSession(socket, { transcription: { baseUrl: 'https://test.invalid', perSecond: 0.001 },
+      assignments: {}, groups: { default: 1.2 } }, 'client', {
+      diagnose: (step, detail) => events.push({ step, ...detail }),
+    }, 60)
+    socket.emit('message', Buffer.from(message), binary)
+    assert.equal(events[0].step, 'invalid_client_frame')
+    assert.equal(events[0].reason, reason)
+    assert.equal(events[1].error, 'invalid_request')
+  }
+})
+
 test('语音握手只报告一次上游状态和时长，保留 WebSocket 失败行为', async t => {
   const { createServer } = await import('node:http')
   const { WebSocket, WebSocketServer } = await import('ws')

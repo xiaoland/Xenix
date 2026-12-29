@@ -1,5 +1,5 @@
 import { allowsAccount } from './auth-access'
-import { identitySummary, sessionAccount, type Account } from './accounts'
+import { identitySummary, sessionAccount, type Account, type Identity } from './accounts'
 import { accountChanges } from './auth-account'
 import { signer, type AuthContext } from './auth-context'
 import { issueChallenge } from './auth-issue'
@@ -10,9 +10,10 @@ export function authService({ db, config, providers, clock }: Omit<AuthContext, 
   const sign = signer(config)
   const auth = { db, config, providers, clock, sign }
   return {
-    async identify(authorization?: string) {
-      const account = await sessionAccount(db, clock(), authorization)
-      if (account && await allowsAccount(db, config.AUTH_ALLOWLIST, account.id)) return account
+    async identify(authorization?: string): Promise<Identity> {
+      const identity = await sessionAccount(db, clock(), authorization)
+      if (identity.account && !await allowsAccount(db, config.AUTH_ALLOWLIST, identity.account.id)) return { reason: 'account_not_listed' }
+      return identity
     },
     issue: issueChallenge.bind(null, auth),
     verify: verifyProof.bind(null, auth),

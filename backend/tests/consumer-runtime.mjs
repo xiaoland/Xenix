@@ -18,6 +18,20 @@ export async function productionContracts({ env, databaseUrl, db, clock, call, l
   const production = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: 'production' })
   assert.throws(() => loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: 'production', WECHAT_PAY_PROVIDER: 'double' }), /Payment doubles/)
   const app = createApp(db, production, { clock })
+  for (const [url, input, code, reason] of [
+    ['/v1/me', {}, 'session_invalid', 'missing_bearer'],
+    ['/v1/me', { headers: { authorization: 'Basic test' } }, 'session_invalid', 'malformed_bearer'],
+    ['/v1/me', { headers: { authorization: 'Bearer ' + 'A'.repeat(43) } }, 'session_invalid', 'session_unknown'],
+    ['/v1/auth/challenges', { method: 'POST', body: '{' }, 'invalid_request', 'SyntaxError'],
+    ['/v1/auth/challenges', { method: 'POST', body: '{}' }, 'invalid_request', 'ZodError'],
+  ]) {
+    const result = await (await app.request(url, input)).json()
+    assert.equal(result.error.code, code)
+    assert.equal(result.error.reason, undefined)
+    const event = JSON.parse(logs.at(-1)[0])
+    assert.equal(event.stage, 'http.request')
+    assert.equal(event.detail.reason ?? event.detail.error.name, reason)
+  }
   assert.equal((await app.request('/__dev/payments/wechat', { method: 'POST' })).status, 404)
   assert.deepEqual(await (await app.request('/v1/catalog')).json(), { items: [] })
   for (const path of ['/__dev/auth/outbox/' + uuidFixture, '/__dev/auth/wechat/authorize?state=' + tokenFixture, '/__dev/auth/delivery/email']) {

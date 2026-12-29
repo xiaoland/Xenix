@@ -15,7 +15,7 @@ import { proxy, type Gateway } from './gateway'
 import { gatewayAccount } from './gateway-identity'
 import { charge, precharge, runtimeConfig, tariff, type RuntimeConfig, type Tariff } from './gateway-pricing'
 import { desktopTiming, errorInfo, gatewayEvent } from './traces'
-import { fail, type Env } from './http'
+import { body, fail, type Env } from './http'
 import { loadGatewayConfig } from './config'
 
 // Do not advertise a healthy gateway if the runtime layer is missing or not executable.
@@ -192,9 +192,9 @@ app.use('*', async (c, next) => {
   const start = Date.now()
   await next()
   if (!c.var.rejection) return
-  const { id, code } = c.var.rejection
+  const { id, code, reason } = c.var.rejection
   console.log(JSON.stringify({ ...gatewayEvent(id, 'http', c.res.status, Date.now() - start),
-    at: new Date().toISOString(), path: c.req.path, method: c.req.method, code, error: c.error && errorInfo(c.error) }))
+    at: new Date().toISOString(), path: c.req.path, method: c.req.method, code, reason, error: c.error && errorInfo(c.error) }))
 })
 app.get('/healthz', c => {
   c.header('X-Xenix-Revision', process.env.XENIX_REVISION ?? '00000000')
@@ -202,8 +202,8 @@ app.get('/healthz', c => {
 })
 app.use('/v1/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
-  const account = await gatewayAccount(c.req.header('Authorization'), issuer, publicKey)
-  if (!account) return fail(c, 'session_invalid')
+  const { account, reason } = await gatewayAccount(c.req.header('Authorization'), issuer, publicKey)
+  if (!account) return fail(c, 'session_invalid', { reason })
   c.set('account', account)
   await next()
 })
@@ -218,10 +218,10 @@ app.get('/v1/ai/requests/:id', async c => {
   return c.json(aiRequestResponse.parse(result.value))
 })
 app.post('/v1/chat/completions', async c => {
-  const payload = await c.req.json<{ model?: unknown }>().catch(() => null)
-  if (typeof payload?.model !== 'string') return fail(c, 'invalid_request')
+  const payload = await body(c, z.object({ model: z.string() }))
+  if (!payload.success) return fail(c, 'invalid_request')
   const runtime = await snapshot()
-  return proxy(c, edge(runtime, 'chat', c.get('account'), payload.model, await agent(runtime)), 'chat')
+  return proxy(c, edge(runtime, 'chat', c.get('account'), payload.data.model, await agent(runtime)), 'chat')
 })
 app.post('/v1/embeddings', async c => {
   const runtime = await snapshot()
@@ -243,16 +243,16 @@ server.on('upgrade', (req, socket, head) => {
     console.log(JSON.stringify({ ...event, at: new Date().toISOString(), speech }, (_, value) =>
       apiKey && typeof value === 'string' ? value.replaceAll(apiKey, '[redacted]') : value))
   }
-  function reject(code: number, reason: string) {
-    diagnose('upgrade_rejected', { reason }, code)
+  function reject(code: number, reason: string, detail?: unknown) {
+    diagnose('upgrade_rejected', { reason, detail }, code)
     socket.end('HTTP/1.1 ' + code + ' Rejected\r\nConnection: close\r\n\r\n')
   }
   socket.on('error', () => socket.destroy())
   void (async () => {
     const url = new URL(req.url ?? '', 'http://localhost')
     if (url.pathname !== '/v1/realtime' || url.searchParams.get('model') !== 'transcription') return reject(404, 'unknown_route')
-    const account = await gatewayAccount(req.headers.authorization, issuer, publicKey)
-    if (!account) return reject(401, 'session_invalid')
+    const { account, reason } = await gatewayAccount(req.headers.authorization, issuer, publicKey)
+    if (!account) return reject(401, 'session_invalid', reason)
     if (!id.success) return reject(400, 'request_id_invalid')
     const runtime = await snapshot()
     if (!runtime.transcription) return reject(404, 'transcription_disabled')
@@ -298,5 +298,5 @@ server.on('upgrade', (req, socket, head) => {
         diagnose('settlement', { decision, receipt: receipt.success ? receipt.data : undefined }, result.status)
       },
     }, secondsLimit))
-  })().catch(error => reject(503, String(error)))
+  })().catch(error => reject(503, 'service_unavailable', errorInfo(error)))
 })

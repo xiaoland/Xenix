@@ -3,7 +3,7 @@ import { bind } from './contract-routes'
 import { endpoints } from '../contract'
 import type { Services } from './app'
 import type { Config } from './config'
-import { fail, type Env } from './http'
+import { fail, jsonInput, validate, type Env } from './http'
 import { trace } from './traces'
 import { matchesSecret } from './accounts'
 import { paidEvent } from './jinshuju'
@@ -29,8 +29,8 @@ export function commerceRoutes(app: Hono<Env>, service: Services['commerce'], co
     const key = config.JINSHUJU_PAID_WEBHOOK_KEY
     if (!store || !key) return fail(c, 'not_found')
     if (!matchesSecret(key, c.req.header('X-Jinshuju-Paid-Key') ?? '')) return fail(c, 'invalid_signature')
-    const event = paidEvent(store, await c.req.json().catch(() => null))
-    if (!event) return fail(c, 'invalid_request')
+    const event = paidEvent(store, await jsonInput(c))
+    if ('reason' in event) return fail(c, 'invalid_request', { reason: event.reason })
     await service.accept(store, event)
     return c.body(null, 204)
   })
@@ -41,7 +41,7 @@ export function commerceRoutes(app: Hono<Env>, service: Services['commerce'], co
       const provider = service.providers[channel]
       if (!provider) return fail(c, 'not_found')
       const schema = endpoints[key]
-      if (!schema.headers.safeParse(c.req.header()).success) return fail(c, 'invalid_signature')
+      if (!validate(c, schema.headers, c.req.header()).success) return fail(c, 'invalid_signature')
       const event = await provider.verifyNotification(Buffer.from(await c.req.arrayBuffer()), c.req.raw.headers)
       if (event) await service.accept(provider, event)
       return channel === 'wechat' ? c.body(null, 204) : c.json({ received: true })

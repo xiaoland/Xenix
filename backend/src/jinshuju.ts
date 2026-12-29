@@ -34,18 +34,18 @@ const paidNotice = z.object({
   status: z.literal('paid').optional(),
 })
 
-export function paidEvent(store: JinshujuStore, raw: unknown): PaymentEvent | undefined {
+export function paidEvent(store: JinshujuStore, raw: unknown): PaymentEvent | { reason: string } {
   const parsed = paidNotice.safeParse(raw)
-  if (!parsed.success) return
+  if (!parsed.success) return { reason: parsed.error.message }
   const { form, entry } = parsed.data
-  if (![...store.forms.values()].includes(form)) return
+  if (![...store.forms.values()].includes(form)) return { reason: 'unknown_form: ' + form }
   const compact = entry.x_field_1
   const id = z.uuid().safeParse([compact.slice(0,8), compact.slice(8,12), compact.slice(12,16),
     compact.slice(16,20), compact.slice(20)].join('-'))
-  if (!id.success) return
+  if (!id.success) return { reason: 'invalid_order_id: ' + compact }
   const [yuan, fen = ''] = entry.total_price.split('.')
   const amount = Number(yuan) * 100 + Number(fen.padEnd(2, '0'))
-  if (!amount || amount > 2147483647) return
+  if (!amount || amount > 2147483647) return { reason: 'invalid_amount: ' + entry.total_price }
   // A serial number is unique within a form, not across a merchant's forms.
   const eventId = form + '-' + entry.serial_number
   return { eventId, fact: { kind: 'payment', status: 'paid', orderId: id.data,

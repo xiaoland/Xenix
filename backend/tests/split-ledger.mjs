@@ -25,15 +25,18 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   // The fixture's business clock runs ahead of the JWT verifier's wall clock.
   const access = await issueGatewayAccess(identity, issuer, privateKey, new Date())
   const auth = 'Bearer ' + access.jwt
-  assert.deepEqual(await gatewayAccount(auth, issuer, publicKey), identity)
-  assert.equal(await gatewayAccount(auth, 'https://other.test', publicKey), undefined)
-  assert.equal(await gatewayAccount('Bearer ' + token, issuer, publicKey), undefined)
-  assert.equal(await gatewayAccount(auth + 'bad', issuer, publicKey), undefined)
+  assert.deepEqual(await gatewayAccount(auth, issuer, publicKey), { account: identity })
+  assert.deepEqual(await gatewayAccount(auth, 'https://other.test', publicKey), { reason: 'issuer_mismatch' })
+  assert.deepEqual(await gatewayAccount(undefined, issuer, publicKey), { reason: 'missing_bearer' })
+  assert.deepEqual(await gatewayAccount('Bearer ' + token, issuer, publicKey), { reason: 'JwtTokenInvalid' })
+  const signature = auth.lastIndexOf('.') + 1
+  const tampered = auth.slice(0, signature) + (auth[signature] === 'A' ? 'B' : 'A') + auth.slice(signature + 1)
+  assert.deepEqual(await gatewayAccount(tampered, issuer, publicKey), { reason: 'JwtTokenSignatureMismatched' })
   const recent = await issueGatewayAccess(identity, issuer, privateKey, new Date(Date.now() - 700_000))
-  assert.deepEqual(await gatewayAccount('Bearer ' + recent.jwt, issuer, publicKey), identity)
+  assert.deepEqual(await gatewayAccount('Bearer ' + recent.jwt, issuer, publicKey), { account: identity })
   assert.equal(access.expiresAt - JSON.parse(Buffer.from(access.jwt.split('.')[1], 'base64url')).iat, 1800)
   const expired = await issueGatewayAccess(identity, issuer, privateKey, new Date(Date.now() - 1_801_000))
-  assert.equal(await gatewayAccount('Bearer ' + expired.jwt, issuer, publicKey), undefined)
+  assert.deepEqual(await gatewayAccount('Bearer ' + expired.jwt, issuer, publicKey), { reason: 'JwtTokenExpired' })
   const route = { model: 'qwen-flash', baseUrl: 'https://upstream.test/v1', apiKey: 'fixture', input: 0.15, output: 1.5, cached: 0.03 }
   const runtime = runtimeConfig.parse({
     revision: 'test', groups: { default: 1, premium: 1.5 }, assignments: { [accountId]: 'premium' }, chat: route, embedding: route,

@@ -1,6 +1,6 @@
 import { sign, verify } from 'hono/jwt'
 import { z } from 'zod'
-import type { Account } from './accounts'
+import type { Account, Identity } from './accounts'
 
 const audience = 'xenix-inference'
 const lifetime = 30 * 60
@@ -16,13 +16,18 @@ export async function issueGatewayAccess(account: Account, issuer: string, priva
   return { jwt, expiresAt: exp }
 }
 
-export async function gatewayAccount(bearer: string | undefined, issuer: string, publicKey: string): Promise<Account | undefined> {
-  if (!bearer?.startsWith('Bearer ') || bearer.length > 2048) return
+export async function gatewayAccount(bearer: string | undefined, issuer: string, publicKey: string): Promise<Identity> {
+  if (!bearer) return { reason: 'missing_bearer' }
+  if (!bearer.startsWith('Bearer ') || bearer.length > 2048) return { reason: 'malformed_bearer' }
   try {
-    const token = claims.parse(await verify(bearer.slice(7), publicKey, 'RS256'))
-    if (token.iss !== issuer || token.exp <= token.iat || token.exp - token.iat > lifetime) return
-    return { id: token.sub, sessionId: token.sid }
-  } catch {
-    return
+    const parsed = claims.safeParse(await verify(bearer.slice(7), publicKey, 'RS256'))
+    if (!parsed.success) return { reason: 'invalid_claims: ' + parsed.error.message }
+    const token = parsed.data
+    if (token.iss !== issuer) return { reason: 'issuer_mismatch' }
+    if (token.exp <= token.iat || token.exp - token.iat > lifetime) return { reason: 'invalid_lifetime' }
+    return { account: { id: token.sub, sessionId: token.sid } }
+  } catch (error) {
+    // Hono includes the entire bearer token in JWT error messages. Its type identifies the failure.
+    return { reason: error instanceof Error ? error.name : 'jwt_verification_failed' }
   }
 }

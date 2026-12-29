@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { callbackQuery, callbackResponse, challengeRequest, doubleDeliveryConfig, doubleWechatRequest,
   verifyRequest, type identitiesResponse, type pendingResponse, type sessionsResponse, type verifyResponse } from '../contract'
 import { loopback } from './config'
-import { body, fail, type ConnectionInfo, type Env } from './http'
+import { body, fail, validate, type ConnectionInfo, type Env } from './http'
 import type { AuthService } from './auth-service'
 
 const uuid = z.uuid()
@@ -32,11 +32,11 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthService, trustPr
     const parsed = await body(c, challengeRequest)
     if (!parsed.success) return fail(c, 'invalid_request')
     const input = parsed.data
-    const account = input.purpose === 'login' ? undefined : await auth.identify(c.req.header('Authorization'))
-    if (input.purpose !== 'login' && !account) return fail(c, 'session_invalid')
+    const identity = input.purpose === 'login' ? undefined : await auth.identify(c.req.header('Authorization'))
+    if (identity && !identity.account) return fail(c, 'session_invalid', { reason: identity.reason })
 
     const source = challengeSource(connInfo?.(c).remote.address ?? 'local', c.req.header('X-Forwarded-For'), trustProxy)
-    const response = await auth.issue(input, account, source, c.req.header('X-Request-ID'))
+    const response = await auth.issue(input, identity?.account, source, c.req.header('X-Request-ID'))
     if ('error' in response) return fail(c, response.error, { retryAfter: response.retryAfter })
     return c.json(response, 201)
   })
@@ -44,10 +44,10 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthService, trustPr
 
 function challengeVerifyRoute(publicRoutes: Hono<Env>, auth: AuthService) {
   publicRoutes.post('/auth/challenges/:id/verify', async (c) => {
-    const id = uuid.safeParse(c.req.param('id'))
+    const id = validate(c, uuid, c.req.param('id'))
     const input = await body(c, verifyRequest)
     if (!id.success || !input.success) return fail(c, 'invalid_request')
-    const account = await auth.identify(c.req.header('Authorization'))
+    const { account } = await auth.identify(c.req.header('Authorization'))
     const result = await auth.verify({ id: id.data, input: input.data, account, notice: c.req.header('X-Xenix-Notice') })
     if ('error' in result) return fail(c, result.error, { retryAfter: result.retryAfter })
     if ('pending' in result) return c.json({ status: 'pending' } satisfies z.output<typeof pendingResponse>, 202)
@@ -59,7 +59,7 @@ function wechatCallbackRoute(publicRoutes: Hono<Env>, auth: AuthService) {
   publicRoutes.get('/auth/wechat/callback', async (c) => {
     c.header('Referrer-Policy', 'no-referrer')
     c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
-    const input = callbackQuery.safeParse(c.req.query())
+    const input = validate(c, callbackQuery, c.req.query())
     if (!input.success) return fail(c, 'invalid_callback')
     const final = await auth.wechatCallback(input.data)
     if ('error' in final) return fail(c, final.error)
@@ -75,7 +75,7 @@ function accountRoutes(privateRoutes: Hono<Env>, auth: AuthService) {
 
   const { changes } = auth
   privateRoutes.delete('/me/identities/:id', async (c) => {
-    const id = uuid.safeParse(c.req.param('id'))
+    const id = validate(c, uuid, c.req.param('id'))
     if (!id.success) return fail(c, 'not_found')
     const account = c.get('account')
     const error = await changes.unlink(account, id.data, c.req.header('X-Reauth-Proof'))
@@ -89,7 +89,7 @@ function accountRoutes(privateRoutes: Hono<Env>, auth: AuthService) {
   })
 
   privateRoutes.delete('/auth/sessions/:id', async (c) => {
-    const id = uuid.safeParse(c.req.param('id'))
+    const id = validate(c, uuid, c.req.param('id'))
     if (!id.success) return fail(c, 'not_found')
     const account = c.get('account')
     const error = await changes.revoke(account, id.data, c.req.header('X-Reauth-Proof'))

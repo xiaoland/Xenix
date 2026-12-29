@@ -1,3 +1,4 @@
+import { errorInfo } from './traces'
 import { readFileSync } from 'node:fs'
 import { takeCall } from './budget'
 import { Commerce } from './commerce'
@@ -17,7 +18,8 @@ try {
   const review = input?.action?.endsWith('-account') ? reviewAccount : reviewStore
   const result = await review(new Commerce(db, clock, { mbd }, jinshujuStore(config)), config, input)
   console.log(JSON.stringify(result))
-} catch {
+} catch (error) {
+  console.error(JSON.stringify({ event: 'xenix.review', error: errorInfo(error) }))
   console.error('操作未确认，请核查账号、交易及审计记录。重试时保持原操作编号。')
   process.exitCode = 1
 } finally {

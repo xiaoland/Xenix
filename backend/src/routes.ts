@@ -10,7 +10,7 @@ import { loopback } from './config'
 import { createGateway } from './local-gateway'
 import { BusinessError } from './errors'
 import { requireAccount } from './session-http'
-import { body, fail, requestFailures, type ConnectionInfo, type Env } from './http'
+import { body, fail, requestFailures, validate, type ConnectionInfo, type Env } from './http'
 import type { Clock } from './clock'
 import { administration } from './operations'
 import type { Services } from './app'
@@ -70,17 +70,17 @@ function accountRoutes(app: Hono<Env>, account: Services['account']) {
   app.get('/me', async c => c.json(await account.profile(c.get('account'))))
   app.get('/wallet', async c => c.json(await account.balance(c.get('account').id)))
   app.get('/wallet/entries', async c => {
-    const page = pageQuery.safeParse(c.req.query())
+    const page = validate(c, pageQuery, c.req.query())
     if (!page.success) return fail(c, 'invalid_cursor')
     return c.json(await account.entries(c.get('account').id, page.data))
   })
   app.get('/usage/conversations/:id', async c => {
-    const id = conversationId.safeParse(c.req.param('id'))
+    const id = validate(c, conversationId, c.req.param('id'))
     if (!id.success) return fail(c, 'invalid_request')
     return c.json(await account.conversation(c.get('account').id, id.data))
   })
   app.get('/usage', async c => {
-    const page = pageQuery.safeParse(c.req.query())
+    const page = validate(c, pageQuery, c.req.query())
     if (!page.success) return fail(c, 'invalid_cursor')
     return c.json(await account.usage(c.get('account').id, page.data))
   })
