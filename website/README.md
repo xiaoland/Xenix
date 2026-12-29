@@ -11,9 +11,9 @@ The root path `/` is the public Xenix homepage.
 
 `develop` 上的官网变更先跑 Website CI。Website rehearsal CD 独立安装依赖并构建，按 `CONSUMER_REHEARSAL_TARGET` 指定的部署清单创建 Cloudflare 静态资源 Worker 和自定义域名。无需运行 API 或绑定 D1。PR 的临时预览和正式 Pages 仍有各自的流程。
 
-- 部署清单中的 `website` 指定域名和 Worker 名，`previewDownloads` 对应桌面 CD 写入的独立 OSS 目录。首次部署先发布安装包。官网构建时只列出实际存在的平台，新增平台后重跑官网 CD。
-- 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演页面始终使用审阅稿，商品价和退款示例从同一份 `pricesFen` 计算。正式下载仍由单独的生效日期开关控制。
-- `pnpm exec tsx scripts/rehearsal.ts build` 会核查下载、构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网的首页、协议和禁止索引标识。
+- 部署清单中的 `website` 指定域名和 Worker 名。官网与内部安装包分开交付，预演官网使用 `VITE_SITE_URL` 指向公开下载区域。内部包在 Consumer desktop preview CD 完成后从部署清单的 `previewDownloads` 目录单独提供。
+- 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站使用正式拟定价格和条款审阅稿。正式商用下载由单独的生效日期开关控制。
+- 设置 `PUBLIC_DOWNLOAD_PAGE` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
 - 设计变量见 `src/variables.css`。示例 CSV 和两种排名从首页月报读取。两张图片取自 Windows 消费版实际窗口（2026-12-29，dde0708a），经云端真实登录后使用该月报提问。图标沿用桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## Required Runtime Configuration

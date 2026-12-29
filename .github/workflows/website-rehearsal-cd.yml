@@ -46,6 +46,7 @@ jobs:
       - name: Build website and review copy
         working-directory: website
         env:
+          PUBLIC_DOWNLOAD_PAGE: ${{ vars.VITE_SITE_URL }}/#download-title
           LEGAL_PROVIDER: ${{ vars.LEGAL_PROVIDER }}
           LEGAL_ADDRESS: ${{ vars.LEGAL_ADDRESS }}
           LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
