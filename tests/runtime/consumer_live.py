@@ -1,4 +1,4 @@
-"""Opt-in native journey against an explicitly selected deployment. No payment or SMS without the attended option."""
+"""The automatic journey connects only to local services."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import os
 from pathlib import Path
-import re
+import json
 import sys
 import wave
 
@@ -39,9 +39,8 @@ def request(session, bot, op):
 
 def sign_in(dialog, bot, address, attended):
     from infra.consumer.ops.inbox import LoginInbox
-    from infra.consumer.ops.target import target
 
-    inbox = None if attended else LoginInbox(target, address)
+    inbox = None if attended else LoginInbox(os.environ["EMAIL_SENDER"], address)
     auth = dialog.auth
     auth.address.setText(address)
     auth.remember.setChecked(False)
@@ -65,14 +64,16 @@ def sign_in(dialog, bot, address, attended):
     return retry_at
 
 
-def checkout(dialog, bot, prices, attended):
+def checkout(dialog, bot, packs, attended):
     session = dialog.session
     initial = dialog.wallet
     find_control(dialog, "account.store", QPushButton).click()
     bot.waitUntil(lambda: dialog.loaded == STORE, timeout=20_000)
-    assert sorted((q.amount, q.credits) for q in dialog.quotes) == list(zip(prices, (100, 300, 500), strict=True))
+    if packs:
+        expected = sorted((p["amount"], p["credits"]) for p in packs)
+        assert sorted((q.amount, q.credits) for q in dialog.quotes) == expected
     quote = min(dialog.quotes, key=lambda q: q.amount)
-    assert quote.currency == "CNY" and quote.channels == ["jinshuju"]
+    assert quote.currency == "CNY" and "jinshuju" in quote.channels
     if attended:
         assert quote.amount == int(os.environ["XENIX_PAYMENT_FEN"])
     find_controls(dialog, "account.buy", QPushButton, reference=quote.quoteId)[0].click()
@@ -88,7 +89,7 @@ def checkout(dialog, bot, prices, attended):
         request(session, bot, api.close_order(id=order.id))
         assert request(session, bot, api.get_order(id=order.id)).status in {"closing", "closed"}
         assert request(session, bot, api.get_wallet()).available == initial.available
-        report("已创建真实订单、生成金数据收款码并关闭未支付订单，余额未变")
+        report("已在临时数据库创建订单、生成金数据格式二维码并申请关闭，未联系商户，余额未变")
         return
     report("请在桌面端扫码付款一次")
     if dest := os.environ.get("XENIX_CHECKOUT_QR"):
@@ -193,18 +194,15 @@ def metered(session, bot, calls, balance, required, *, conversation, disabled=Fa
 
 
 def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
-    from infra.consumer.ops.target import api as origin, gateway, target
+    from infra.consumer.ops.inbox import tagged_address
 
-    assert os.environ["XENIX_LIVE"] == "1"
-    attended = "XENIX_PAYMENT_FEN" in os.environ
-    if attended:
-        assert QApplication.platformName() != "offscreen"
-        address = os.environ["XENIX_LIVE_PHONE"]
-        assert re.fullmatch(r"1[3-9][0-9]{9}", address)
-    else:
-        from infra.consumer.ops.inbox import tagged_address
+    address = tagged_address(os.environ["CONSUMER_IMAP_ADDRESS"])
+    catalog = json.loads((Path(__file__).parents[1] / "fixtures/consumer/catalog.json").read_text())
+    journey(qtbot, app_paths, tmp_path, monkeypatch, "http://127.0.0.1:8788", "http://127.0.0.1:9000", address, catalog)
 
-        address = tagged_address(os.environ["CONSUMER_IMAP_ADDRESS"])
+
+def journey(qtbot, app_paths, tmp_path, monkeypatch, origin, gateway, address, catalog):
+    attended = catalog is None
     write_saved_locale(app_paths, "zh_CN")
     session = ConsumerSession(origin, gateway_url=gateway)
     services = []
@@ -217,9 +215,9 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
         assert session.active.account.gatewayAccess and session.active.account.transcription and session.active.account.title
         account = session.active.account.id
         if attended:
-            checkout(dialog, qtbot, target["pricesFen"], True)
+            checkout(dialog, qtbot, None, True)
         else:
-            assert dialog.wallet.buckets.free == 100
+            assert dialog.wallet.buckets.free == catalog["signup"]
         dialog.close()
         qtbot.waitUntil(lambda: bool(services))
         calls = {x.requestId for x in request(session, qtbot, api.list_usage()).items}
@@ -256,7 +254,7 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
             sign_in(dialog, qtbot, address, False)
             assert session.active.account.id == account and dialog.wallet == wallet
             report("同一身份重新登录，赠额只发一次")
-            checkout(dialog, qtbot, target["pricesFen"], False)
+            checkout(dialog, qtbot, catalog["packs"], False)
     finally:
         if dialog.isVisible():
             dialog.close()

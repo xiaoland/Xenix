@@ -1,5 +1,5 @@
-"""Exercise the live services with synthetic input and a short-lived test session."""
-from target import api as API, gateway as AI, target
+"""On-demand troubleshooting using an existing operator-supplied session. No signup or login."""
+from target import api as API, gateway as AI
 
 import json
 import os
@@ -8,13 +8,6 @@ import uuid
 from decimal import Decimal
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-
-from inbox import LoginInbox, tagged_address
-
-if os.getenv("XENIX_LIVE") != "1":
-    raise SystemExit("Set XENIX_LIVE=1 to create a real account and use the model gateway")
-EMAIL = tagged_address(os.environ["CONSUMER_IMAP_ADDRESS"])
-
 
 def check(condition, label):
     if not condition:
@@ -45,14 +38,6 @@ def call(path, body=None, *, token=None, rid=None, gateway=False, method=None, e
         chunks = [json.loads(frame) for frame in frames[:-1]]
         check(any(chunk.get("usage") for chunk in chunks), "SSE usage")
         return [choice["delta"] for chunk in chunks for choice in chunk.get("choices", [])]
-
-
-def login():
-    inbox = LoginInbox(target, EMAIL)
-    challenge = call(
-        "/v1/auth/challenges", {"purpose": "login", "identity": {"kind": "email", "email": EMAIL}}, expected=201
-    )
-    return call("/v1/auth/challenges/" + challenge["challengeId"] + "/verify", {"code": inbox.receive()})["token"]
 
 
 def exercise(token):
@@ -116,13 +101,4 @@ def exercise(token):
 
 
 if __name__ == "__main__":
-    call("/healthz")
-    call("/healthz", gateway=True)
-    call("/v1/me", expected=401)
-    session = login()
-    try:
-        exercise(session)
-    finally:
-        call("/v1/auth/session", method="DELETE", token=session, expected=204)
-        call("/v1/me", token=session, expected=401)
-        print("Test session revoked")
+    exercise(os.environ["XENIX_SESSION_TOKEN"])

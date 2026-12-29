@@ -25,21 +25,9 @@ def differs(service):
 
 
 def main(mode):
-    if mode == "wait":
-        for service, workflow in WORKFLOWS.items():
-            if differs(service):
-                wait(workflow)
-        return
     if mode == "release":
         for workflow in [*WORKFLOWS.values(), "consumer-analytics-cd.yml"]:
             wait(workflow)
-        return
-    if mode == "verify":
-        if os.environ["REQUESTED"] != os.environ["GITHUB_SHA"]:
-            raise SystemExit("Expected the requested candidate")
-        for service in WORKFLOWS:
-            if differs(service):
-                raise SystemExit(f"{service} is not serving the candidate inputs")
         return
     if mode == "plan":
         component = sys.argv[2]

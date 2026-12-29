@@ -1,5 +1,6 @@
 """Measure synthetic SSE latency at the public gateway. Each sample calls a paid model."""
 
+import os
 import json
 import time
 import uuid
@@ -7,7 +8,7 @@ from urllib.request import Request, urlopen
 
 from fc import c, fn, m
 from fc_release import ALIAS
-from smoke import AI, call, check, login
+from smoke import AI, call, check
 
 
 def active():
@@ -49,10 +50,7 @@ def sample(token, jwt):
 
 
 if __name__ == "__main__":
-    session = login()
-    try:
-        jwt = call("/v1/me", token=session)["gatewayAccess"]["jwt"]
-        for _ in range(3):
-            sample(session, jwt)
-    finally:
-        call("/v1/auth/session", method="DELETE", token=session, expected=204)
+    session = os.environ["XENIX_SESSION_TOKEN"]
+    jwt = call("/v1/me", token=session)["gatewayAccess"]["jwt"]
+    for _ in range(3):
+        sample(session, jwt)

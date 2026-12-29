@@ -1,10 +1,8 @@
 """Immutable FC runtime layers and code-only gateway packages shared by CD and recovery."""
-import hashlib
 import io
 import json
 from pathlib import Path
-import tarfile
-from urllib.request import urlopen
+from gateway_binary import verified_binary
 import zipfile
 
 from alibabacloud_fc20230330 import models as fc
@@ -29,14 +27,7 @@ def archive(path, data, mode):
 
 
 def layer_bundle(name, spec):
-    with urlopen(spec["url"], timeout=120) as response:
-        data = response.read(160 * 1024 * 1024)
-    if "member" in spec:
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as source:
-            data = source.extractfile(spec["member"]).read()
-    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
-        raise ValueError(f"Unexpected {name} binary")
-    return archive("bin/" + name, data, 0o755)
+    return archive("bin/" + name, verified_binary(name, spec), 0o755)
 
 
 def find_layer(client, name, description):

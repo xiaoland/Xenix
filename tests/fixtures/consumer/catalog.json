@@ -1,0 +1,8 @@
+{
+  "signup": 100,
+  "packs": [
+    {"id": "basic", "name": "基础包", "amount": 1000, "credits": 100},
+    {"id": "plus", "name": "进阶包", "amount": 2899, "credits": 300},
+    {"id": "pro", "name": "专业包", "amount": 4688, "credits": 500}
+  ]
+}

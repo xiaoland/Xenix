@@ -44,7 +44,7 @@ class RuntimeTests(unittest.TestCase):
         client.create_layer_version.assert_called_once()
 
     def test_layer_digest_and_execution_bits(self):
-        with patch.object(release, "urlopen", return_value=io.BytesIO(b"not the pinned runtime")):
+        with patch("gateway_binary.urlopen", return_value=io.BytesIO(b"not the pinned runtime")):
             with self.assertRaisesRegex(ValueError, "Unexpected"):
                 release.layer_bundle("agentgateway", release.BINARIES["agentgateway"])
         with zipfile.ZipFile(io.BytesIO(release.archive("bin/node", b"node", 0o755))) as layer:

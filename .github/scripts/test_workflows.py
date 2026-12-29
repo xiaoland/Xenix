@@ -1,13 +1,12 @@
 """CI may verify a revision. Only CD may turn that revision into a deployment."""
 from pathlib import Path
 import unittest
-from unittest.mock import patch, call
+from unittest.mock import patch
 
 import yaml
 
 from await_workflow import select
 from release_versions import changed
-import service_revision
 
 FOLDER = Path(__file__).resolve().parents[1] / "workflows"
 
@@ -63,13 +62,15 @@ class WorkflowTests(unittest.TestCase):
                             self.assertNotIn("gh run download", command)
                             self.assertNotIn("/actions/artifacts/", command)
 
-    def test_only_the_mailbox_secret_crosses_the_journey_boundary(self):
+    def test_journey_uses_job_local_services_and_its_own_credentials(self):
         caller = yaml.load((FOLDER / "consumer-backend-ci.yml").read_text(), Loader=yaml.BaseLoader)
-        callee = yaml.load((FOLDER / "consumer-journey.yml").read_text(), Loader=yaml.BaseLoader)
-        name = "CONSUMER_IMAP_PASSWORD"
-        self.assertEqual(caller["jobs"]["journey"]["secrets"], {name: "${{ secrets.CONSUMER_IMAP_PASSWORD }}"})
-        self.assertEqual(callee["on"]["workflow_call"]["secrets"][name]["required"], "true")
-        self.assertIn("environment", callee["jobs"]["journey"])
+        callee = (FOLDER / "consumer-journey.yml").read_text()
+        job = yaml.load(callee, Loader=yaml.BaseLoader)["jobs"]["journey"]
+        self.assertNotIn("secrets", caller["jobs"]["journey"])
+        self.assertIn("postgres", job["services"])
+        self.assertIn("CONSUMER_JOURNEY_ENVIRONMENT", job["environment"])
+        for deployment_input in ("XENIX_TARGET", "REHEARSAL_TARGET", "desktop_environment.py"):
+            self.assertNotIn(deployment_input, callee)
 
     def test_each_target_has_its_own_release_and_rollback_boundary(self):
         action = (FOLDER.parent / "actions/prepare-service/action.yml").read_text()
@@ -84,12 +85,6 @@ class WorkflowTests(unittest.TestCase):
             if slug == "gateway":
                 self.assertNotIn("DEPLOY_INSTANCE", source)
         self.assertNotIn("bundle.mjs", (FOLDER / "consumer-backend-ci.yml").read_text())
-
-    @patch("service_revision.differs", return_value=False)
-    @patch.dict("os.environ", REQUESTED="a"*40, GITHUB_SHA="a"*40)
-    def test_journey_verifies_each_service_by_inputs(self, differs):
-        service_revision.main("verify")
-        self.assertEqual(differs.call_args_list, [call("api"), call("gateway")])
 
     def test_promotion_and_rehearsal_use_the_pr_head(self):
         def workflow(file):

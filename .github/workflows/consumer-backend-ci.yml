@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       journey_only:
-        description: Run the non-paying desktop journey against the deployed services
+        description: Run the non-paying desktop journey with temporary services
         type: boolean
         default: false
       revision:
@@ -80,7 +80,5 @@ jobs:
       github.repository == 'xiaoland/Xenix' && github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/develop' && inputs.journey_only
     uses: ./.github/workflows/consumer-journey.yml
-    secrets:
-      CONSUMER_IMAP_PASSWORD: ${{ secrets.CONSUMER_IMAP_PASSWORD }}
     with:
-      revision: ${{ inputs.revision }}
+      revision: ${{ inputs.revision || github.sha }}

@@ -21,21 +21,13 @@ jobs:
       CANDIDATE: ${{ github.event.pull_request.head.sha }}
     permissions:
       actions: write
-      checks: read
       contents: read
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
           persist-credentials: false
-      - name: Wait for changed services before scheduling Windows
-        env:
-          GH_TOKEN: ${{ github.token }}
-          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
-          CANDIDATE_BRANCH: ${{ github.head_ref }}
-        run: python3 .github/scripts/service_revision.py wait
-      - name: Require the actual candidate's deployed consumer journey
+      - name: Run the candidate in a disposable environment
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/dispatch_journey.sh

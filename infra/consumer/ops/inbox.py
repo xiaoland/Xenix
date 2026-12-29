@@ -34,9 +34,9 @@ def matching_code(raw: bytes, sender: str, recipient: str) -> str | None:
 class LoginInbox:
     """Take a UID snapshot before requesting mail, so a repeat login cannot reuse an earlier code."""
 
-    def __init__(self, target: dict, recipient: str):
+    def __init__(self, sender: str, recipient: str):
         self.address = recipient
-        self.sender = target["mailWorker"]["sender"]
+        self.sender = sender
         self.account = os.environ["CONSUMER_IMAP_ADDRESS"]
         self.host = os.environ["CONSUMER_IMAP_HOST"]
         self.previous = self._messages()
