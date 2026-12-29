@@ -168,7 +168,7 @@ def analyze(window, harness, bot, prompt, expected, path=None):
     return snapshot
 
 
-def metered(session, bot, calls, balance, required, *, disabled=False):
+def metered(session, bot, calls, balance, required, *, conversation, disabled=False):
     current = request(session, bot, api.list_usage()).items
     added = [item for item in current if item.requestId not in calls]
     kinds = {item.operation for item in added}
@@ -184,7 +184,11 @@ def metered(session, bot, calls, balance, required, *, disabled=False):
             assert item.audioSeconds > 0
     after = request(session, bot, api.get_wallet()).available
     assert Decimal(str(balance)) - Decimal(str(after)) == sum(Decimal(str(x.charged)) for x in added)
-    report("明细与余额一致 " + ", ".join(sorted(kinds)))
+    # Each scenario starts a new conversation. Voice input is billed before it exists.
+    summary = request(session, bot, api.get_conversation_usage(id=conversation.usage_id))
+    expected = sum(Decimal(str(item.charged)) for item in added if item.operation in {"chat", "title"})
+    assert summary.since and not summary.pending and Decimal(str(summary.charged)) == expected
+    report("明细、余额和会话累计消耗一致 " + ", ".join(sorted(kinds)))
     return {x.requestId for x in current}, after
 
 
@@ -223,25 +227,25 @@ def test_consumer_live(qapp, qtbot, app_paths, tmp_path, monkeypatch):
         title_setting(window, qtbot, app_paths, True)
         data = tmp_path / "sales.csv"
         data.write_text("地区,订单额\n华北,325\n华南,643\n华北,478\n华南,621\n", encoding="utf-8-sig")
-        analyze(window, services[0].agent.harness, qtbot, "根据附件汇总各地区订单额，只告诉我最高的地区及合计金额，金额用阿拉伯数字表示。", "1264", data)
+        analysis = analyze(window, services[0].agent.harness, qtbot, "根据附件汇总各地区订单额，只告诉我最高的地区及合计金额，金额用阿拉伯数字表示。", "1264", data)
         # The onboarding conversation has a product-defined title. Only new, untitled threads auto-name.
-        calls, balance = metered(session, qtbot, calls, balance, {"chat"}, disabled=True)
+        calls, balance = metered(session, qtbot, calls, balance, {"chat"}, conversation=analysis, disabled=True)
         find_control(window, "main.history.new-thread", QPushButton).click()
         qtbot.waitUntil(lambda: window.conversation_thread_id is None, timeout=8000)
-        analyze(window, services[0].agent.harness, qtbot,
+        analysis = analyze(window, services[0].agent.harness, qtbot,
                 "计算年销量。上半年 370 件、下半年 312 件，只回复合计的阿拉伯数字。", "682")
         # A final chat message unlocks the composer before the independent title update.
         thread_id = window.conversation_thread_id
         qtbot.waitUntil(lambda: bool(services[0].agent.harness.get_thread_snapshot(thread_id).thread.title),
                         timeout=60_000)
         report("新会话标题已保存")
-        calls, balance = metered(session, qtbot, calls, balance, {"chat", "title"})
+        calls, balance = metered(session, qtbot, calls, balance, {"chat", "title"}, conversation=analysis)
         title_setting(window, qtbot, app_paths, False)
         find_control(window, "main.history.new-thread", QPushButton).click()
         qtbot.waitUntil(lambda: window.conversation_thread_id is None, timeout=8000)
         spoken = voice(session, qtbot)
-        analyze(window, services[0].agent.harness, qtbot, spoken + " 数据为东区 126 元、西区 375 元，只回复销售收入合计的阿拉伯数字。", "501")
-        metered(session, qtbot, calls, balance, {"chat", "transcription"}, disabled=True)
+        analysis = analyze(window, services[0].agent.harness, qtbot, spoken + " 数据为东区 126 元、西区 375 元，只回复销售收入合计的阿拉伯数字。", "501")
+        metered(session, qtbot, calls, balance, {"chat", "transcription"}, conversation=analysis, disabled=True)
         report("关闭自动命名后，新会话没有命名消费")
         if not attended:
             wallet = request(session, qtbot, api.get_wallet())
