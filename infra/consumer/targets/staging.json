@@ -7,6 +7,17 @@
   "api": "xenix-stg",
   "gateway": "xenix-stg-ai",
   "function": "xenix-staging-ai",
+  "previewDownloads": {
+    "bucket": "xenix",
+    "region": "cn-hangzhou",
+    "prefix": "preview/staging",
+    "files": {
+      "windows": "Xenix-Consumer-Setup.exe",
+      "macos-arm64": "Xenix-Consumer-arm64.dmg",
+      "macos-x86_64": "Xenix-Consumer-x86_64.dmg"
+    }
+  },
+  "website": {"host":"staging.xenix.cn","worker":"xenix-website-staging"},
   "alerts": {"contactGroups": ["云账号报警联系人"], "silenceSeconds": 1800},
   "fc": {
     "cpu": 0.5,

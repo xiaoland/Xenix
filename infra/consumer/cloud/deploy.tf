@@ -35,7 +35,7 @@ resource "alicloud_ims_oidc_provider" "github" {
 }
 
 resource "alicloud_ram_role" "deploy" {
-  for_each             = local.delivery_components
+  for_each             = merge(local.delivery_components, local.preview_roles)
   role_name            = "${local.target.rolePrefix}${each.value.role}"
   max_session_duration = 3600
   assume_role_policy_document = jsonencode({
