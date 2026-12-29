@@ -21,7 +21,9 @@ export async function checkHistory({ databaseUrl, sql }) {
   await migrateForward(databaseUrl, 'drizzle')
 }
 
-export async function checkBudgets({ db, env, clock, sql }) {
+export async function checkBudgets({ db, env, sql }) {
+  // 登录测试也会计入当日发送次数。用独立日期覆盖北京时间午夜的预算切换。
+  const clock = () => new Date('2035-01-01T15:59:59Z')
   const cfg = { DATABASE_URL: env.DATABASE_URL, SMS_PROVIDER: 'pnvs', AUTH_SECRET: env.AUTH_SECRET,
     AUTH_PUBLIC_ORIGIN: 'https://business.example', PNVS_ROLE: 'DedicatedSms', PNVS_SIGN: 'Test', PNVS_TEMPLATE: 'T1', SMS_DAILY_LIMIT: '2' }
   assert.equal(loadConfig({ ...cfg, SMS_DAILY_LIMIT: undefined }).SMS_DAILY_LIMIT, undefined)
@@ -46,9 +48,9 @@ export async function checkBudgets({ db, env, clock, sql }) {
     body: JSON.stringify({ purpose: 'login', identity: { kind: 'sms', phone: '13010000005' } }),
   })
   assert.equal(send.status, 201)
-  const day = new Date(clock().getTime() + 8 * 3600_000).toISOString().slice(0, 10)
+  const day = '2035-01-01'
   assert.equal((await sql("select attempts from provider_calls where day=$1 and provider='sms'", [day])).rows[0].attempts, 3)
-  assert.equal(await takeCall(db, 'sms', 2, new Date(clock().getTime()+86400000)), true)
+  assert.equal(await takeCall(db, 'sms', 2, new Date('2035-01-01T16:00:00Z')), true)
 }
 
 export async function checkBackfill({ sql }) {
