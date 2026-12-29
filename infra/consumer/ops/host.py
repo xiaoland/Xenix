@@ -102,7 +102,7 @@ def config():
     access = priv / "auth-allowlist.txt"
     if access.exists():
         entries = [item.strip() for item in access.read_text().splitlines() if item.strip()]
-        if not entries or any(not re.fullmatch(r"[a-zA-Z0-9@+.*_-]+", item) for item in entries):
+        if not entries or any(not re.fullmatch(r"[a-zA-Z0-9@+._-]+", item) for item in entries):
             raise ValueError("Invalid or empty auth-allowlist.txt")
         attrs["AUTH_ALLOWLIST"] = ",".join(entries)
     attrs.update(shared())

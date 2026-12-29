@@ -12,6 +12,17 @@ import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
 import { hostedPrecharge, hostedEstimates } from './precharge.mjs'
 import { splitLedger } from './split-ledger.mjs'
 
+test('测试库忽略业务连接，允许本地动态端口，拒绝外部主机和连接覆盖参数', async () => {
+  const { testDatabase } = await import('../dist/test-support.js')
+  const DATABASE_URL = 'postgres://example.org/live'
+  assert.equal(testDatabase({ DATABASE_URL }).href, testDatabase({}).href)
+  const local = 'postgresql://localhost:34567/temporary'
+  assert.equal(testDatabase({ DATABASE_URL, XENIX_TEST_DATABASE_URL: local }).href, local)
+  for (const value of [DATABASE_URL, local + '?host=example.org']) {
+    assert.throws(() => testDatabase({ XENIX_TEST_DATABASE_URL: value }))
+  }
+})
+
 test('仅显式信任的本机反代可提供单一的来源 IP', () => {
   const ip = '203.0.113.8'
   assert.equal(challengeSource('::ffff:127.0.0.1', ip, true), ip)

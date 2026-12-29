@@ -3,7 +3,7 @@ BEGIN;
 CREATE SCHEMA IF NOT EXISTS xenix_bi;
 REVOKE ALL ON SCHEMA xenix_bi FROM PUBLIC;
 
--- Owner-only classification. No addresses, identities or test flags in the business tables.
+-- Only explicitly recorded legacy account IDs. Never infer test traffic from a login address.
 CREATE TABLE IF NOT EXISTS xenix_bi.automation_sources (
     source_type text NOT NULL CHECK (source_type IN ('mailbox','fixture')),
     digest bytea NOT NULL CHECK (octet_length(digest)=32),
@@ -12,12 +12,7 @@ CREATE TABLE IF NOT EXISTS xenix_bi.automation_sources (
 
 CREATE OR REPLACE VIEW xenix_bi.activation WITH (security_barrier = true) AS
 WITH automated AS (
-    SELECT i."accountId" FROM public.identities i
-    JOIN xenix_bi.automation_sources s ON s.source_type='mailbox'
-      AND s.digest=sha256(convert_to(regexp_replace(i.subject, '[+][0-9a-f]{32}@', '@'), 'UTF8'))
-    WHERE i.kind='email' AND i.subject ~ '[+][0-9a-f]{32}@'
-    UNION
-    SELECT a.id FROM public.accounts a
+    SELECT a.id AS "accountId" FROM public.accounts a
     JOIN xenix_bi.automation_sources s ON s.source_type='fixture'
       AND s.digest=sha256(convert_to(a.id::text, 'UTF8'))
 ), first_chat AS (

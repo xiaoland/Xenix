@@ -27,9 +27,7 @@ const serviceSchema = z.object({
   BAILIAN_COST_KEY_ID: z.string().regex(/^\d+$/).optional(),
   DEEPSEEK_BALANCE_KEY: z.string().min(1).optional(),
   GATEWAY_SIGNING_KEY: z.string().min(1).optional(),
-  AUTH_ALLOWLIST: z.string().transform(value => value.split(',')).pipe(z.array(z.union([
-    phone, email, z.string().trim().toLowerCase().regex(/^[a-z0-9._-]+[+][*]@[a-z0-9.-]+[.][a-z]+$/),
-  ]))).optional(),
+  AUTH_ALLOWLIST: z.string().transform(value => value.split(',')).pipe(z.array(z.union([phone, email]))).optional(),
   AUTH_SECRET: z.string().min(32).optional(),
   AUTH_PUBLIC_ORIGIN: httpUrl.optional(),
   EMAIL_WORKER_URL: z.url({ protocol: /^https$/ }).optional(),

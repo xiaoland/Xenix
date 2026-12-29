@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-sudo apt-get update -qq
-sudo apt-get install -y -qq nginx-light libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0 libpulse0 fonts-noto-cjk
 cd backend
 pnpm install --frozen-lockfile
 node scripts/bundle.mjs

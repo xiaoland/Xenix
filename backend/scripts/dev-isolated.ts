@@ -13,10 +13,11 @@ import {
 import { createApp } from '../src/app'
 import { loadConfig } from '../src/config'
 import { openDatabase } from '../src/db'
+import { testDatabase } from './test-database'
 import { startRecovery } from '../src/recovery'
 
 const host = '127.0.0.1'
-const parent = new URL('postgres://xenix:xenix-dev-only@127.0.0.1:55492/xenix_credits')
+const parent = testDatabase()
 const name = 'xenix_credits_test_' + randomUUID().replaceAll('-', '')
 const admin = new pg.Client({ connectionString: parent.href })
 const smoke = process.argv.includes('--smoke')

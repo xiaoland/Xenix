@@ -217,16 +217,17 @@ export async function revocationDuringAdmission({ login, sql, fetchApi, clock })
 export async function accessList({ db, env, clock, logins, challenge, outbox }) {
   const token = logins.signedIn.token
   const app = entries => createApp(db, loadConfig({ ...env, AUTH_ALLOWLIST: entries }), { clock })
-  const closed = app('13812345678,shared+*@example.com')
+  const closed = app('13812345678,shared+one@example.com')
   const request = (url, data) => closed.request(url, { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
   const send = data => request('/v1/auth/challenges', data)
   assert.throws(() => app(''))
   assert.throws(() => app('*@example.com'))
+  assert.throws(() => app('shared+*@example.com'))
   const me = target => target.request('/v1/me', { headers: { authorization: 'Bearer ' + token } })
   assert.equal((await me(closed)).status, 401)
   assert.equal((await me(app('ALICE@example.com'))).status, 200)
-  for (const recipient of ['other@example.com', 'shared@example.com', 'shared+a@example.net']) {
+  for (const recipient of ['other@example.com', 'shared@example.com', 'shared+two@example.com', 'shared+a@example.net']) {
     assert.equal((await send(emailInput(recipient))).status, 403)
   }
   assert.equal((await send({ purpose: 'login', identity: { kind: 'sms', phone: '13812345679' } })).status, 403)

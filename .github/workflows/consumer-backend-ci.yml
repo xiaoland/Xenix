@@ -61,10 +61,13 @@ jobs:
       - run: pnpm build
       - run: pnpm db:migrate
       - run: pnpm test
+        env:
+          XENIX_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
       - name: Check the previous API against the migrated database
         if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          XENIX_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: bash ../.github/scripts/check_rollback.sh
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -112,6 +115,8 @@ jobs:
         env:
           PGPORT: ${{ job.services.postgres.ports['5432'] }}
         run: bash .github/scripts/prepare_journey.sh
+      - name: Install local TLS proxy, Qt libraries and CJK fonts
+        run: bash .github/scripts/journey_dependencies.sh
       - uses: ./.github/actions/setup-native
       - run: pdm run prepare
       - name: Check real email, analysis, speech, billing and unpaid checkout

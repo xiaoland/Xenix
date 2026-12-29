@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict'
 import { createHash, randomUUID, scryptSync } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
@@ -6,18 +5,13 @@ import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import pg from 'pg'
 import Stripe from 'stripe'
-import { createApp, loadConfig, openDatabase } from '../dist/test-support.js'
+import { createApp, loadConfig, openDatabase, testDatabase } from '../dist/test-support.js'
 import { createTestRoles } from './privileges.mjs'
 import { consumerHttp } from './consumer-http.mjs'
 import { fakeModelAndBilling, localSecret } from './upstream-double.mjs'
 
-const adminUrl = new URL(process.env.XENIX_TEST_DATABASE_URL ?? process.env.DATABASE_URL
-  ?? 'postgres://xenix:xenix-dev-only@127.0.0.1:55492/xenix_credits')
-const devHost = adminUrl.hostname === '127.0.0.1' && adminUrl.port === '55492' && adminUrl.pathname === '/xenix_credits'
-const ciHost = process.env.GITHUB_ACTIONS === 'true' && adminUrl.hostname === '127.0.0.1'
-  && adminUrl.port === '55482' && adminUrl.pathname === '/xenix_consumer'
-assert.ok((devHost || ciHost) && !adminUrl.search && adminUrl.protocol === 'postgres:',
-  'Tests require the designated local PostgreSQL instance')
+const adminUrl = testDatabase()
+const ciHost = process.env.GITHUB_ACTIONS === 'true'
 
 export async function disposableDatabase(t) {
   const parent = new pg.Client({ connectionString: adminUrl.href })
