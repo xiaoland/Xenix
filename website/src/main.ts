@@ -1,6 +1,5 @@
 import { mountDownloads } from "./download";
 import { mountShowcase } from "./showcase";
-import { mountExample } from "./example";
 
 const legal = Boolean(import.meta.env.VITE_LEGAL_EDITION);
 document.querySelectorAll<HTMLElement>("[data-legal]").forEach((element) => element.hidden = !legal);
@@ -11,7 +10,6 @@ if (!__CLOUD_CLIENT__) {
 }
 
 void mountDownloads();
-mountExample();
 mountShowcase();
 
 const menu = document.querySelector<HTMLButtonElement>(".menu")!;
@@ -53,7 +51,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>(".shot")) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     const image = link.querySelector("img")!;
-    large.src = image.src;
+    large.src = image.currentSrc || image.src;
     large.alt = image.alt;
     const canvas = link.querySelector("canvas");
     const play = link.closest("figure")?.querySelector<HTMLButtonElement>(".playback");

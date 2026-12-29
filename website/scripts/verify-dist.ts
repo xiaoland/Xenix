@@ -5,7 +5,7 @@ import path from "node:path";
 const { default: parseAPNG } = createRequire(import.meta.url)("apng-js") as typeof import("apng-js");
 
 const html = readFileSync("dist/index.html", "utf8");
-const assets = [...html.matchAll(/(?:src|href)="(\/(?:assets|images)\/[^"]+)"/g)];
+const assets = [...html.matchAll(/(?:src|srcset|href)="(\/(?:assets|images|examples)\/[^"]+)"/g)];
 if (!html.includes("Xenix") || !assets.length) throw new Error("Missing homepage content or assets");
 for (const [, url] of assets) {
   const file = path.join("dist", url);
@@ -13,9 +13,12 @@ for (const [, url] of assets) {
 }
 for (const [, url, content] of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
   if (!content.includes("<canvas")) continue;
-  const bytes = readFileSync(path.join("dist", url));
-  const recording = parseAPNG(Uint8Array.from(bytes).buffer);
-  if (recording instanceof Error || recording.frames.length < 2) throw new Error(`Expected an animated recording: ${url}`);
+  const sources = [url, ...Array.from(content.matchAll(/data-motion="([^"]+)"/g), match => match[1])];
+  for (const source of sources) {
+    const bytes = readFileSync(path.join("dist", source));
+    const recording = parseAPNG(Uint8Array.from(bytes).buffer);
+    if (recording instanceof Error || recording.frames.length < 2) throw new Error(`Expected an animated recording: ${source}`);
+  }
 }
 const legal = "dist/legal/index.html";
 if (process.env.VITE_LEGAL_EDITION) {

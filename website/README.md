@@ -20,7 +20,7 @@ The root path `/` is the public Xenix homepage.
 - 官网和桌面端按同一份环境清单分发。部署清单的 `website` 指定域名和 Worker，`previewDownloads` 指定三种消费版安装包的 OSS 位置。Consumer desktop preview CD 重新打包后更新这些固定地址，用户直接在对应环境的官网下载安装。正式站沿用 Native Release 发布的公开地址。
 - 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站使用正式拟定价格和条款审阅稿。正式商用下载由单独的生效日期开关控制。
 - 设置 `XENIX_TARGET` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
-- 设计变量见 `src/variables.css`。门店排名和可下载的月报 CSV 使用 `src/example.ts` 中同一组示例数据。
+- 设计变量见 `src/variables.css`。可下载的门店月报见 `public/examples/store-sales.csv`，更改数据时同步更新对应的演示。
 
 ## 首页素材
 
@@ -28,7 +28,8 @@ The root path `/` is the public Xenix homepage.
 
 - 轮播的界面截图来自 2026 年 12 月 29 日的 Windows 消费版。示例月报和咖啡店订单均为演示数据，实际分析由预演环境完成。
 - 四段 `hero-*.png` 和 `monthly-report.png` 均为实录 APNG，保留完整应用窗口，缩短等候时间。首屏按片段切换，点图可放大查看。进入视口才加载当前动图，启用减少动态效果时默认显示静帧，可手动播放。
-- `inspector.png` 与 `inspector-narrow.png` 来自 Windows 端的 `WorkbenchInspector` 原生组件。为演示“来源与依据”，使用同一份门店月报数据和示例解读填充成果详情。
+- `answer-*.png` 是 Windows 原生 `ChatTimeline` 和 `AnswerPanel` 的截图。带 `-motion` 的 APNG 记录了预算滑块、排名切换和退款选行。演示使用示例问题及回答，预算与退款基于 `tests/ui/fixtures/answers/`，销售排名使用门店月报数据。窄版在更窄的会话中另行录制，保留主要指标。
+- `inspector*.png` 来自 Windows 原生 `WorkbenchInspector`。用三个案例的示例解读和来源展示成果详情。宽屏并排使用三个窄面板，平板和手机按可用宽度选择对应截图。
 - `discover.avif`、`product.avif` 和 `business.avif` 为本页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。应用图标来自桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## 独立版本
