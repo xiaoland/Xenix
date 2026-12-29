@@ -59,8 +59,10 @@ export async function hostedEstimates({ fake, env }) {
   assert.equal(precharge({prechargeMultiplier: 1}, 0, 0), 0)
   assert.ok(estimatePrompt({input: '你好 <|endoftext|>'}) > 0)
   const received = []
+  const diagnostics = []
   const app = new Hono()
   const gateway = {
+    report: (step, detail) => diagnostics.push({ step, ...detail }),
     config: loadConfig(env), hosted: true, clock: () => new Date(),
     admit: async (_, limits) => ({ request: { ...limits, id: randomUUID(), deadline: new Date(Date.now()+10000) } }),
     settle: async (_, decision) => {
@@ -89,9 +91,17 @@ export async function hostedEstimates({ fake, env }) {
     fake.mode('throttle')
     assert.equal((await query(false)).status, 429)
     assert.equal(received.at(-1).kind, 'release')
+    const rejected = diagnostics.find(e => e.step === 'upstream_error')
+    assert.equal(rejected.error.status, 429)
+    assert.match(rejected.error.message, /UPSTREAM_QUOTA/)
+    assert.equal(rejected.providerRequestId, 'quota-fixture')
+    assert.equal(rejected.retryAfter, '30')
     fake.mode('duplicate-usage')
     await (await query(true)).text()
     assert.equal(received.at(-1).failure, 'invalid_usage')
+    const bad = diagnostics.find(e => e.step === 'invalid_frame')
+    assert.equal(bad.receivedUsage, true)
+    assert.match(bad.response, /prompt_tokens/)
   } finally { fake.mode('normal') }
   const chunks = []
   const combined = JSON.stringify({ id: 'x', object:'chat.completion.chunk', model:'m', created:1,

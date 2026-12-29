@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
 import { allocateHold, recoveryJobs } from '../dist/test-support.js'
 
-test('恢复任务各自防重入，停服等待在途任务，错误仅记录任务名', async t => {
+test('恢复任务各自防重入，停服等待在途任务，失败保留任务、异常栈与底层原因', async t => {
   const log = t.mock.method(console, 'error', () => {})
   const release = Promise.withResolvers()
   let wallet = 0
@@ -11,13 +11,18 @@ test('恢复任务各自防重入，停服等待在途任务，错误仅记录�
   const jobs = recoveryJobs({
     payments: () => { payments++; return release.promise },
     wallet: async () => { wallet++ },
-    sessions: async () => { throw Error('secret') },
-  })
+    sessions: async () => { throw Error('session cleanup failed', { cause: Object.assign(Error('deadlock'), { code: '40P01' }) }) },
+  }, { XENIX_ENVIRONMENT: 'test', XENIX_REVISION: 'cafebabe' })
   jobs.tick()
   jobs.tick()
   await setImmediate()
   assert.equal(wallet, 1)
-  assert.deepEqual(log.mock.calls[0].arguments, ['Consumer background recovery failed', { task: 'sessions' }])
+  const { stage, detail } = JSON.parse(log.mock.calls[0].arguments[0])
+  assert.equal(stage, 'recovery.job')
+  assert.equal(detail.task, 'sessions')
+  assert.equal(detail.error.message, 'session cleanup failed')
+  assert.equal(detail.error.cause.code, '40P01')
+  assert.match(detail.error.cause.stack, /maintenance\.test/)
   jobs.tick()
   await setImmediate()
   assert.equal(payments, 1)

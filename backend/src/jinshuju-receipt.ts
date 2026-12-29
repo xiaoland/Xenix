@@ -43,7 +43,10 @@ export function receipts(input: unknown, form: string) {
     if (r.status !== '已付款' || r.channel !== '微信支付' || !/^\d{28}$/.test(r.trade) ||
         quote.kind !== 'pack' || quote.currency !== 'CNY' || amount <= 0 || amount !== quote.amount ||
         fen(r.discount) !== 0 || product === r.product ||
-        product !== quote.name + ' · ' + Number(quote.credits) + ' 积分') throw new Error('unverified')
+        product !== quote.name + ' · ' + Number(quote.credits) + ' 积分') throw new Error('unverified ' + JSON.stringify({
+          serial: r.serial, status: r.status, channel: r.channel, tradeLength: r.trade.length,
+          amount, discount: r.discount, product: r.product, expected: quote,
+        }))
     return {
       eventId: form + '-' + r.serial,
       fact: { kind: 'payment', status: 'paid', currency: quote.currency, amount,

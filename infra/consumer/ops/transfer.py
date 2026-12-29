@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 
 import alibabacloud_oss_v2 as oss
 
+from diagnostics import report_error
 from release_journal import Journal
 from service_inputs import BUILD, ROOT, changed, revision
 from target import api as API, region as REGION, target
@@ -21,7 +22,7 @@ HOST = ROOT / "infra/consumer/host"
 
 
 def output(*args):
-    return subprocess.check_output(args, cwd=ROOT, stderr=subprocess.DEVNULL)
+    return subprocess.check_output(args, cwd=ROOT, stderr=subprocess.PIPE)
 
 
 def require(ok, message):
@@ -50,7 +51,11 @@ def probe(origin, revision):
     for attempt in range(16):
         try:
             with urlopen(origin + "/healthz", timeout=8) as res:
-                ready = res.headers.get("X-Xenix-Revision") == revision and json.load(res)["status"] == "ok"
+                actual = res.headers.get("X-Xenix-Revision")
+                status = json.load(res)["status"]
+                ready = actual == revision and status == "ok"
+                if not ready:
+                    print("Waiting for", origin, revision, "observed", actual, status, file=sys.stderr)
             if ready:
                 path = "/v1/me" if origin == API else "/v1/chat/completions"
                 req = Request(origin + path, data=None if origin == API else b"{}")
@@ -58,11 +63,11 @@ def probe(origin, revision):
                     with urlopen(req, timeout=8):
                         raise RuntimeError("Anonymous access was accepted")
                 except HTTPError as err:
-                    require(err.code == 401, "Unexpected authentication result")
+                    require(err.code == 401, f"Unexpected authentication result {origin}{path} HTTP {err.code}")
                 print("Verified", origin, revision, "health + authorization", flush=True)
                 return
-        except OSError:
-            pass
+        except OSError as exc:
+            report_error(f"{origin} readiness attempt {attempt + 1}", exc)
         time.sleep(min(attempt + 1, 5))
     raise RuntimeError("Deployment revision or readiness check failed")
 
@@ -119,7 +124,8 @@ def require_head(commit):
 def live_revision(origin, journal):
     try:
         return revision(origin)
-    except OSError:
+    except OSError as exc:
+        report_error(f"Checking live revision of {origin}", exc)
         # A broken health endpoint must not prevent a corrective release.
         last = journal.confirmed()
         if not last:
@@ -141,9 +147,6 @@ def report(service, revision):
 
 
 def run(publish):
-    import logging
-    import traceback
-    logging.disable(logging.CRITICAL)
     try:
         commit = os.environ["GITHUB_SHA"]
         require(re.fullmatch("[a-f0-9]{40}", commit), "Invalid Git revision")
@@ -151,9 +154,5 @@ def run(publish):
         require_head(commit)
         publish(commit)
     except Exception as exc:
-        frames = [f"{Path(f.filename).stem}.{f.name}:{f.lineno}" for f in traceback.extract_tb(exc.__traceback__)
-                  if Path(f.filename).parent == Path(__file__).parent]
-        print("Deployment failed", type(exc).__name__, " → ".join(frames), file=sys.stderr)
+        report_error("Deployment failed", exc)
         raise SystemExit(1) from None
-    finally:
-        logging.disable(logging.NOTSET)

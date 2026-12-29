@@ -1,5 +1,5 @@
 """Bind a pre-existing gateway domain to a snapshot of its current code. Run once per target."""
-import logging
+from diagnostics import report_error
 import sys
 
 from fc import c, dom, fn, m
@@ -37,9 +37,8 @@ def bootstrap():
 
 
 if __name__ == "__main__":
-    logging.disable(logging.CRITICAL)
     try:
         print("Serving FC snapshot", bootstrap())
     except Exception as exc:
-        print("FC bootstrap failed", type(exc).__name__, file=sys.stderr)
+        report_error("FC bootstrap failed", exc)
         raise SystemExit(1) from None

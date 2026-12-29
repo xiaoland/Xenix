@@ -82,4 +82,4 @@ if __name__ == '__main__':
         main(*sys.argv[1:])
     except Exception as exc:
         print('PostgreSQL archive failed:', type(exc).__name__, getattr(exc, 'code', ''), file=sys.stderr)
-        sys.exit(1)
+        raise

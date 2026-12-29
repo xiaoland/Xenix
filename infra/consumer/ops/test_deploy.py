@@ -63,18 +63,20 @@ class ReceiptTests(unittest.TestCase):
 
 
 class BundleTests(unittest.TestCase):
-    def test_provider_text_and_codes_do_not_reach_public_logs(self):
+    def test_release_failure_preserves_cause_and_provider_code_without_signed_query(self):
         from contextlib import redirect_stderr, redirect_stdout
 
-        error = RuntimeError("private-response.example")
-        error.code = "PrivateProviderCode"
+        error = RuntimeError("无法访问 https://bucket.example/object?Signature=private-url Authorization: Bearer private-token")
+        error.code = "AccessDenied"
+        error.request_id = "fc-request-123"
         log = io.StringIO()
         with patch.object(transfer, "check_checkout", side_effect=error), patch.dict(os.environ, GITHUB_SHA=SHA), redirect_stderr(log), redirect_stdout(log):
             with self.assertRaises(SystemExit):
                 transfer.run(cd.publish)
         self.assertIn("Deployment failed", log.getvalue())
-        self.assertNotIn(str(error), log.getvalue())
-        self.assertNotIn(error.code, log.getvalue())
+        for evidence in ("无法访问", "AccessDenied", "fc-request-123", "transfer.py", "bucket.example/object"):
+            self.assertIn(evidence, log.getvalue())
+        self.assertNotIn("private-", log.getvalue())
 
 
     def test_only_local_services_with_the_expected_revision_are_accepted(self):

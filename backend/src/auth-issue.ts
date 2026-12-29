@@ -7,7 +7,7 @@ import { opaqueToken, sessionIsActive, type Account } from './accounts'
 import type { AuthProviders } from './auth-providers'
 import { advisoryLock, type Database, type Transaction } from './db'
 import { authChallenges } from './schema'
-import { trace } from './traces'
+import { errorInfo, trace, traceIdFor } from './traces'
 import { takeCall } from './budget'
 import { rejected, type AuthContext, type Challenge, type ChallengeInput, type Sign, type Target } from './auth-context'
 import { activeIdentity, challengeWindowMs, recentChallenges, replaceChallenges } from './auth-store'
@@ -124,7 +124,7 @@ async function completeDelivery({ db, clock }: AuthContext, challenge: Challenge
   })
 }
 
-export async function issueChallenge(auth: AuthContext, input: ChallengeInput, account: Account | undefined, source: string) {
+export async function issueChallenge(auth: AuthContext, input: ChallengeInput, account: Account | undefined, source: string, requestKey?: string) {
   const { db, providers, sign } = auth
   const target = await challengeTarget(db, providers, input, account)
   if (!target) return rejected('not_found')
@@ -148,10 +148,13 @@ export async function issueChallenge(auth: AuthContext, input: ChallengeInput, a
 
   const sender = providers[kind === 'email' ? 'email' : 'sms']!
   const started = Date.now()
-  const delivery = await sender.send({ subject: subject!, code: code!, challengeId: challenge.id, expiresAt: challenge.expiresAt })
-    .catch(() => 'unavailable' as const)
+  const { result: delivery, detail } = await sender.send({ subject: subject!, code: code!, challengeId: challenge.id, expiresAt: challenge.expiresAt })
+    .catch(error => ({ result: 'unavailable' as const, detail: { error: errorInfo(error) } }))
   const ready = await completeDelivery(auth, challenge, delivery)
-  trace(auth.config, challenge.id, started, { stage: 'auth.challenge', result: ready ? 'ok' : delivery })
+  trace(auth.config, ready ? challenge.id : requestKey ?? challenge.id, started, {
+    stage: 'auth.challenge', result: ready ? 'ok' : delivery === 'accepted' ? 'superseded_or_expired' : delivery,
+    detail: { kind, challengeTrace: traceIdFor(challenge.id), ...detail },
+  })
   if (!ready) return rejected(delivery === 'throttled' ? 'rate_limited' : 'delivery_unavailable', retrySeconds)
   return response
 }

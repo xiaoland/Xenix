@@ -22,7 +22,10 @@ export function pnvsSms({ roleName, signName, templateCode }: { roleName: string
         templateParam: JSON.stringify({ code, min: '5' }), autoRetry: 0, returnVerifyCode: false,
         validTime: 300, interval: 60, outId: challengeId,
       }))
-      return result.body?.success && result.body.code === 'OK' ? 'accepted' : 'unavailable'
+      const { body } = result
+      return { result: body?.success && body.code === 'OK' ? 'accepted' : 'unavailable',
+        detail: { provider: 'pnvs', status: result.statusCode, code: body?.code, message: body?.message,
+          providerRequestId: body?.requestId, bizId: body?.model?.bizId } }
     },
   }
 }

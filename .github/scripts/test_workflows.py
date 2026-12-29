@@ -67,8 +67,9 @@ class WorkflowTests(unittest.TestCase):
         logs = ('JOURNEY 登录成功\nXENIX-VOICE 1: text="销售收入"\n'
                 '{"event":"xenix.gateway","traceId":"other","stage":"reserve"}\n'
                 '{"event":"xenix.gateway","traceId":"no-row","speech":{"response":"未开通模型"}}')
+        logs += '\n{"event":"xenix.backend","traceId":"no-row","detail":{"code":"InvalidTemplate"}}'
         report = "\n".join(timeline(logs, '{"traceId":"other","charged":0.6}'))
-        for evidence in ("销售收入", "未开通模型", "no-row", "0.6"):
+        for evidence in ("销售收入", "未开通模型", "InvalidTemplate", "no-row", "0.6"):
             self.assertIn(evidence, report)
         self.assertEqual(report.count("reserve"), 1)
 

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -69,30 +70,43 @@ async function start(runtime: RuntimeConfig): Promise<Instance> {
   const file = join(dir, 'gateway.json')
   await writeFile(file, JSON.stringify(agentConfig(runtime, port, secret)), { mode: 0o600 })
   const child = spawn(agentBinary, ['-f', file], {
-    cwd: dir, env: { HOME: dir, RUST_LOG: 'warn', TOKIO_WORKER_THREADS: '2' }, stdio: 'ignore',
+    cwd: dir, env: { HOME: dir, RUST_LOG: 'warn', TOKIO_WORKER_THREADS: '2' }, stdio: ['ignore', 'pipe', 'pipe'],
   })
+  const credentials = [secret, ...[runtime.chat, ...runtime.alternatives ?? [], runtime.title, runtime.embedding]
+    .flatMap(route => route ? [route.apiKey, ...route.pool?.map(target => target.apiKey) ?? []] : [])]
+  for (const input of [child.stdout, child.stderr]) {
+    createInterface({ input }).on('line', line => {
+      console.error(JSON.stringify({ event: 'xenix.agentgateway', configRevision: runtime.revision,
+        message: credentials.reduce((text, key) => text.replaceAll(key, '[redacted]'), line) }))
+    })
+  }
   const instance: Instance = {
     revision: runtime.revision, url: 'http://127.0.0.1:' + port + '/v1', secret,
     alive: () => child.exitCode === null && child.signalCode === null && !child.killed,
     stop: () => { child.kill('SIGTERM') },
   }
   let failed = false
-  child.once('error', () => { failed = true })
-  child.once('close', () => { void rm(dir, { recursive: true, force: true }).catch(() => undefined) })
+  let reason: unknown
+  child.once('error', error => { failed = true; reason = error })
+  child.once('close', (code, signal) => {
+    if (!child.killed) console.error('Agentgateway exited', { revision: runtime.revision, code, signal })
+    void rm(dir, { recursive: true, force: true }).catch(error => console.error('Agentgateway cleanup', error))
+  })
   const end = Date.now() + 10000
   while (!failed && instance.alive() && Date.now() < end) {
     const response = await fetch(instance.url + '/models', {
       headers: { Authorization: 'Bearer ' + secret }, signal: AbortSignal.timeout(1000),
-    }).catch(() => undefined)
+    }).catch(error => { reason = error; return undefined })
     if (response) {
       await response.body?.cancel()
       if (response.ok) return instance
+      reason = new Error('Agentgateway readiness HTTP ' + response.status)
       break
     }
     await delay(35)
   }
   instance.stop()
-  throw new Error('Agentgateway startup failed')
+  throw new Error('Agentgateway startup failed, exit=' + child.exitCode + ', signal=' + child.signalCode, { cause: reason })
 }
 
 // A new sealed revision receives a new process. Allow the previous generation to drain.

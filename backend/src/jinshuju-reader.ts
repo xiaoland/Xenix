@@ -5,12 +5,17 @@ import { z } from 'zod'
 import { openDatabase } from './db'
 import { Commerce } from './commerce'
 import { creditLots, orders, paymentEvents } from './schema'
-import { trace } from './traces'
+import { backgroundFailure, errorInfo, trace } from './traces'
 import { receipts } from './jinshuju-receipt'
 import { nextReview, planChecks } from './jinshuju-schedule'
 
 const scope = { channel: 'jinshuju' as const, merchant: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).parse(process.env.JINSHUJU_MERCHANT) }
 const forms = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)).nonempty().parse(process.env.JSJ_FORMS?.split(' '))
+const timing = {
+  XENIX_ENVIRONMENT: process.env.XENIX_ENVIRONMENT ?? 'local',
+  XENIX_REVISION: process.env.XENIX_REVISION!,
+  XENIX_OTLP_TRACES_ENDPOINT: z.literal('http://127.0.0.1:4318/v1/traces').optional().parse(process.env.XENIX_OTLP_TRACES_ENDPOINT),
+}
 async function run(mode: string) {
   if (process.env.JINSHUJU_POLLING !== 'true' || !['due', 'settle', 'verify'].includes(mode)) throw new Error('scope')
   const { db, close } = openDatabase(z.string().min(1).parse(process.env.DATABASE_URL))
@@ -39,20 +44,17 @@ async function run(mode: string) {
     const unpaidClosed = new Map<number, string[]>()
     let conflicts = 0
     let checked = 0
-    const timing = {
-      XENIX_ENVIRONMENT: process.env.XENIX_ENVIRONMENT ?? 'local',
-      XENIX_REVISION: process.env.XENIX_REVISION!,
-      XENIX_OTLP_TRACES_ENDPOINT: z.literal('http://127.0.0.1:4318/v1/traces').optional().parse(process.env.XENIX_OTLP_TRACES_ENDPOINT),
-    }
     for (const order of work) {
       const started = Date.now()
-      const observed = (result: string) => trace(timing, order.id, started, { stage: 'commerce.receipt', result })
+      const observed = (result: string, error?: unknown) => trace(timing, order.id, started, {
+        stage: 'commerce.receipt', result, detail: error ? { form, mode, error: errorInfo(error) } : undefined,
+      })
       let event
       try {
         event = receiptForOrder(order.id, order.quote)
-      } catch {
+      } catch (error) {
         // A mismatched order must not prevent other independent purchases from settling.
-        observed('receipt_conflict')
+        observed('receipt_conflict', error)
         conflicts++
         continue
       }
@@ -90,7 +92,7 @@ async function run(mode: string) {
   }
 }
 
-run(process.argv[2] ?? '').catch(() => {
-  console.error('JSJ validation or ledger check failed')
+run(process.argv[2] ?? '').catch(error => {
+  backgroundFailure(timing, 'commerce.reader', [process.argv[2], process.env.JSJ_FORM, process.argv[3]].filter(Boolean).join(' '), error)
   process.exitCode = 1
 })

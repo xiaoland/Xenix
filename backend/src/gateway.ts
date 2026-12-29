@@ -7,6 +7,7 @@ import {
 } from '../contract'
 import type { ModelConfig as Config } from './config'
 import { body, errorBody, fail, type Env } from './http'
+import { errorInfo } from './traces'
 import type { Clock } from './clock'
 import type { reserve, AIRequest, Operation } from './wallet'
 import { validUsage, type Usage } from './usage'
@@ -114,9 +115,11 @@ export type Reservation = Limits & Pick<AIRequest, 'budget' | 'id' | 'owner' | '
 type Admission = Awaited<ReturnType<typeof reserve>>
 type Rejected = { error: NonNullable<Admission['error']> | 'invalid_request'; replay?: undefined }
   | { replay: object; error?: undefined }
+type Report = (step: string, detail: Record<string, unknown>) => void
 export type Gateway = {
   hosted?: boolean
-  upstreamStatus?(status: number, source: string | null): void
+  report?: Report
+  upstreamStatus?(status: number, source: string | null, providerRequestId: string | null): void
   config: Config
   clock: Clock
   alreadyAccepted(c: Context<Env>, id: string): Promise<boolean>
@@ -182,7 +185,7 @@ function isEventStream(response: Response) {
   return response.headers.get('Content-Type')?.toLowerCase().startsWith('text/event-stream')
 }
 
-async function fetchUpstream(config: Config, operation: Operation, upstream: NonNullable<ReturnType<typeof planUpstream>>['upstream'], client: AbortSignal, transport: Transport) {
+async function fetchUpstream(config: Config, operation: Operation, upstream: NonNullable<ReturnType<typeof planUpstream>>['upstream'], client: AbortSignal, transport: Transport, report?: Report) {
   const path = operation === 'chat' ? '/chat/completions' : '/embeddings'
   if (client.aborted) return
   const provider = new OpenAI({
@@ -191,7 +194,10 @@ async function fetchUpstream(config: Config, operation: Operation, upstream: Non
   })
   // Keep the original stream intact until usage is validated and the ledger commits.
   return provider.post(path, { body: upstream, signal: transport.signal }).asResponse().catch((error: unknown) => {
-    if (error instanceof OpenAI.APIError && error.status) return new Response(null, { status: error.status })
+    const api = error instanceof OpenAI.APIError ? error : undefined
+    report?.('upstream_error', { status: api?.status, error: errorInfo(error), response: api?.error,
+      providerRequestId: api?.headers?.get('x-request-id'), retryAfter: api?.headers?.get('retry-after') })
+    if (api?.status) return new Response(null, { status: api.status, headers: api.headers })
   })
 }
 
@@ -234,9 +240,12 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
   const request = admission.request
   const transport = transportSignal(client, Math.max(0, request.deadline.getTime() - clock().getTime() - 5000),
     config.AI_DISCONNECT_GRACE_MS)
-  const response = await fetchUpstream(config, operation, upstream, client, transport)
-  gateway.upstreamStatus?.(response?.status ?? 0, response?.headers.get('x-xenix-source') ?? null)
+  const response = await fetchUpstream(config, operation, upstream, client, transport, gateway.report)
+  gateway.upstreamStatus?.(response?.status ?? 0, response?.headers.get('x-xenix-source') ?? null,
+    response?.headers.get('x-request-id') ?? null)
   if (!response?.ok || !response.body || (wantsStream && !isEventStream(response))) {
+    if (response?.ok) gateway.report?.('invalid_transport', { contentType: response.headers.get('content-type'),
+      wantsStream, hasBody: !!response.body })
     transport.close()
     await response?.body?.cancel().catch(() => undefined)
     await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
@@ -249,7 +258,9 @@ export async function proxy(c: Context<Env>, gateway: Gateway, operation: Operat
     })
   }
 
-  const raw = await jsonResponse(chunks).catch(() => undefined)
+  const raw = await jsonResponse(chunks).catch(error => {
+    gateway.report?.('decode_error', { error: errorInfo(error) })
+  })
   transport.close()
   return settleJsonResponse(c, gateway, request, { raw, client, embeddingCount, operation, estimate })
 }
@@ -276,16 +287,21 @@ async function settleJsonResponse(c: Context<Env>, gateway: Gateway, request: Re
   }
   const output = operation === 'chat' ? chatResponse.safeParse(value) : embeddingResponse.safeParse(value)
   if (!output.success || (!gateway.hosted && client.aborted)) {
+    if (!output.success) gateway.report?.('invalid_response', { issues: output.error.issues, usage: usageField(raw),
+      response: raw && typeof raw === 'object' && 'error' in raw ? raw.error : undefined })
     await terminal(gateway, request, { kind: 'release', failure: invalidJsonReason(raw, operation) })
     return fail(c, 'model_failed')
   }
   const result = output.data
   if ('data' in result && !validEmbeddings(result.data, embeddingCount, gateway.config.EMBEDDING_DIMENSIONS)) {
+    gateway.report?.('invalid_embeddings', { expected: embeddingCount, received: result.data.length,
+      dimensions: gateway.config.EMBEDDING_DIMENSIONS, actual: [...new Set(result.data.map(item => item.embedding.length))] })
     await terminal(gateway, request, { kind: 'release', failure: 'model_failed' })
     return fail(c, 'model_failed')
   }
   const usage = tokenUsage(result.usage, raw)
   if (!validUsage(request, usage)) {
+    gateway.report?.('invalid_usage', { usage, inputLimit: request.inputLimit, outputLimit: request.outputLimit })
     await terminal(gateway, request, { kind: 'release', failure: 'invalid_usage' })
     return fail(c, 'model_failed')
   }
@@ -316,7 +332,10 @@ export type Settlement = { kind: 'completed'; usage: Usage; estimated?: boolean 
 function terminal(gateway: Gateway, request: Reservation, decision: Settlement) {
   // If the ledger never receives this decision, recovery retains only the original debit.
   const result = gateway.settle(request, decision)
-  return gateway.hosted ? result.catch(() => undefined) : result
+  return gateway.hosted ? result.catch(error => {
+    gateway.report?.('settlement_failed', { error: errorInfo(error) })
+    return undefined
+  }) : result
 }
 
 type UsageReceipt = { usage: Usage; estimated?: boolean; frame: z.output<typeof chatChunk> }
@@ -351,18 +370,24 @@ function parseFrame(data: string, request: Reservation, { receipt, finishedChoic
 }
 
 export async function relayChat(
-  events: AsyncIterable<string>, request: Reservation, send: (text: string) => Promise<boolean>, estimate?: number,
+  events: AsyncIterable<string>, request: Reservation, send: (text: string) => Promise<boolean>, estimate?: number, report?: Report,
 ): Promise<ChatResult> {
   const progress: ChatProgress = { finishedChoice: false, forwarded: false }
   let last: z.output<typeof chatChunk> | undefined
   let tail = ''
   let tokens = 0
+  let eventIndex = 0
   let end: ChatResult['end'] = 'missing_usage'
   try {
     for await (const data of events) {
       if (data === '[DONE]') { end = 'done'; break }
+      eventIndex++
       const frame = parseFrame(data, request, progress)
-      if (frame.kind === 'failure') { end = frame.failure; break }
+      if (frame.kind === 'failure') {
+        report?.('invalid_frame', { eventIndex, failure: frame.failure, response: data, receivedUsage: !!progress.receipt })
+        end = frame.failure
+        break
+      }
       if (frame.kind === 'usage') {
         progress.receipt = frame.receipt
         if (!frame.choice) continue
@@ -381,7 +406,10 @@ export async function relayChat(
         }
       }
     }
-  } catch { end = 'model_failed' }
+  } catch (error) {
+    report?.('stream_error', { eventIndex, error: errorInfo(error) })
+    end = 'model_failed'
+  }
   if (estimate !== undefined && last && !progress.receipt && end !== 'invalid_usage') {
     const output = Math.min(request.outputLimit, tokens + count(tail))
     const usage = { prompt_tokens: estimate, completion_tokens: output, total_tokens: estimate + output }
@@ -418,8 +446,12 @@ function stream(
     send(`event: error\ndata: ${JSON.stringify(errorBody(code, request.requestId))}\n\n`)
 
   async function transfer() {
-    const result = await relayChat(events, request, send, gateway.hosted ? estimate : undefined)
+    const result = await relayChat(events, request, send, gateway.hosted ? estimate : undefined, gateway.report)
     const decision = chatSettlement(result, connected)
+    if (decision.kind !== 'completed' || decision.estimated) {
+      gateway.report?.('stream_end', { end: result.end, connected, finishedChoice: result.finishedChoice,
+        forwarded: result.forwarded, decision: decision.kind, usage: result.receipt?.usage, estimated: result.receipt?.estimated })
+    }
     const settled = await terminal(gateway, request, decision)
     if (decision.kind === 'completed' && ((settled?.state === 'settled' && settled.outcome === 'completed') || (gateway.hosted && !settled))) {
       if (await send(`data: ${JSON.stringify(decision.frame)}\n\n`)) await send('data: [DONE]\n\n')
@@ -428,7 +460,10 @@ function stream(
     }
   }
   // A failed settlement call never replays the model request.
-  void transfer().catch(() => sendError('service_unavailable')).finally(async () => {
+  void transfer().catch(error => {
+    gateway.report?.('transfer_error', { error: errorInfo(error) })
+    return sendError('service_unavailable')
+  }).finally(async () => {
     client.removeEventListener('abort', disconnect)
     transport.signal.removeEventListener('abort', disconnect)
     transport.close()

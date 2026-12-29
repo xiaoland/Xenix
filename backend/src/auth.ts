@@ -36,7 +36,7 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthService, trustPr
     if (input.purpose !== 'login' && !account) return fail(c, 'session_invalid')
 
     const source = challengeSource(connInfo?.(c).remote.address ?? 'local', c.req.header('X-Forwarded-For'), trustProxy)
-    const response = await auth.issue(input, account, source)
+    const response = await auth.issue(input, account, source, c.req.header('X-Request-ID'))
     if ('error' in response) return fail(c, response.error, { retryAfter: response.retryAfter })
     return c.json(response, 201)
   })

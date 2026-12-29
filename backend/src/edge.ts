@@ -14,7 +14,7 @@ import type { Account } from './accounts'
 import { proxy, type Gateway } from './gateway'
 import { gatewayAccount } from './gateway-identity'
 import { charge, precharge, runtimeConfig, tariff, type RuntimeConfig, type Tariff } from './gateway-pricing'
-import { desktopTiming, gatewayEvent } from './traces'
+import { desktopTiming, errorInfo, gatewayEvent } from './traces'
 import { fail, type Env } from './http'
 import { loadGatewayConfig } from './config'
 
@@ -28,12 +28,13 @@ const issuer = 'https://' + secrets.LEDGER_TLS_NAME
 const publicKey = Buffer.from(secrets.GATEWAY_VERIFY_KEY, 'base64').toString()
 const configKey = Buffer.from(secrets.GATEWAY_CONFIG_KEY, 'base64')
 
-async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'status' | 'gateway-config', payload?: object) {
+async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'status' | 'gateway-config', payload?: object, requestKey?: string) {
   return new Promise<{ status: number; value: unknown }>((resolve, reject) => {
     const req = request({
       host: secrets.LEDGER_HOST, port: 8789, servername: secrets.LEDGER_TLS_NAME,
       path: '/' + path, method: payload ? 'POST' : 'GET', signal: AbortSignal.timeout(5000),
-      headers: payload ? { 'Content-Type': 'application/json', 'X-Xenix-Service': secrets.LEDGER_SERVICE_SECRET } : {},
+      headers: payload ? { 'Content-Type': 'application/json', 'X-Xenix-Service': secrets.LEDGER_SERVICE_SECRET,
+        ...(requestKey && { 'X-Request-ID': requestKey }) } : {},
     }, response => {
       let text = ''
       response.on('error', reject)
@@ -44,7 +45,7 @@ async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'statu
       })
       response.on('end', () => {
         try { resolve({ status: response.statusCode!, value: text ? JSON.parse(text) : null }) }
-        catch { reject(new Error('invalid internal response')) }
+        catch (cause) { reject(new Error('Invalid ' + path + ' HTTP ' + response.statusCode + ' response', { cause })) }
       })
     })
     req.on('error', reject)
@@ -54,13 +55,18 @@ async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'statu
 
 async function ledger(key: string, stage: 'reserve' | 'settle' | 'provider-receipt', payload: object) {
   const start = Date.now()
-  let status = 0
   try {
-    const response = await internal(stage, payload)
-    status = response.status
+    const response = await internal(stage, payload, key)
+    const { status, value } = response
+    const receipt = stage === 'settle' || status >= 400 || (value && typeof value === 'object' && 'error' in value)
+    console.log(JSON.stringify({ ...gatewayEvent(key, stage, status, Date.now() - start),
+      at: new Date().toISOString(), receipt: receipt ? value : undefined,
+      decision: 'decision' in payload ? payload.decision : undefined }))
     return response
-  } finally {
-    console.log(JSON.stringify(gatewayEvent(key, stage, status, Date.now() - start)))
+  } catch (error) {
+    console.error(JSON.stringify({ ...gatewayEvent(key, stage, 0, Date.now() - start),
+      at: new Date().toISOString(), error: errorInfo(error) }))
+    throw error
   }
 }
 
@@ -121,13 +127,21 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
   })
   return {
     config, hosted: true, clock: () => new Date(),
-    upstreamStatus(code, source) {
+    report(step, detail) {
+      const event = { ...gatewayEvent(requestKey, 'model', typeof detail.status === 'number' ? detail.status : status, Date.now() - upstreamStart), step,
+        at: new Date().toISOString(), requested, provider, model: route.model, configRevision: runtime.revision, detail }
+      const keys = [endpoint.secret, route.apiKey, ...route.pool?.map(item => item.apiKey) ?? []]
+      console.log(JSON.stringify(event, (_, value) => typeof value === 'string'
+        ? keys.reduce((text, key) => text.replaceAll(key, '[redacted]'), value) : value))
+    },
+    upstreamStatus(code, source, providerRequestId) {
       status = code
-      console.log(JSON.stringify(gatewayEvent(requestKey, 'upstream', code, Date.now() - upstreamStart)))
+      console.log(JSON.stringify({ ...gatewayEvent(requestKey, 'upstream', code, Date.now() - upstreamStart),
+        at: new Date().toISOString(), requested, model: route.model, source, providerRequestId, configRevision: runtime.revision }))
       if (source === 'bailian' || source === 'deepseek') provider = source
     },
     async alreadyAccepted(_, id) {
-      return (await internal('status', { accountId: account.id, requestId: id })).status === 200
+      return (await internal('status', { accountId: account.id, requestId: id }, id)).status === 200
     },
     async admit(c, limits, estimatedInput) {
       const turn = z.uuid().optional().safeParse(c.req.header('X-Xenix-Turn-ID'))
@@ -163,17 +177,24 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
       const result = !first || first.status >= 500 ? await send() : first
       if (result.status !== 200) return
       const receipt = terminal.parse(result.value)
-      if (receipt.charged !== ('charged' in evidence ? evidence.charged : 0)) return
+      if (receipt.charged !== ('charged' in evidence ? evidence.charged : 0)) {
+        this.report?.('charge_mismatch', { receipt, evidence })
+        return
+      }
       return receipt
     },
   }
 }
 
 const app = new Hono<Env>()
-app.onError((_, c) => {
-  const key = requestId.safeParse(c.req.header('X-Request-ID'))
-  if (key.success) console.log(JSON.stringify(gatewayEvent(key.data, 'failed', 503, 0)))
-  return fail(c, 'service_unavailable')
+app.onError((_, c) => fail(c, 'service_unavailable'))
+app.use('*', async (c, next) => {
+  const start = Date.now()
+  await next()
+  if (!c.var.rejection) return
+  const { id, code } = c.var.rejection
+  console.log(JSON.stringify({ ...gatewayEvent(id, 'http', c.res.status, Date.now() - start),
+    at: new Date().toISOString(), path: c.req.path, method: c.req.method, code, error: c.error && errorInfo(c.error) }))
 })
 app.get('/healthz', c => {
   c.header('X-Xenix-Revision', process.env.XENIX_REVISION ?? '00000000')
@@ -190,7 +211,7 @@ app.use('/v1/*', bodyLimit({ maxSize: 32 * 1024 * 1024, onError: c => fail(c, 'r
 app.get('/v1/ai/requests/:id', async c => {
   const id = requestId.safeParse(c.req.param('id'))
   if (!id.success) return fail(c, 'not_found')
-  const result = await internal('status', { requestId: id.data, accountId: c.get('account').id })
+  const result = await internal('status', { requestId: id.data, accountId: c.get('account').id }, id.data)
   if (result.status === 404) return fail(c, 'not_found')
   if (result.status !== 200) return fail(c, 'service_unavailable')
   c.header('X-Request-ID', id.data)

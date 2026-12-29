@@ -48,5 +48,5 @@ export function createApp(db: Database, config: Config, options: Options = {}) {
 }
 
 export function createPrivateLedger(db: Database, config: Config, clock: Clock, secret: string) {
-  return privateLedgerRoutes(ledgerService(db, config, clock), secret)
+  return privateLedgerRoutes(ledgerService(db, config, clock), secret, config)
 }

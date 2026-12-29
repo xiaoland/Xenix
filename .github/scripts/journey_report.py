@@ -26,14 +26,14 @@ def timeline(log, ledger):
                 event = json.loads(line)
             except ValueError:
                 continue
-            if event.get("event") == "xenix.gateway":
-                events[event["traceId"]].append(event)
+            if isinstance(event, dict) and event.get("event") in ("xenix.gateway", "xenix.backend", "xenix.agentgateway"):
+                events[event.get("traceId")].append(event)
     yield "## 消费版桌面流程"
     yield ""
     for step in steps:
         yield "    " + step
     yield ""
-    yield "### 网关与账务"
+    yield "### 服务事件与账务"
     yield ""
     for line in ledger.splitlines():
         row = json.loads(line)
@@ -48,8 +48,12 @@ def timeline(log, ledger):
 
 if __name__ == "__main__":
     log = Path(os.environ["RUNNER_TEMP"]) / "journey.log"
-    rows = subprocess.check_output(["psql", "-XAt", os.environ["JOURNEY_DATABASE_URL"], "-c", SQL], text=True)
-    report = "\n".join(timeline(log.read_text(errors="replace"), rows)) + "\n"
+    ledger = subprocess.run(["psql", "-XAt", os.environ["JOURNEY_DATABASE_URL"], "-c", SQL], text=True,
+                            stdout=subprocess.PIPE)
+    report = "\n".join(timeline(log.read_text(errors="replace") if log.exists() else "", ledger.stdout)) + "\n"
+    if ledger.returncode:
+        report += "\n**无法读取临时账本，详见作业日志。**\n"
     print(report)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
         output.write(report)
+    raise SystemExit(ledger.returncode)

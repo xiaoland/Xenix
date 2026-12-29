@@ -1,3 +1,4 @@
+import { backgroundFailure, type TraceConfig } from './traces'
 import { costCollection } from './cost-job'
 import type { Config } from './config'
 import { pruneAuth } from './auth-store'
@@ -5,7 +6,7 @@ import type { Commerce } from './commerce'
 import { recoverWallets } from './wallet'
 
 // One in-flight execution per task. A stalled provider must not block unrelated recovery.
-export function recoveryJobs(tasks: Record<string, () => Promise<unknown>>) {
+export function recoveryJobs(tasks: Record<string, () => Promise<unknown>>, config: TraceConfig) {
   const running = new Map<string, Promise<void>>()
   let closed = false
   return {
@@ -13,9 +14,9 @@ export function recoveryJobs(tasks: Record<string, () => Promise<unknown>>) {
       if (closed) return
       for (const [name, run] of Object.entries(tasks)) {
         if (running.has(name)) continue
-        const job = Promise.resolve().then(run).then(() => {}, () => {
-          // An exception may include SQL or user data. Only emit the stable task name.
-          console.error('Consumer background recovery failed', { task: name })
+        const started = Date.now()
+        const job = Promise.resolve().then(run).then(() => {}, error => {
+          backgroundFailure(config, 'recovery.job', name, error, started)
         }).finally(() => running.delete(name))
         running.set(name, job)
       }
@@ -34,7 +35,7 @@ export function startRecovery(commerce: Commerce, config: Config) {
     wallet: () => recoverWallets(db, clock),
     sessions: () => pruneAuth(db, clock),
     payments: () => commerce.recover(),
-  })
+  }, config)
   function recover() {
     costs.tick()
     jobs.tick()

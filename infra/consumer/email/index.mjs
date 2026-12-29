@@ -15,9 +15,11 @@ export default {
         subject: 'Xenix 登录验证码',
         text: '你的 Xenix 登录验证码是 ' + input.code + '，5 分钟内有效。请在 Xenix 客户端输入，请勿向他人提供验证码。若非本人操作，请忽略。',
       })
-      return new Response(null, { status: result.messageId ? 204 : 502 })
+      if (!result.messageId) return Response.json({ code: 'MISSING_MESSAGE_ID' }, { status: 502 })
+      return new Response(null, { status: 204, headers: { 'X-Message-ID': result.messageId } })
     } catch (error) {
-      return new Response(null, { status: error?.code === 'E_RATE_LIMIT_EXCEEDED' ? 429 : 502 })
+      const status = error?.code === 'E_RATE_LIMIT_EXCEEDED' ? 429 : 502
+      return Response.json({ code: error?.code, message: String(error?.message ?? error).replaceAll(input.code, '[code]') }, { status })
     }
   },
 }

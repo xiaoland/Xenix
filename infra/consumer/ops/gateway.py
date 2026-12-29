@@ -2,7 +2,7 @@ from target import api_domain, region, name
 import base64
 import hashlib
 import json
-import logging
+from diagnostics import report_error
 from pathlib import Path
 import secrets
 import subprocess
@@ -77,9 +77,8 @@ def deploy():
 
 
 if __name__ == "__main__":
-    logging.disable(logging.CRITICAL)
     try:
         deploy()
     except Exception as exc:
-        print("Gateway recovery failed", type(exc).__name__, file=sys.stderr)
+        report_error("Gateway recovery failed", exc)
         raise SystemExit(1) from None

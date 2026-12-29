@@ -6,14 +6,14 @@ import diagnose
 
 
 class DiagnosticTests(unittest.TestCase):
-    def test_only_fixed_fields_survive_the_log_lookup(self):
+    def test_new_steps_and_diagnostic_fields_survive_without_fc_envelope(self):
         key = "a" * 32
         event = dict(event="xenix.gateway", traceId=key, revision="b" * 16, stage="settle",
-                     status=200, durationMs=7, token="private", payload="sensitive")
+                     status=200, durationMs=7, reason="账本连接重置", attempt=2)
         row = {"message": "FC prefix " + json.dumps(event), "headers": "secret"}
-        self.assertEqual(list(diagnose.extract(row, key)), [dict(stage="settle", revision="b" * 16, status=200, durationMs=7)])
+        self.assertEqual(list(diagnose.extract(row, key)), [dict(stage="settle", revision="b" * 16, status=200, durationMs=7, reason="账本连接重置", attempt=2)])
         self.assertEqual(list(diagnose.extract(row, "b" * 32)), [])
-        self.assertEqual(list(diagnose.extract({"message": json.dumps(dict(event, stage="payload"))}, key)), [])
+        self.assertEqual(next(diagnose.extract({"message": json.dumps(dict(event, stage="recovery"))}, key))["stage"], "recovery")
 
     def test_voice_errors_keep_the_provider_explanation_and_trace_context(self):
         key = "a" * 32
@@ -32,6 +32,14 @@ class DiagnosticTests(unittest.TestCase):
                 dict(event, stage="provider-receipt"), dict(event, stage="settle")]
         row = {"message": "\n".join(map(json.dumps, rows))}
         self.assertEqual([e["stage"] for e in diagnose.extract(row, key)], ["reserve", "provider-receipt", "settle"])
+
+    def test_backend_errors_retain_the_nested_cause_and_timestamp(self):
+        row = dict(traceId="a" * 32, spanId="b" * 16, stage="recovery.job", __time__="12",
+                   detail=json.dumps({"task": "wallet", "error": {"cause": {"code": "40P01"}}}))
+        with patch.object(diagnose, "search", return_value=[row]):
+            [event] = diagnose.backend_events(row["traceId"], 1)
+        self.assertEqual(event["detail"]["error"]["cause"]["code"], "40P01")
+        self.assertEqual(event["at"], "1970-01-01T00:00:12Z")
 
     def test_partial_search_is_not_reported_as_no_events(self):
         with patch.object(diagnose.subprocess, "run") as run:

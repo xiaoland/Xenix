@@ -1,5 +1,6 @@
 """Periodic one-shot job. Read the local OTLP spool and send only diagnostic fields to SLS."""
 import json
+import traceback
 from pathlib import Path
 import subprocess
 import time
@@ -69,7 +70,7 @@ def events(record):
                               credits=values.get('xenix.charged', '-'),
                               durationMs=str((int(span['endTimeUnixNano'])-int(span['startTimeUnixNano']))//1_000_000))
                 for key, field in [('gen_ai.request.model', 'model'), ('http.response.status_code', 'httpStatus'),
-                                   ('xenix.turn', 'turn')]:
+                                   ('xenix.turn', 'turn'), ('xenix.detail', 'detail')]:
                     if key in values:
                         fields[field] = values[key]
                 yield LogItem(int(span['startTimeUnixNano']) // 1000000000, list(fields.items()))
@@ -130,14 +131,15 @@ def run():
     auth = credentials()
     try:
         values = status()
-    except Exception as exc:
-        print('Health check failed', type(exc).__name__)
+    except Exception:
+        traceback.print_exc()
         values = dict(Ledger=True)
     try:
         print('Spans exported', publish(auth))
         values['Delivery'] = False
     except Exception as exc:
         print('SLS export failed', type(exc).__name__, getattr(exc, 'get_error_code', lambda: '')())
+        traceback.print_exc()
         values['Delivery'] = True
     print('Active warnings', [key for key, warning in values.items() if warning])
     report(auth, values)
@@ -148,4 +150,4 @@ if __name__ == '__main__':
         run()
     except Exception as exc:
         print('Monitor failure', type(exc).__name__, getattr(exc, 'error_code', ''))
-        raise SystemExit(1)
+        raise

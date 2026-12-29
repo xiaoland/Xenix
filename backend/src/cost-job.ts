@@ -5,12 +5,13 @@ import { ecsCredential, sdkDefault } from './aliyun'
 import type { Clock } from './clock'
 import type { Config } from './config'
 import type { Database } from './db'
+import { backgroundFailure, type TraceConfig } from './traces'
 import { costSnapshots } from './schema'
 
 const hourMs = 3_600_000
 const cny = z.string().regex(/^-?\d{1,12}(?:\.\d{1,12})?$/)
 const groupNames = z.array(z.string().min(1).max(160))
-type Settings = Pick<Config, 'BILLING_ROLE' | 'BAILIAN_REGION' | 'BAILIAN_COST_KEY_ID' | 'DEEPSEEK_BALANCE_KEY'>
+type Settings = TraceConfig & Pick<Config, 'BILLING_ROLE' | 'BAILIAN_REGION' | 'BAILIAN_COST_KEY_ID' | 'DEEPSEEK_BALANCE_KEY'>
 
 export async function recordCost(db: Database, observedAt: Date, provider: 'bailian' | 'deepseek',
   period: Date, value: string | undefined, currency?: string, groups?: string[]) {
@@ -31,7 +32,7 @@ async function collect(db: Database, clock: Clock, config: Settings, hour: Date)
     const result = await fetch('https://api.deepseek.com/user/balance', {
       headers: { Authorization: 'Bearer ' + config.DEEPSEEK_BALANCE_KEY }, redirect: 'error', signal: AbortSignal.timeout(10000),
     })
-    if (!result.ok) throw new Error('DeepSeek unavailable')
+    if (!result.ok) throw new Error('DeepSeek balance HTTP ' + result.status + ' ' + await result.text())
     const accounts = z.object({ balance_infos: z.array(z.object({
       currency: z.string(), total_balance: z.string(),
     })) }).parse(await result.json()).balance_infos
@@ -45,7 +46,7 @@ async function collect(db: Database, clock: Clock, config: Settings, hour: Date)
       groupBy: [{ code: 'BASE_MODEL' }],
       filter: { dimensions: [{ code: 'API_KEY_ID', values: [keyId], selectType: 'IN' }] },
     }))
-    if (!body?.success) throw new Error('Billing unavailable')
+    if (!body?.success) throw new Error('Billing unavailable ' + day + ' ' + JSON.stringify(body))
     // Empty dates have no currency or invoice. Do not fabricate a zero-CNY bill.
     if (body.data?.groups?.length === 0 && !body.data.currency && Number(body.data.totalAmount) === 0) return
     await recordCost(db, clock(), 'bailian', new Date(day + 'T00:00:00+08:00'), body.data?.totalAmount,
@@ -54,11 +55,11 @@ async function collect(db: Database, clock: Clock, config: Settings, hour: Date)
 
   const status: Record<string, string> = {}
   async function check(name: string, work: () => Promise<void>) {
+    const started = Date.now()
     try { await work(); status[name] = 'ok' }
     catch (e) {
-      // Never log signed URLs, upstream account balances or API keys.
-      const code = (e as { code?: string })?.code
-      status[name] = code && /^[a-zA-Z0-9._-]{1,60}$/.test(code) ? code : 'failed'
+      backgroundFailure(config, 'billing.collect', name, e, started)
+      status[name] = 'failed'
     }
   }
   const keyId = config.BAILIAN_COST_KEY_ID
@@ -86,7 +87,7 @@ export function costCollection(db: Database, clock: Clock, config: Settings, run
       if (running || slot === lastSlot) return
       lastSlot = slot
       running = run(db, clock, config, new Date(Math.floor(now / hourMs) * hourMs))
-        .catch(() => console.error('Provider cost collection failed'))
+        .catch(error => backgroundFailure(config, 'billing.collect', 'collect', error, now))
         .finally(() => { running = undefined })
     },
     async drain() { await running },

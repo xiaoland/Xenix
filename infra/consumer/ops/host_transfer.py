@@ -29,11 +29,11 @@ class HostDelivery(Transfer):
         result = self.vpc.presign(oss.PutObjectRequest(bucket=self.bucket, key=ack), expires=timedelta(minutes=8)).url
         digest = hashlib.sha256(data).hexdigest()
         ticket = base64.b64encode(f"{source}\n{digest}\n{result}\n".encode()).decode()
-        self.ecs.invoke_command(ecs.InvokeCommandRequest(
+        submission = self.ecs.invoke_command(ecs.InvokeCommandRequest(
             region_id=REGION, command_id=os.environ["DEPLOY_COMMAND"], instance_id=[os.environ["DEPLOY_INSTANCE"]],
             client_token=secrets.token_hex(16), parameters={"ticket": ticket},
         ))
-        print("Deployment host command submitted", operation, flush=True, file=sys.stderr)
+        print("Deployment host command submitted", operation, submission.body.invoke_id, flush=True, file=sys.stderr)
         until = time.monotonic() + 330
         while time.monotonic() < until:
             receipt = read_object(self.store, self.bucket, ack)

@@ -21,7 +21,7 @@ def search(key, hours, store):
     ], capture_output=True, check=True, timeout=30)
     data = json.loads(response.stdout)
     if data["meta"]["progress"] != "Complete" or len(data["data"]) >= query["line"]:
-        raise RuntimeError("Incomplete search")
+        raise RuntimeError(f"Incomplete search in {store}, {len(data['data'])} rows over {hours}h, {data['meta']}")
     return data["data"]
 
 
@@ -41,11 +41,7 @@ def extract(row, key):
             continue
         if not isinstance(event, dict) or event.get("event") != "xenix.gateway" or event.get("traceId") != key:
             continue
-        if (event.get("stage") in ("reserve", "upstream", "provider-receipt", "settle", "failed", "voice")
-                and isinstance(event.get("status"), int) and isinstance(event.get("durationMs"), int)
-                and event.get("revision")):
-            yield {field: event[field] for field in ("revision", "stage", "status", "durationMs", "at", "speech")
-                   if field in event}
+        yield {name: value for name, value in event.items() if name not in ("event", "traceId")}
 
 
 def backend_events(key, hours):
@@ -57,6 +53,13 @@ def backend_events(key, hours):
             continue
         summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits", "durationMs")}
         summary.update({field: row[field] for field in ("model", "httpStatus", "turn") if field in row})
+        if "detail" in row:
+            try:
+                summary["detail"] = json.loads(row["detail"])
+            except ValueError:
+                summary["detail"] = row["detail"]
+        if "__time__" in row:
+            summary["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(row["__time__"])))
         spans[row["spanId"]] = summary
     return list(spans.values())
 

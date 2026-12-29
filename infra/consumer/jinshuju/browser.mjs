@@ -212,7 +212,7 @@ async function report(error) {
     blocked = reason
     if (mode === 'serve') await ctx?.close()
   }
-  console.error('JSJ_READER '+reason)
+  console.error('JSJ_READER '+reason, error.stack ?? error)
 }
 
 if (mode === 'login') {

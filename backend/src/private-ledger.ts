@@ -2,13 +2,16 @@ import { admission, settlement, type LedgerService } from './ledger-service'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
+import { requestFailures, type Env } from './http'
+import type { TraceConfig } from './traces'
 import { requestId } from '../contract'
 import { matchesSecret } from './accounts'
 
 // The gateway authenticates the JWT. Wallet mutations still lock the account and
 // guard against a revoked session racing the debit. No user bearer crosses this boundary.
-export function privateLedgerRoutes(ledger: LedgerService, secret: string) {
-  const app = new Hono()
+export function privateLedgerRoutes(ledger: LedgerService, secret: string, config: TraceConfig) {
+  const app = new Hono<Env>()
+  app.use('*', requestFailures(config, 'ledger.http'))
   app.onError((_, c) => c.json({ error: 'service_unavailable' }, 503))
   app.use('*', bodyLimit({ maxSize: 4096 }))
   app.use('*', async (c, next) => {
@@ -18,7 +21,11 @@ export function privateLedgerRoutes(ledger: LedgerService, secret: string) {
   })
   app.post('/reserve', async c => {
     const input = admission.safeParse(await c.req.json())
-    if (!input.success) return c.json({ error: 'invalid_request' })
+    if (!input.success) {
+      c.error = input.error
+      c.set('rejection', { id: requestId.safeParse(c.req.header('X-Request-ID')).data ?? crypto.randomUUID(), code: 'invalid_request' })
+      return c.json({ error: 'invalid_request' })
+    }
     return c.json(await ledger.admit(input.data))
   })
   // Bind the provider handshake to the reservation before accepting the first byte of speech.
@@ -30,7 +37,7 @@ export function privateLedgerRoutes(ledger: LedgerService, secret: string) {
   })
   app.post('/settle', async c => {
     const parsed = settlement.safeParse(await c.req.json())
-    if (!parsed.success) return c.body(null, 400)
+    if (!parsed.success) { c.error = parsed.error; return c.body(null, 400) }
     const result = await ledger.settle(parsed.data)
     if (result === 'missing') return c.body(null, 404)
     if (result === 'invalid') return c.body(null, 400)

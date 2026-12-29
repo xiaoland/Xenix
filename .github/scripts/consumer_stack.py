@@ -39,14 +39,15 @@ def running(command, env, probe, ca=None):
         try:
             for _ in range(100):
                 if proc.poll() is not None:
-                    raise RuntimeError(f"{command[0]} exited during startup")
+                    raise RuntimeError(f"{command[0]} exited with {proc.returncode} waiting for {probe}")
                 try:
                     with urlopen(probe, timeout=1, context=context):
                         break
-                except OSError:
+                except OSError as error:
+                    last_error = error
                     time.sleep(0.1)
             else:
-                raise TimeoutError(probe)
+                raise TimeoutError(probe) from last_error
             yield
         finally:
             if proc.poll() is None:
@@ -128,7 +129,7 @@ def run(tmp):
     shared = dict(PATH=os.environ["PATH"], HOME=str(tmp), TMPDIR=str(tmp),
                   LEDGER_SERVICE_SECRET=secrets.token_urlsafe(48), EMBEDDING_DIMENSIONS="1024",
                   EMBEDDING_PROFILE="aliyun-text-embedding-v4-1024", AI_TIMEOUT_MS="600000")
-    backend = dict(shared, DATABASE_URL=os.environ["JOURNEY_DATABASE_URL"], AUTH_PUBLIC_ORIGIN="https://localhost",
+    backend = dict(shared, XENIX_TRACE_STDOUT="true", DATABASE_URL=os.environ["JOURNEY_DATABASE_URL"], AUTH_PUBLIC_ORIGIN="https://localhost",
                    AUTH_SECRET=secrets.token_urlsafe(48), ADMIN_TOKEN=secrets.token_urlsafe(48),
                    ADMIN_ACTOR="journey", EMAIL_PROVIDER="worker", EMAIL_WORKER_URL=os.environ["EMAIL_WORKER_URL"],
                    EMAIL_WORKER_SECRET=os.environ["EMAIL_WORKER_SECRET"], GATEWAY_CATALOG_FILE=str(tmp / "catalog.json"),
@@ -148,14 +149,14 @@ def run(tmp):
         running(["nginx", "-p", tmp, "-c", tmp / "nginx.conf"], shared, "https://localhost:8789/gateway-config", tmp / "ledger.crt"),
         running(["node", SERVICES / "edge.mjs"], edge, gateway + "/healthz"),
     ):
-        subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "--tb=long", "-p", "no:randomly",
+        subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "--tb=long", "--log-cli-level=WARNING", "-p", "no:randomly",
                         "tests/runtime/consumer_live.py"], env=client, check=True)
 
     # Only the runner can inspect this job's disposable database. The desktop has no DB credentials.
     query = "SELECT action, revision FROM notice_receipts ORDER BY action"
     receipts = subprocess.check_output(["psql", "-XAt", backend["DATABASE_URL"], "-c", query], text=True)
     if receipts.splitlines() != [f"login|{revision}", f"login|{revision}", f"order|{revision}"]:
-        raise RuntimeError("The two logins and the order must record the desktop notice revision")
+        raise RuntimeError(f"Expected notice revision {revision} twice for login and once for order, received {receipts!r}")
     print("JOURNEY 两次登录和一笔订单均记录了本次商品与条款对应的展示版本")
 
 

@@ -10,7 +10,7 @@ import { loopback } from './config'
 import { createGateway } from './local-gateway'
 import { BusinessError } from './errors'
 import { requireAccount } from './session-http'
-import { body, fail, type ConnectionInfo, type Env } from './http'
+import { body, fail, requestFailures, type ConnectionInfo, type Env } from './http'
 import type { Clock } from './clock'
 import { administration } from './operations'
 import type { Services } from './app'
@@ -19,6 +19,7 @@ export function publicRoutes(api: Services, connectionInfo?: ConnectionInfo) {
   const { config, clock, billing, wechat, commerce } = api
   const app = new Hono<Env>()
   const auth = createAuthRoutes(api.auth, config.TRUST_LOCAL_PROXY, connectionInfo)
+  app.use('*', requestFailures(config, 'http.request'))
   app.use('*', async (c, next) => {
     c.header('Cache-Control', 'no-store')
     await next()
@@ -28,8 +29,6 @@ export function publicRoutes(api: Services, connectionInfo?: ConnectionInfo) {
     if (err instanceof BusinessError) return fail(c, err.code)
     if (err instanceof InvalidWebhook) return fail(c, 'invalid_signature')
     if (err instanceof BillingUnavailable) return fail(c, 'billing_unavailable')
-    // Database and transport errors can embed raw input and must not be logged.
-    console.error('Consumer API failed')
     return fail(c, 'service_unavailable')
   })
   app.notFound((c) => fail(c, 'not_found'))

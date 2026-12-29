@@ -6,7 +6,9 @@ import type { Clock } from './clock'
 
 type Delivery = { subject: string; code: string; challengeId: string; expiresAt: Date }
 type DeliveryResult = 'accepted' | 'throttled' | 'unavailable' | 'rejected'
-export interface CodeSender { send(input: Delivery): Promise<DeliveryResult> }
+export interface CodeSender {
+  send(input: Delivery): Promise<{ result: DeliveryResult; detail?: Record<string, unknown> }>
+}
 
 type WechatResult =
   | { result: 'approved'; appId: string; subject: string }
@@ -28,7 +30,7 @@ class CodeSenderDouble implements CodeSender {
     for (const [id, delivery] of this.outbox) if (delivery.expiresAt <= this.clock()) this.outbox.delete(id)
     if (this.result === 'timeout') throw new Error('Simulated delivery timeout')
     if (this.result === 'accepted') this.outbox.set(input.challengeId, input)
-    return this.result
+    return { result: this.result }
   }
 
   read(challengeId: string) {
@@ -88,9 +90,10 @@ export function createAuthProviders(config: Config, clock: Clock) {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
           headers: { Authorization: 'Bearer ' + config.EMAIL_WORKER_SECRET, 'Content-Type': 'application/json' },
           body: JSON.stringify({ to: subject, code }),
-        }).catch(() => undefined)
-        if (response?.status === 429) return 'throttled'
-        return response?.status === 204 ? 'accepted' : 'unavailable'
+        })
+        const result = response.status === 429 ? 'throttled' : response.status === 204 ? 'accepted' : 'unavailable'
+        return { result, detail: { provider: 'cloudflare', status: response.status, ray: response.headers.get('cf-ray'),
+          messageId: response.headers.get('x-message-id'), response: response.ok ? undefined : await response.text() } }
       },
     } : undefined
     const sms = SMS_PROVIDER === 'pnvs' ? pnvsSms({

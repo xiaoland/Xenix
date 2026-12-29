@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 import uuid
+from diagnostics import clean
 
 from locations import state as keys
 
@@ -17,9 +18,10 @@ def ecs(operation, *args):
     )
     if p.returncode:
         try:
-            print("CLI error", json.loads(p.stderr)["error_code"], file=sys.stderr)
-        except (ValueError, KeyError, TypeError):
-            print("cli failed", operation, file=sys.stderr)
+            error = json.loads(p.stderr)
+            print(operation, clean(str({k: error[k] for k in ("error_code", "error_message", "message", "request_id", "status_code") if k in error})), file=sys.stderr)
+        except ValueError:
+            print(operation, clean(p.stderr.decode(errors="replace")), file=sys.stderr)
         sys.exit(1)
     return json.loads(p.stdout)
 
@@ -58,7 +60,7 @@ def read(i, timeout):
             r = rs[0]
             if r["InvokeRecordStatus"] not in ("Running", "Scheduled", "Pending", "Invoking", "Stopping", "Sent"):
                 if r["InvocationStatus"] != "Success":
-                    print(r.get("ErrorCode"), r.get("InvokeRecordStatus"), file=sys.stderr)
+                    print(i, r.get("ErrorCode"), r.get("InvokeRecordStatus"), clean(r.get("ErrorInfo") or ""), file=sys.stderr)
                 return base64.b64decode(r["Output"]).decode("utf-8", "replace"), r.get("ExitCode", 1)
         time.sleep(1.35)
     raise TimeoutError("RunCommand pending: " + i)
