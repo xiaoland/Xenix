@@ -24,6 +24,7 @@ def host_package(commit, files, operation):
         add("release-id", commit[:16].encode())
         if operation == "deploy":
             add("source-commit", commit.encode())
+            add("monitor.py", (HOST / "operations/monitor.py").read_bytes())
             add("app/source-commit", commit.encode())
             add("app/runtime.env", "".join(k + "=" + v + "\n" for k, v in settings().items()).encode())
             for name in ("poll", "browser.mjs", "reader-policy.mjs", "xenix-jsj-viewer.service"):

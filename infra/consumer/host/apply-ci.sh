@@ -11,6 +11,13 @@ current=/opt/xenix/current
 reader=@@READER_DIR@@
 unit=/etc/systemd/system/xenix.service
 nginx=/etc/nginx/sites-available/xenix
+monitor=/opt/xenix/ops/monitor.py
+sync_monitor() {
+  if [[ -f "$1/monitor.py" && -f "$monitor" ]]; then
+    install -m644 "$1/monitor.py" "$monitor.next"
+    mv -f "$monitor.next" "$monitor"
+  fi
+}
 viewer_unit=/etc/systemd/system/xenix-jsj-viewer.service
 lock_reader() {
   if [[ -e "$reader/jinshuju-reader.mjs" ]]; then
@@ -41,6 +48,7 @@ rollback() {
   previous=$(cat "$backup/previous")
   [[ $previous =~ ^/opt/xenix/releases/[a-f0-9]{16}$ ]]
   [[ $(readlink -f "$current") == "/opt/xenix/releases/$candidate" || $(readlink -f "$current") == "$previous" ]] || return 1
+  sync_monitor "$backup"
   install -m644 "$backup/xenix.service" "$unit"
   install -m644 "$backup/nginx.conf" "$nginx"
   if test -f "$backup/poll"; then
@@ -77,6 +85,7 @@ fi
 /opt/xenix/node/bin/node --check app/dist/jinshuju-reader.mjs
 if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
   mkdir -p "$backup"
+  if [[ -f "$monitor" ]]; then cp "$monitor" "$backup/monitor.py"; fi
   cp "$unit" "$backup/xenix.service"
   cp "$nginx" "$backup/nginx.conf"
   if test -f "$reader/jinshuju-reader.mjs"; then
@@ -90,6 +99,7 @@ if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
   readlink -f "$current" > "$backup/previous"
   trap 'trap - ERR; rollback; exit 1' ERR
   bash "$PWD/install.sh" --ci "$PWD"
+  sync_monitor "$PWD"
   if [[ -e "$reader/jinshuju-reader.mjs" ]]; then
     # Replace the poller's code atomically. A running payment lookup finishes on its original revision.
     install -m755 "$PWD/poll" "$reader/poll.next"

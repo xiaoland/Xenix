@@ -40,6 +40,14 @@ export async function checkBudgets({ db, env, clock, sql }) {
   for (const r of results.filter(r => r.status === 429)) assert.ok(Number(r.headers.get('retry-after')) > 0)
   assert.equal((await sql("select count(*)::int n from auth_challenges where subject like '+861301000000%'")).rows[0].n, 2)
   assert.equal(await takeCall(db, 'mbd', 0, clock()), false)
+  const open = createApp(db, loadConfig({ ...env, SMS_DAILY_LIMIT: undefined }), { clock })
+  const send = await open.request('/v1/auth/challenges', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ purpose: 'login', identity: { kind: 'sms', phone: '13010000005' } }),
+  })
+  assert.equal(send.status, 201)
+  const day = new Date(clock().getTime() + 8 * 3600_000).toISOString().slice(0, 10)
+  assert.equal((await sql("select attempts from provider_calls where day=$1 and provider='sms'", [day])).rows[0].attempts, 3)
   assert.equal(await takeCall(db, 'sms', 2, new Date(clock().getTime()+86400000)), true)
 }
 

@@ -54,7 +54,7 @@ def backend_events(key, hours):
     for row in sorted(rows, key=lambda r: int(r.get("__time__", 0))):
         if row.get("traceId") != key:
             continue
-        summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits")}
+        summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits", "durationMs")}
         if all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", value) for value in summary.values()):
             spans[row["spanId"]] = summary
     return list(spans.values())

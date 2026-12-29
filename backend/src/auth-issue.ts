@@ -71,7 +71,7 @@ async function reserveChallenge({ db, clock, sign, config }: AuthContext, input:
     }
     const id = randomUUID()
     const sms = draft.target.kind === 'sms'
-    if (sms && config.SMS_DAILY_LIMIT !== undefined && !await takeCall(tx, 'sms', config.SMS_DAILY_LIMIT, now)) {
+    if (sms && !await takeCall(tx, 'sms', config.SMS_DAILY_LIMIT, now)) {
       const seconds = Math.ceil((86400_000 - (now.getTime() + 8 * 3600_000) % 86400_000) / 1000)
       return rejected('rate_limited', seconds)
     }

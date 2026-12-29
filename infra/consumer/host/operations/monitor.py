@@ -48,10 +48,10 @@ def status():
                      ("billingBasis" IN ('estimated','precharge') OR ("gatewayCharge" IS NOT NULL AND charged<>"gatewayCharge"))),
         current_setting('archive_mode') <> 'on' OR EXISTS (
            SELECT FROM pg_stat_archiver WHERE last_failed_time > coalesce(last_archived_time, '-infinity')),
-        (SELECT count(*) FROM auth_challenges WHERE kind='sms' AND "createdAt">=current_date),
+        coalesce((SELECT attempts FROM provider_calls WHERE provider='sms' AND day=current_date::text),0),
         (SELECT coalesce(sum("providerCost"),0) FROM ai_requests WHERE "acceptedAt">=current_date),
         (SELECT min(amount) FROM (SELECT DISTINCT ON(provider) amount FROM ai_cost_snapshots
-          WHERE scope='account' AND currency='CNY' ORDER BY provider,"observedAt" DESC) b),
+          WHERE scope='account' AND currency='CNY' AND "observedAt">now()-interval '3 hours' ORDER BY provider,"observedAt" DESC) b),
         NOT EXISTS (SELECT FROM ai_cost_snapshots WHERE scope='account' AND "observedAt">now()-interval '3 hours')
     """).split('|')
     return dict(Reader=reader, Ledger=ledger == 't', Archive=not backup_ok or archive == 't',
@@ -67,7 +67,8 @@ def events(record):
                           resource['resource']['attributes'] + span.get('attributes', [])}
                 fields = dict(traceId=span['traceId'], spanId=span['spanId'], stage=span['name'],
                               revision=values['service.version'], result=values.get('xenix.result', '-'),
-                              credits=values.get('xenix.charged', '-'))
+                              credits=values.get('xenix.charged', '-'),
+                              durationMs=str((int(span['endTimeUnixNano'])-int(span['startTimeUnixNano']))//1_000_000))
                 if all(re.fullmatch(r'[a-zA-Z0-9_.-]{1,64}', value) for value in fields.values()):
                     yield LogItem(int(span['startTimeUnixNano']) // 1000000000, list(fields.items()))
 
