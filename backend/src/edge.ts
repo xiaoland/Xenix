@@ -226,6 +226,9 @@ server.on('upgrade', (req, socket, head) => {
     const rate = speechTariff(runtime, account.id)
     const secondsLimit = Math.ceil(Number(process.env.AI_TIMEOUT_MS ?? 120000) / 1000)
     sockets.handleUpgrade(req, socket, head, ws => speechSession(ws, runtime, account.id, {
+      upstreamStatus(status, durationMs) {
+        console.log(JSON.stringify(gatewayEvent(voiceKey, 'upstream', status, durationMs)))
+      },
       async admit(budget, estimate) {
         const hold = precharge(runtime, estimate, budget)
         const res = await ledger(voiceKey, 'reserve', {

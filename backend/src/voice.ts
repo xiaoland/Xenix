@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { ClientRequest } from 'node:http'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
 import { transcriptionClientEvent, type transcriptionServerEvent } from '../contract'
@@ -6,6 +7,7 @@ import { charge, speechTariff, type RuntimeConfig } from './gateway-pricing'
 
 type Admission = { id: string; owner: string; deadline: Date }
 type Hooks = {
+  upstreamStatus: (status: number, durationMs: number) => void
   admit: (budget: number, hold: number) => Promise<Admission | { error: string }>
   bind: (reservation: Admission, reference: string) => Promise<boolean>
   settle: (reservation: Admission, seconds: number | undefined, interrupted: boolean, failure?: 'model_failed' | 'missing_usage') => Promise<void>
@@ -20,6 +22,19 @@ const upstreamEvent = z.object({
     }).nullish() }).nullish(),
   }),
 })
+
+// Observe the HTTP handshake without taking over ws's rejection handling.
+// The request closes on upgrade, independently of the length of the recording.
+export function speechHandshake(report: Hooks['upstreamStatus']) {
+  return (request: ClientRequest) => {
+    const start = Date.now()
+    let status = 0
+    request.once('response', res => { status = res.statusCode ?? 0 })
+    request.once('upgrade', res => { status = res.statusCode ?? 0 })
+    request.once('close', () => report(status, Date.now() - start))
+    request.end()
+  }
+}
 
 export function speechSession(client: WebSocket, runtime: RuntimeConfig, accountId: string, hooks: Hooks, secondsLimit: number) {
   const route = runtime.transcription!
@@ -66,6 +81,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
     if (cancelled || client.readyState !== WebSocket.OPEN) return hooks.settle(result, undefined, true)
     reservation = result
     const ws = new WebSocket('wss://' + new URL(route.baseUrl).host + '/api-ws/v1/inference', {
+      finishRequest: speechHandshake(hooks.upstreamStatus),
       headers: { Authorization: 'Bearer ' + route.apiKey }, handshakeTimeout: 8000, perMessageDeflate: false,
     })
     up = ws

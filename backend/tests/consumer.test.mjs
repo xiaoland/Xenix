@@ -12,6 +12,36 @@ import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
 import { hostedPrecharge, hostedEstimates } from './precharge.mjs'
 import { splitLedger } from './split-ledger.mjs'
 
+test('语音握手只报告一次上游状态和时长，保留 WebSocket 失败行为', async t => {
+  const { createServer } = await import('node:http')
+  const { WebSocket, WebSocketServer } = await import('ws')
+  const { speechHandshake } = await import('../dist/test-support.js')
+  const server = createServer()
+  const sockets = new WebSocketServer({ noServer: true })
+  t.after(() => { sockets.close(); server.close() })
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url === '/101') sockets.handleUpgrade(req, socket, head, ws => ws.close())
+    else if (req.url === '/403') socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n')
+    else socket.destroy()
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  for (const expected of [101, 403, 0]) {
+    const events = []
+    const logged = Promise.withResolvers()
+    let failed = false
+    const client = new WebSocket('ws://127.0.0.1:' + server.address().port + '/' + expected, {
+      finishRequest: speechHandshake((...fields) => { events.push(fields); logged.resolve() }),
+    })
+    client.on('error', () => { failed = true })
+    await Promise.all([logged.promise, new Promise(resolve => client.once('close', resolve))])
+    assert.equal(failed, expected !== 101)
+    assert.equal(events.length, 1)
+    assert.equal(events[0].length, 2)
+    assert.equal(events[0][0], expected)
+    assert.ok(Number.isInteger(events[0][1]) && events[0][1] >= 0)
+  }
+})
+
 test('测试库忽略业务连接，允许本地动态端口，拒绝外部主机和连接覆盖参数', async () => {
   const { testDatabase } = await import('../dist/test-support.js')
   const DATABASE_URL = 'postgres://example.org/live'
