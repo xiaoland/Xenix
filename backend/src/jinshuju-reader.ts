@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { openDatabase } from './db'
 import { Commerce } from './commerce'
 import { creditLots, orders, paymentEvents } from './schema'
+import { trace } from './traces'
 import { receipts } from './jinshuju-receipt'
 import { nextReview, planChecks } from './jinshuju-schedule'
 
@@ -38,12 +39,20 @@ async function run(mode: string) {
     const unpaidClosed: string[] = []
     let conflicts = 0
     let checked = 0
+    const timing = {
+      XENIX_ENVIRONMENT: process.env.XENIX_ENVIRONMENT ?? 'local',
+      XENIX_REVISION: process.env.XENIX_REVISION!,
+      XENIX_OTLP_TRACES_ENDPOINT: z.literal('http://127.0.0.1:4318/v1/traces').optional().parse(process.env.XENIX_OTLP_TRACES_ENDPOINT),
+    }
     for (const order of work) {
+      const started = Date.now()
+      const observed = (result: string) => trace(timing, order.id, started, { stage: 'commerce.receipt', result })
       let event
       try {
         event = receiptForOrder(order.id, order.quote)
       } catch {
         // A mismatched order must not prevent other independent purchases from settling.
+        observed('receipt_conflict')
         conflicts++
         continue
       }
@@ -63,6 +72,7 @@ async function run(mode: string) {
           eq(paymentEvents.merchant, scope.merchant), eq(paymentEvents.eventId, event.eventId)))
         .where(and(eq(orders.id, order.id), eq(orders.status, 'fulfilled'), eq(orders.transactionId, trade)))
       if (recorded.length !== 1) throw new Error('mismatch')
+      observed('fulfilled')
       checked++
     }
     if (unpaidClosed.length) {

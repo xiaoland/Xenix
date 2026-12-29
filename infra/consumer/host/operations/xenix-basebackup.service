@@ -1,0 +1,13 @@
+[Unit]
+Description=Xenix PostgreSQL physical backup to OSS
+After=postgresql@17-main.service network-online.target
+
+[Service]
+Type=oneshot
+User=postgres
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/xenix/ops/archive.py base
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

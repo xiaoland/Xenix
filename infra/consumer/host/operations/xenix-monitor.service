@@ -1,0 +1,14 @@
+[Unit]
+Description=Forward redacted Xenix traces and service health
+After=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=xenix-monitor
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -SB /opt/xenix/ops/monitor.py
+TimeoutStartSec=55
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077

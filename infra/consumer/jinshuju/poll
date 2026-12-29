@@ -6,6 +6,10 @@ cd "$(dirname "$(realpath "$0")")"
 grep -Fqx 'AUTH_PUBLIC_ORIGIN=https://@@API_DOMAIN@@' /etc/xenix/backend.env
 grep -Fqx 'JINSHUJU_POLLING=true' /etc/xenix/backend.env
 export JINSHUJU_POLLING=true
+export XENIX_ENVIRONMENT='@@NAME@@'
+if grep -Fqx 'XENIX_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces' /etc/xenix/backend.env; then
+  export XENIX_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces
+fi
 export DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' /etc/xenix/backend.env)"
 test -n "$DATABASE_URL"
 : "${JINSHUJU_MERCHANT:?missing merchant}"

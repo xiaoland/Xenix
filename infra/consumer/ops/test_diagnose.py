@@ -28,3 +28,11 @@ class DiagnosticTests(unittest.TestCase):
             run.return_value.stdout = b'{"data":[],"meta":{"progress":"Incomplete"}}'
             with self.assertRaises(RuntimeError):
                 diagnose.gateway_events("a" * 32, 1)
+
+    def test_backend_search_only_returns_deduplicated_public_spans(self):
+        key = "a" * 32
+        event = dict(traceId=key, spanId="b" * 16, stage="ledger.settle", result="completed",
+                     revision="d" * 16, credits="0.00123", body="private")
+        with patch.object(diagnose, "search", return_value=[event, event, dict(event, traceId="other")]):
+            self.assertEqual(diagnose.backend_events(key, 2),
+                             [dict(stage="ledger.settle", result="completed", revision="d" * 16, credits="0.00123")])

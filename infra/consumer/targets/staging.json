@@ -30,6 +30,14 @@
     "logRole": "XenixStagingGatewayLogs",
     "retentionDays": 7
   },
+  "operations": {
+    "logStore": "backend",
+    "backupDays": 9,
+    "walSeconds": 300,
+    "balanceWarningCny": 10,
+    "smsWarningDaily": 100,
+    "inferenceWarningDailyCny": 20
+  },
   "bucket": "xenix-staging-delivery-sz-e54c80",
   "readerDir": "/opt/xenix-jsj-qa-1228",
   "network": "10.86",

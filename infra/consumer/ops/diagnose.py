@@ -1,4 +1,4 @@
-"""Look up a request in FC logs and the existing OTLP collector by the same trace ID."""
+"""Look up a request in both SLS log stores by the same trace ID."""
 import argparse
 import getpass
 import hashlib
@@ -10,19 +10,24 @@ import time
 from target import region, target
 
 
-def gateway_events(key, hours):
+def search(key, hours, store):
     spec = target["fc"]
     now = int(time.time())
     query = {"from": now - hours * 3600, "to": now + 1, "query": key, "line": 100}
     response = subprocess.run([
-        "aliyun", "sls", "POST", f"/logstores/{spec['logStore']}/logs", "--project", spec["logProject"],
-        "--logstore", spec["logStore"], "--region", region, "--header", "Content-Type=application/json",
+        "aliyun", "sls", "POST", f"/logstores/{store}/logs", "--project", spec["logProject"],
+        "--logstore", store, "--region", region, "--header", "Content-Type=application/json",
         "--body", json.dumps(query),
     ], capture_output=True, check=True, timeout=30)
     data = json.loads(response.stdout)
     if data["meta"]["progress"] != "Complete" or len(data["data"]) >= query["line"]:
         raise RuntimeError("Incomplete search")
-    return [event for row in data["data"] for event in extract(row, key)]
+    return data["data"]
+
+
+def gateway_events(key, hours):
+    rows = search(key, hours, target["fc"]["logStore"])
+    return [event for row in rows for event in extract(row, key)]
 
 
 def extract(row, key):
@@ -42,38 +47,23 @@ def extract(row, key):
             yield {field: event[field] for field in ("revision", "stage", "status", "durationMs")}
 
 
-def host_events(key):
-    if not re.fullmatch("[0-9a-f]{32}", key):
-        raise ValueError("Expected a trace ID")
-    from delivery import command
-
-    # Cloud Assistant records its command and its output. Only send a digest and return summary fields.
-    return json.loads(command("""python3 - <<'PY'
-import json, pathlib, re
-events = []
-for path in pathlib.Path("/var/lib/xenix-otel").glob("traces*.jsonl"):
-    for line in path.open():
-        if "%s" not in line:
+def backend_events(key, hours):
+    rows = search(key, hours, target["operations"]["logStore"])
+    # Retry after a partial batch can send the same span twice.
+    spans = {}
+    for row in sorted(rows, key=lambda r: int(r.get("__time__", 0))):
+        if row.get("traceId") != key:
             continue
-        for resource in json.loads(line)["resourceSpans"]:
-            for scope in resource["scopeSpans"]:
-                for span in scope["spans"]:
-                    if span["traceId"] != "%s":
-                        continue
-                    attrs = {a["key"]: a["value"].get("stringValue", "") for a in
-                             resource["resource"]["attributes"] + span.get("attributes", [])}
-                    event = dict(stage=span["name"], revision=attrs["service.version"],
-                                 result=attrs.get("xenix.result", "-"))
-                    if all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", v) for v in event.values()):
-                        events.append((int(span["startTimeUnixNano"]), event))
-print(json.dumps([e for _,e in sorted(events, key=lambda t: t[0])][-50:]))
-PY""" % (key, key)))
+        summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits")}
+        if all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", value) for value in summary.values()):
+            spans[row["spanId"]] = summary
+    return list(spans.values())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace-id", help="32 hex characters from OTLP or the gateway")
-    parser.add_argument("--hours", type=int, default=24, help="FC log search window")
+    parser.add_argument("--hours", type=int, default=24, help="SLS log search window")
     args = parser.parse_args()
     key = args.trace_id
     if key is None:
@@ -85,7 +75,7 @@ def main():
         parser.error("Expected a trace ID and a positive search window")
     print("traceId", key)
     incomplete = False
-    for source, lookup in (("FC", lambda: gateway_events(key, args.hours)), ("OTLP", lambda: host_events(key))):
+    for source, lookup in (("FC", lambda: gateway_events(key, args.hours)), ("Backend SLS", lambda: backend_events(key, args.hours))):
         try:
             print(source, json.dumps(lookup()))
         except (Exception, SystemExit) as exc:

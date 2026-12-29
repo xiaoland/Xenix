@@ -71,7 +71,7 @@ async function settleRequest(db: Database, config: Config, clock: Clock, input: 
   const outcome = result.outcome ?? result.state
   if (timing && !row.finishedAt) trace(config, row.requestId, started - timing.upstreamMs,
     { stage: 'gateway.upstream', gateway: timing, model: row.gatewayTariff.model, result: outcome }, row.turnId, started)
-  trace(config, row.requestId, started, { stage: 'ledger.settle', result: outcome }, row.turnId)
+  trace(config, row.requestId, started, { stage: 'ledger.settle', result: outcome, charged: result.charged }, row.turnId)
   return { state: result.state, outcome: result.outcome, charged: result.charged }
 }
 

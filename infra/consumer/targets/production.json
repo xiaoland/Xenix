@@ -7,6 +7,7 @@
   "api": "xenix",
   "gateway": "xenix-ai",
   "function": "xenix-production-ai",
+  "alerts": {"contactGroups": ["云账号报警联系人"], "silenceSeconds": 1800},
   "fc": {
     "cpu": 0.5,
     "memoryMiB": 512,
@@ -17,6 +18,14 @@
     "logStore": "gateway",
     "logRole": "XenixProductionGatewayLogs",
     "retentionDays": 7
+  },
+  "operations": {
+    "logStore": "backend",
+    "backupDays": 9,
+    "walSeconds": 300,
+    "balanceWarningCny": 10,
+    "smsWarningDaily": 100,
+    "inferenceWarningDailyCny": 20
   },
   "bucket": "xenix-production-delivery-sz-e54c80",
   "readerDir": "/opt/xenix-jsj",

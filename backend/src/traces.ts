@@ -16,8 +16,8 @@ type Event =
   | { stage: 'desktop.connect'; desktop: z.output<typeof desktopTiming> }
   | { stage: 'ledger.reserve'; result: string }
   | { stage: 'gateway.upstream'; gateway: z.output<typeof gatewayTiming>; model: string; result: string }
-  | { stage: 'ledger.settle'; result: string }
-  | { stage: 'commerce.order'; result: string }
+  | { stage: 'ledger.settle'; result: string; charged: number }
+  | { stage: 'commerce.order' | 'commerce.receipt'; result: string }
   | { stage: 'auth.challenge'; result: string }
 
 const hash = (key: string) => createHash('sha256').update(key).digest('hex')
@@ -36,7 +36,7 @@ const nanos = (ms: number) => String(BigInt(Math.trunc(ms)) * 1000000n)
 
 // Build OTLP/HTTP JSON from an allowlist. Never export headers, URLs, exceptions,
 // account identifiers, untrusted request IDs, prompts, model output or credentials.
-export function tracePayload(config: Config, key: string, start: number, end: number, event: Event, turn?: string | null) {
+export function tracePayload(config: Pick<Config, 'XENIX_ENVIRONMENT' | 'XENIX_REVISION'>, key: string, start: number, end: number, event: Event, turn?: string | null) {
   const attrs = turn ? [attr('xenix.turn', hash(turn).slice(0, 32))] : []
   const service = event.stage.split('.')[0]!
   let revision = config.XENIX_REVISION
@@ -45,6 +45,7 @@ export function tracePayload(config: Config, key: string, start: number, end: nu
     attrs.push(attr('xenix.result', event.result))
     failed = !['ok', 'completed', 'fulfilled', 'pending_payment', 'refunded'].includes(event.result)
   }
+  if ('charged' in event) attrs.push(attr('xenix.charged', String(event.charged)))
   if ('desktop' in event) revision = event.desktop.version
   if ('gateway' in event) {
     revision = event.gateway.revision
@@ -64,7 +65,7 @@ export function tracePayload(config: Config, key: string, start: number, end: nu
 }
 
 let pending = 0
-export function trace(config: Config, key: string, start: number, event: Event, turn?: string | null, end = Date.now()) {
+export function trace(config: Pick<Config, 'XENIX_OTLP_TRACES_ENDPOINT' | 'XENIX_ENVIRONMENT' | 'XENIX_REVISION'>, key: string, start: number, event: Event, turn?: string | null, end = Date.now()) {
   const url = config.XENIX_OTLP_TRACES_ENDPOINT
   if (!url || pending >= 64) return
   const payload = tracePayload(config, key, start, end, event, turn)
