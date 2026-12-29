@@ -36,7 +36,10 @@ async function checkedPrefix(client: Client, files: ReturnType<typeof migrationF
 // The session lock spans inspection, Drizzle's transaction and verification. Closing
 // this dedicated connection releases it even when validation or DDL fails.
 export async function migrateForward(connectionString: string, migrationsFolder: string) {
-  const client = new Client({ connectionString, connectionTimeoutMillis: 5000 })
+  const client = new Client({
+    connectionString, connectionTimeoutMillis: 5000, lock_timeout: 5000,
+    statement_timeout: 60000, idle_in_transaction_session_timeout: 30000,
+  })
   try {
     await client.connect()
     const lock = await client.query("select pg_try_advisory_lock(hashtextextended('xenix:migrations',0)) as acquired")

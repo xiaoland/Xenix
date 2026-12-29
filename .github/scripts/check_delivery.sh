@@ -7,6 +7,8 @@ node --check infra/consumer/jinshuju/browser.mjs
 node --test infra/consumer/email/index.test.mjs
 python -m compileall -q infra/consumer/ops .github/scripts
 python -m unittest discover -s .github/scripts -p "test_*.py"
+uv run --no-project --python 3.12 --with pglast==7.25 \
+  python -B -m unittest discover -s backend/scripts -p 'test_*.py'
 for inventory in infra/consumer/targets/*.json; do
   XENIX_TARGET="$(basename "$inventory" .json)"
   export XENIX_TARGET

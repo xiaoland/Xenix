@@ -7,6 +7,7 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import pg from 'pg'
 import Stripe from 'stripe'
 import { createApp, loadConfig, openDatabase } from '../dist/test-support.js'
+import { createTestRoles } from './privileges.mjs'
 import { consumerHttp } from './consumer-http.mjs'
 import { fakeModelAndBilling, localSecret } from './upstream-double.mjs'
 
@@ -52,8 +53,11 @@ async function disposableDatabase(t) {
   pgClient = new pg.Client({ connectionString: databaseUrl.href })
   pgClient.setTypeParser(1700, Number) // Match the number mode of the money columns in the disposable fixture.
   await pgClient.connect()
-  service = openDatabase(databaseUrl.href)
-  return { databaseUrl: databaseUrl.href, sql: (text, params) => pgClient.query(text, params), db: service.db, listeners }
+  if (ciHost) await createTestRoles((query, params) => pgClient.query(query, params))
+  const runtime = new URL(databaseUrl)
+  if (ciHost) runtime.searchParams.set('options', '-c role=xenix')
+  service = openDatabase(runtime.href)
+  return { ciHost, databaseUrl: databaseUrl.href, sql: (text, params) => pgClient.query(text, params), db: service.db, listeners }
 }
 
 async function installLegacy(sql) {
@@ -82,7 +86,7 @@ async function installLegacy(sql) {
 export async function consumerFixture(t) {
   const logs = []
   t.mock.method(console, 'error', (...args) => logs.push(args))
-  const { databaseUrl, sql, db, listeners } = await disposableDatabase(t)
+  const { ciHost, databaseUrl, sql, db, listeners } = await disposableDatabase(t)
   const legacy = await installLegacy(sql)
   const fake = fakeModelAndBilling()
   listeners.push(fake.server)
@@ -115,6 +119,6 @@ export async function consumerFixture(t) {
   const origin = 'http://' + host + ':' + api.address().port
 
   return {
-    ...consumerHttp(origin), application, logs, legacy, fake, db, clock, advance, sql, databaseUrl, env, host, logins: {},
+    ...consumerHttp(origin), ciHost, application, logs, legacy, fake, db, clock, advance, sql, databaseUrl, env, host, logins: {},
   }
 }

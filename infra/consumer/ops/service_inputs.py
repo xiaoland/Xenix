@@ -7,7 +7,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILD = json.loads((ROOT / "backend/services.json").read_text())
-COMMON = ("backend/contract/", "backend/.node-version", "backend/package.json", "backend/pnpm-lock.yaml", "backend/tsconfig.json",
+COMMON = ("backend/contract/", "backend/.node-version", "backend/pnpm-lock.yaml", "backend/tsconfig.json",
           "backend/scripts/bundle.mjs", "backend/scripts/build-options.mjs", "backend/services.json")
 HOST = ("backend/drizzle/", "infra/consumer/host/", "infra/consumer/jinshuju/poll",
         "infra/consumer/jinshuju/browser.mjs", "infra/consumer/jinshuju/reader-policy.mjs",
@@ -35,6 +35,15 @@ def changed(service, base, head="HEAD", *, name):
     paths = git("diff", "--no-renames", "--name-only", base, head, "--").decode().splitlines()
     if any(affects(service, p) for p in paths):
         return True
+    manifest = "backend/package.json"
+    if manifest in paths:
+        def package(ref):
+            data = json.loads(git("show", f"{ref}:{manifest}"))
+            # Check and dev commands do not participate in building or running a release.
+            scripts = data.pop("scripts", {})
+            return data, scripts.get("build"), scripts.get("start")
+        if package(base) != package(head):
+            return True
     inventory = f"infra/consumer/targets/{name}.json"
     if inventory not in paths:
         return False

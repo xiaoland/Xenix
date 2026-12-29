@@ -53,18 +53,7 @@ if [ ! -e "$dest" ]; then
 fi
 cd "$dest"
 runuser -u xenixowner -- env DATABASE_URL='postgresql://xenixowner@localhost/xenix?host=%2Fvar%2Frun%2Fpostgresql' /opt/xenix/node/bin/node dist/migrate.mjs
-as_db xenix <<'SQL'
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO xenix;
-GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO xenix;
-GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO xenix;
-REVOKE UPDATE,DELETE ON credit_ledger FROM xenix;
-REVOKE DELETE,SELECT ON ai_cost_snapshots FROM xenix;
-GRANT SELECT(provider, scope, period, currency) ON ai_cost_snapshots TO xenix;
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM xenixbi, xenixbackfill;
-GRANT USAGE ON SCHEMA public TO xenixbackfill;
-GRANT SELECT (id, model, operation, "gatewayTariff"), UPDATE (model) ON ai_requests TO xenixbackfill;
-SQL
+as_db xenix < "$tmp/privileges.sql"
 ln -sfn "$dest" /opt/xenix/candidate
 mv -Tf /opt/xenix/candidate /opt/xenix/current
 systemctl daemon-reload
