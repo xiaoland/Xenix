@@ -15,6 +15,16 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(list(diagnose.extract(row, "b" * 32)), [])
         self.assertEqual(list(diagnose.extract({"message": json.dumps(dict(event, stage="payload"))}, key)), [])
 
+    def test_voice_errors_keep_the_provider_explanation_and_trace_context(self):
+        key = "a" * 32
+        speech = dict(step="http_rejected", task="task-id", providerRequestId="provider-id",
+                      response="AccessDenied 模型不可用", status=403, frames=0)
+        event = dict(event="xenix.gateway", traceId=key, revision="c" * 16, stage="voice",
+                     status=403, durationMs=578, at="2026-12-30T02:00:00Z", speech=speech)
+        rows = list(diagnose.extract({"message": json.dumps(event)}, key))
+        self.assertEqual(rows[0]["speech"], speech)
+        self.assertEqual(rows[0]["at"], event["at"])
+
     def test_interleaved_fc_messages_preserve_every_matching_stage(self):
         key = "a" * 32
         event = dict(event="xenix.gateway", traceId=key, revision="b" * 16, stage="reserve", status=200, durationMs=7)

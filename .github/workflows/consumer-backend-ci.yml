@@ -120,6 +120,8 @@ jobs:
       - uses: ./.github/actions/setup-native
       - run: pdm run prepare
       - name: Check real email, analysis, speech, billing and unpaid checkout
+        id: journey
+        shell: bash
         env:
           CONSUMER_IMAP_ADDRESS: ${{ vars.CONSUMER_IMAP_ADDRESS }}
           CONSUMER_IMAP_HOST: ${{ vars.CONSUMER_IMAP_HOST }}
@@ -131,4 +133,7 @@ jobs:
           BAILIAN_API_KEY: ${{ secrets.BAILIAN_API_KEY }}
           QT_QPA_PLATFORM: offscreen
           OTEL_SDK_DISABLED: 'true'
-        run: pdm run python -B .github/scripts/consumer_stack.py
+        run: pdm run python -B .github/scripts/consumer_stack.py 2>&1 | tee "$RUNNER_TEMP/journey.log"
+      - name: Report gateway events and actual charges before the database is removed
+        if: always() && steps.journey.outcome != 'skipped'
+        run: python3 .github/scripts/journey_report.py

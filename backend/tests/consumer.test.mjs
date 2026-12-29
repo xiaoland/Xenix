@@ -16,25 +16,35 @@ test('语音握手只报告一次上游状态和时长，保留 WebSocket 失败
   const { createServer } = await import('node:http')
   const { WebSocket, WebSocketServer } = await import('ws')
   const { speechHandshake } = await import('../dist/test-support.js')
+  const rejection = JSON.stringify({ code: 'AccessDenied', message: '模型不可用' })
   const server = createServer()
   const sockets = new WebSocketServer({ noServer: true })
   t.after(() => { sockets.close(); server.close() })
   server.on('upgrade', (req, socket, head) => {
     if (req.url === '/101') sockets.handleUpgrade(req, socket, head, ws => ws.close())
-    else if (req.url === '/403') socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n')
+    else if (req.url === '/403') socket.end('HTTP/1.1 403 Forbidden\r\nX-Request-Id: upstream-7\r\n' +
+      'Content-Length: ' + Buffer.byteLength(rejection) + '\r\n\r\n' + rejection)
     else socket.destroy()
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   for (const expected of [101, 403, 0]) {
     const events = []
+    const diagnostics = []
     const logged = Promise.withResolvers()
     let failed = false
     const client = new WebSocket('ws://127.0.0.1:' + server.address().port + '/' + expected, {
-      finishRequest: speechHandshake((...fields) => { events.push(fields); logged.resolve() }),
+      finishRequest: speechHandshake((...fields) => { events.push(fields); logged.resolve() },
+        (step, fields) => diagnostics.push({ step, ...fields })),
     })
     client.on('error', () => { failed = true })
     await Promise.all([logged.promise, new Promise(resolve => client.once('close', resolve))])
     assert.equal(failed, expected !== 101)
+    if (expected === 403) {
+      assert.equal(diagnostics[0].step, 'http_rejected')
+      assert.equal(diagnostics[0].providerRequestId, 'upstream-7')
+      assert.equal(diagnostics[0].response, rejection)
+      assert.equal(diagnostics[0].truncated, false)
+    } else assert.deepEqual(diagnostics, [])
     assert.equal(events.length, 1)
     assert.equal(events[0].length, 2)
     assert.equal(events[0][0], expected)

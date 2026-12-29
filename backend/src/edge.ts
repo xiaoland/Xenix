@@ -3,7 +3,7 @@ import { speechSession } from './voice'
 import { providerCost, speechTariff } from './gateway-pricing'
 import { agent, agentBinary, alias } from './agentgateway'
 import { accessSync, constants } from 'node:fs'
-import { createDecipheriv } from 'node:crypto'
+import { createDecipheriv, randomUUID } from 'node:crypto'
 import { request } from 'node:https'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
@@ -211,22 +211,39 @@ const server = serve({ fetch: app.fetch, hostname: '0.0.0.0', port: 9000 })
 // FC forwards WebSocket upgrades to the same custom runtime as ordinary HTTP.
 const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 32 * 1024 })
 server.on('upgrade', (req, socket, head) => {
-  const reject = (code: number) => socket.end('HTTP/1.1 ' + code + ' Rejected\r\nConnection: close\r\n\r\n')
+  const started = Date.now()
+  const id = requestId.safeParse(req.headers['x-request-id'])
+  const voiceKey = id.success ? id.data : randomUUID()
+  let apiKey: string | undefined
+  function diagnose(step: string, fields: Record<string, unknown>, status = 0) {
+    const event = gatewayEvent(voiceKey, 'voice', status, Date.now() - started)
+    const speech = { step, ...fields }
+    // Preserve provider errors, including those that quote the credential.
+    console.log(JSON.stringify({ ...event, at: new Date().toISOString(), speech }, (_, value) =>
+      apiKey && typeof value === 'string' ? value.replaceAll(apiKey, '[redacted]') : value))
+  }
+  function reject(code: number, reason: string) {
+    diagnose('upgrade_rejected', { reason }, code)
+    socket.end('HTTP/1.1 ' + code + ' Rejected\r\nConnection: close\r\n\r\n')
+  }
   socket.on('error', () => socket.destroy())
   void (async () => {
     const url = new URL(req.url ?? '', 'http://localhost')
-    if (url.pathname !== '/v1/realtime' || url.searchParams.get('model') !== 'transcription') return reject(404)
+    if (url.pathname !== '/v1/realtime' || url.searchParams.get('model') !== 'transcription') return reject(404, 'unknown_route')
     const account = await gatewayAccount(req.headers.authorization, issuer, publicKey)
-    if (!account) return reject(401)
-    const id = requestId.safeParse(req.headers['x-request-id'])
-    if (!id.success) return reject(400)
-    const voiceKey = id.data
+    if (!account) return reject(401, 'session_invalid')
+    if (!id.success) return reject(400, 'request_id_invalid')
     const runtime = await snapshot()
-    if (!runtime.transcription) return reject(404)
+    if (!runtime.transcription) return reject(404, 'transcription_disabled')
+    apiKey = runtime.transcription.apiKey
+    let upstreamStart = started
+    let handshakeStatus = 0
     const rate = speechTariff(runtime, account.id)
     const secondsLimit = Math.ceil(Number(process.env.AI_TIMEOUT_MS ?? 120000) / 1000)
     sockets.handleUpgrade(req, socket, head, ws => speechSession(ws, runtime, account.id, {
+      diagnose,
       upstreamStatus(status, durationMs) {
+        handshakeStatus = status
         console.log(JSON.stringify(gatewayEvent(voiceKey, 'upstream', status, durationMs)))
       },
       async admit(budget, estimate) {
@@ -237,7 +254,10 @@ server.on('upgrade', (req, socket, head) => {
         })
         if (res.status !== 200) return { error: 'service_unavailable' }
         const decision = admitted.parse(res.value)
-        if ('request' in decision) return decision.request
+        if ('request' in decision) {
+          upstreamStart = Date.now()
+          return decision.request
+        }
         return { error: 'error' in decision ? decision.error : 'request_already_accepted' }
       },
       async bind({ id, owner }, reference) {
@@ -248,10 +268,14 @@ server.on('upgrade', (req, socket, head) => {
         const decision = seconds === undefined ? { kind: 'release', failure } : {
           kind: interrupted ? 'interrupted' : 'completed', usage, charged: charge(rate, usage), provider: 'bailian', providerCost: providerCost(rate, usage),
         }
-        const send = () => ledger(voiceKey, 'settle', { id, owner, decision })
-        const result = await send().catch(() => undefined)
-        if (!result || result.status >= 500) await send()
+        const timing = { upstreamMs: Math.max(0, Date.now() - upstreamStart), status: handshakeStatus,
+          revision: process.env.XENIX_REVISION ?? '00000000' }
+        const send = () => ledger(voiceKey, 'settle', { id, owner, decision, timing })
+        let result = await send().catch(() => undefined)
+        if (!result || result.status >= 500) result = await send()
+        const receipt = terminal.safeParse(result.value)
+        diagnose('settlement', { decision, receipt: receipt.success ? receipt.data : undefined }, result.status)
       },
     }, secondsLimit))
-  })().catch(() => reject(503))
+  })().catch(error => reject(503, String(error)))
 })

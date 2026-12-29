@@ -133,7 +133,7 @@ def run(tmp):
                    ADMIN_ACTOR="journey", EMAIL_PROVIDER="worker", EMAIL_WORKER_URL=os.environ["EMAIL_WORKER_URL"],
                    EMAIL_WORKER_SECRET=os.environ["EMAIL_WORKER_SECRET"], GATEWAY_CATALOG_FILE=str(tmp / "catalog.json"),
                    GATEWAY_SIGNING_KEY=encoded(signing.private_bytes(pem.Encoding.PEM, pem.PrivateFormat.PKCS8, pem.NoEncryption())))
-    edge = dict(shared, **gateway_files(tmp), **ledger_proxy(tmp),
+    edge = dict(shared, **gateway_files(tmp), **ledger_proxy(tmp), NODE_DEBUG="xenix-voice",
                 GATEWAY_VERIFY_KEY=encoded(signing.public_key().public_bytes(pem.Encoding.PEM, pem.PublicFormat.SubjectPublicKeyInfo)))
     api = ["node", SERVICES / "server.mjs"]
     with running(api, backend, origin + "/healthz"):
@@ -148,7 +148,7 @@ def run(tmp):
         running(["nginx", "-p", tmp, "-c", tmp / "nginx.conf"], shared, "https://localhost:8789/gateway-config", tmp / "ledger.crt"),
         running(["node", SERVICES / "edge.mjs"], edge, gateway + "/healthz"),
     ):
-        subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "--tb=short", "-p", "no:randomly",
+        subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "--tb=long", "-p", "no:randomly",
                         "tests/runtime/consumer_live.py"], env=client, check=True)
 
     # Only the runner can inspect this job's disposable database. The desktop has no DB credentials.

@@ -6,6 +6,7 @@ from unittest.mock import patch
 import yaml
 
 from await_workflow import select
+from journey_report import timeline
 from release_versions import changed
 
 FOLDER = Path(__file__).resolve().parents[1] / "workflows"
@@ -61,6 +62,15 @@ class WorkflowTests(unittest.TestCase):
                             self.assertNotIn("download-artifact", action)
                             self.assertNotIn("gh run download", command)
                             self.assertNotIn("/actions/artifacts/", command)
+
+    def test_failed_voice_survives_even_without_a_ledger_entry(self):
+        logs = ('JOURNEY 登录成功\nXENIX-VOICE 1: text="销售收入"\n'
+                '{"event":"xenix.gateway","traceId":"other","stage":"reserve"}\n'
+                '{"event":"xenix.gateway","traceId":"no-row","speech":{"response":"未开通模型"}}')
+        report = "\n".join(timeline(logs, '{"traceId":"other","charged":0.6}'))
+        for evidence in ("销售收入", "未开通模型", "no-row", "0.6"):
+            self.assertIn(evidence, report)
+        self.assertEqual(report.count("reserve"), 1)
 
     def test_journey_uses_job_local_services_and_its_own_credentials(self):
         caller = yaml.load((FOLDER / "consumer-backend-ci.yml").read_text(), Loader=yaml.BaseLoader)

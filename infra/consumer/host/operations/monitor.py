@@ -1,7 +1,6 @@
 """Periodic one-shot job. Read the local OTLP spool and send only diagnostic fields to SLS."""
 import json
 from pathlib import Path
-import re
 import subprocess
 import time
 
@@ -69,8 +68,11 @@ def events(record):
                               revision=values['service.version'], result=values.get('xenix.result', '-'),
                               credits=values.get('xenix.charged', '-'),
                               durationMs=str((int(span['endTimeUnixNano'])-int(span['startTimeUnixNano']))//1_000_000))
-                if all(re.fullmatch(r'[a-zA-Z0-9_.-]{1,64}', value) for value in fields.values()):
-                    yield LogItem(int(span['startTimeUnixNano']) // 1000000000, list(fields.items()))
+                for key, field in [('gen_ai.request.model', 'model'), ('http.response.status_code', 'httpStatus'),
+                                   ('xenix.turn', 'turn')]:
+                    if key in values:
+                        fields[field] = values[key]
+                yield LogItem(int(span['startTimeUnixNano']) // 1000000000, list(fields.items()))
 
 
 def publish(auth):

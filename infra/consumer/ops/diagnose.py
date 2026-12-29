@@ -41,10 +41,11 @@ def extract(row, key):
             continue
         if not isinstance(event, dict) or event.get("event") != "xenix.gateway" or event.get("traceId") != key:
             continue
-        if (event.get("stage") in ("reserve", "upstream", "provider-receipt", "settle", "failed")
+        if (event.get("stage") in ("reserve", "upstream", "provider-receipt", "settle", "failed", "voice")
                 and isinstance(event.get("status"), int) and isinstance(event.get("durationMs"), int)
-                and re.fullmatch("[a-f0-9]{16}", str(event.get("revision")))):
-            yield {field: event[field] for field in ("revision", "stage", "status", "durationMs")}
+                and event.get("revision")):
+            yield {field: event[field] for field in ("revision", "stage", "status", "durationMs", "at", "speech")
+                   if field in event}
 
 
 def backend_events(key, hours):
@@ -55,8 +56,8 @@ def backend_events(key, hours):
         if row.get("traceId") != key:
             continue
         summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits", "durationMs")}
-        if all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", value) for value in summary.values()):
-            spans[row["spanId"]] = summary
+        summary.update({field: row[field] for field in ("model", "httpStatus", "turn") if field in row})
+        spans[row["spanId"]] = summary
     return list(spans.values())
 
 
@@ -77,9 +78,11 @@ def main():
     incomplete = False
     for source, lookup in (("FC", lambda: gateway_events(key, args.hours)), ("Backend SLS", lambda: backend_events(key, args.hours))):
         try:
-            print(source, json.dumps(lookup()))
+            print(source, json.dumps(lookup(), indent=2, ensure_ascii=False))
         except (Exception, SystemExit) as exc:
-            print(source, "lookup failed", type(exc).__name__)
+            print(source, "lookup failed", type(exc).__name__, str(exc))
+            if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+                print(exc.stderr.decode(errors="replace"))
             incomplete = True
     return int(incomplete)
 

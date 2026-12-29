@@ -24,7 +24,7 @@ const hash = (key: string) => createHash('sha256').update(key).digest('hex')
 const traceIdFor = (key: string) => hash(key).slice(0, 32)
 
 // Link FC lifecycle events to the existing OTLP spans. No request or provider object is serialized.
-export function gatewayEvent(key: string, stage: 'reserve' | 'upstream' | 'settle' | 'provider-receipt' | 'failed',
+export function gatewayEvent(key: string, stage: 'reserve' | 'upstream' | 'settle' | 'provider-receipt' | 'failed' | 'voice',
   status: number, durationMs: number) {
   return {
     event: 'xenix.gateway', traceId: traceIdFor(key), stage, status, durationMs: Math.max(0, durationMs),

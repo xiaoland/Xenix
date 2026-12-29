@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { ClientRequest } from 'node:http'
+import { debuglog } from 'node:util'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
 import { transcriptionClientEvent, type transcriptionServerEvent } from '../contract'
 import { charge, speechTariff, type RuntimeConfig } from './gateway-pricing'
 
+const debug = debuglog('xenix-voice')
+type Diagnose = (step: string, details: Record<string, unknown>) => void
 type Admission = { id: string; owner: string; deadline: Date }
 type Hooks = {
+  diagnose: Diagnose
   upstreamStatus: (status: number, durationMs: number) => void
   admit: (budget: number, hold: number) => Promise<Admission | { error: string }>
   bind: (reservation: Admission, reference: string) => Promise<boolean>
@@ -23,15 +27,34 @@ const upstreamEvent = z.object({
   }),
 })
 
-// Observe the HTTP handshake without taking over ws's rejection handling.
+// Read the rejection body before closing. By default ws only reports the status code.
 // The request closes on upgrade, independently of the length of the recording.
-export function speechHandshake(report: Hooks['upstreamStatus']) {
-  return (request: ClientRequest) => {
+export function speechHandshake(report: Hooks['upstreamStatus'], diagnose: Diagnose) {
+  return (request: ClientRequest, socket: WebSocket) => {
     const start = Date.now()
     let status = 0
     request.once('response', res => { status = res.statusCode ?? 0 })
     request.once('upgrade', res => { status = res.statusCode ?? 0 })
     request.once('close', () => report(status, Date.now() - start))
+    socket.once('unexpected-response', (_, res) => {
+      const { headers } = res
+      let body = ''
+      let length = 0
+      res.setEncoding('utf8')
+      res.on('data', (part: string) => {
+        length += part.length
+        if (body.length < 16384) body += part.slice(0, 16384 - body.length)
+      })
+      res.on('error', error => diagnose('response_error', { message: error.message }))
+      res.once('close', () => {
+        diagnose('http_rejected', {
+          status: res.statusCode, statusText: res.statusMessage, response: body,
+          truncated: body.length < length, complete: res.complete, retryAfter: headers['retry-after'],
+          providerRequestId: headers['x-request-id'] ?? headers['x-acs-request-id'] ?? headers['request-id'],
+        })
+        socket.terminate()
+      })
+    })
     request.end()
   }
 }
@@ -46,6 +69,15 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
   let up: WebSocket | undefined
   let seconds: number | undefined
   let audioBytes = 0
+  let frames = 0
+  let sentences = 0
+  const providerHost = new URL(route.baseUrl).host
+  let rejected = false
+  let reference: string | undefined
+  const detail: Diagnose = (step, fields) => hooks.diagnose(step, {
+    task, model: route.model, providerHost,
+    phase, providerRequestId: reference, audioBytes, frames, sentences, seconds, ...fields,
+  })
   let cancelled = false
   let timeout = setTimeout(() => void end('unavailable'), 10000)
   const reply = (value: z.infer<typeof transcriptionServerEvent>) => {
@@ -53,6 +85,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
   }
   async function end(error?: string) {
     if (phase === 'closed') return
+    detail('finished', { error, cancelled })
     phase = 'closed'
     clearTimeout(timeout)
     up?.terminate()
@@ -61,7 +94,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
       // A partial duration on a failed connection is not a final receipt.
       const billed = audioBytes && !error ? seconds : undefined
       await hooks.settle(reservation, billed, cancelled, audioBytes ? 'missing_usage' : 'model_failed')
-        .catch(() => undefined)
+        .catch(error => detail('settlement_failed', { message: String(error) }))
     }
     if (error) cancelled = true
     if (error) reply({ type: 'error', error: { code: error } })
@@ -76,22 +109,33 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
   }
   async function connect(context: string) {
     phase = 'connecting'
+    detail('admission', { secondsLimit, sampleRate: 16000 })
     const result = await hooks.admit(cost(secondsLimit), cost(1))
     if ('error' in result) return end(result.error)
     if (cancelled || client.readyState !== WebSocket.OPEN) return hooks.settle(result, undefined, true)
     reservation = result
-    const ws = new WebSocket('wss://' + new URL(route.baseUrl).host + '/api-ws/v1/inference', {
-      finishRequest: speechHandshake(hooks.upstreamStatus),
+    const ws = new WebSocket('wss://' + providerHost + '/api-ws/v1/inference', {
+      finishRequest: speechHandshake(hooks.upstreamStatus, (step, fields) => {
+        if (step === 'http_rejected') rejected = true
+        detail(step, fields)
+      }),
       headers: { Authorization: 'Bearer ' + route.apiKey }, handshakeTimeout: 8000, perMessageDeflate: false,
     })
     up = ws
-    let reference: string | undefined
     ws.on('upgrade', response => {
       const id = response.headers['x-request-id']
       if (typeof id === 'string') reference = id
     })
-    ws.on('error', () => void end('model_failed'))
-    ws.on('close', () => void end('interrupted'))
+    ws.on('error', (error: NodeJS.ErrnoException) => {
+      if (phase === 'closed') return
+      if (!rejected) detail('connection_error', { code: error.code, syscall: error.syscall, message: error.message })
+      void end('model_failed')
+    })
+    ws.on('close', (code, reason) => {
+      if (phase === 'closed') return
+      detail('upstream_closed', { code, reason: reason.toString() })
+      void end('interrupted')
+    })
     ws.on('open', () => {
       const vocabulary = Object.fromEntries(context.split('\n').map(s => s.trim()).filter(Boolean).map(s => [s, 2]))
       if (!reference) return void end('missing_usage')
@@ -104,16 +148,26 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
             parameters: { format: 'pcm', sample_rate: 16000, ...(context && { vocabulary }) },
           },
         }))
-      }).catch(() => end('service_unavailable'))
+      }).catch(error => { detail('bind_failed', { message: String(error) }); return end('service_unavailable') })
     })
     ws.on('message', data => {
       if (phase === 'closed') return
       try {
-        const { header, payload } = upstreamEvent.parse(JSON.parse(data.toString()))
-        if (header.task_id !== task) return void end('invalid_response')
+        const message = JSON.parse(data.toString())
+        // Failure envelopes can omit the success payload, including task-start failures.
+        if (message?.header?.event === 'task-failed' || (message?.code && !message?.header?.event)) {
+          detail('task_failed', { response: message })
+          return void end('model_failed')
+        }
+        const { header, payload } = upstreamEvent.parse(message)
+        if (header.task_id !== task) {
+          detail('task_mismatch', { received: header.task_id })
+          return void end('invalid_response')
+        }
         if (payload.usage) seconds = Math.max(seconds ?? 0, payload.usage.duration)
         if (header.event === 'task-started' && phase === 'connecting') {
           phase = 'ready'
+          detail('ready', {})
           clearTimeout(timeout)
           timeout = setTimeout(() => void end('interrupted'), Math.max(1, result.deadline.getTime() - Date.now() - 5000))
           reply({ type: 'session.updated' })
@@ -121,11 +175,16 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
           const sentence = payload.output?.sentence
           if (!sentence || sentence.heartbeat) return
           const item_id = String(sentence.sentence_id)
-          if (sentence.sentence_end) reply({ type: 'conversation.item.input_audio_transcription.completed', item_id, transcript: sentence.text ?? '' })
-          else reply({ type: 'conversation.item.input_audio_transcription.text', item_id, text: '', stash: sentence.text ?? '' })
+          if (sentence.sentence_end) {
+            sentences++
+            debug('task=%s sentence=%s text=%j', task, item_id, sentence.text)
+            reply({ type: 'conversation.item.input_audio_transcription.completed', item_id, transcript: sentence.text ?? '' })
+          } else reply({ type: 'conversation.item.input_audio_transcription.text', item_id, text: '', stash: sentence.text ?? '' })
         } else if (header.event === 'task-finished') void end()
-        else if (header.event === 'task-failed') void end('model_failed')
-      } catch { void end('invalid_response') }
+      } catch (error) {
+        detail('invalid_response', { message: String(error), response: data.toString().slice(0, 16384) })
+        void end('invalid_response')
+      }
     })
   }
   client.on('message', (raw, binary) => {
@@ -133,12 +192,16 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
       if (binary) return void end('invalid_request')
       const event = transcriptionClientEvent.parse(JSON.parse(raw.toString()))
       if (phase === 'init' && event.type === 'session.update') {
-        void connect(event.session.input_audio_transcription.corpus?.text ?? '').catch(() => end('service_unavailable'))
+        void connect(event.session.input_audio_transcription.corpus?.text ?? '').catch(error => {
+          detail('setup_failed', { message: String(error) })
+          return end('service_unavailable')
+        })
       } else if (phase !== 'ready') return void end('invalid_request')
       else if (event.type === 'session.finish') finish()
       else if (event.type === 'input_audio_buffer.append') {
         const pcm = Buffer.from(event.audio, 'base64')
         if (!pcm.length || pcm.length % 2 || pcm.toString('base64') !== event.audio) return void end('invalid_request')
+        frames++
         audioBytes += pcm.length
         if (audioBytes > secondsLimit * 32000) return void end('request_too_large')
         up!.send(pcm)
@@ -146,6 +209,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
     } catch { void end('invalid_request') }
   })
   const cancel = () => {
+    if (phase !== 'closed') detail('client_disconnected', {})
     cancelled = true
     if (phase === 'ready') finish()
     else if (phase !== 'stopping') void end('interrupted')
