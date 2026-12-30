@@ -664,7 +664,8 @@ def test_reprice_expiry_closing_and_closed_orders(qtbot, desktop, monkeypatch):
     assert not dialog._poll.isActive() and not session.checkout_keys
 
 
-def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(qtbot, desktop):
+def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(qtbot, desktop, monkeypatch):
+    monkeypatch.setattr("xenix.ui.consumer_notices.SUPPORT_EMAIL", "help@example.org")
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
     backend.get("/v1/catalog", "available")
@@ -677,6 +678,8 @@ def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(
     qtbot.waitUntil(lambda: dialog.order is not None)
     path = "/v1/orders/" + order["id"]
     price = f"¥{order['quote']['amount'] / 100:.2f}"
+    support = find_control(dialog, "account.support", QLabel)
+    assert support.isVisible() and "mailto:help@example.org" in support.text() and order["id"] in support.text()
     for state, expected in (("paid", "已付款，积分发放中"), ("fulfilled", "积分已到账")):
         backend.respond("GET", path, order | {"status": state, "payment": None})
         if state == "fulfilled":
@@ -685,6 +688,7 @@ def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(
         qtbot.waitUntil(lambda expected_state=state: dialog.order.status == expected_state and dialog.refresh.isEnabled())
         assert not dialog.payment_mark.isVisible() and not find_controls(dialog, "account.payment-qr", QWidget)
         assert find_control(dialog, "account.order-status", QLabel).text() == expected
+        assert support.isVisible() and order["id"] in support.text()
         assert any(price in label.text() for label in dialog.view.widget().findChildren(QLabel))
 
 

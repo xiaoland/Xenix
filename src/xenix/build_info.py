@@ -19,6 +19,7 @@ def _development_version() -> str:
 
 try:
     from ._generated_build_info import (
+        SUPPORT_EMAIL as SUPPORT_EMAIL,
         CONSUMER_NOTICE as CONSUMER_NOTICE, ENVIRONMENT_PURCHASES as ENVIRONMENT_PURCHASES,
         APP_VERSION as APP_VERSION, BUILD_COMMIT as _RAW_BUILD_COMMIT, CONSUMER_WEBSITE_URL as _CONSUMER_WEBSITE_URL,
     )
@@ -27,6 +28,7 @@ except ModuleNotFoundError as exc:
         raise
     _RAW_BUILD_COMMIT = DEVELOPMENT_BUILD_COMMIT
     _CONSUMER_WEBSITE_URL = os.environ.get("XENIX_CONSUMER_WEBSITE_URL", "")
+    SUPPORT_EMAIL = os.environ.get("LEGAL_CONTACT", "")
     CONSUMER_NOTICE = os.environ.get("XENIX_CONSUMER_NOTICE", "")
     ENVIRONMENT_PURCHASES = os.environ.get("XENIX_CONSUMER_PURCHASE_SCOPE") == "environment"
     APP_VERSION = _development_version()

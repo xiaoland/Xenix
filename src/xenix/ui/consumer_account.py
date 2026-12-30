@@ -28,6 +28,7 @@ from .consumer_account_shop import (
     Channel, _order_id, credits_label, render_checkout, render_orders, render_payment_code, render_receipt, render_store,
 )
 from .consumer_auth import ConsumerAuth, ReauthScope, account_error
+from .consumer_notices import support_link
 from .design import apply_theme, separator, style_text
 from .dialogs import confirm_action
 from .icons import icon, wechat_icon
@@ -201,6 +202,11 @@ class ConsumerAccountDialog(QDialog):
         status.addWidget(self.message, 1)
         status.addWidget(self.refresh)
         body.addLayout(status)
+        self.support = identify(_label("", "caption"), "account.support")
+        self.support.setTextFormat(Qt.TextFormat.RichText)
+        self.support.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.support.setOpenExternalLinks(True)
+        self.layout_box.addWidget(self.support, 0, Qt.AlignmentFlag.AlignCenter)
         QShortcut(QKeySequence.StandardKey.Refresh, self.account, self._reload)
         self.resize(504, 542)
         self.session.changed.connect(self._account_changed)
@@ -227,6 +233,7 @@ class ConsumerAccountDialog(QDialog):
         self._cancel()
         self.auth.stop()
         self._reset_data()
+        self.support.setText(support_link(self.session.device[:16]))
         self._clear_view()
         self.precision.setChecked(False)
         self.profile.setText("")
@@ -422,6 +429,7 @@ class ConsumerAccountDialog(QDialog):
             self._request(api.list_orders(cursor=cursor), received)
 
     def _render(self) -> None:
+        self.support.setText(support_link(self.order.id if self.order else self.session.device[:16]))
         active = self.session.active
         if not active:
             return

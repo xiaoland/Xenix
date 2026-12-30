@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from opentelemetry import propagate, trace
 from pydantic import ValidationError as InvalidResponse
-from PySide6.QtCore import QObject, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QSysInfo, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from .build_info import CONSUMER_NOTICE
@@ -104,6 +104,8 @@ class ConsumerSession(QObject):
         # The only implemented WeChat login provider is the loopback development double.
         self.wechat_login = urlsplit(self.api_url).hostname in {"localhost", "127.0.0.1", "::1"}
         self.gateway_url = normalize_consumer_url(gateway_url) if gateway_url else self.api_url
+        machine = bytes(QSysInfo.machineUniqueId().data())
+        self.device = sha256(b"xenix:" + self.api_url.encode() + b":" + machine).hexdigest() if machine else ""
         self.credentials = credentials
         self.active: AccountSession | None = None
         self.notice = ""
@@ -148,6 +150,8 @@ class ConsumerSession(QObject):
             token = self.active.token if self.active else ""
         for key, value in operation.headers.items():
             request.setRawHeader(key.encode(), value.encode())
+        if self.device and (token or operation.path.startswith("/v1/auth/challenges")):
+            request.setRawHeader(b"X-Xenix-Device", self.device.encode("ascii"))
         if token:
             request.setRawHeader(b"Authorization", f"Bearer {token}".encode())
         if operation.body is not None:

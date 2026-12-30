@@ -19,7 +19,7 @@ export const errorStatuses = {
   invalid_request: 400, invalid_callback: 400, invalid_cursor: 400, invalid_signature: 400,
   session_invalid: 401, invalid_proof: 401,
   insufficient_credits: 402,
-  reauth_required: 403, forbidden: 403,
+  reauth_required: 403, forbidden: 403, registration_domain: 403, device_required: 403, device_conflict: 403,
   not_found: 404,
   identity_conflict: 409, last_identity: 409, request_already_accepted: 409,
   quote_changed: 409, idempotency_conflict: 409, order_state_conflict: 409,
@@ -358,10 +358,11 @@ function endpoint<const K extends Record<string, unknown>, const E extends reado
 export const endpoints = {
   'GET /healthz': endpoint({ responses: ok(z.object({ status: z.literal('ok') })) }),
   'POST /v1/auth/challenges': endpoint({ headers: optionalAuth, body: challengeRequest, responses: { 201: challengeResponse } },
-    'invalid_request', 'session_invalid', 'not_found', 'forbidden', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
+    'invalid_request', 'session_invalid', 'not_found', 'forbidden', 'registration_domain', 'device_required', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
   'POST /v1/auth/challenges/{id}/verify': endpoint({
     params: challengePath, headers: optionalAuth, body: verifyRequest, responses: { 200: verifyResponse, 202: pendingResponse },
   }, 'invalid_request', 'session_invalid', 'forbidden', 'invalid_proof', 'identity_conflict',
+  'registration_domain', 'device_required', 'device_conflict',
   'challenge_expired', 'rate_limited', 'identity_provider_unavailable', 'request_too_large'),
   'GET /v1/auth/wechat/callback': endpoint({ query: callbackQuery, responses: ok(callbackResponse) },
     'invalid_callback', 'challenge_expired', 'identity_provider_unavailable'),

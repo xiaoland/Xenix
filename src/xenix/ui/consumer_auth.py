@@ -29,6 +29,9 @@ from .semantic_identity import identify
 def account_error(code: str) -> str:
     return {
         "": "",
+        "device_required": QCoreApplication.translate("Account", "Device not recognized. Update Xenix or contact support."),
+        "device_conflict": QCoreApplication.translate("Account", "This device is linked to another account. Contact support to unlink it."),
+        "registration_domain": QCoreApplication.translate("Account", "New accounts cannot use this email domain. Use a phone number or another email."),
         "forbidden": QCoreApplication.translate("Account", "This account does not have access."),
         "invalid_request": QCoreApplication.translate("Account", "Check the information you entered."),
         "invalid_proof": QCoreApplication.translate("Account", "Verification failed. Check your code and try again."),
@@ -341,6 +344,8 @@ class ConsumerAuth(QWidget):
             message = self.tr("Code or password is incorrect.")
         elif self.challenge and self._is_wechat() and not self._error:
             message = self.tr("Finish WeChat authorization in your browser.")
+        if self._error == "device_conflict":
+            message += "\n" + self.tr("Device code: {code}").format(code=self.session.device[:16])
         self.feedback.setText(message)
         self.feedback.setVisible(bool(message))
         remaining = 0
@@ -467,7 +472,7 @@ class ConsumerAuth(QWidget):
         if code == "identity_conflict" and not self.session.active and self.challenge and "@" in self.address.text():
             self._prompt = "legacy"
             self._error = ""
-        elif code in {"challenge_expired", "denied", "cancelled", "invalid_response"}:
+        elif code in {"device_conflict", "device_required", "registration_domain", "challenge_expired", "denied", "cancelled", "invalid_response"}:
             self.stop()
         self._sync()
         if self._prompt == "legacy":

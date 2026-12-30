@@ -74,96 +74,111 @@
     <name>Account</name>
     <message>
         <location filename="../ui/consumer_auth.py" line="32"/>
+        <source>Device not recognized. Update Xenix or contact support.</source>
+        <translation>無法識別裝置，請更新擇析或聯絡客服。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="33"/>
+        <source>This device is linked to another account. Contact support to unlink it.</source>
+        <translation>這台裝置已綁定其他帳號。如需解除綁定，請聯絡客服。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="34"/>
+        <source>New accounts cannot use this email domain. Use a phone number or another email.</source>
+        <translation>此電子郵件網域目前不支援註冊，請使用手機號碼或其他信箱。</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="35"/>
         <source>This account does not have access.</source>
         <translation>此帳號暫未獲得存取權限。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="33"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>Check the information you entered.</source>
         <translation>請檢查您輸入的資料。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="34"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>Verification failed. Check your code and try again.</source>
         <translation>驗證失敗，請確認驗證碼後再試一次。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="35"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>Verification expired. Request a new code or authorization.</source>
         <translation>驗證已過期，請重新取得驗證碼或授權。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="36"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>Your session has expired. Sign in again.</source>
         <translation>登入狀態已失效，請重新登入。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="37"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>這項身分資料已綁定其他帳號。如需協助，請聯絡客服。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="38"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>Keep at least one sign-in method.</source>
         <translation>請至少保留一種登入方式。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>請重新驗證身分，以完成這項操作。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>WeChat authorization was denied.</source>
         <translation>微信授權遭拒。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="41"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>已取消微信授權。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="42"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>要求過於頻繁，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="43"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>Could not send a code. Try again later.</source>
         <translation>無法傳送驗證碼，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="44"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>暫時無法使用微信，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="45"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>連線失敗，請檢查網路連線後再試一次。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="46"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>The account service returned an invalid response.</source>
         <translation>帳號服務傳回的資料有誤。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="47"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>找不到這筆記錄，請重新整理後再試一次。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="48"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>清單已有變更，請重新整理以查看最新記錄。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="49"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>價格或條款已有變更，請重新整理並確認最新方案後再購買。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="50"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Payment is unavailable. Try again later.</source>
         <translation>暫時無法付款，請稍後再試。</translation>
     </message>
@@ -172,42 +187,42 @@
         <translation type="vanished">暫時無法使用微信支付，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>訂單已有變更，請重新整理以查看訂單狀態。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="52"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>訂單發生衝突，請先到「訂單」查看現有訂單，再重新購買。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="53"/>
+        <location filename="../ui/consumer_auth.py" line="56"/>
         <source>Could not keep you signed in on this device. Sign in again next time.</source>
         <translation>無法在此裝置上保持登入，下次使用時請重新登入。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="54"/>
+        <location filename="../ui/consumer_auth.py" line="57"/>
         <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
         <translation>無法刪除已儲存的登入資訊，請在其他裝置上撤銷這次登入。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="55"/>
+        <location filename="../ui/consumer_auth.py" line="58"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>無法驗證已儲存的登入資訊，請檢查網路連線後再試一次。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="56"/>
+        <location filename="../ui/consumer_auth.py" line="59"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>已在這台電腦上登出。伺服器上的登入狀態可能會持續到期限屆滿，您可以在其他已登入的裝置上撤銷這次登入。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="57"/>
+        <location filename="../ui/consumer_auth.py" line="60"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>暫時無法使用帳號服務，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="69"/>
+        <location filename="../ui/consumer_auth.py" line="72"/>
         <source>WeChat</source>
         <translation>微信</translation>
     </message>
@@ -217,22 +232,27 @@
         <translation>本次付款會實際扣款，點數不會自動轉入正式帳號。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_notices.py" line="31"/>
+        <location filename="../ui/consumer_notices.py" line="19"/>
+        <source>Contact support</source>
+        <translation>聯絡客服</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_notices.py" line="41"/>
         <source>Purchase terms</source>
         <translation>購買須知</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_notices.py" line="32"/>
+        <location filename="../ui/consumer_notices.py" line="42"/>
         <source>Refund policy</source>
         <translation>退款政策</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_notices.py" line="34"/>
+        <location filename="../ui/consumer_notices.py" line="44"/>
         <source>Terms of service</source>
         <translation>服務協議</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_notices.py" line="35"/>
+        <location filename="../ui/consumer_notices.py" line="45"/>
         <source>Privacy notice</source>
         <translation>隱私權說明</translation>
     </message>
@@ -686,37 +706,37 @@
 <context>
     <name>ConsumerAI</name>
     <message>
-        <location filename="../consumer_gateway.py" line="117"/>
+        <location filename="../consumer_gateway.py" line="119"/>
         <source>Sign in from Account to use Xenix AI.</source>
         <translation>請先到「帳號」登入，再使用 Xenix AI。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="118"/>
+        <location filename="../consumer_gateway.py" line="120"/>
         <source>Not enough credits. Open Account to check your balance or buy credits.</source>
         <translation>點數不足，請到「帳號」查看餘額或購買點數。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="121"/>
+        <location filename="../consumer_gateway.py" line="123"/>
         <source>Check your connection and try again.</source>
         <translation>請檢查網路連線後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="122"/>
+        <location filename="../consumer_gateway.py" line="124"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>要求過於頻繁，請稍後再試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="123"/>
+        <location filename="../consumer_gateway.py" line="125"/>
         <source>The request is too large. Try less content.</source>
         <translation>要求的內容過多，請減少內容後再試一次。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="124"/>
+        <location filename="../consumer_gateway.py" line="126"/>
         <source>Xenix AI was interrupted. Check Usage in Account before trying again.</source>
         <translation>Xenix AI 回應中斷，請先到「帳號」查看「用量」，再決定是否重試。</translation>
     </message>
     <message>
-        <location filename="../consumer_gateway.py" line="127"/>
+        <location filename="../consumer_gateway.py" line="129"/>
         <source>Xenix AI is unavailable. Try again later.</source>
         <translation>暫時無法使用 Xenix AI，請稍後再試。</translation>
     </message>
@@ -724,47 +744,47 @@
 <context>
     <name>ConsumerAccountButton</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="73"/>
+        <location filename="../ui/consumer_account.py" line="74"/>
         <source>No linked charges for this conversation.</source>
         <translation>暫無可關聯的對話扣款紀錄</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="75"/>
+        <location filename="../ui/consumer_account.py" line="76"/>
         <source>Total spent in this conversation: {credits} credits</source>
         <translation>整個對話累計消耗 {credits} 點</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="78"/>
+        <location filename="../ui/consumer_account.py" line="79"/>
         <source>Tracked since {date}</source>
         <translation>統計自 {date}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="80"/>
+        <location filename="../ui/consumer_account.py" line="81"/>
         <source>Some requests are still settling.</source>
         <translation>部分請求仍在結算中</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="85"/>
+        <location filename="../ui/consumer_account.py" line="86"/>
         <source>Could not load conversation spending.</source>
         <translation>暫時無法查詢對話消耗</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="126"/>
+        <location filename="../ui/consumer_account.py" line="127"/>
         <source>{credits} credits</source>
         <translation>{credits} 點</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="132"/>
+        <location filename="../ui/consumer_account.py" line="133"/>
         <source>Signing in…</source>
         <translation>正在登入…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="134"/>
+        <location filename="../ui/consumer_account.py" line="135"/>
         <source>My account</source>
         <translation>我的帳號</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="136"/>
+        <location filename="../ui/consumer_account.py" line="137"/>
         <source>Sign in</source>
         <translation>登入</translation>
     </message>
@@ -772,30 +792,30 @@
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="270"/>
-        <location filename="../ui/consumer_account.py" line="439"/>
+        <location filename="../ui/consumer_account.py" line="277"/>
+        <location filename="../ui/consumer_account.py" line="447"/>
         <source>Xenix account</source>
         <translation>擇析帳號</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="271"/>
+        <location filename="../ui/consumer_account.py" line="278"/>
         <source>Refresh</source>
         <translation>重新整理</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="272"/>
+        <location filename="../ui/consumer_account.py" line="279"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="273"/>
-        <location filename="../ui/consumer_account.py" line="441"/>
-        <location filename="../ui/consumer_account.py" line="444"/>
+        <location filename="../ui/consumer_account.py" line="280"/>
+        <location filename="../ui/consumer_account.py" line="449"/>
+        <location filename="../ui/consumer_account.py" line="452"/>
         <source>Account and security</source>
         <translation>帳號與安全性</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="318"/>
+        <location filename="../ui/consumer_account.py" line="325"/>
         <source>Loading…</source>
         <translation>正在載入…</translation>
     </message>
@@ -805,64 +825,64 @@
         <translation>購買點數</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="432"/>
+        <location filename="../ui/consumer_account.py" line="440"/>
         <source>Round to two decimals</source>
         <translation>保留兩位小數</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="432"/>
+        <location filename="../ui/consumer_account.py" line="440"/>
         <source>Show all decimals</source>
         <translation>展開所有小數位</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="443"/>
+        <location filename="../ui/consumer_account.py" line="451"/>
         <location filename="../ui/consumer_account_ledger.py" line="58"/>
         <source>Orders</source>
         <translation>訂單</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="443"/>
+        <location filename="../ui/consumer_account.py" line="451"/>
         <location filename="../ui/consumer_account_ledger.py" line="57"/>
         <source>Usage</source>
         <translation>用量</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="443"/>
+        <location filename="../ui/consumer_account.py" line="451"/>
         <source>Credit store</source>
         <translation>積分商城</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="444"/>
+        <location filename="../ui/consumer_account.py" line="452"/>
         <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>登入方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="445"/>
+        <location filename="../ui/consumer_account.py" line="453"/>
         <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>已登入的裝置</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="445"/>
-        <location filename="../ui/consumer_account.py" line="465"/>
+        <location filename="../ui/consumer_account.py" line="453"/>
+        <location filename="../ui/consumer_account.py" line="473"/>
         <source>Credit history</source>
         <translation>點數明細</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="446"/>
+        <location filename="../ui/consumer_account.py" line="454"/>
         <location filename="../ui/consumer_account_shop.py" line="226"/>
         <source>Credit validity</source>
         <translation>積分有效期限</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="456"/>
-        <location filename="../ui/consumer_account.py" line="579"/>
+        <location filename="../ui/consumer_account.py" line="464"/>
+        <location filename="../ui/consumer_account.py" line="587"/>
         <source>Checkout</source>
         <translation>收銀台</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="462"/>
+        <location filename="../ui/consumer_account.py" line="470"/>
         <source>Load more</source>
         <translation>載入更多</translation>
     </message>
@@ -1202,12 +1222,12 @@
         <translation type="vanished">請於 {time} 前付款。確認付款後，點數會自動入帳。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="563"/>
+        <location filename="../ui/consumer_account.py" line="571"/>
         <source>Cancel this order?</source>
         <translation>要取消這筆訂單嗎？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="565"/>
+        <location filename="../ui/consumer_account.py" line="573"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>如果您已付款，訂單的最終狀態將以實際收款結果為準。</translation>
     </message>
@@ -1226,12 +1246,12 @@
         <translation>麵包多支援微信支付和支付寶</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="564"/>
+        <location filename="../ui/consumer_account.py" line="572"/>
         <source>Closing this order cannot cancel a Jinshuju payment. Do not pay again if you already paid.</source>
         <translation>關閉訂單不會撤銷金數據的付款。如已付款，請勿重複付款。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="575"/>
+        <location filename="../ui/consumer_account.py" line="583"/>
         <source>Order details</source>
         <translation>訂單詳細資料</translation>
     </message>
@@ -1281,7 +1301,7 @@
         <translation>請在 {time} 前用微信掃碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="590"/>
+        <location filename="../ui/consumer_account.py" line="598"/>
         <source>Cancel order</source>
         <translation>取消訂單</translation>
     </message>
@@ -1290,7 +1310,7 @@
         <translation type="vanished">稍後付款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="592"/>
+        <location filename="../ui/consumer_account.py" line="600"/>
         <source>View orders</source>
         <translation>查看訂單</translation>
     </message>
@@ -1336,12 +1356,12 @@
         <translation>完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="609"/>
+        <location filename="../ui/consumer_account.py" line="617"/>
         <source>Sign out?</source>
         <translation>要登出目前的帳號嗎？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="609"/>
+        <location filename="../ui/consumer_account.py" line="617"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>本機工作區和歷程記錄會保留在這台電腦上。</translation>
     </message>
@@ -1433,143 +1453,148 @@
 <context>
     <name>ConsumerAuth</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="231"/>
+        <location filename="../ui/consumer_auth.py" line="234"/>
         <source>Verify with</source>
         <translation>驗證方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="233"/>
+        <location filename="../ui/consumer_auth.py" line="236"/>
         <source>Phone number or email</source>
         <translation>手機號碼或電子郵件地址</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="234"/>
+        <location filename="../ui/consumer_auth.py" line="237"/>
         <source>6-digit code</source>
         <translation>6 位數驗證碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="235"/>
+        <location filename="../ui/consumer_auth.py" line="238"/>
         <source>Old password</source>
         <translation>原密碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="240"/>
+        <location filename="../ui/consumer_auth.py" line="243"/>
         <source>Stay signed in</source>
         <translation>保持登入狀態</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="241"/>
+        <location filename="../ui/consumer_auth.py" line="244"/>
         <source>Retry saved login</source>
         <translation>重試自動登入</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="242"/>
+        <location filename="../ui/consumer_auth.py" line="245"/>
         <source>Remove saved login</source>
         <translation>清除已儲存的登入資訊</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="259"/>
+        <location filename="../ui/consumer_auth.py" line="262"/>
         <source>WeChat authorization will open in your browser.</source>
         <translation>將在瀏覽器中開啟微信授權頁面。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="267"/>
+        <location filename="../ui/consumer_auth.py" line="270"/>
         <source>Code sent to {recipient}</source>
         <translation>驗證碼已傳送至 {recipient}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="278"/>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Sign in with WeChat</source>
         <translation>使用微信登入</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="278"/>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Link WeChat</source>
         <translation>綁定微信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="280"/>
+        <location filename="../ui/consumer_auth.py" line="283"/>
         <source>Signing in…</source>
         <translation>正在登入…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="282"/>
+        <location filename="../ui/consumer_auth.py" line="285"/>
         <source>Enter your old password</source>
         <translation>請輸入原帳號的密碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="284"/>
+        <location filename="../ui/consumer_auth.py" line="287"/>
         <source>Verify your identity</source>
         <translation>驗證身分</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="288"/>
+        <location filename="../ui/consumer_auth.py" line="291"/>
         <source>Enter verification code</source>
         <translation>請輸入驗證碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="290"/>
+        <location filename="../ui/consumer_auth.py" line="293"/>
         <source>Sign in to Xenix</source>
         <translation>登入擇析</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="292"/>
+        <location filename="../ui/consumer_auth.py" line="295"/>
         <source>Link a sign-in method</source>
         <translation>綁定登入方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="313"/>
-        <location filename="../ui/consumer_auth.py" line="318"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Sign in</source>
         <translation>登入</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="313"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="319"/>
         <source>Check authorization</source>
         <translation>檢查授權狀態</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="318"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Verify</source>
         <translation>驗證</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="320"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Open WeChat authorization</source>
         <translation>開啟微信授權頁面</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="320"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Send code</source>
         <translation>傳送驗證碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="336"/>
+        <location filename="../ui/consumer_auth.py" line="339"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>操作過於頻繁，請在 {n} 秒後再試。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="341"/>
+        <location filename="../ui/consumer_auth.py" line="344"/>
         <source>Code or password is incorrect.</source>
         <translation>驗證碼或密碼不正確。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="343"/>
+        <location filename="../ui/consumer_auth.py" line="346"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>請在瀏覽器中完成微信授權。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="349"/>
+        <location filename="../ui/consumer_auth.py" line="348"/>
+        <source>Device code: {code}</source>
+        <translation>裝置編號 {code}</translation>
+    </message>
+    <message>
+        <location filename="../ui/consumer_auth.py" line="354"/>
         <source>Resend in {n}s</source>
         <translation>{n} 秒後重新傳送</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="349"/>
+        <location filename="../ui/consumer_auth.py" line="354"/>
         <source>Resend</source>
         <translation>重新傳送</translation>
     </message>
@@ -4871,12 +4896,12 @@ State file: {state_path}</source>
         <translation>購買授權</translation>
     </message>
     <message>
-        <location filename="../app.py" line="562"/>
+        <location filename="../app.py" line="569"/>
         <source>Unable to start Xenix</source>
         <translation>無法啟動擇析</translation>
     </message>
     <message>
-        <location filename="../app.py" line="563"/>
+        <location filename="../app.py" line="570"/>
         <source>Xenix could not finish startup.
 
 {error}</source>

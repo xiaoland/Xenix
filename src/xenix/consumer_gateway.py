@@ -185,7 +185,9 @@ class _Gateway:
             client = connection(origin.netloc, timeout=6)
             try:
                 query = api.get_me()
-                client.request(query.method, origin.path + query.path, headers={"Authorization": "Bearer " + self.token})
+                client.request(query.method, origin.path + query.path, headers={
+                    "Authorization": "Bearer " + self.token, "X-Xenix-Device": self.session.device,
+                })
                 with client.getresponse() as response:
                     if response.status == 401:
                         self.session.invalidated.emit(self.token)

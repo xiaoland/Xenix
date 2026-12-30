@@ -112,6 +112,7 @@ def _write_generated_build_info(
                 f"CONSUMER_API_URL = {consumer_api_url!r}",
                 f"CONSUMER_GATEWAY_URL = {consumer_gateway_url!r}",
                 f"CONSUMER_WEBSITE_URL = {consumer_website_url!r}",
+                f"SUPPORT_EMAIL = {os.environ.get('LEGAL_CONTACT', '')!r}",
                 f"CONSUMER_NOTICE = {os.environ.get('XENIX_CONSUMER_NOTICE', '')!r}",
                 f"ENVIRONMENT_PURCHASES = {os.environ.get('XENIX_CONSUMER_PURCHASE_SCOPE') == 'environment'!r}",
                 "",
@@ -327,7 +328,7 @@ def main() -> int:
         for name in tuple(release_environment):
             if name.startswith(("OTEL_", "XENIX_OTEL_")):
                 del release_environment[name]
-        if os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
+        if website_url or os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
             public_url(consumer_url)
             release_environment.update(
                 OTEL_EXPORTER_OTLP_ENDPOINT=consumer_url + "/telemetry",

@@ -33,6 +33,8 @@ def main():
             cfg = target["previewDownloads"]
             origin = f"https://{cfg['bucket']}.oss-{cfg['region']}.aliyuncs.com/published/{cfg['prefix']}"
             print(f"XENIX_COMPONENT_BASE_URL={origin}", file=output)
+        if contact := os.environ.get("LEGAL_CONTACT"):
+            print(f"LEGAL_CONTACT={contact}", file=output)
         print(f"XENIX_CONSUMER_NOTICE={revision}", file=output)
         print(f"XENIX_CONSUMER_PURCHASE_SCOPE={scope}", file=output)
         print(f"XENIX_CONSUMER_API_URL={api}", file=output)

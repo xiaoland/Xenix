@@ -107,6 +107,7 @@ jobs:
       - name: Load consumer deployment addresses
         if: matrix.edition == 'consumer'
         env:
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
           XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
         run: python .github/scripts/desktop_environment.py --release
       - name: Package and verify consumer release
@@ -173,6 +174,7 @@ jobs:
       - name: Load consumer deployment addresses
         if: matrix.edition == 'consumer'
         env:
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
           XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
         run: python .github/scripts/desktop_environment.py --release
       - name: Build signed application and notarize both app and disk image
@@ -252,6 +254,7 @@ jobs:
         run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
       - name: Load consumer deployment addresses
         env:
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
           XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
         run: python .github/scripts/desktop_environment.py --release
       - name: Package consumer preview with signed Sparkle updates
