@@ -31,7 +31,7 @@ jobs:
       - name: Run the candidate in a disposable environment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/dispatch_journey.sh
+        run: bash .github/scripts/dispatch_candidate.sh consumer-backend-ci
   native-ci:
     name: Native CI
     needs: live

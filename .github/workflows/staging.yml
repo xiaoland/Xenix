@@ -50,7 +50,7 @@ jobs:
         with:
           ref: ${{ env.CANDIDATE }}
           persist-credentials: false
-      - run: bash .github/scripts/dispatch_stage.sh "${{ matrix.component }}"
+      - run: bash .github/scripts/dispatch_candidate.sh "${{ matrix.component }}"
 
   website:
     name: Staging delivery
@@ -71,4 +71,4 @@ jobs:
         with:
           ref: ${{ env.CANDIDATE }}
           persist-credentials: false
-      - run: bash .github/scripts/dispatch_stage.sh website-rehearsal-cd
+      - run: bash .github/scripts/dispatch_candidate.sh website-rehearsal-cd
