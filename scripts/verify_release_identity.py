@@ -160,7 +160,7 @@ def _promotion_pr_number(
         if (
             record.get("merged_at")
             and record.get("merge_commit_sha") == commit
-            and head.get("ref") == "develop"
+            and head.get("ref") in {"automation/versions", "develop"}
             and isinstance(head_repository, dict)
             and head_repository.get("full_name") == repository
             and base.get("ref") == "main"

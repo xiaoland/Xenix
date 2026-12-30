@@ -2,19 +2,33 @@ name: Version PR
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: xenix-version-pr-${{ github.event_name }}
-  cancel-in-progress: false
-
 jobs:
+  sync:
+    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        id: bot
+        with:
+          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Merge the release back into develop and trigger normal integration
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/merges" -f base=develop -f "head=$GITHUB_SHA" --silent
+
   prepare:
     if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/develop'
+    concurrency:
+      group: xenix-version-pr
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -25,7 +39,6 @@ jobs:
           persist-credentials: false
       - name: Find pending changes
         id: changes
-        shell: bash
         run: echo "pending=$(git ls-files '.changeset/*.md' | wc -l)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         if: steps.changes.outputs.pending != '0'
@@ -40,22 +53,14 @@ jobs:
         if: steps.changes.outputs.pending != '0'
         run: bash .github/scripts/prepare_version.sh
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        if: steps.changes.outputs.pending != '0'
         id: bot
         with:
           client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
           private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - name: Create or refresh the version PR
-        if: steps.changes.outputs.pending != '0'
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
-        with:
-          token: ${{ steps.bot.outputs.token }}
-          branch: automation/versions
-          base: develop
-          title: "chore(release): 更新待发布组件的版本和变更记录"
-          commit-message: "chore(release): 汇总变更片段并独立更新组件版本"
-          body: |
-            Knope 根据待发布片段生成。请按组件核对版本和用户可见变更。
-            正式发布启用后，合并会发起 develop 到 main 的受保护发布流程。真实预演、Native CI 通过且提交未变化时才提升。桌面、后端和官网按各自版本变化分别交付。
+      - name: Refresh the release candidate on top of develop
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
+        run: bash .github/scripts/version_pr.sh

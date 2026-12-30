@@ -14,7 +14,7 @@ concurrency:
 jobs:
   live:
     name: Consumer promotion rehearsal
-    if: github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.head_ref == 'automation/versions' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -26,7 +26,13 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
           persist-credentials: false
+      - name: Check service delivery for the integration parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: develop
+        run: CANDIDATE="$(git rev-parse HEAD^)" python3 .github/scripts/service_revision.py release
       - name: Run the candidate in a disposable environment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,7 +45,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Verify promotion result
-        if: github.head_ref == 'develop'
+        if: github.head_ref == 'automation/versions'
         env:
           LIVE_RESULT: ${{ needs.live.result }}
         shell: bash

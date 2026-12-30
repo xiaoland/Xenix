@@ -30,7 +30,7 @@ jobs:
 
   deploy-production:
     needs: version
-    if: needs.version.outputs.website != '' && vars.XENIX_CONSUMER_DOWNLOAD_URL != ''
+    if: vars.CONSUMER_PRODUCTION_READY == 'true' && needs.version.outputs.website != '' && vars.XENIX_CONSUMER_DOWNLOAD_URL != ''
     runs-on: ubuntu-latest
     environment: production
     env:

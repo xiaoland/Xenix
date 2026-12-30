@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       revision:
-        description: Exact develop SHA requested by the promotion PR
+        description: Commit of the Version PR to exercise, or leave empty for develop
         type: string
         required: false
 
@@ -99,13 +99,16 @@ jobs:
           - 5432/tcp
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 12
     steps:
+      - name: Resolve the generated candidate before using test credentials
+        if: inputs.revision != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.revision }}
+        run: test "$REQUESTED" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/versions" --jq .object.sha)"
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
-      - name: Verify promotion candidate
-        env:
-          REQUESTED: ${{ inputs.revision || github.sha }}
-        run: test "$REQUESTED" = "$GITHUB_SHA"
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: backend/package.json

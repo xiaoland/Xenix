@@ -123,7 +123,7 @@ if __name__ == "__main__":
                             stdout=subprocess.PIPE)
     text = log.read_text(errors="replace") if log.exists() else ""
     values = measurements(text, ledger.stdout)
-    entry = dict(revision=os.environ["GITHUB_SHA"], values=values, outcome=os.environ["JOURNEY_OUTCOME"])
+    entry = dict(revision=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(), values=values, outcome=os.environ["JOURNEY_OUTCOME"])
     (log.parent / "journey-metrics.json").write_text(json.dumps(entry, ensure_ascii=False))
     try:
         baseline = previous()

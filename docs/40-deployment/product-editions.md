@@ -28,6 +28,12 @@ For a build without PyPI access, copy the entire archive directory from a succes
 
 The self-hosted target retains its install ID, update channel and default data home. The consumer target uses `dev.lanzhijiang.xenix.consumer`, `win-x64-consumer-stable` and `XenixConsumer` for those identities. Set `XENIX_CONSUMER_API_URL` to the deployed API’s HTTPS origin. Local Windows candidates can use `XENIX_CONSUMER_UPDATE_FEED`. Tagged Windows releases derive the consumer feed from the public OSS origin and edition directory. The fallback API origin is `http://127.0.0.1:8788` for local development. Those variables are public connection settings. Configure the [consumer backend](../../backend/README.md) to hold model and payment credentials.
 
+### 预演自动更新
+
+[桌面预演 CD](../../.github/workflows/desktop-preview-cd.yml) 从 develop 源码构建三种安装包，下载入口和更新源都使用目标清单的 `previewDownloads`。构建版本为下一补丁号加 `-preview.<run_number>.<run_attempt>`，不会改写仓库版本。Mac 使用独立递增的数字构建号。旧版本未内置更新源时，先从对应官网覆盖安装一次。
+
+Windows 按 `win-x64-consumer-<目标名>` 检查 Velopack 完整包，用户确认下载和重启。Mac 按架构读取 Sparkle appcast，环境变量 `XENIX_SPARKLE_PUBLIC_KEY` 随包内置，对应环境密钥 `XENIX_SPARKLE_PRIVATE_KEY` 仅在发布时签名。换密钥前要先规划旧客户端的信任过渡。更新签名与 Apple 公证相互独立。
+
 For source development, `pdm run dev` starts the self-hosted workbench and `pdm run consumer` starts the consumer workbench. Use different `XENIX_APP_HOME` values when running them side by side. A remembered Windows session must use Windows user credentials scoped to the backend origin and account. Validate the session with the service before restoring account access. Analysis conversations, datasets, trained models and analysis results stay on the device.
 
 ## Consumer service rollout

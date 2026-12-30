@@ -10,7 +10,7 @@
 
 ### 桌面自动化
 
-[晋级检查](../../.github/workflows/native-ci.yml) 在 develop 到 main 的 PR 上按候选提交启动[桌面流程](../../.github/workflows/consumer-backend-ci.yml)。单独复跑可在 Consumer Backend CI 中选择 develop 并启用 `journey_only`。每次由同一个 Linux 任务编译并启动候选后端、网关和 Agentgateway，对空白 PostgreSQL 17 执行迁移，通过管理接口写入[测试商品](../../tests/fixtures/consumer/catalog.json)。签名、账务服务凭据和数据库随任务销毁。桌面使用 Qt 无屏模式，业务和网关请求只发至本机。任务结束前在临时库核对两次登录及订单的条款展示版本。
+[晋级检查](../../.github/workflows/native-ci.yml) 从 Version PR（automation/versions 到 main）按候选提交启动[桌面流程](../../.github/workflows/consumer-backend-ci.yml)。单独复跑可在 Consumer Backend CI 中选择 develop 并启用 `journey_only`。每次由同一个 Linux 任务编译并启动候选后端、网关和 Agentgateway，对空白 PostgreSQL 17 执行迁移，通过管理接口写入[测试商品](../../tests/fixtures/consumer/catalog.json)。签名、账务服务凭据和数据库随任务销毁。桌面使用 Qt 无屏模式，业务和网关请求只发至本机。任务结束前在临时库核对两次登录及订单的条款展示版本。
 
 - 仓库变量 `CONSUMER_JOURNEY_ENVIRONMENT` 指定存放凭据的 GitHub 环境，当前为 `consumer-e2e`。环境变量有 `CONSUMER_IMAP_ADDRESS`、`CONSUMER_IMAP_HOST`、`EMAIL_WORKER_URL`、`EMAIL_SENDER`、`BAILIAN_BASE_URL`。三个密钥分别是专用收件箱的 `CONSUMER_IMAP_PASSWORD`、测试发信服务的 `EMAIL_WORKER_SECRET` 和百炼的 `BAILIAN_API_KEY`。测试没有部署权限，也不读取预演业务配置。
 - [测试发信 Worker](automation/wrangler.json) 和预演共用已验证的发信域，发件人、Worker 和密钥各自独立。首次部署或更新时，从仓库根目录用官网锁定的 Wrangler 和 `--config infra/consumer/automation/wrangler.json` 发布。轮换时同步替换 Worker 的 `SERVICE_KEY` 和测试环境的 `EMAIL_WORKER_SECRET`。收件箱按每次运行的唯一地址和新邮件 UID 取码。日志不得包含邮件正文、验证码或密钥。

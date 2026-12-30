@@ -47,7 +47,7 @@ def _promotion_record(
     commit: str,
     *,
     number: int = 42,
-    head: str = "develop",
+    head: str = "automation/versions",
     repository: str = "xiaoland/Xenix",
 ) -> dict:
     return {
@@ -77,7 +77,7 @@ def test_promotion_selection_records_best_effort_provenance() -> None:
         == 42
     )
 
-    # A non-develop or otherwise non-matching record yields no provenance
+    # An unrelated branch or otherwise non-matching record yields no provenance
     # rather than blocking the release.
     assert (
         release_identity._promotion_pr_number(

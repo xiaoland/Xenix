@@ -19,10 +19,10 @@ Packaging reports the exact Windows Setup size and warns at 300,000,000 bytes fo
 ## Promotion and Release Authority
 
 `develop` is the integration line. Promote it through a same-repository
-`develop -> main` pull request. Native CI is scoped to PRs targeting `main`; its
+`automation/versions -> main` pull request generated from develop. Native CI is scoped to PRs targeting `main`; its
 single stable `Native CI` check is required. Do not locally merge and push `main`, and do not open feature-branch PRs directly to `main`.
 
-The human requests a release and the Coding Agent carries it out. Merging the promotion PR makes its `main` result eligible. The Coding Agent starts `Native Release` by pushing an immutable `v<project-version>` tag on the selected eligible promotion result. The selected commit must meet these conditions.
+The release owner approves publication by merging the Version PR. When production is enabled and the desktop version changes, the tag workflow creates an immutable `v<project-version>` tag that starts `Native Release`. Use the manual tag procedure below only for explicit recovery. The selected commit must meet these conditions.
 
 - occur in `origin/main` first-parent history;
 - contain the supported release protocol;

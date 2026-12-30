@@ -9,9 +9,9 @@
 ## Branch Promotion and Release
 
 - `develop` is the mutable integration line. An ordinary push to `develop` does not run Native CI.
-- Promote accepted work through one same-repository GitHub PR whose head is `develop` and base is `main`. The required checks are `Native CI` and `Consumer backend checks`. Native CI runs the [consumer journey](infra/consumer/README.md#桌面自动化) against a disposable Linux stack built from the candidate and runs native checks on Windows.
+- Promote accepted work through one same-repository GitHub PR from `automation/versions` (develop plus Knope’s version commit) to `main`. The required checks are `Native CI` and `Consumer backend checks`. Native CI runs the [consumer journey](infra/consumer/README.md#桌面自动化) against a disposable Linux stack built from the candidate and runs native checks on Windows.
 - Do not locally merge `develop` into `main` and push the result. Do not open feature-branch PRs directly to `main`.
-- A merged promotion makes its resulting `main` state release-eligible. When the user requests a release, the Coding Agent follows the [Windows release procedure](docs/40-deployment/windows-distribution.md#one-tag-release-procedure).
+- A merged promotion makes its resulting `main` state release-eligible. With production enabled, a desktop version change triggers automatic tagging. For an explicitly requested manual recovery follow the [Windows release procedure](docs/40-deployment/windows-distribution.md#one-tag-release-procedure).
 - A release tag may select the current or an older eligible promotion result. After creating the local tag and before pushing it, run `pdm run release-identity --require-tag --require-promotion --repository xiaoland/Xenix`. The remote release workflow repeats this check.
 - A historical target must already contain the supported release workflow and protocol. Because GitHub resolves a push workflow from the tagged ref, the local preflight is the rejection boundary for older pre-protocol commits.
 - Never move or delete a pushed release tag. Product corrections use a new version; transient infrastructure failures rerun the unchanged tag.
@@ -33,14 +33,14 @@ desktop: patch
 支持查看本次调用的积分结算结果。
 ```
 
-[Version PR](.github/workflows/version-pr.yml) 在 develop 每次接收变更后由 Knope 汇总待发片段。桌面、后端、官网分别计算版本号和 CHANGELOG，共用一张 `automation/versions → develop` 的 PR。无片段时不建 PR。首次配置需要为仅安装到本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，在仓库设置变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。
+[Version PR](.github/workflows/version-pr.yml) 在 develop 更新且存在待发片段时，用 Knope 分别生成桌面、后端、官网版本与 CHANGELOG。机器人从最新 develop 添加一个版本提交，维护唯一的 `automation/versions → main` PR。无片段时关闭过时的 PR。首次配置需要为本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，设置仓库变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。
 
 | 触发条件 | 检查与交付 |
 | --- | --- |
 | 推送 develop | [后端 CI](.github/workflows/consumer-backend-ci.yml) 运行。API、网关和分析视图[分别发布](infra/consumer/README.md#消费版服务自动发布)，API 和网关按各自输入决定是否重建。桌面相关改动触发[版本构建](.github/workflows/edition-builds.yml)、[Mac 检查](.github/workflows/macos.yml)及[三平台预演下载](.github/workflows/desktop-preview-cd.yml)。官网和发信 Worker 按各自路径触发。 |
-| 合并 Version PR 到 develop | 更新版本并触发上述流程。`CONSUMER_PRODUCTION_READY=true` 时，[晋级工作流](.github/workflows/version-promotion.yml)等待 API、网关和分析视图三个 CD 成功。它没有等待桌面、官网和邮件 CD。 |
-| develop → main | [Native CI](.github/workflows/native-ci.yml) 按候选提交运行独立桌面端到端流程及 Windows 检查。只有来源为 develop 的同仓 PR 才自动跑该端到端流程。晋级工作流在 Native CI 和后端检查通过后，确认 develop 仍指向原提交才合并。 |
-| 推送 main | 开启生产发布后，后端版本变化触发各服务发布，邮件按路径发布，桌面版本变化触发[打标签](.github/workflows/native-tag.yml)。[官网生产 CD](.github/workflows/website-deploy-production.yml) 单独检查官网版本和 `XENIX_CONSUMER_DOWNLOAD_URL`，不检查上述生产开关。 |
+| 更新 Version PR | [Native CI](.github/workflows/native-ci.yml) 核对候选父提交的 API、网关和分析 CD，独立环境以候选 SHA 执行端到端流程，Windows 运行原生检查。后端 CI 单独检查。 |
+| 人工合并 Version PR 到 main | 合并代表批准正式发布。GitHub App 将 main 合回 develop，保留合并期间的新提交。冲突时在 develop 解决冲突，勿重置分支。 |
+| 推送 main | `CONSUMER_PRODUCTION_READY=true` 时按各自版本变化触发服务、[桌面标签](.github/workflows/native-tag.yml)及[官网生产 CD](.github/workflows/website-deploy-production.yml)，邮件按路径。官网还要求配置下载地址。开关关闭时不得用合并来预演发布，重新打开不会回放过去的 push。 |
 | 推送 v* 标签 | [桌面发布](.github/workflows/native-release.yml) 校验标签、版本与晋级 PR。消费版还依赖生产开关和 `XENIX_CONSUMER_RELEASE_ENABLED`，Mac 分发另有发布选项。 |
 
 ## Regression Postmortems
