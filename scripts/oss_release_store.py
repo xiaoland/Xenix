@@ -174,23 +174,37 @@ class OssReleaseStore:
         return f"{self.public_origin}/{encoded}"
 
     def public_digest(self, key: str) -> str:
-        response = requests.get(self._public_url(key), stream=True, timeout=120)
-        response.raise_for_status()
-        expected = int(response.headers.get("Content-Length") or 0)
-        consumed = 0
-        value = hashlib.sha256()
-        heartbeat = _ProgressHeartbeat(operation=f"verify:{key}")
-        for chunk in response.iter_content(1024 * 1024):
-            if not chunk:
-                continue
-            value.update(chunk)
-            consumed += len(chunk)
-            heartbeat(consumed, expected)
-        if not expected:
-            heartbeat(consumed, consumed)
-        return value.hexdigest()
+        with requests.get(self._public_url(key), stream=True, timeout=120) as response:
+            response.raise_for_status()
+            expected = int(response.headers.get("Content-Length") or 0)
+            consumed = 0
+            value = hashlib.sha256()
+            heartbeat = _ProgressHeartbeat(operation=f"verify:{key}")
+            for chunk in response.iter_content(1024 * 1024):
+                if not chunk:
+                    continue
+                value.update(chunk)
+                consumed += len(chunk)
+                heartbeat(consumed, expected)
+            if not expected:
+                heartbeat(consumed, consumed)
+            return value.hexdigest()
 
     def verify_public(self, key: str, expected_sha256: str) -> None:
+        # Adapter retries stop at the response headers. A stalled body must
+        # restart with a fresh hash, including for mutable installer aliases.
+        for attempt in range(3):
+            try:
+                self._verify_download(key, expected_sha256)
+                return
+            except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError):
+                if attempt == 2:
+                    raise
+                delay = 2 ** attempt
+                print(f"verification_interrupted key={key} retry_in={delay}s", flush=True)
+                time.sleep(delay)
+
+    def _verify_download(self, key: str, expected_sha256: str) -> None:
         if self.public_digest(key) != expected_sha256:
             raise RuntimeError(f"Public release URL hash mismatch: {key}")
         ranged = requests.get(
