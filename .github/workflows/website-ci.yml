@@ -65,8 +65,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: 在当前 Windows 客户端回放新回答
+        run: |
+          Copy-Item "$env:RUNNER_TEMP/value-stream.json" scripts/ui_lab/sessions/value-stream.json
+          pdm run ui-record gallery
+      - id: review
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: model-review-${{ github.sha }}
+          path: |
+            gallery/value*.png
+            gallery/manifest.json
+          if-no-files-found: error
+          retention-days: 14
       - name: 提供本次真实调用的材料
-        run: '"[下载候选流式回答](${{ steps.stream.outputs.artifact-url }})，核对结果后将 value-stream.json 提交到 scripts/ui_lab/sessions。" >> $env:GITHUB_STEP_SUMMARY'
+        run: '"[下载候选流式回答](${{ steps.stream.outputs.artifact-url }})，[查看 Windows 回放](${{ steps.review.outputs.artifact-url }})。核对结果后将 value-stream.json 提交到 scripts/ui_lab/sessions。" >> $env:GITHUB_STEP_SUMMARY'
 
   gallery:
     if: github.event_name == 'pull_request'

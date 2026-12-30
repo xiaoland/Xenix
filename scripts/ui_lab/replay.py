@@ -37,20 +37,12 @@ INPUTS = Path(__file__).with_name("sessions")
 class Replay:
     def __init__(self, home: Path):
         paths = ensure_app_dirs(get_app_paths(home=home))
-        self.snapshots = {}
+        self.snapshots: dict[int, SimpleNamespace] = {}
         self.images: dict[int, ResolvedArtifact] = {}
         self.details: dict[str, AuditDetail] = {}
-        for name in ("segments", "churn", "value"):
+        for name in ("segments", "churn"):
             data = json.loads((INPUTS / f"{name}.json").read_text(encoding="utf-8"))
             tid = data["thread"]
-            thread = SimpleNamespace(
-                id=tid,
-                title=data["title"],
-                project_id=None,
-                selected_fq_model_key=None,
-                unread=False,
-                last_turn_failed=False,
-            )
             events = []
             for index, row in enumerate(data["events"]):
                 if text := row.get("text"):
@@ -58,7 +50,7 @@ class Replay:
                 events.append(
                     ChatbotEvent(id=f"{tid}-{index}", sequence_index=index, source_message_ids=[index + 1], **row)
                 )
-            self.snapshots[tid] = SimpleNamespace(thread=thread, messages=[], events=events)
+            self.add_thread(tid, data["title"], events)
             for chart in data.get("charts", []):
                 key = chart["key"]
                 source = AuditInput.model_validate(chart["source"])
@@ -83,7 +75,7 @@ class Replay:
                     category="chart",
                     thread_id=tid,
                     created_at=chart["created_at"],
-                    thread_title=thread.title,
+                    thread_title=data["title"],
                     thread_available=True,
                 )
                 self.details[ref.key] = AuditDetail(
@@ -92,6 +84,17 @@ class Replay:
                     evidence={"analysis_graph": graph.graph_metadata},
                     files=[AuditFile(artifact_id=key, title=title, available=True)],
                 )
+
+    def add_thread(self, tid: int, title: str, events: list[ChatbotEvent]) -> None:
+        thread = SimpleNamespace(
+            id=tid,
+            title=title,
+            project_id=None,
+            selected_fq_model_key=None,
+            unread=False,
+            last_turn_failed=False,
+        )
+        self.snapshots[tid] = SimpleNamespace(thread=thread, messages=[], events=events)
 
     def list_outputs(
         self, scope: AuditScope, *, filters: OutputFilter | None = None, limit: int = 50, offset: int = 0
@@ -110,13 +113,13 @@ class Replay:
         parts = urlsplit(uri)
         return self.images[int(parts.netloc or parts.path.lstrip("/"))]
 
-    def window(self) -> MainWindow:
+    def window(self, *, model_label: str = "DeepSeek") -> MainWindow:
         session = Mock(
             list_threads=lambda: [s.thread for s in self.snapshots.values()],
             get_thread_snapshot=self.snapshots.__getitem__,
             project_chatbot_events=lambda snapshot: snapshot.events,
         )
-        option = SimpleNamespace(label="DeepSeek", fq_model_key="deepseek")
+        option = SimpleNamespace(label=model_label, fq_model_key=model_label)
         models = SimpleNamespace(model_options=lambda: [option], default_fq_model_key=lambda: option.fq_model_key)
         artifacts = SimpleNamespace(resolve_uri=self.resolve_uri)
         return MainWindow(
