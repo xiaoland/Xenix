@@ -1602,32 +1602,32 @@
 <context>
     <name>ConversationNavigation</name>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="60"/>
+        <location filename="../ui/conversation/navigation.py" line="62"/>
         <source>Conversation outline</source>
         <translation>会話の目次</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="60"/>
+        <location filename="../ui/conversation/navigation.py" line="62"/>
         <source>Jump to start of reply</source>
         <translation>返信の先頭へ</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="71"/>
+        <location filename="../ui/conversation/navigation.py" line="73"/>
         <source>Just now</source>
         <translation>たった今</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="73"/>
+        <location filename="../ui/conversation/navigation.py" line="75"/>
         <source>{count}m ago</source>
         <translation>{count} 分前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="75"/>
+        <location filename="../ui/conversation/navigation.py" line="77"/>
         <source>{count}h ago</source>
         <translation>{count} 時間前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="76"/>
+        <location filename="../ui/conversation/navigation.py" line="78"/>
         <source>{count}d ago</source>
         <translation>{count} 日前</translation>
     </message>
@@ -4812,12 +4812,12 @@ Text vectors: %2</source>
     <name>WorkbenchInspector</name>
     <message>
         <location filename="../ui/main_window.py" line="574"/>
+        <location filename="../ui/workbench_inspector.py" line="157"/>
         <source>Tasks</source>
         <translation>タスク</translation>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="575"/>
-        <location filename="../ui/workbench_inspector.py" line="157"/>
         <location filename="../ui/workbench_inspector.py" line="158"/>
         <location filename="../ui/workbench_inspector.py" line="166"/>
         <source>Background tasks</source>

@@ -216,18 +216,23 @@ def test_turn_usage_sits_beside_the_answer_copy_action(qtbot, ui_artifacts, tmp_
 def test_long_conversation_leaves_no_blank_space_under_the_last_message(qtbot, ui_artifacts, tmp_path) -> None:
     from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
 
+    from xenix.ui.conversation.work_process import WorkProcess
+
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
     view = window._thread_detail_view
     window._history_panel.open_thread(102)
     timeline = view.timeline
     # Each one-line tool summary wraps to two lines at its minimum width; that minimum
     # must not add up to blank space at the end of the column.
-    for index in range(12):
+    for index in range(24):
         timeline.add_event(ChatbotEvent(
             id=f"tool-{index}", kind=ChatbotEventKind.TOOL, author=ChatbotEventAuthor.TOOL,
             summary="Read the uploaded customer table and profile every column",
         ))
     timeline.add_message("Assistant", [], message_id=43, actions=True)
+    group = timeline.findChild(WorkProcess)
+    assert not group._toggle.isChecked()
+    group._toggle.click()
     container = timeline._message_container
     qtbot.waitUntil(lambda: container.height() > timeline._scroll.viewport().height())
     QApplication.processEvents()

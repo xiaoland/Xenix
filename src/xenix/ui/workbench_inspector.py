@@ -154,7 +154,7 @@ class WorkbenchInspector(QWidget):
     def retranslate_ui(self) -> None:
         self._tabs.setTabText(RESULTS_TAB, self.tr("Results"))
         self._tabs.setTabText(DATA_TAB, self.tr("Data"))
-        self._tabs.setTabText(TASKS_TAB, self.tr("Background tasks"))
+        self._tabs.setTabText(TASKS_TAB, self.tr("Tasks"))
         self._tabs.setTabToolTip(TASKS_TAB, self.tr("Background tasks"))
         self._retranslate_mode()
         self.refresh(force=True)

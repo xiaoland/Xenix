@@ -1962,32 +1962,32 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConversationNavigation</name>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="60"/>
+        <location filename="../ui/conversation/navigation.py" line="62"/>
         <source>Conversation outline</source>
         <translation>消息大纲</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="60"/>
+        <location filename="../ui/conversation/navigation.py" line="62"/>
         <source>Jump to start of reply</source>
         <translation>跳到回复开头</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="71"/>
+        <location filename="../ui/conversation/navigation.py" line="73"/>
         <source>Just now</source>
         <translation>刚刚</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="73"/>
+        <location filename="../ui/conversation/navigation.py" line="75"/>
         <source>{count}m ago</source>
         <translation>{count} 分钟前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="75"/>
+        <location filename="../ui/conversation/navigation.py" line="77"/>
         <source>{count}h ago</source>
         <translation>{count} 小时前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="76"/>
+        <location filename="../ui/conversation/navigation.py" line="78"/>
         <source>{count}d ago</source>
         <translation>{count} 天前</translation>
     </message>
@@ -6392,12 +6392,12 @@ Text vectors: %2</source>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="574"/>
+        <location filename="../ui/workbench_inspector.py" line="157"/>
         <source>Tasks</source>
         <translation>后台任务</translation>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="575"/>
-        <location filename="../ui/workbench_inspector.py" line="157"/>
         <location filename="../ui/workbench_inspector.py" line="158"/>
         <location filename="../ui/workbench_inspector.py" line="166"/>
         <source>Background tasks</source>
