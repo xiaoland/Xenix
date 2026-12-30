@@ -1,10 +1,12 @@
 name: macOS desktop
 on:
   pull_request:
-    paths: &desktop
+    branches: [develop, main]
+    paths:
       - 'src/**'
       - 'tests/**'
       - 'scripts/**'
+      - 'website/public/images/xenix/macos-first-open.png'
       - 'native/macos/**'
       - 'xenix.spec'
       - 'pyproject.toml'
@@ -12,10 +14,8 @@ on:
       - 'release.toml'
       - '.github/actions/setup-macos/**'
       - '.github/workflows/macos.yml'
+      - '.github/scripts/*mac*.sh'
       - '.github/workflows/native-release.yml'
-  push:
-    branches: [develop, main]
-    paths: *desktop
   workflow_dispatch:
 
 permissions:
@@ -41,19 +41,12 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
       - uses: ./.github/actions/setup-macos
       - name: Run native tests and checks
-        run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          .venv/bin/mypy --platform darwin
-          DYLD_LIBRARY_PATH="$PWD/.venv/share/xenix" .venv/bin/python scripts/run_pytest.py -m 'not ui_capture' -q
+        run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}" --check
       - name: Freeze and validate both editions with a disposable update key
         env:
           RELEASES_OSS_PUBLIC_URL: https://mac-ci.example.invalid
-        run: |
-          export XENIX_SPARKLE_PUBLIC_KEY="$(.venv/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; print(base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode())')"
-          .venv/bin/python scripts/package_app.py
-          .venv/bin/python scripts/package_dmg.py "dist/macos-$(uname -m)/Xenix.app"
-          .venv/bin/python scripts/package_app.py --edition consumer
-          .venv/bin/python scripts/package_dmg.py "dist/macos-$(uname -m)/Xenix Consumer.app"
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET).name }}
+        run: bash .github/scripts/check_mac_packages.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: github.event_name == 'workflow_dispatch'
         with:

@@ -1,0 +1,80 @@
+{
+  "name": "staging",
+  "githubEnvironment": "staging",
+  "branch": "develop",
+  "region": "cn-shenzhen",
+  "zone": "hadream.ltd",
+  "api": "xenix-stg",
+  "gateway": "xenix-stg-ai",
+  "function": "xenix-staging-ai",
+  "previewDownloads": {
+    "bucket": "xenix",
+    "region": "cn-hangzhou",
+    "prefix": "preview/staging",
+    "files": {
+      "windows": "Xenix-Consumer-Setup.exe",
+      "macos-arm64": "Xenix-Consumer-arm64.dmg",
+      "macos-x86_64": "Xenix-Consumer-x86_64.dmg"
+    }
+  },
+  "website": {"host":"staging.xenix.cn","worker":"xenix-website-staging"},
+  "alerts": {"contactGroups": ["云账号报警联系人"], "silenceSeconds": 1800},
+  "fc": {
+    "cpu": 0.5,
+    "memoryMiB": 512,
+    "instanceConcurrency": 5,
+    "timeoutSeconds": 620,
+    "reservedConcurrency": 10,
+    "logProject": "xenix-staging-logs-sz-e54c80",
+    "logStore": "gateway",
+    "logRole": "XenixStagingGatewayLogs",
+    "retentionDays": 7
+  },
+  "operations": {
+    "logStore": "backend",
+    "backupDays": 9,
+    "walSeconds": 300,
+    "balanceWarningCny": 10,
+    "smsWarningDaily": 100,
+    "inferenceWarningDailyCny": 20
+  },
+  "bucket": "xenix-staging-delivery-sz-e54c80",
+  "readerDir": "/opt/xenix-jsj-qa-1228",
+  "network": "10.86",
+  "providerKey": "xenix-staging",
+  "rolePrefix": "XenixStaging",
+  "mail": "https://stg-mailer.xenix.cn/login",
+  "mailWorker": {"name": "xenix-staging-mail", "sender": "login@auth-stg.xenix.cn"},
+  "delivery": {
+    "PNVS_SIGN": "恒创联众",
+    "PNVS_TEMPLATE": "100001",
+    "BAILIAN_REGION": "cn-beijing"
+  },
+  "rehearsal": true,
+  "purchaseScope": "environment",
+  "initialRegistration": {
+    "singleAccountPerDevice": true,
+    "emailDomains": ["qq.com", "foxmail.com", "163.com", "126.com", "yeah.net", "139.com", "outlook.com", "gmail.com"]
+  },
+  "pricesFen": [
+    100,
+    290,
+    469
+  ],
+  "seeds": [
+    {
+      "key": "signup",
+      "endpoint": "credit-grant-policies",
+      "method": "POST",
+      "version": 2,
+      "data": {
+        "plan": "signup",
+        "credits": 100,
+        "expiresAfterSeconds": 1209600,
+        "version": 2,
+        "effectiveAt": "2026-12-27T11:30:00.000Z",
+        "reason": "首次注册赠额"
+      }
+    }
+  ]
+}

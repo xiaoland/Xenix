@@ -1,15 +1,18 @@
+import { problemType } from '../dist/contract.js'
+import { checkPrivileges } from './privileges.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { chat, emailInput, invite, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
+import { createApp, loadConfig, migrateForward, reviewAccount } from '../dist/test-support.js'
+import { chat, emailInput, sample, tokenFixture, uuidFixture } from './consumer-http.mjs'
 
 
-export async function legacyMigration({ call, db, sql, legacy, challenge, outbox, verify, wallet, clock, logins }) {
+export async function legacyMigration({ ciHost, call, databaseUrl, sql, legacy, challenge, outbox, verify, wallet, clock, logins }) {
   await call('/healthz', { status: 503, code: 'service_unavailable', ...sample('health', 'unavailable') })
   await call('/v1/catalog', { status: 503, code: 'service_unavailable', sample: ['GET /v1/catalog', 'unavailable'] })
-  await migrate(db, { migrationsFolder: 'drizzle' })
-  await migrate(db, { migrationsFolder: 'drizzle' })
+  await migrateForward(databaseUrl, 'drizzle')
+  await migrateForward(databaseUrl, 'drizzle')
+  if (ciHost) await checkPrivileges(sql)
   await call('/healthz', sample('health', 'ok'))
   assert.equal((await sql('select status from accounts where id = $1', [legacy.accountId])).rows[0].status, 'legacy_pending')
   assert.equal((await sql('select count(*)::int as count from identities')).rows[0].count, 0)
@@ -34,13 +37,13 @@ export async function legacyMigration({ call, db, sql, legacy, challenge, outbox
     values ('chat', 'chat', 1, $1, 1, 1000000), ('embedding', 'embedding', 1, $1, 1000, 0)`, [clock()])
 }
 
-export async function deliveryAndInvitations({ challenge, outbox, verify, call, advance, logins }) {
+export async function loginDelivery({ challenge, outbox, verify, call, advance, logins }) {
   await challenge({}, { status: 400, code: 'invalid_request', ...sample('challenge', 'invalid') })
-  const initial = await challenge(emailInput(' Alice@example.com ', 'login', invite), sample('challenge', 'email'))
+  const initial = await challenge(emailInput(' Alice@example.com ', 'login'), sample('challenge', 'email'))
   const entry = await outbox(initial.challengeId, sample('outbox', 'delivered'))
   const wrong = entry.code === '000000' ? '999999' : '000000'
   await verify(initial.challengeId, { code: wrong }, { status: 401, code: 'invalid_proof', ...sample('verify', 'wrong_code') })
-  await challenge(emailInput('alice@example.com', 'login', invite), {
+  await challenge(emailInput('alice@example.com', 'login'), {
     status: 429, code: 'rate_limited', ...sample('challenge', 'retry_wait'),
   })
   const delivery = (result, options = {}) => call('/__dev/auth/delivery/email', {
@@ -52,7 +55,7 @@ export async function deliveryAndInvitations({ challenge, outbox, verify, call, 
   assert.equal((await outbox(initial.challengeId)).code, entry.code)
   await delivery('accepted')
   advance(30_000)
-  const latest = await challenge(emailInput('alice@example.com', 'login', invite))
+  const latest = await challenge(emailInput('alice@example.com', 'login'))
   await verify(initial.challengeId, { code: entry.code }, { status: 410, code: 'challenge_expired', ...sample('verify', 'expired') })
   logins.signedIn = await verify(latest.challengeId, { code: (await outbox(latest.challengeId)).code }, sample('verify', 'signed_in'))
   const me = await call('/v1/me', { token: logins.signedIn.token, ...sample('me', 'ok') })
@@ -63,7 +66,7 @@ export async function deliveryAndInvitations({ challenge, outbox, verify, call, 
   await outbox(uuidFixture, { status: 404, code: 'not_found', ...sample('outbox', 'missing') })
   await delivery('bad', { status: 400, code: 'invalid_request', ...sample('delivery', 'invalid') })
 
-  const sms = { purpose: 'login', identity: { kind: 'sms', phone: '13812345678' }, inviteCode: invite }
+  const sms = { purpose: 'login', identity: { kind: 'sms', phone: '13812345678' } }
   const phone = await challenge(sms, sample('challenge', 'sms'))
   const phoneCode = (await outbox(phone.challengeId)).code
   const wrongCode = phoneCode === '123456' ? '654321' : '123456'
@@ -76,14 +79,10 @@ export async function deliveryAndInvitations({ challenge, outbox, verify, call, 
   const fresh = await challenge(sms)
   const phoneSession = await verify(fresh.challengeId, { code: (await outbox(fresh.challengeId)).code })
   assert.equal((await call('/v1/me', { token: phoneSession.token })).email, null)
-  const noInvite = await challenge(emailInput('needs-invite@example.com'))
-  await verify(noInvite.challengeId, { code: (await outbox(noInvite.challengeId)).code }, {
-    status: 403, code: 'signup_restricted', ...sample('verify', 'signup_restricted'),
-  })
 }
 
 export async function wechatCallback({ challenge, call, verify, advance, logins }) {
-  const wechatInput = { purpose: 'login', identity: { kind: 'wechat' }, inviteCode: invite }
+  const wechatInput = { purpose: 'login', identity: { kind: 'wechat' } }
   const begin = (options) => challenge(wechatInput, options)
   const pathOf = (url) => { const parsed = new URL(url); return parsed.pathname + parsed.search }
   const authorization = '/__dev/auth/wechat/authorize'
@@ -212,6 +211,114 @@ export async function revocationDuringAdmission({ login, sql, fetchApi, clock })
   }
   const result = await response
   assert.equal(result.status, 401)
-  assert.equal((await result.json()).error.code, 'session_invalid')
+  assert.equal((await result.json()).type, problemType('session_invalid'))
   assert.equal((await sql('select 1 from ai_requests where "requestId" = $1', [id])).rowCount, 0)
+}
+
+export async function accessList({ db, env, clock, logins, challenge, outbox }) {
+  const token = logins.signedIn.token
+  const app = entries => createApp(db, loadConfig({ ...env, AUTH_ALLOWLIST: entries }), { clock })
+  const closed = app('13812345678,shared+one@example.com')
+  const request = (url, data) => closed.request(url, { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+  const send = data => request('/v1/auth/challenges', data)
+  assert.throws(() => app(''))
+  assert.throws(() => app('*@example.com'))
+  assert.throws(() => app('shared+*@example.com'))
+  const me = target => target.request('/v1/me', { headers: { authorization: 'Bearer ' + token } })
+  assert.equal((await me(closed)).status, 401)
+  assert.equal((await me(app('ALICE@example.com'))).status, 200)
+  for (const recipient of ['other@example.com', 'shared@example.com', 'shared+two@example.com', 'shared+a@example.net']) {
+    assert.equal((await send(emailInput(recipient))).status, 403)
+  }
+  assert.equal((await send({ purpose: 'login', identity: { kind: 'sms', phone: '13812345679' } })).status, 403)
+  assert.equal((await send(emailInput('shared+one@example.com'))).status, 201)
+  const { challengeId } = await challenge(emailInput('sent-before-change@example.com'))
+  const { code } = await outbox(challengeId)
+  assert.equal((await request('/v1/auth/challenges/' + challengeId + '/verify', { code })).status, 403)
+}
+
+export async function accountLifecycle({ application, env, call, challenge, verify, outbox, sql }) {
+  const { challengeId } = await challenge(emailInput('close@example.com'))
+  const headers = { 'x-xenix-notice': 'e'.repeat(32) }
+  const { token, accountId } = await verify(challengeId, { code: (await outbox(challengeId)).code }, { headers })
+  const receipt = await sql('select revision from notice_receipts where id=$1', [challengeId])
+  assert.equal(receipt.rows[0].revision, headers['x-xenix-notice'])
+  const command = action => ({ action, key: randomUUID(), accountId, ticket: 'support-1', reason: '本人已确认' })
+  const review = input => reviewAccount(application.commerce, loadConfig(env), input)
+  const suspend = command('suspend-account')
+  assert.deepEqual(await review(suspend), await review(suspend))
+  await call('/v1/me', { token, status: 401, code: 'session_invalid' })
+  assert.equal((await review(command('restore-account'))).status, 'active')
+  await call('/v1/me', { token, status: 401, code: 'session_invalid' })
+  const close = command('close-account')
+  await sql('update wallets set debt=1 where "accountId"=$1', [accountId])
+  await assert.rejects(review(close), /state_conflict/)
+  await sql('update wallets set debt=0 where "accountId"=$1', [accountId])
+  assert.equal((await review(close)).status, 'closed')
+  await assert.rejects(review(command('restore-account')), /state_conflict/)
+  const old = await sql('select * from identities where "accountId"=$1', [accountId])
+  assert.ok(old.rows.every(id => id.removedAt && !id.subject.includes('@')))
+  assert.equal((await sql('select * from credit_ledger where "accountId"=$1', [accountId])).rowCount, 1)
+}
+
+export async function registrationRisk({ challenge, verify, outbox, call, fetchApi, sql, advance, application, env }) {
+  const device = 'a'.repeat(64)
+  const headers = { 'x-xenix-device': device }
+  const other = { 'x-xenix-device': 'b'.repeat(64) }
+  const blocked = code => ({ status: 403, code, headers })
+  const issue = async (address, head = headers) => {
+    const { challengeId } = await challenge(emailInput(address), { headers: head })
+    return { id: challengeId, body: { code: (await outbox(challengeId)).code } }
+  }
+  const login = async (address, head = headers) => {
+    const { id, body } = await issue(address, head)
+    return verify(id, body, { headers: head })
+  }
+  await sql('insert into registration_policy ("singleAccountPerDevice", "emailDomains") values (true, $1)', [['gmail.com']])
+  try {
+    await challenge(emailInput('new@gmail.com'), { status: 403, code: 'device_required' })
+    for (const address of ['x@sub.gmail.com', 'x@gmail.com.other', 'x@hotmail.com']) {
+      await challenge(emailInput(address), blocked('registration_domain'))
+    }
+    const inFlight = await issue('late@gmail.com')
+    await sql('update registration_policy set "emailDomains"=$1', [['example.org']])
+    await verify(inFlight.id, inFlight.body, blocked('registration_domain'))
+    const addresses = ['first@example.org', 'second@example.org']
+    const pending = await Promise.all(addresses.map(address => issue(address)))
+    await verify(pending[0].id, pending[0].body, { status: 403, code: 'device_required' })
+    const results = await Promise.all(pending.map(({ id, body }) =>
+      fetchApi('/v1/auth/challenges/' + id + '/verify', { method: 'POST', headers, body }).then(r => r.json())))
+    const winner = results.findIndex(result => result.token)
+    assert.notEqual(winner, -1)
+    assert.equal(results[1 - winner].type, problemType('device_conflict'))
+    const { accountId, token } = results[winner]
+    assert.equal((await sql('select 1 from identities where subject = any($1)', [addresses])).rowCount, 1)
+    assert.ok((await call('/v1/me', { headers, token })).credits > 0)
+    await call('/v1/me', { headers: other, token, status: 401, code: 'session_invalid' })
+    advance(61_000)
+    const second = await login(addresses[1 - winner], other)
+    const wrong = await issue(addresses[winner], other)
+    await verify(wrong.id, wrong.body, { ...blocked('device_conflict'), headers: other })
+    await sql('update registration_policy set "emailDomains"=$1', [['gmail.com']])
+    advance(61_000)
+    const third = { 'x-xenix-device': 'c'.repeat(64) }
+    const moved = await login(addresses[winner], third)
+    assert.equal(moved.accountId, accountId)
+    const unbind = { action: 'unbind-device', device, accountId, key: randomUUID(), ticket: 'move-1', reason: '更换账号' }
+    const review = input => reviewAccount(application.commerce, loadConfig(env), input)
+    await assert.rejects(review({ ...unbind, accountId: second.accountId }), /state_conflict/)
+    assert.deepEqual(await review(unbind), await review(unbind))
+    await call('/v1/me', { headers, token, status: 401, code: 'session_invalid' })
+    await call('/v1/me', { headers: third, token: moved.token })
+    const next = await login('after@gmail.com')
+    assert.equal((await call('/v1/me', { headers, token: next.token })).credits, 0)
+    const fresh = { 'x-xenix-device': 'd'.repeat(64) }
+    const alias = { 'x-xenix-device': 'e'.repeat(64) }
+    const [a, b] = await Promise.all([login('risk.user@gmail.com', fresh), login('riskuser+tag@gmail.com', alias)])
+    assert.notEqual(a.accountId, b.accountId)
+    assert.equal((await sql('select 1 from signup_claims where "accountId" = any($1)', [[a.accountId, b.accountId]])).rowCount, 1)
+  } finally {
+    await sql('delete from registration_policy')
+  }
 }

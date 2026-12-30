@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { endpoints, errorResponse, errorStatuses, streamEvent } from '../dist/contract.js'
+import { endpoints, errorResponse, problems, problemType, streamEvent } from '../dist/contract.js'
 
 export const examplePath = new URL('../contract/examples.json', import.meta.url)
 export const recordExamples = process.env.XENIX_RECORD_CONTRACT_EXAMPLES === '1'
@@ -9,10 +9,9 @@ export const checked = new Map()
 export const uuidFixture = '00000000-0000-4000-8000-000000000001'
 export const tokenFixture = 'a'.repeat(42) + 'Y'
 export const markedText = 'CONTENT_MUST_NOT_PERSIST_182D'
-export const emailInput = (email, purpose = 'login', inviteCode) => ({
-  purpose, identity: { kind: 'email', email }, ...(inviteCode ? { inviteCode } : {}),
+export const emailInput = (email, purpose = 'login') => ({
+  purpose, identity: { kind: 'email', email },
 })
-export const invite = 'test-invitation'
 export const chat = { model: 'chat', max_tokens: 4, messages: [{ role: 'user', content: markedText }] }
 export const embed = { model: 'embedding', input: markedText }
 const names = {
@@ -22,6 +21,7 @@ const names = {
   sessions: 'GET /v1/auth/sessions', signout: 'DELETE /v1/auth/session',
   otherSession: 'DELETE /v1/auth/sessions/{id}', allSessions: 'DELETE /v1/auth/sessions',
   wallet: 'GET /v1/wallet', entries: 'GET /v1/wallet/entries', usage: 'GET /v1/usage',
+  conversation: 'GET /v1/usage/conversations/{id}',
   chat: 'POST /v1/chat/completions', embeddings: 'POST /v1/embeddings', request: 'GET /v1/ai/requests/{requestId}',
   checkout: 'POST /v1/billing/checkout', portal: 'POST /v1/billing/portal', webhook: 'POST /v1/billing/webhook',
   outbox: 'GET /__dev/auth/outbox/{id}', delivery: 'POST /__dev/auth/delivery/{kind}',
@@ -72,8 +72,10 @@ function comparableCallback(value, key) {
 function validateExample(endpoint, example) {
   if (example.status >= 400) {
     assert.deepEqual(errorResponse.parse(example.body), example.body)
-    assert.ok(endpoint.errors.includes(example.body.error.code), example.body.error.code)
-    assert.equal(example.status, errorStatuses[example.body.error.code])
+    const code = endpoint.errors.find(code => problemType(code) === example.body.type)
+    assert.ok(code, example.body.type)
+    assert.equal(example.status, problems[code].status)
+    assert.equal(example.body.title, problems[code].title)
     return
   }
   const schema = endpoint.responses[example.status]
@@ -100,7 +102,7 @@ function verifyExample(name, label, actual) {
   assert.equal(actual.echoedRequestId !== undefined, expected.echoedRequestId !== undefined)
   if (actual.echoedRequestId) {
     assert.equal(actual.echoedRequestId, actual.request.headers?.['x-request-id'] ?? actual.request.params?.requestId)
-    if (actual.status >= 400) assert.equal(actual.body.error.requestId, actual.echoedRequestId)
+    if (actual.status >= 400) assert.equal(actual.body.requestId, actual.echoedRequestId)
   }
   if (!checked.has(name)) checked.set(name, new Set())
   checked.get(name).add(label)
@@ -120,7 +122,7 @@ function parseEvents(text) {
 async function readResponse(res) {
   const type = res.headers.get('content-type')?.split(';')[0] ?? null
   const body = res.status === 204 ? null : type === 'text/event-stream'
-    ? parseEvents(await res.text()) : type === 'application/json' ? await res.json() : await res.text()
+    ? parseEvents(await res.text()) : ['application/json', 'application/problem+json'].includes(type) ? await res.json() : await res.text()
   return { type, body }
 }
 
@@ -176,8 +178,12 @@ export function consumerHttp(origin) {
     const { type, body } = await readResponse(res)
     assert.equal(res.status, status, path + ' ' + JSON.stringify(body))
     assert.equal(res.headers.get('cache-control'), 'no-store')
-    if (code) assert.equal(body.error.code, code, path)
-    if (res.status >= 400) assert.deepEqual(errorResponse.parse(body), body)
+    if (code) assert.equal(body.type, problemType(code), path)
+    if (res.status >= 400) {
+      assert.equal(type, 'application/problem+json')
+      assert.equal(body.status, res.status)
+      assert.deepEqual(errorResponse.parse(body), body)
+    }
     const retry = res.headers.get('retry-after')
     if (res.status === 429) assert.ok(/^\d+$/.test(retry))
     validateExchange(path, { origin, options, sample, status, type, body, retry, res })
@@ -189,7 +195,7 @@ export function consumerHttp(origin) {
   const outbox = (id, options = {}) => call('/__dev/auth/outbox/' + id, options)
   const wallet = (token) => call('/v1/wallet', { token })
   async function login(email, extra = {}) {
-    const { challengeId } = await challenge(emailInput(email, 'login', invite))
+    const { challengeId } = await challenge(emailInput(email, 'login'))
     return verify(challengeId, { code: (await outbox(challengeId)).code, ...extra })
   }
   async function prove(token, identityId, scope) {

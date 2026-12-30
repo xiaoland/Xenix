@@ -4,23 +4,35 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QSize, Qt
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+    QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
 )
 
 from ..consumer_api import models
-from .design import COLORS, ButtonRole, TextRole, style_button, style_text
+from .design import ButtonRole, TextRole, style_button, style_text
 from .icons import icon
 from .motion import reveal
 
-WALLET, STORE, ORDERS, USAGE, SECURITY, METHODS, DEVICES, ENTRIES = range(8)
+WALLET, STORE, ORDERS, USAGE, SECURITY, METHODS, DEVICES, ENTRIES, VALIDITY = range(9)
 CENTER = Qt.AlignmentFlag.AlignHCenter
 
 
 def _time(value: str) -> str:
     return datetime.fromisoformat(value).astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def _credits(value: float, *, signed: bool = False, full: bool = False) -> str:
+    # The wallet stores millionths. Round only after summing the original amounts.
+    amount = Decimal(str(value)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+    if not full:
+        amount = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if not amount:
+        return "≈0" if value else "0"
+    text = f"{amount:+,f}" if signed else f"{amount:,f}"
+    return text.rstrip("0").rstrip(".")
 
 
 def _price(quote: models.QuoteResponse) -> str:
@@ -52,9 +64,33 @@ def _button(text: str, action: Callable[[], None] | None, role: ButtonRole = "se
     return button
 
 
+def listing(*parts: str) -> str:
+    """Join visible parts with the locale's comma; DESIGN.md forbids the middle dot as a separator."""
+    return QCoreApplication.translate("ConsumerAccountDialog", ", ").join(part for part in parts if part)
+
+
+def detailed(item: str, detail: str) -> str:
+    return QCoreApplication.translate("ConsumerAccountDialog", "{item} ({detail})").format(item=item, detail=detail)
+
+
+class _AccountRow(QPushButton):
+    """A fixed-height row gets its size from the labels, not the empty button text."""
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        layout = self.layout()
+        if layout is not None:
+            hint.setHeight(max(48, layout.sizeHint().height()))
+        return hint
+
+
 def _row(title: str, value: str, action: Callable[[], None] | None, caption: str = "") -> QPushButton:
-    button = _button("", action, "quiet")
-    button.setAccessibleName(" · ".join(filter(None, (title, caption, value))))
+    button = _AccountRow()
+    button.setAutoDefault(False)
+    style_button(button, "quiet")
+    if action is not None:
+        button.clicked.connect(lambda: action())
+    button.setAccessibleName(listing(title, caption, value))
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     line = QHBoxLayout(button)
     line.setContentsMargins(8, 9, 8, 9)
@@ -76,15 +112,7 @@ def _row(title: str, value: str, action: Callable[[], None] | None, caption: str
     for label in button.findChildren(QLabel):
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-    button.setMinimumHeight(max(48, line.sizeHint().height()))
     return button
-
-
-def _separator() -> QFrame:
-    line = QFrame()
-    line.setFixedHeight(1)
-    line.setStyleSheet(f"background: {COLORS.line}")
-    return line
 
 
 def _details(layout: QVBoxLayout, button: QPushButton, text: str) -> None:

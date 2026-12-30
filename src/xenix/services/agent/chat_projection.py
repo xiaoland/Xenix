@@ -26,6 +26,7 @@ from .chatbot_events import (
     ChatbotEventKind,
     ChatbotEventStatus,
     build_activity_chatbot_event,
+    build_compaction_chatbot_event,
     build_llm_connection_chatbot_event,
     build_thinking_chatbot_event,
     enrich_chatbot_events_with_source_attachments,
@@ -90,21 +91,19 @@ class ChatProjection:
             attachments=tuple(MessageDraftAttachment(name, path, tuple(ids)) for name, path, ids in groups.values()),
         )
 
-    def events(self, snapshot: ConversationSnapshot, *, fresh_answer: bool = False) -> list[ChatbotEvent]:
+    def events(self, snapshot: ConversationSnapshot) -> list[ChatbotEvent]:
         canonical_events = project_chatbot_events(snapshot, tool_presentation_lookup=tool_presentation_for_name)
-        if answer_ui.MARKER in snapshot.thread.system_prompt:
-            self._project_answers(
-                canonical_events, fresh_answer=fresh_answer,
-                allow_postscript=answer_ui.RICH_MARKER in snapshot.thread.system_prompt,
-            )
+        if answer_ui.interactive_prompt(snapshot.thread.system_prompt):
+            self._project_answers(canonical_events, system_prompt=snapshot.thread.system_prompt)
         canonical_events = enrich_chatbot_events_with_source_attachments(
             snapshot,
             canonical_events,
             self._resolve_dataset_source_presentation,
         )
         canonical_events = self._enrich_dataset_audits(canonical_events)
+        conversation_id = snapshot.usage_id
         usage_by_terminal = {
-            overview.terminal_llm_message_id: _usage_chatbot_event(overview)
+            overview.terminal_llm_message_id: _usage_chatbot_event(overview, conversation_id)
             for overview in self._conversation_service.usage_overviews(snapshot)
         }
         events: list[ChatbotEvent] = []
@@ -116,7 +115,7 @@ class ChatProjection:
         return events
 
     def _project_answers(
-        self, events: list[ChatbotEvent], *, fresh_answer: bool, allow_postscript: bool = False,
+        self, events: list[ChatbotEvent], *, system_prompt: str = answer_ui.MARKER,
     ) -> None:
         attachments: dict[int, int | None] = {}
         enabled = answer_ui.enabled()
@@ -128,7 +127,7 @@ class ChatProjection:
                 }
             if event.kind is not ChatbotEventKind.TEXT or event.author is not ChatbotEventAuthor.ASSISTANT or not event.text:
                 continue
-            answer = answer_ui.split_answer(event.text, allow_postscript=allow_postscript)
+            answer = answer_ui.parse_answer(event.text, system_prompt)
             if answer is None:
                 continue
             if not enabled or not answer.source:
@@ -142,10 +141,10 @@ class ChatProjection:
                 answer = replace(
                     answer, row_count=count, load_rows=partial(self._answer_rows, answer.dataset_id, count),
                 )
-            event.interactive_answer = replace(answer, auto_start=fresh_answer and event is events[-1])
+            event.interactive_answer = answer
 
     def _answer_rows(self, dataset_id: int, count: int) -> str | None:
-        """Read only the authorized attachment, and only when this answer is opened."""
+        """Read only the authorized attachment, and only when this answer is shown."""
         assert self._dataset_service is not None
         try:
             frame = self._dataset_service.preview_dataset(dataset_id)
@@ -214,6 +213,20 @@ class ChatProjection:
                 event.pending_message_id,
                 client_submission_id=client_submission_id,
             )
+        elif event.kind == "compacted" and event.compaction_id is not None:
+            yield LiveChatEvent(
+                kind="notice",
+                thread_id=thread_id,
+                pending_message_id=event.pending_message_id,
+                client_submission_id=client_submission_id,
+                chatbot_event=build_compaction_chatbot_event(
+                    compaction_id=event.compaction_id, sequence_index=event.sequence_index
+                ),
+            )
+            # Placing the note withdraws the working indicator; the turn is still running.
+            yield self._thinking_event(
+                thread_id, event.pending_message_id, client_submission_id=client_submission_id
+            )
         elif event.kind == "retry" and event.retry is not None:
             yield LiveChatEvent(
                 kind="connection",
@@ -225,10 +238,14 @@ class ChatProjection:
                     retry_events=[_retry_payload(event.retry)],
                 ),
             )
-        elif event.kind in {"tool_progress", "answer_progress"}:
+        elif event.kind in {"tool_progress", "answer_progress", "text_preview"}:
             activity = build_activity_chatbot_event(pending_message_id=event.pending_message_id, sequence_index=0)
             if event.kind == "answer_progress":
                 activity.summary = "interactive_answer"
+            elif event.kind == "text_preview":
+                # Text being written; the next snapshot replaces it.
+                activity.summary = "answer_preview_document" if event.document else "answer_preview"
+                activity.text = event.text
             yield LiveChatEvent(
                 kind="activity",
                 thread_id=thread_id,
@@ -249,7 +266,7 @@ class ChatProjection:
             return None
 
 
-def _usage_chatbot_event(overview: ConversationUsageOverview) -> ChatbotEvent:
+def _usage_chatbot_event(overview: ConversationUsageOverview, conversation_id: str) -> ChatbotEvent:
     return ChatbotEvent(
         id=f"{overview.terminal_llm_message_id}:usage",
         kind=ChatbotEventKind.USAGE,
@@ -257,7 +274,7 @@ def _usage_chatbot_event(overview: ConversationUsageOverview) -> ChatbotEvent:
         author=ChatbotEventAuthor.ASSISTANT,
         status=ChatbotEventStatus.COMPLETED,
         source_message_ids=[overview.root_user_message_id, overview.terminal_llm_message_id],
-        usage_payload=overview.usage.to_payload(),
+        usage_payload={**overview.usage.to_payload(), "conversation_id": conversation_id},
     )
 
 

@@ -11,6 +11,7 @@ from .dataset_contracts import (
 )
 from .dataset_materialization import PreparedSource
 from .storage.models import (
+    ConversationThreadRow,
     DatasetDerivationInputRow,
     DatasetDerivationRow,
     DatasetImportRow,
@@ -84,6 +85,11 @@ class DatasetRegistration:
             if len(unique_source_ids) == 1:
                 derived_from = derivation_sources[0]
         source_datasets = derivation_sources or ([derived_from] if derived_from else [])
+        if derivation is not None and not source_datasets:
+            # Generated data has no file to import; it belongs to the conversation's project.
+            thread = session.get(ConversationThreadRow, derivation.origin_thread_id) if derivation.origin_thread_id else None
+            project_id = input_data.project_id or (thread.project_id if thread else None)
+            return _DatasetOrigin(self._resolve_project_id(session, project_id, source_datasets=[]))
         project_id = self._resolve_project_id(
             session,
             input_data.project_id,

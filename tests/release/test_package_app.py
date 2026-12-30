@@ -140,9 +140,16 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, r
         package_app.main()
 
     if rehearsal:
-        monkeypatch.setenv("XENIX_LOCAL_API_PREVIEW", "1")
+        monkeypatch.setenv("XENIX_CONSUMER_WEBSITE_URL", "https://preview.example.org/")
     else:
-        monkeypatch.setenv("XENIX_CONSUMER_API_URL", "https://api.example.invalid")
+        monkeypatch.delenv("XENIX_CONSUMER_WEBSITE_URL", raising=False)
+    monkeypatch.setenv("XENIX_CONSUMER_API_URL", "https://api.example.invalid")
+    monkeypatch.delenv("XENIX_CONSUMER_GATEWAY_URL", raising=False)
+    with pytest.raises(ValueError, match="separate"):
+        package_app.main()
+    monkeypatch.setenv("XENIX_CONSUMER_GATEWAY_URL", "https://ai.example.invalid")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://old.invalid")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=private")
     monkeypatch.setattr(package_app, "_stage_sources", lambda *_: None)
     monkeypatch.setattr(package_app, "_prepare_knowledge_ocr_catalog", lambda *a, **kw: None)
     monkeypatch.setattr(package_app, "_write_windows_version_info", lambda *a, **kw: None)
@@ -150,12 +157,33 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, r
 
     def capture(stage, **kwargs):
         assert kwargs["edition"] == "consumer"
+        info = runpy.run_path(str(stage / "src/xenix/_generated_build_info.py"))
+        assert info["CONSUMER_WEBSITE_URL"] == ("https://preview.example.org" if rehearsal else "")
+        assert info["CONSUMER_API_URL"] == "https://api.example.invalid"
+        assert info["CONSUMER_GATEWAY_URL"] == "https://ai.example.invalid"
         configs.append(runpy.run_path(str(stage / "src/xenix/_generated_release_config.py"))["RELEASE_CONFIG"])
 
     monkeypatch.setattr(package_app, "_run_pyinstaller", capture)
     assert package_app.main() == 0
     config, = configs
     assert config["releases_oss_public_url"] == "https://release.invalid/published/consumer"
+    assert config["otel_environment"] == {
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "https://api.example.invalid/telemetry",
+        "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+        "XENIX_OTEL_EXPORT_LOGS": "true", "XENIX_OTEL_LOGGER": "xenix.telemetry",
+    }
     assert config["trial_lock_days"] == 0
     assert not config["trial_lock_state_secret"]
     assert not config["trial_purchase_url"]
+
+
+def test_preview_downloads_components_without_subscribing_to_an_update_feed():
+    from xenix.release_config import ReleaseConfig
+
+    origin = "https://downloads.example.org/preview/alpha"
+    config = ReleaseConfig.from_environment({"XENIX_COMPONENT_BASE_URL": origin + "/"})
+    assert config.artifact_url("runtime.zip") == origin + "/runtime.zip"
+    assert config.update_feed_url == config.setup_url == ""
+    assert config.artifact_url("../other.zip") == ""
+    stable = ReleaseConfig.from_environment({"RELEASES_OSS_PUBLIC_URL": "https://example.org/stable"})
+    assert stable.artifact_url("runtime.zip") == "https://example.org/stable/runtime.zip"

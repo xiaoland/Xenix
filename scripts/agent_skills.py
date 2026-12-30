@@ -4,6 +4,7 @@ import argparse
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 
@@ -31,13 +32,11 @@ def main() -> int:
     parser.add_argument("command", choices=["check", "generate"])
     args = parser.parse_args()
 
-    catalog = build_catalog()
     if args.command == "generate":
-        CATALOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        CATALOG_PATH.write_text(_catalog_text(catalog), encoding="utf-8")
-        print(f"Generated {CATALOG_PATH.relative_to(PROJECT_ROOT)} with {len(catalog['skills'])} skill(s).")
+        generate_catalog()
         return 0
 
+    catalog = build_catalog()
     if not CATALOG_PATH.exists():
         print(f"Missing {CATALOG_PATH.relative_to(PROJECT_ROOT)}. Run `pdm run agent-skills-generate`.")
         return 1
@@ -48,6 +47,19 @@ def main() -> int:
         return 1
     print(f"Checked {CATALOG_PATH.relative_to(PROJECT_ROOT)} with {len(catalog['skills'])} skill(s).")
     return 0
+
+
+def generate_catalog() -> None:
+    catalog = build_catalog()
+    expected = _catalog_text(catalog).encode("utf-8")
+    if CATALOG_PATH.is_file() and CATALOG_PATH.read_bytes() == expected:
+        return
+    CATALOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=CATALOG_PATH.parent, prefix=".catalog-") as pending:
+        staged = Path(pending) / CATALOG_PATH.name
+        staged.write_bytes(expected)
+        staged.replace(CATALOG_PATH)
+    print(f"Generated {CATALOG_PATH.relative_to(PROJECT_ROOT)} with {len(catalog['skills'])} skill(s).")
 
 
 def build_catalog() -> dict[str, Any]:

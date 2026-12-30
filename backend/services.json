@@ -1,0 +1,8 @@
+{
+  "entrypoints": {
+    "api": ["server", "migrate", "review", "jinshuju-reader"],
+    "gateway": ["edge"]
+  },
+  "gatewayOnly": ["agentgateway.ts", "edge.ts", "gateway-pricing.ts", "voice.ts"],
+  "shared": ["config.ts", "gateway.ts", "gateway-identity.ts", "http.ts", "instrumentation.ts", "traces.ts", "usage.ts"]
+}

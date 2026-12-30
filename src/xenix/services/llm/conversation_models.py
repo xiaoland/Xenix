@@ -9,16 +9,24 @@ narrow canonical writer.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal
+from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 from ...exceptions import NotFoundError, ValidationError
 from ...observability import LLMUsageAggregate
-from ..storage.models import ConversationMessageKind, ConversationMessageRow, ConversationThreadRow, ConversationToolResultStatus
+from ..storage.models import (
+    ConversationCompactionRow,
+    ConversationMessageKind,
+    ConversationMessageRow,
+    ConversationThreadRow,
+    ConversationToolResultStatus,
+)
 from .messages import (
     CanonicalMessageBlock,
     DatasetBlock,
@@ -102,9 +110,22 @@ class AppendUserMessageInput(SQLModel):
         return list(normalize_message_blocks(value))
 
 
+current_conversation_id: ContextVar[str | None] = ContextVar("current_conversation_id", default=None)
+
+
 class ConversationSnapshot(SQLModel):
     thread: ConversationThreadRow
     messages: list[ConversationMessageRow] = Field(default_factory=list)
+    # Oldest first. They change what providers receive, never what the user reads.
+    compactions: list[ConversationCompactionRow] = Field(default_factory=list)
+
+    @property
+    def usage_id(self) -> str:
+        # Local row numbers can repeat across installations. SQLite returns naive UTC on reload.
+        created = self.thread.created_at
+        if created.tzinfo is not None:
+            created = created.astimezone(timezone.utc).replace(tzinfo=None)
+        return str(uuid5(NAMESPACE_URL, f"xenix:conversation:{self.thread.id}:{created.isoformat()}"))
 
     def successful_tool_arguments(self, tool_id: str) -> Iterator[dict[str, Any]]:
         """按调用身份匹配成功结果。即使结果分页，原调用仍保留已通过校验的参数。"""
@@ -150,10 +171,14 @@ class PendingSampling:
 
 @dataclass(frozen=True)
 class ConversationLiveEvent:
-    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress"]
+    kind: Literal["sampling_started", "retry", "tool_progress", "answer_progress", "text_preview", "compacted"]
     pending_message_id: int
     retry: LLMRetryEvent | None = None
     staged_call_id: int | None = None
+    text: str = ""
+    document: bool = False
+    compaction_id: int | None = None
+    sequence_index: int = 0
 
 
 class ThreadPausedError(ValidationError):
@@ -188,6 +213,7 @@ class _PendingExchange:
     results: dict[int, TerminalToolResult] = field(default_factory=dict)
     tool_execution_started: bool = False
     cancelled: bool = False
+    context_tokens: int | None = None
 
 
 __all__ = [

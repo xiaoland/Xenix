@@ -74,7 +74,8 @@ def build_metric_exporter() -> MetricExporter:
 def setup_otlp_log_export(resource: Resource) -> None:
     import logging
 
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
+    from opentelemetry.sdk._logs import LoggerProvider
     from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 
     if _otlp_protocol("LOGS") == "http/protobuf":
@@ -92,7 +93,8 @@ def setup_otlp_log_export(resource: Resource) -> None:
     logger_provider = LoggerProvider(resource=resource)
     logger_provider.add_log_record_processor(processor)
     set_logger_provider(logger_provider)
-    logging.getLogger().addHandler(LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider))
+    logger = logging.getLogger(os.getenv("XENIX_OTEL_LOGGER"))
+    logger.addHandler(LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider))
 
 
 def _env_truthy(name: str, *, default: bool) -> bool:

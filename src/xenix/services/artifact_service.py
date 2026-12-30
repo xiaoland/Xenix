@@ -66,7 +66,7 @@ class ActivatedArtifact(SQLModel):
 
 def _open_file_with_os(path: Path) -> bool:
     if sys.platform == "win32":
-        os.startfile(str(path))  # type: ignore[attr-defined]
+        os.startfile(str(path))
         return True
     if sys.platform == "darwin":
         return subprocess.run(["open", str(path)], check=False).returncode == 0

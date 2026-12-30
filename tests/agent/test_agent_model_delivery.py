@@ -1,28 +1,37 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
+from unittest.mock import Mock, create_autospec
 
 import pytest
 
+from xenix.config import AppPaths
 from xenix.exceptions import ValidationError
 from xenix.services.agent.tools import ToolServices, build_agent_tools
 from xenix.services.llm import AgentToolRegistry
 from xenix.services.llm.tool_protocol import ToolExecutionContext, ToolSuccess
-from xenix.services.ml_service import MLTaskGroup
-from xenix.services.storage.models import MLTaskArtifactKind
+from xenix.services.ml_service import MLService, MLTaskGroup
+from xenix.services.storage.models import (
+    DatasetColumnBindingRow,
+    MLTaskArtifactKind,
+    MLTaskArtifactRow,
+    MLTaskRow,
+    MLTaskStatus,
+    MLTaskType,
+    TrainedModelRow,
+)
 
 
-def _model_registry(app_paths, tmp_path: Path, ml_service) -> AgentToolRegistry:
+def _model_registry(app_paths: AppPaths, tmp_path: Path, ml_service: MLService) -> AgentToolRegistry:
     registry = AgentToolRegistry(paged_results_dir=tmp_path / "pages")
     for tool in build_agent_tools(
         ToolServices(
             paths=app_paths,
-            dataset_service=SimpleNamespace(),  # type: ignore[arg-type]
-            data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
-            data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
+            dataset_service=Mock(spec_set=[]),
+            data_cleaning_service=Mock(spec_set=[]),
+            data_transform_service=Mock(spec_set=[]),
             ml_service=ml_service,
-            artifact_service=SimpleNamespace(),  # type: ignore[arg-type]
+            artifact_service=Mock(spec_set=[]),
         ),
     ):
         if tool.name.startswith("model."):
@@ -30,8 +39,8 @@ def _model_registry(app_paths, tmp_path: Path, ml_service) -> AgentToolRegistry:
     return registry
 
 
-def test_entire_tuning_grid_is_checked_before_scheduling(app_paths, tmp_path) -> None:
-    registry = _model_registry(app_paths, tmp_path, SimpleNamespace())
+def test_entire_tuning_grid_is_checked_before_scheduling(app_paths: AppPaths, tmp_path: Path) -> None:
+    registry = _model_registry(app_paths, tmp_path, Mock(spec_set=[]))
     with pytest.raises(ValidationError) as caught:
         registry.invoke(
             tool_name="model.hyper_train",
@@ -79,8 +88,10 @@ def test_entire_tuning_grid_is_checked_before_scheduling(app_paths, tmp_path) ->
         ),
     ],
 )
-def test_model_parameter_keys_rejected_before_scheduling(app_paths, tmp_path, tool_name, arguments, error) -> None:
-    registry = _model_registry(app_paths, tmp_path, SimpleNamespace())
+def test_model_parameter_keys_rejected_before_scheduling(
+    app_paths: AppPaths, tmp_path: Path, tool_name: str, arguments: dict[str, object], error: str,
+) -> None:
+    registry = _model_registry(app_paths, tmp_path, Mock(spec_set=[]))
     with pytest.raises(ValidationError) as caught:
         registry.invoke(
             tool_name=tool_name,
@@ -92,23 +103,30 @@ def test_model_parameter_keys_rejected_before_scheduling(app_paths, tmp_path, to
 
 @pytest.mark.parametrize("tune", [False, True])
 def test_completed_training_exposes_evaluation_report_without_an_extra_query(
-    app_paths,
+    app_paths: AppPaths,
     tmp_path: Path,
     tune: bool,
 ) -> None:
-    fit = SimpleNamespace(id=104, result_payload={"trained_model_id": 102})
-    evaluation = SimpleNamespace(id=105, result_payload={"metric": 0.9})
-    report = SimpleNamespace(artifact_id=106, artifact_kind=MLTaskArtifactKind.EVALUATION_REPORT)
-    ml = SimpleNamespace(
-        get_column_binding=lambda _id: SimpleNamespace(dataset_id=111),
-        fit_with_evaluate=lambda _input: fit,
-        tune_with_evaluate=lambda _input: fit,
-        wait_for_training_models=lambda *_args, **_kwargs: MLTaskGroup(
-            [fit], [evaluation],
-            {104: SimpleNamespace(id=102, ml_task_id=104, model_key="regression.ridge", evaluation_task_id=105)},
-        ),
-        task_artifacts=lambda task_id: [report] if task_id == 105 else [],
+    fit = MLTaskRow(
+        id=104, project_id=1, task_type=MLTaskType.HYPERPARAMETER_TUNING if tune else MLTaskType.FIT,
+        status=MLTaskStatus.SUCCEEDED, result_payload={"trained_model_id": 102},
     )
+    evaluation = MLTaskRow(
+        id=105, project_id=1, task_type=MLTaskType.EVALUATE, status=MLTaskStatus.SUCCEEDED, result_payload={"metric": 0.9},
+    )
+    model = TrainedModelRow(
+        id=102, ml_task_id=104, model_key="regression.ridge", artifact_path="model",
+        metadata_payload={"evaluation_ml_task_id": 105},
+    )
+    report = MLTaskArtifactRow(
+        id=1, ml_task_id=105, artifact_id=106, artifact_kind=MLTaskArtifactKind.EVALUATION_REPORT, absolute_path="report",
+    )
+    ml = create_autospec(MLService, instance=True, spec_set=True)
+    ml.get_column_binding.return_value = DatasetColumnBindingRow(id=110, dataset_id=111)
+    ml.fit_with_evaluate.return_value = fit
+    ml.tune_with_evaluate.return_value = fit
+    ml.wait_for_training_models.return_value = MLTaskGroup([fit], [evaluation], {104: model})
+    ml.task_artifacts.side_effect = lambda task_id: [report] if task_id == 105 else []
     registry = _model_registry(app_paths, tmp_path, ml)
     context = ToolExecutionContext(thread_id=107, tool_call_message_id=108)
     if tune:
@@ -139,7 +157,7 @@ def test_completed_training_exposes_evaluation_report_without_an_extra_query(
 
 
 def test_apply_delivers_finalized_dataset_and_facts_without_task_query(
-    app_paths,
+    app_paths: AppPaths,
     tmp_path: Path,
 ) -> None:
     payload = {
@@ -158,13 +176,16 @@ def test_apply_delivers_finalized_dataset_and_facts_without_task_query(
             "group_count": 2,
         },
     }
-    task = SimpleNamespace(id=101, result_payload=payload)
-    artifact = SimpleNamespace(artifact_id=109, artifact_kind=MLTaskArtifactKind.APPLY_RESULT)
-    ml = SimpleNamespace(
-        apply=lambda _input: task,
-        wait_for_task=lambda *_args, **_kwargs: task,
-        task_artifacts=lambda _id: [artifact],
+    task = MLTaskRow(
+        id=101, project_id=1, task_type=MLTaskType.APPLY, status=MLTaskStatus.SUCCEEDED, result_payload=payload,
     )
+    artifact = MLTaskArtifactRow(
+        id=1, ml_task_id=101, artifact_id=109, artifact_kind=MLTaskArtifactKind.APPLY_RESULT, absolute_path="result",
+    )
+    ml = create_autospec(MLService, instance=True, spec_set=True)
+    ml.apply.return_value = task
+    ml.wait_for_task.return_value = task
+    ml.task_artifacts.return_value = [artifact]
     registry = _model_registry(app_paths, tmp_path, ml)
     outcome = registry.invoke(
         tool_name="model.apply",
@@ -176,6 +197,7 @@ def test_apply_delivers_finalized_dataset_and_facts_without_task_query(
         context=ToolExecutionContext(thread_id=107, tool_call_message_id=108),
     )
     assert isinstance(outcome, ToolSuccess)
+    ml.task_artifacts.assert_called_once_with(101)
     result = outcome.value
     assert result["result_dataset_id"] == 103
     assert result["result"]["result_dataset_id"] == result["result_dataset_id"]
@@ -186,10 +208,10 @@ def test_apply_delivers_finalized_dataset_and_facts_without_task_query(
 
 
 def test_family_metadata_can_deliver_candidate_training_contracts_together(
-    app_paths,
+    app_paths: AppPaths,
     tmp_path: Path,
 ) -> None:
-    registry = _model_registry(app_paths, tmp_path, SimpleNamespace())
+    registry = _model_registry(app_paths, tmp_path, Mock(spec_set=[]))
     context = ToolExecutionContext(thread_id=107, tool_call_message_id=108)
     family_outcome = registry.invoke(
         tool_name="model.metadata",

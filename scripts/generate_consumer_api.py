@@ -47,6 +47,8 @@ def operation(method, path, spec):
         args.append(f"{python_name}: str" + ("" if param["required"] else " | None = None"))
         if param["in"] == "path":
             path = path.replace("{" + name + "}", "{segment(" + python_name + ")}")
+        elif param["in"] == "header" and not param["required"]:
+            fields["header"].append(f'**({{"{name}": {python_name}}} if {python_name} is not None else {{}})')
         else:
             fields[param["in"]].append(f'"{name}": {python_name}')
     for location, items in fields.items():

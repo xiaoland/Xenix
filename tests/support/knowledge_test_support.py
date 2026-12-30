@@ -41,7 +41,7 @@ def seed_knowledge_text(
         raise ValidationError("Knowledge document must contain searchable text.")
 
     repository = KnowledgeRepository()
-    session_factory = service._session_factory  # noqa: SLF001 - explicit test seam
+    session_factory = service._session_factory
     with session_factory() as session:
         generation_id, document_id = allocate_ids(session.connection(), 2)
         document = repository.create_document(

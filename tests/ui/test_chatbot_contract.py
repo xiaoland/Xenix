@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QComboBox, QFrame, QToolButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from tests.support.ui_queries import find_control
+from xenix.ui.conversation.shortcuts import ConversationShortcuts
 from xenix.ui.chatbot import AttachmentChip, ComposerAttachmentStatus, ThreadDetailView
 from xenix.ui.semantic_identity import item_reference
 
@@ -175,10 +176,37 @@ def test_send_action_accessible_name_tracks_visual_state(qtbot: QtBot, tmp_path)
     assert view.composer.send_button.accessibleName() == view.tr("Preparing attachments")
 
     view.set_running(True)
-    assert view.composer.stop_button.text() == view.tr("Stop")
-    assert view.composer.stop_button.isEnabled()
     view.set_attachment_status(str(attachment), ComposerAttachmentStatus.READY)
     assert view.composer.send_button.accessibleName() == view.tr("Queue message")
+
+
+def test_one_button_stops_when_empty_and_sends_the_chosen_way_while_answering(qtbot: QtBot) -> None:
+    view = ThreadDetailView()
+    qtbot.addWidget(view)
+    composer = view.composer
+    view.set_running(True)
+    assert composer.send_button.text() == view.tr("Stop") and composer.send_button.isEnabled()
+    with qtbot.waitSignal(composer.stop_requested):
+        composer.send_button.click()
+
+    composer.editor.setPlainText("Focus on the north stores")
+    assert composer.send_button.text() == view.tr("Queue message")
+    with qtbot.waitSignal(composer.message_submitted):
+        composer.send_button.click()
+    with qtbot.waitSignal(composer.steering_submitted):
+        qtbot.keyClick(composer.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+
+    composer.set_conversation_shortcuts(ConversationShortcuts(working_send="steer"))
+    assert composer.send_button.text() == view.tr("Steer")
+    with qtbot.waitSignal(composer.steering_submitted):
+        composer.send_button.click()
+    with qtbot.waitSignal(composer.message_submitted):
+        qtbot.keyClick(composer.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+
+    view.set_running(False)
+    assert composer.send_button.text() == view.tr("Send")
+    with qtbot.waitSignal(composer.message_submitted):
+        qtbot.keyClick(composer.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
 
 
 def test_composer_attachment_chip_is_addressable_by_path(qtbot: QtBot, tmp_path) -> None:

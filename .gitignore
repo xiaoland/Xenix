@@ -14,6 +14,7 @@ __pypackages__/
 .coverage
 .coverage.*
 /ui-artifacts/
+.wrangler/
 
 # Build artifacts
 build/

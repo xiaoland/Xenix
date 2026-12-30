@@ -36,7 +36,7 @@ LLM_USAGE_JOURNAL_FILE_NAME = "llm-usage.jsonl"
 LLM_USAGE_JOURNAL_MAX_BYTES = 1_000_000
 LLM_USAGE_JOURNAL_BACKUP_COUNT = 3
 MAX_LLM_TOKEN_COUNT = 1_000_000_000
-LLM_USAGE_OPERATIONS = frozenset({"primary", "thread_title"})
+LLM_USAGE_OPERATIONS = frozenset({"primary", "thread_title", "compaction"})
 _LLM_USAGE_FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens", "total_tokens")
 
 _configured = False
@@ -371,7 +371,8 @@ def setup_observability(paths: AppPaths) -> ObservabilityContext:
         _configure_providers(Resource.create(_resource_attributes(paths, install_id)), context)
         _configured = True
     if not _logging_instrumented:
-        LoggingInstrumentor().instrument(set_logging_format=True)
+        # setup_otlp_log_export owns the handler. Only inject trace context here.
+        LoggingInstrumentor().instrument(set_logging_format=True, enable_log_auto_instrumentation=False)
         _logging_instrumented = True
     return context
 

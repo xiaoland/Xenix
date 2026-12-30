@@ -109,7 +109,7 @@ def test_wordcloud_records_actual_options(app_paths, tmp_path):
 
 
 def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, app_paths, tmp_path):
-    from types import SimpleNamespace
+    from unittest.mock import Mock
 
     from xenix.services.agent import AgentHarnessService, SubmitUserTurnInput
     from xenix.services.agent.audit_tools import register_audit_tools
@@ -127,9 +127,9 @@ def test_scripted_harness_creates_interprets_and_reopens_actual_chart(storage, a
         ToolServices(
             paths=app_paths,
             dataset_service=datasets,
-            data_cleaning_service=SimpleNamespace(),  # type: ignore[arg-type]
-            data_transform_service=SimpleNamespace(),  # type: ignore[arg-type]
-            ml_service=SimpleNamespace(),  # type: ignore[arg-type]
+            data_cleaning_service=Mock(spec_set=[]),
+            data_transform_service=Mock(spec_set=[]),
+            ml_service=Mock(spec_set=[]),
             artifact_service=ArtifactService(storage.session_factory),
         ),
         analysis_graph_service=AnalysisGraphService(app_paths),

@@ -17,7 +17,7 @@ from .storage import StorageBootstrapService
 
 def integrate_datasets(paths: AppPaths, datasets: DatasetService, source: DatasetDerivationInput) -> Path:
     """按声明顺序纵向合并，保留重复输入。每次整合独占文件，同名并发请求不会覆盖彼此。"""
-    import pandas as pd  # type: ignore[import-untyped]
+    import pandas as pd
 
     frames = []
     for item in source.inputs:

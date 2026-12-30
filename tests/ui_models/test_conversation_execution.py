@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from threading import Event
+from queue import Queue
+from threading import Event, Thread, current_thread
 
 import pytest
 
@@ -21,68 +22,72 @@ def _submission(generation: str = "generation-1") -> SubmitUserTurnInput:
     return SubmitUserTurnInput(text="Hello", client_submission_id=generation)
 
 
+def _join_worker(worker: Thread) -> None:
+    assert worker is not current_thread()
+    worker.join(timeout=5)
+    assert not worker.is_alive()
+
+
 def test_threaded_executor_delivers_events_asynchronously() -> None:
-    stream_started = Event()
-    event_delivered = Event()
-    received: list[AgentHarnessStreamEvent] = []
+    workers: Queue[Thread] = Queue()
+    results: list[AgentHarnessStreamEvent | Exception] = []
     expected = _thinking()
 
     def stream(_submission: SubmitUserTurnInput) -> Iterator[AgentHarnessStreamEvent]:
-        stream_started.set()
+        workers.put(current_thread())
         yield expected
 
     executor = ThreadedSubmissionExecutor()
     executor.start(
-        _submission(), stream=stream, on_event=lambda event: (received.append(event), event_delivered.set()), on_failure=pytest.fail
+        _submission(), stream=stream, on_event=results.append, on_failure=lambda _, error: results.append(error)
     )
 
-    assert stream_started.wait(1)
-    assert event_delivered.wait(1)
-    assert received == [expected]
+    _join_worker(workers.get(timeout=5))
+    assert results == [expected]
 
 
 def test_threaded_executor_reports_failure_with_original_generation() -> None:
-    failure_delivered = Event()
-    failures: list[tuple[str, Exception]] = []
+    workers: Queue[Thread] = Queue()
+    results: list[AgentHarnessStreamEvent | tuple[str, Exception]] = []
+    fault = RuntimeError("stream broke")
 
     def stream(_submission: SubmitUserTurnInput) -> Iterator[AgentHarnessStreamEvent]:
-        raise RuntimeError("stream broke")
-        yield  # pragma: no cover
-
-    def on_failure(generation: str, failure: Exception) -> None:
-        failures.append((generation, failure))
-        failure_delivered.set()
+        workers.put(current_thread())
+        raise fault
 
     executor = ThreadedSubmissionExecutor()
-    executor.start(_submission("generation-42"), stream=stream, on_event=pytest.fail, on_failure=on_failure)
-
-    assert failure_delivered.wait(1)
-    assert failures[0][0] == "generation-42"
-    assert isinstance(failures[0][1], RuntimeError)
+    executor.start(
+        _submission("generation-42"), stream=stream,
+        on_event=results.append, on_failure=lambda generation, error: results.append((generation, error)),
+    )
+    _join_worker(workers.get(timeout=5))
+    assert results == [("generation-42", fault)]
 
 
 def test_shutdown_suppresses_later_callbacks_and_rejects_new_work() -> None:
-    stream_started = Event()
+    workers: Queue[Thread] = Queue()
     allow_yield = Event()
-    stream_finished = Event()
     callback_delivered = Event()
 
     def stream(_submission: SubmitUserTurnInput) -> Iterator[AgentHarnessStreamEvent]:
-        stream_started.set()
-        assert allow_yield.wait(1)
-        try:
-            yield _thinking()
-        finally:
-            stream_finished.set()
+        workers.put(current_thread())
+        assert allow_yield.wait(5)
+        yield _thinking()
+
+    def on_event(_event: AgentHarnessStreamEvent) -> None:
+        callback_delivered.set()
+
+    def on_failure(_generation: str, _error: Exception) -> None:
+        callback_delivered.set()
 
     executor = ThreadedSubmissionExecutor()
-    executor.start(_submission(), stream=stream, on_event=lambda _event: callback_delivered.set(), on_failure=pytest.fail)
-    assert stream_started.wait(1)
+    executor.start(_submission(), stream=stream, on_event=on_event, on_failure=on_failure)
+    worker = workers.get(timeout=5)
 
     executor.shutdown()
     allow_yield.set()
 
-    assert stream_finished.wait(1)
+    _join_worker(worker)
     assert not callback_delivered.is_set()
     with pytest.raises(RuntimeError, match="shut down"):
-        executor.start(_submission("generation-2"), stream=stream, on_event=pytest.fail, on_failure=pytest.fail)
+        executor.start(_submission("generation-2"), stream=stream, on_event=on_event, on_failure=on_failure)

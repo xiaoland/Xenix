@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="820" height="1064" viewBox="0 0 820 1064" font-family="Noto Sans CJK SC" font-size="19" fill="#1b1b1e">
+  <!-- rsvg-convert -z 2 scripts/macos-first-open.svg -o website/public/images/xenix/macos-first-open.png -->
+  <rect width="820" height="1064" fill="white"/>
+  <g transform="translate(48,29) scale(.1625)">
+    <rect x="251.891" y="29.5" width="56.4855" height="123.273" rx="17" transform="rotate(45 251.891 29.5)" fill="#ED6609"/>
+    <rect x="165.979" y="203.333" width="56.4855" height="123.273" rx="17" transform="rotate(-45 165.979 203.333)" fill="#242429"/>
+    <rect x="114.08" y="162.5" width="56.4855" height="123.273" rx="17" transform="rotate(45 114.08 162.5)" fill="#242429"/>
+    <rect x="27.0796" y="69.5" width="56.4855" height="123.273" rx="17" transform="rotate(-45 27.0796 69.5)" fill="#242429"/>
+  </g>
+  <text x="116" y="69" font-weight="bold" font-size="34">Mac 上首次打开择析</text>
+  <text x="767" y="63" text-anchor="end" fill="#575553" font-size="16">以 Xenix Consumer 为例</text>
+  <path d="M48 105H772M48 266H772M48 568H772M48 855H772" stroke="#deddd7" stroke-width="1.5"/>
+
+  <g fill="#ad4300" font-weight="bold" font-size="25">
+    <text x="48" y="158">1</text>
+    <text x="48" y="334">2</text>
+    <text x="48" y="618">3</text>
+    <text x="48" y="903">4</text>
+  </g>
+  <g font-weight="bold" font-size="24">
+    <text x="84" y="158">把择析拖进「应用程序」</text>
+    <text x="84" y="334">看到「无法验证」？</text>
+    <text x="84" y="618">打开「系统设置」，点「隐私与安全性」</text>
+    <text x="84" y="903">核对应用名，点「仍要打开」</text>
+  </g>
+
+  <g fill="#383836">
+    <text x="84" y="198">双击下载的 DMG，按箭头拖动图标。</text>
+    <text x="84" y="228">复制好后，从「应用程序」双击打开。</text>
+    <text x="84" y="381">如果弹窗说 Apple 无法验证这款</text>
+    <text x="84" y="411">应用是否安全，点「完成」关掉提示。</text>
+    <text x="84" y="465">英文系统点 <tspan font-weight="bold" fill="#1b1b1e">Done</tspan>，</text>
+    <text x="84" y="496">不要点「移到废纸篓」。</text>
+    <text x="84" y="657">从屏幕左上角的苹果菜单进入系统设置，在右侧向下滚动到「安全性」。</text>
+    <text x="84" y="941">只在确认应用来自官网时继续。按提示验证身份，再点「打开」。</text>
+    <text x="84" y="974">找不到按钮？再双击一次应用，一小时内回到这里查看。</text>
+  </g>
+
+  <image xlink:href="first-open/finder.png" x="425" y="135" width="344" height="98.3"/>
+  <path d="M631 170H537m12 -11 -12 11 12 11" fill="none" stroke="#db5600" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <image xlink:href="first-open/blocked.png" x="472" y="285" width="292" height="260.55"/>
+  <image xlink:href="first-open/privacy.png" x="54" y="679" width="713" height="166"/>
+  <g fill="none" stroke="#ed6609" stroke-width="3">
+    <rect x="486" y="493" width="130" height="39" rx="9"/>
+    <rect x="61" y="746" width="187" height="35" rx="8"/>
+    <rect x="665" y="769" width="81" height="33" rx="8"/>
+  </g>
+  <rect x="48" y="1002" width="724" height="42" rx="4" fill="#fff3e9"/>
+  <text x="65" y="1030" fill="#873900" font-size="17" font-weight="bold">如果系统提示应用「已损坏」或「将损坏你的电脑」，请停止安装。</text>
+</svg>

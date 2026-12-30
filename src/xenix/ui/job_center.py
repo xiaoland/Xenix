@@ -18,11 +18,9 @@ from PySide6.QtWidgets import (
 )
 
 from ..exceptions import report_exception
-from ..services.audit_contracts import CatalogScope, OutputFilter, ThreadScope
-from ..services.audit_service import AuditQueryService
+from ..services.audit_contracts import AuditReader, CatalogScope, OutputFilter, ThreadScope
 from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
-from .picker import Picker
 from .design import (
     COLORS,
     GEOMETRY,
@@ -31,24 +29,29 @@ from .design import (
     style_button,
     style_input,
     style_panel,
-    style_scrollbar,
     style_text,
+    new_combo,
 )
 from .icons import icon
 from .semantic_identity import identify
-from .job_catalog_read import JobCatalogRequest
+from .job_catalog_read import JobCatalogReader, JobCatalogRequest
 from .job_catalog_table import JobCatalogTable
-from .job_presentation import job_description, job_status
+from .job_presentation import job_description_html, job_status
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobActions
-from ..services.job_service import JobDomain, JobItem, JobQueryService, JobStatus
+from ..services.job_service import JobDomain, JobItem, JobStatus
 
 if TYPE_CHECKING:
-    from ..services.ml_service import MLTaskDetails
+    from ..services.ml.contracts import TaskLogEntry
+
+
+class TaskLogs(Protocol):
+    @property
+    def logs(self) -> list[TaskLogEntry]: ...
 
 
 class MLTaskReader(Protocol):
-    def get_task_details(self, ml_task_id: int) -> MLTaskDetails: ...
+    def get_task_details(self, ml_task_id: int) -> TaskLogs: ...
 
 
 JOB_POLL_INTERVAL_MS = 2_000
@@ -63,11 +66,11 @@ class JobCenterView(QWidget):
 
     def __init__(
         self,
-        service: JobQueryService,
+        service: JobCatalogReader,
         *,
         scheduler: JobActions | None = None,
         ml_service: MLTaskReader | None = None,
-        audit: AuditQueryService | None = None,
+        audit: AuditReader | None = None,
         thread_id: int | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -102,9 +105,8 @@ class JobCenterView(QWidget):
         self._detail = QTextBrowser(self)
         self._default_detail_height = self._detail.maximumHeight()
         style_panel(self._detail)
-        style_scrollbar(self._detail.verticalScrollBar(), transient=True)
-        self._detail.setMaximumHeight(175)
-        self._logs = TaskLogView(self, transient_scrollbar=True)
+        self._detail.setMaximumHeight(240)
+        self._logs = TaskLogView(self)
         self._source = QLabel(self)
         self._source.setTextFormat(Qt.TextFormat.RichText)
         self._source.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -115,9 +117,10 @@ class JobCenterView(QWidget):
         self._outputs_button.clicked.connect(self._open_outputs)
         style_button(self._cancel_button, "destructive")
         style_button(self._retry_button, "primary")
-        style_button(self._outputs_button, "primary")
+        style_button(self._outputs_button, "secondary")
         for button in (self._load_more_button, self._refresh_button, self._back):
             style_button(button, "quiet")
+        style_button(self._back, "quiet", compact=True)
 
         self._catalog = QWidget(self)
         catalog = inspector_page_layout(self._catalog)
@@ -136,8 +139,12 @@ class JobCenterView(QWidget):
         detail.addWidget(self._source)
         detail.addWidget(self._detail, 1)
         detail.addWidget(self._logs, 2)
-        for button in (self._outputs_button, self._cancel_button, self._retry_button):
-            detail.addWidget(button)
+        actions = QHBoxLayout()
+        actions.setSpacing(GEOMETRY.control_gap)
+        actions.addStretch(1)
+        for button in (self._cancel_button, self._retry_button, self._outputs_button):
+            actions.addWidget(button)
+        detail.addLayout(actions)
         self._view = PageStack(self)
         self._view.addWidget(self._catalog)
         self._view.addWidget(self._detail_page)
@@ -156,9 +163,9 @@ class JobCenterView(QWidget):
         self.retranslate_ui()
 
     def _build_catalog(self) -> None:
-        self._domain_filter = Picker(self)
+        self._domain_filter = new_combo(self)
         self._domain_filter.currentIndexChanged.connect(self._filters_changed)
-        self._status_filter = Picker(self)
+        self._status_filter = new_combo(self)
         self._status_filter.currentIndexChanged.connect(self._filters_changed)
         for combo in (self._domain_filter, self._status_filter):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -368,8 +375,8 @@ class JobCenterView(QWidget):
             job.error_code and job.error_code.startswith("knowledge_ocr_")
         )
         self._logs.setVisible(not ocr)
-        self._detail.setMaximumHeight(self._default_detail_height if ocr else 175)
-        self._detail.setPlainText(job_description(job))
+        self._detail.setMaximumHeight(self._default_detail_height if ocr else 240)
+        self._detail.setHtml(job_description_html(job, label_color=COLORS.muted))
         self._details_read.invalidate()
         ml = self._ml_service
         if job.domain is JobDomain.ML and ml is not None:
@@ -402,7 +409,7 @@ class JobCenterView(QWidget):
             self._search.setText(f"ml:{task_id}")
         self._filters_changed(reset=True)
 
-    def _details_loaded(self, result: MLTaskDetails | Exception) -> None:
+    def _details_loaded(self, result: TaskLogs | Exception) -> None:
         if not self._active:
             return
         if isinstance(result, Exception):

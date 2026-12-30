@@ -92,6 +92,13 @@ TOOL_PRESENTATIONS: dict[str, ToolPresentation] = {
         failure_action="transform dataset",
         cancellation_summary="Cancelled dataset transformation",
     ),
+    "data.sample": ToolPresentation(
+        icon_key="table-transform",
+        pending_summary="Generating sample data...",
+        success_summary="Generated sample data",
+        failure_action="generate sample data",
+        cancellation_summary="Cancelled sample data generation",
+    ),
     "data.feature.select": ToolPresentation(
         icon_key="columns",
         pending_summary="Binding dataset columns...",

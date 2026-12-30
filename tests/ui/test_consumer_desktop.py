@@ -7,9 +7,9 @@ from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from tests.support.ui_queries import find_control, find_controls
@@ -17,9 +17,12 @@ from xenix.consumer import AccountSession, ConsumerSession
 from xenix.consumer_api import models
 from xenix.consumer_credentials import Credential
 from xenix.consumer_gateway import LocalWorkers
+from xenix.edition import AUTOMATIC_TITLES_OFF_FILE
 from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
-from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, WALLET, ConsumerAccountButton, ConsumerAccountDialog
+from xenix.services.transcription import VOCABULARY_FILE, VoiceVocabulary
+from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, VALIDITY, WALLET, ConsumerAccountButton, ConsumerAccountDialog
+from xenix.ui.consumer_account_widgets import _credits
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
 from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 
@@ -94,12 +97,157 @@ def sign_in(qtbot, backend, dialog):
     assert dialog.wallet.available == sample("GET /v1/wallet")["available"]
 
 
+def test_hosted_sign_in_does_not_offer_the_local_wechat_double(qtbot, qapp, app_paths):
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    session = ConsumerSession("https://account.example.invalid")
+    dialog = ConsumerAccountDialog(session, owner)
+    try:
+        dialog.show()
+        assert dialog.auth.wechat.isHidden()
+        assert dialog.auth.send.isVisible()
+    finally:
+        dialog.close()
+        session.shutdown()
+
+
+@pytest.mark.parametrize(("value", "short", "full"), [
+    (0, "0", "0"),
+    (12000, "12,000", "12,000"),
+    (1.005, "1.01", "1.005"),
+    (-2.675, "-2.68", "-2.675"),
+    (0.000001, "≈0", "0.000001"),
+    (-0.002003, "≈0", "-0.002003"),
+    (99.999999, "100", "99.999999"),
+])
+def test_credit_precision(value, short, full):
+    assert _credits(value) == short
+    assert _credits(value, full=True) == full
+
+
+def test_wallet_precision_switch_uses_the_same_balance_without_refetching(qtbot, desktop):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/me")
+    backend.get("/v1/wallet", available=98.765432)
+    dialog.refresh.click()
+    qtbot.waitUntil(lambda: dialog.wallet.available == 98.765432)
+    toggle = find_control(dialog, "account.credit-precision", QPushButton)
+    count = len(backend.calls)
+    assert find_control(dialog, "account.balance", QLabel).text() == "98.77"
+    capture(dialog, "credits-rounded")
+    toggle.click()
+    assert find_control(dialog, "account.balance", QLabel).text() == "98.765432"
+    capture(dialog, "credits-expanded")
+    toggle.click()
+    assert find_control(dialog, "account.balance", QLabel).text() == "98.77"
+    assert dialog.wallet.available == 98.765432 and len(backend.calls) == count
+
+
+def test_usage_hover_reads_the_same_unrounded_conversation_total(qtbot, desktop, monkeypatch):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QHelpEvent
+    from PySide6.QtWidgets import QToolTip
+
+    from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
+    from xenix.ui.conversation.widgets import UsageOverviewItem
+
+    backend, session, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/wallet")
+    button = ConsumerAccountButton(session, lambda _: None)
+    qtbot.addWidget(button)
+    key = str(uuid4())
+    path = f"/v1/usage/conversations/{key}"
+    shown = []
+    monkeypatch.setattr(QToolTip, "showText", lambda _pos, text, _label: shown.append(text))
+    for index in (1, 2):
+        event = ChatbotEvent(
+            id=f"usage-{index}", kind=ChatbotEventKind.USAGE, author=ChatbotEventAuthor.ASSISTANT,
+            usage_payload={"input_tokens": index * 1000, "output_tokens": 20, "conversation_id": key},
+        )
+        item = UsageOverviewItem(event, tooltip=button.show_conversation_usage)
+        qtbot.addWidget(item)
+        label = item.findChild(QLabel, "chatUsageOverviewLabel")
+        monkeypatch.setattr(QApplication, "widgetAt", lambda _point, target=label: target)
+        backend.respond("GET", path, {"charged": 0.002003, "pending": False, "since": "2026-12-21T01:02:03.000Z"})
+        center = label.rect().center()
+        QApplication.sendEvent(label, QHelpEvent(QEvent.Type.ToolTip, center, label.mapToGlobal(center)))
+        qtbot.waitUntil(lambda n=index: len(shown) == n)
+        assert shown[-1].splitlines()[0] == "整个会话累计消耗 0.002003 积分"
+    assert shown[0] == shown[1]
+    assert [call.path for call in backend.calls].count(path) == 2
+
+
+def test_validity_lists_remaining_amounts_and_sources(qtbot, desktop):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    validity = find_control(dialog, "account.validity", QPushButton)
+    assert "60" in validity.text() and "2026" in validity.text()
+    free = sample("GET /v1/wallet")["validity"][0]
+    parts = [
+        free | {"available": 0.012345, "buckets": free["buckets"] | {"free": 0.012345}},
+        {"expiresAt": None, "available": 300, "buckets": free["buckets"] | {"free": 0, "purchase": 300}},
+    ]
+    backend.get("/v1/me")
+    backend.get("/v1/wallet", available=300.012345, validity=parts)
+    validity.click()
+    qtbot.waitUntil(lambda: dialog.loaded == VALIDITY)
+    assert [label.text() for label in find_controls(dialog, "account.validity-amount", QLabel)] == [
+        "0.01 积分", "300 积分",
+    ]
+    find_control(dialog, "account.credit-precision", QPushButton).click()
+    assert [label.text() for label in find_controls(dialog, "account.validity-amount", QLabel)] == [
+        "0.012345 积分", "300 积分",
+    ]
+    assert [label.text() for label in find_controls(dialog, "account.validity-source", QLabel)] == [
+        "赠送 0.012345", "购买 300",
+    ]
+    assert any(label.text() == "长期有效" for label in dialog.view.widget().findChildren(QLabel))
+    backend.get("/v1/me")
+    backend.get("/v1/wallet", available=300, validity=parts[1:], nextExpiryAt=None)
+    dialog.back.click()
+    qtbot.waitUntil(lambda: dialog.loaded == WALLET)
+    assert "长期有效" in find_control(dialog, "account.validity", QPushButton).text()
+
+
+def test_cashier_creates_only_the_selected_channel_after_confirmation(qtbot, desktop, monkeypatch):
+    monkeypatch.setattr("xenix.ui.consumer_account_shop.ENVIRONMENT_PURCHASES", True)
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    quote = sample("GET /v1/catalog", "available")["items"][0] | {"channels": ["jinshuju", "mbd"]}
+    backend.respond("GET", "/v1/catalog", {"items": [quote]})
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    find_control(dialog, "account.buy", QPushButton).click()
+    assert find_control(dialog, "account.payment-method", QPushButton, reference="jinshuju").isChecked()
+    find_control(dialog, "account.payment-method", QPushButton, reference="mbd").click()
+    assert find_control(dialog, "account.payment-method", QPushButton, reference="mbd").isChecked()
+    assert not any(call.path == "/v1/orders" for call in backend.calls)
+    order = sample("POST /v1/orders", "pending")
+    url = "https://mbd.pub/o/bread/demo%3D?out_order_id=" + order["id"].replace("-", "")
+    backend.respond("POST", "/v1/orders", order | {
+        "quote": quote | {"channels": ["mbd"]}, "payment": {"type": "qr", "codeUrl": url},
+        "createdAt": instant(-10), "expiresAt": instant(600),
+    })
+    labels = [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()]
+    assert any("/legal/#credits" in text and "/legal/#refund" in text for text in labels)
+    notice = QApplication.translate(
+        "Account", "Real payment. Credits stay here and do not transfer automatically to your public account.",
+    )
+    assert notice in labels, labels
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "mbd"}
+    assert dialog.order.quote.channels == ["mbd"]
+
+
 def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(qtbot, desktop):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
     assert not dialog.findChildren(QTabWidget) and not dialog.entries
     assert not any(call.path == "/v1/wallet/entries" for call in backend.calls)
-    assert not find_controls(dialog, "account.sign-out") and not dialog.refresh.isVisible()
+    assert not find_controls(dialog, "account.sign-out", QWidget) and not dialog.refresh.isVisible()
     backend.get("/v1/usage", "page")
     find_control(dialog, "account.usage", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.loaded == USAGE)
@@ -117,7 +265,7 @@ def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(q
     ]
     dialog._render()
     rows = find_controls(dialog, "account.entry", QPushButton)
-    assert [row.accessibleName().split(" · ")[-1] for row in rows] == ["-6", "+12,000"]
+    assert [row.accessibleName().split(QCoreApplication.translate("ConsumerAccountDialog", ", "))[-1] for row in rows] == ["-6", "+12,000"]
     labels = dialog.view.findChildren(QLabel)
     assert all(not label.isVisible() for label in labels if order_id in label.text() or entry.requestId in label.text())
     holds = find_control(dialog, "account.holds", QPushButton)
@@ -128,6 +276,73 @@ def test_wallet_distinguishes_temporary_holds_from_charges_and_links_the_order(q
     rows[1].click()
     assert any(label.isVisible() and entry.requestId in label.text() for label in labels)
     assert any(label.isVisible() and order_id in label.text() for label in labels)
+
+
+def test_catalog_labels_fit_after_app_style_is_applied(qtbot, desktop):
+    from xenix.ui.design import _application_style_sheet
+
+    backend, _, dialog, _ = desktop
+    dialog.setStyleSheet(_application_style_sheet())
+    sign_in(qtbot, backend, dialog)
+    pack = sample("GET /v1/catalog", "available")["items"][0]
+    quotes = [
+        pack | {"quoteId": str(uuid4()), "channels": ["jinshuju"], "credits": quantity, "amount": price, "validDays": days}
+        for quantity, price, days in [(100, 1000, 365), (300, 2899, 90), (500, 4688, None)]
+    ]
+    backend.respond("GET", "/v1/catalog", {"items": quotes})
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    rows = find_controls(dialog, "account.buy", QPushButton)
+    assert len(rows) == 3
+    assert [r.text() for r in rows] == ["购买"] * 3
+    for row in rows:
+        assert row.isVisible()
+        for label in row.parentWidget().findChildren(QLabel):
+            assert "有效" not in label.text()
+            if label.text():
+                assert label.height() >= label.minimumSizeHint().height()
+                assert label.height() >= label.heightForWidth(label.width())
+
+
+@pytest.mark.parametrize(("channel", "prefix"), [
+    ("mbd", "https://mbd.pub/o/bread/demo%3D?out_order_id="),
+    ("jinshuju", "https://jinshuju.net/f/QaPack?x_field_1="),
+])
+@pytest.mark.parametrize("fault", ["", "wrong-order", "wrong-host", "extra-query"])
+def test_storefront_only_opens_the_matching_order(qtbot, desktop, monkeypatch, channel, prefix, fault):
+    backend, _, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    quote = sample("GET /v1/catalog", "available")["items"][0] | {"channels": [channel]}
+    backend.respond("GET", "/v1/catalog", {"items": [quote]})
+    find_control(dialog, "account.store", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == STORE)
+    order = sample("POST /v1/orders", "pending") | {"quote": quote, "expiresAt": instant(600)}
+    ref = uuid4().hex if fault == "wrong-order" else order["id"].replace("-", "")
+    url = prefix + ref
+    if fault == "wrong-host":
+        url = url.replace("/f/", ".invalid/f/").replace("/o/", ".invalid/o/")
+    if fault == "extra-query":
+        url += "&next=unknown"
+    order["payment"] = {"type": "qr", "codeUrl": url}
+    backend.respond("POST", "/v1/orders", order)
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
+    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.order is not None)
+    assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": channel}
+    assert not dialog.payment_mark.isVisible()
+    assert not opened
+    if not fault:
+        if channel == "jinshuju":
+            assert dialog.heading.text() == dialog.tr("Checkout")
+            warning = dialog.tr("Scan in WeChat by {time}. Credits are added automatically.")
+            assert any(label.text().endswith(warning.split("{time}")[-1]) for label in dialog.findChildren(QLabel))
+        find_control(dialog, "account.open-checkout", QPushButton).click()
+        assert opened == [url]
+    else:
+        assert not find_controls(dialog, "account.open-checkout", QPushButton)
+        assert not find_controls(dialog, "account.payment-qr", QLabel)
 
 
 def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, desktop, monkeypatch):
@@ -148,11 +363,12 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     capture(dialog, "store")
     backend.respond("POST", "/v1/orders", {}, status=503)
     find_controls(dialog, "account.buy", QPushButton)[0].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(dialog.refresh.isEnabled)
     first_key = backend.calls[-1].headers["idempotency-key"]
     assert UUID(first_key).version == 4
     backend.respond("POST", "/v1/orders", order)
-    find_controls(dialog, "account.buy", QPushButton)[0].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     assert backend.calls[-1].headers["idempotency-key"] == first_key
     assert backend.calls[-1].data == {"quoteId": quote["quoteId"], "channel": "wechat"}
@@ -171,11 +387,14 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     find_control(dialog, "account.view-order", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.wallet is not None and dialog.wallet.available == purchased)
     assert dialog.order.status == "fulfilled" and not dialog.payment_mark.isVisible()
-    assert not find_controls(dialog, "account.payment-qr")
+    assert not find_controls(dialog, "account.payment-qr", QWidget)
     capture(dialog, "fulfilled")
+    backend.respond("GET", "/v1/orders", {"items": [fulfilled], "nextCursor": None})
     backend.get("/v1/me")
     backend.get("/v1/wallet", available=purchased)
-    find_control(dialog, "account.done", QPushButton).click()
+    dialog.back.click()
+    qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
+    dialog.back.click()
     qtbot.waitUntil(lambda: dialog.loaded == WALLET)
     usage = sample("GET /v1/usage", "page")
     released = usage["items"][0]
@@ -190,7 +409,8 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     assert not any(released["requestId"] in label.text() for label in dialog.view.findChildren(QLabel))
     capture(dialog, "usage")
     cursor = dialog.next_cursor
-    second = charge | {"requestId": str(uuid4())}
+    second = charge | {"requestId": str(uuid4()), "billingBasis": "precharge", "outcome": "deadline",
+                       "inputTokens": None, "outputTokens": None}
     backend.respond("GET", "/v1/usage?cursor=" + cursor, {"items": [second], "nextCursor": None})
     find_control(dialog, "account.more", QPushButton).click()
     qtbot.waitUntil(lambda: len(dialog.usage) == 3)
@@ -198,6 +418,8 @@ def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, deskto
     assert "−12" in group.accessibleName()
     group.click()
     assert any(label.isVisible() and second["requestId"] in label.text() for label in dialog.view.findChildren(QLabel))
+    retained = QCoreApplication.translate("ConsumerAccountDialog", "No final usage received. Precharge retained.")
+    assert any(retained in label.text() for label in dialog.view.findChildren(QLabel))
     backend.get("/v1/me")
     backend.get("/v1/wallet", available=purchased)
     dialog.back.click()
@@ -378,19 +600,33 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     )
     qtbot.addWidget(dialog)
     dialog.show()
-    assert dialog._tabs.count() == 2
+    assert dialog._tabs.count() == 3
     for tab in (SettingsTab.CONVERSATION, SettingsTab.ML_WORKERS, SettingsTab.AI):
         dialog.show_tab(tab)
-        assert find_control(dialog, "settings.shortcuts.send").isVisible()
+        assert find_control(dialog, "settings.shortcuts.send", QKeySequenceEdit).isVisible()
     for hidden in ("settings.llm.provider.selector", "settings.knowledge.ocr.setup", "settings.embedding.model",
-                   "settings.ml-workers.add-ssh", "settings.llm.default-model"):
-        assert not find_controls(dialog, hidden)
-    qtbot.keyClick(dialog._shortcut_settings.steer_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
+                   "settings.ml-workers.add-ssh", "settings.llm.default-model", "settings.voice.model",
+                   "settings.ai.provider.transcription-models"):
+        assert not find_controls(dialog, hidden, QWidget)
+    qtbot.keyClick(dialog._shortcut_settings.alternate_editor, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
     dialog._save_button.click()
-    assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).steer == "Alt+Return"
+    assert ConversationShortcuts.load(app_paths.config / SHORTCUT_SETTINGS_FILE).alternate == "Alt+Return"
+    dialog.show_tab(SettingsTab.VOICE)
+    dialog._voice_settings.terms_editor.setPlainText("Xenix\n复购率")
+    assert dialog._save_button.isVisible() and dialog._save_button.isEnabled()
+    dialog._save_button.click()
+    assert VoiceVocabulary.load(app_paths.config / VOCABULARY_FILE).terms == ["Xenix", "复购率"]
+    assert not dialog._save_button.isEnabled()
+    dialog.show_tab(SettingsTab.SHORTCUTS)
     assert all(path.read_text() == "invalid settings" for path in (ai.settings_path, workers.settings_path))
-    assert find_control(dialog, "settings.general.language").isVisible()
-    assert find_control(dialog, "settings.about.open").isVisible()
+    assert find_control(dialog, "settings.general.language", QComboBox).isVisible()
+    assert find_control(dialog, "settings.about.open", QPushButton).isVisible()
+    titles = find_control(dialog, "settings.general.automatic-titles", QCheckBox)
+    assert titles.isVisible() and titles.isChecked()
+    titles.click()
+    assert (app_paths.config / AUTOMATIC_TITLES_OFF_FILE).exists()
+    titles.click()
+    assert not (app_paths.config / AUTOMATIC_TITLES_OFF_FILE).exists()
     capture(dialog, "settings")
     dialog.shutdown()
 
@@ -403,30 +639,33 @@ def test_reprice_expiry_closing_and_closed_orders(qtbot, desktop, monkeypatch):
     qtbot.waitUntil(lambda: dialog.loaded == STORE)
     backend.respond("POST", "/v1/orders", sample("POST /v1/orders", "quote_changed"), status=409)
     find_controls(dialog, "account.buy", QPushButton)[0].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(dialog.refresh.isEnabled)
-    assert not find_controls(dialog, "account.buy") and dialog.message.text()
+    assert not find_controls(dialog, "account.buy", QWidget) and dialog.message.text()
     backend.get("/v1/catalog", "available")
     dialog.refresh.click()
     qtbot.waitUntil(lambda: dialog.loaded == STORE)
     pending = sample("POST /v1/orders", "pending") | {"expiresAt": instant(-1)}
     backend.respond("POST", "/v1/orders", pending)
     find_controls(dialog, "account.buy", QPushButton)[0].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
-    assert not find_controls(dialog, "account.payment-qr")
+    assert not find_controls(dialog, "account.payment-qr", QWidget)
     capture(dialog, "expired")
     path = "/v1/orders/" + pending["id"]
     backend.respond("POST", path + "/close", pending | {"status": "closing", "payment": None})
     monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
     find_control(dialog, "account.cancel-order", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order.status == "closing")
-    assert dialog._poll.isActive() and not find_controls(dialog, "account.cancel-order")
+    assert dialog._poll.isActive() and not find_controls(dialog, "account.cancel-order", QWidget)
     backend.respond("GET", path, pending | {"status": "closed", "payment": None})
     dialog.refresh.click()
     qtbot.waitUntil(lambda: dialog.order.status == "closed")
     assert not dialog._poll.isActive() and not session.checkout_keys
 
 
-def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(qtbot, desktop):
+def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(qtbot, desktop, monkeypatch):
+    monkeypatch.setattr("xenix.ui.consumer_notices.SUPPORT_EMAIL", "help@example.org")
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
     backend.get("/v1/catalog", "available")
@@ -435,23 +674,60 @@ def test_checkout_keeps_amount_and_waits_for_fulfillment_before_showing_credits(
     order = sample("POST /v1/orders", "pending") | {"createdAt": instant(-10), "expiresAt": instant(600)}
     backend.respond("POST", "/v1/orders", order)
     find_controls(dialog, "account.buy", QPushButton)[0].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     path = "/v1/orders/" + order["id"]
     price = f"¥{order['quote']['amount'] / 100:.2f}"
+    support = find_control(dialog, "account.support", QLabel)
+    assert support.isVisible() and "mailto:help@example.org" in support.text() and order["id"] in support.text()
     for state, expected in (("paid", "已付款，积分发放中"), ("fulfilled", "积分已到账")):
         backend.respond("GET", path, order | {"status": state, "payment": None})
         if state == "fulfilled":
             backend.balance()
         dialog.refresh.click()
         qtbot.waitUntil(lambda expected_state=state: dialog.order.status == expected_state and dialog.refresh.isEnabled())
-        assert not dialog.payment_mark.isVisible() and not find_controls(dialog, "account.payment-qr")
+        assert not dialog.payment_mark.isVisible() and not find_controls(dialog, "account.payment-qr", QWidget)
         assert find_control(dialog, "account.order-status", QLabel).text() == expected
+        assert support.isVisible() and order["id"] in support.text()
         assert any(price in label.text() for label in dialog.view.widget().findChildren(QLabel))
 
 
-def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtbot, desktop):
+@pytest.mark.parametrize(("days", "validity"), [(365, "365 天有效"), (90, "90 天有效"), (None, "长期有效")])
+def test_jinshuju_receipt_shows_purchased_terms_without_reopening_checkout(qtbot, desktop, days, validity):
     backend, _, dialog, _ = desktop
     sign_in(qtbot, backend, dialog)
+    order = sample("GET /v1/orders/{id}", "fulfilled")
+    order = order | {"quote": order["quote"] | {"channels": ["jinshuju"], "validDays": days}}
+    backend.respond("GET", "/v1/orders", {"items": [order], "nextCursor": None})
+    find_control(dialog, "account.orders", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.loaded == ORDERS)
+    backend.respond("GET", "/v1/orders/" + order["id"], order)
+    backend.balance()
+    find_control(dialog, "account.view-order", QPushButton).click()
+    qtbot.waitUntil(lambda: dialog.order is not None and dialog.wallet is not None and dialog.refresh.isEnabled())
+    labels = dialog.view.widget().findChildren(QLabel)
+    assert any(dialog.tr("Jinshuju") in line.text() for line in labels)
+    assert {"积分有效期", validity} <= {label.text() for label in labels if label.isVisible()}
+    assert not find_controls(dialog, "account.open-checkout", QPushButton)
+    number = find_control(dialog, "account.order-id", QLabel)
+    assert number.isVisible() and number.text() == order["id"]
+    old = QApplication.clipboard().text()
+    try:
+        find_control(dialog, "account.copy-order-id", QPushButton).click()
+        assert QApplication.clipboard().text() == order["id"]
+    finally:
+        QApplication.clipboard().setText(old)
+
+
+def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtbot, desktop):
+    backend, session, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    backend.get("/v1/wallet")
+    entry = ConsumerAccountButton(session, lambda _: None)
+    qtbot.addWidget(entry)
+    entry.show()
+    sidebar = find_control(entry, "workbench.account.balance", QLabel)
+    qtbot.waitUntil(sidebar.isVisible)
     order = sample("GET /v1/orders/{id}", "paid")
     backend.respond("GET", "/v1/orders", {"items": [order], "nextCursor": None})
     find_control(dialog, "account.orders", QPushButton).click()
@@ -472,15 +748,45 @@ def test_paid_and_refunds_refresh_the_wallet_and_never_expose_a_payment_code(qtb
         backend.get("/v1/wallet", available=available)
         dialog.refresh.click()
         qtbot.waitUntil(lambda expected=status: dialog.order.status == expected and dialog.refresh.isEnabled())
-        assert dialog.wallet.available == available and not find_controls(dialog, "account.payment-qr")
+        assert dialog.wallet.available == available and not find_controls(dialog, "account.payment-qr", QWidget)
         assert dialog._poll.isActive() == (status == "refund_pending")
+        assert dialog.isVisible() and sidebar.text() == f"{available} 积分"
     capture(dialog, "refunded")
+
+
+def test_account_entry_keeps_the_balance_current_without_overlapping_requests(qtbot, desktop):
+    backend, session, dialog, _store = desktop
+    opened = []
+    entry = ConsumerAccountButton(session, opened.append)
+    qtbot.addWidget(entry)
+    entry.show()
+    balance = find_control(entry, "workbench.account.balance", QLabel)
+    assert not balance.isVisible()
+    backend.get("/v1/wallet")
+    sign_in(qtbot, backend, dialog)
+    qtbot.waitUntil(lambda: balance.text() == f"{sample('GET /v1/wallet')['available']:,} 积分")
+    assert balance.isVisible() and balance.geometry().right() < entry.width()
+    backend.get("/v1/wallet", available=1100)
+    backend.get("/v1/wallet", available=1050)
+    entry.refresh_balance()
+    entry.refresh_balance()
+    entry.refresh_balance()
+    qtbot.waitUntil(lambda: balance.text() == "1,050 积分")
+    backend.get("/v1/wallet", available=900)
+    entry.click()
+    assert opened == [entry.window()]
+    qtbot.waitUntil(lambda: balance.text() == "900 积分")
+    assert [call.path for call in backend.calls].count("/v1/wallet") == 5
+    backend.get("/v1/wallet", available=-0.002003)
+    entry.refresh_balance()
+    qtbot.waitUntil(lambda: balance.text() == "≈0 积分")
 
 
 def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
     backend, session, dialog, store = desktop
     entry = ConsumerAccountButton(session, lambda _: None)
     qtbot.addWidget(entry)
+    balance = find_control(entry, "workbench.account.balance", QLabel)
     assert entry.text() == "登录"
     credential = Credential(sample("GET /v1/me")["id"], "c" * 43)
     for retry in (False, True):
@@ -495,12 +801,15 @@ def test_saved_login_can_be_removed_offline_or_retried(qtbot, desktop):
         if retry:
             backend.get("/v1/me")
             backend.balance()
+            backend.get("/v1/wallet")
             dialog.auth.retry.click()
             qtbot.waitUntil(lambda: dialog.loaded == WALLET)
             assert session.active.account.id == credential.account_id
             assert entry.text() == "我的账号"
+            qtbot.waitUntil(lambda: not balance.isHidden())
+            assert balance.text() == f"{sample('GET /v1/wallet')['available']:,} 积分"
             session.clear()
-            assert entry.text() == "登录"
+            assert entry.text() == "登录" and balance.isHidden()
         else:
             dialog.auth.forget.click()
             assert not store.read() and session.notice == "signout_offline"

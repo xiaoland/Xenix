@@ -1,9 +1,39 @@
 """Translate job labels and project job summaries to user-facing descriptions."""
 
+import html
+import re
+
 from PySide6.QtCore import QCoreApplication
 
 from ..services.job_service import JobDomain, JobItem, JobStatus
 from .ocr_deployment_tasks import ocr_error_text, ocr_phase_text
+
+
+_FIELD = re.compile(r"^([^:：]{1,24})[:：]\s*(.*)$")
+
+
+def job_description_html(job: JobItem, *, label_color: str) -> str:
+    """Lay the task facts out as label and value columns instead of a raw text dump."""
+    lines = job_description(job).splitlines()
+    error = ocr_error_text(job.error_code) or job.error_summary
+    error_count = len(error.strip().splitlines()) if error else 0
+    error_lines, rest = lines[:error_count], lines[error_count:]
+    if len(rest) >= 7:
+        # Lead with what the user acts on: outcome, kind, subject and timing; identifiers last.
+        reference, domain, kind, target, status, phase, updated = rest[:7]
+        rest = [status, kind, target, *rest[7:], updated, phase, domain, reference]
+    rows = []
+    for line in [*error_lines, *rest]:
+        match = _FIELD.match(line.strip())
+        if match is None:
+            rows.append(f"<tr><td colspan='2'>{html.escape(line)}</td></tr>")
+            continue
+        label, value = (html.escape(part) for part in match.groups())
+        rows.append(
+            f"<tr><td style='color:{label_color}; padding:2px 12px 2px 0'>{label}</td>"
+            f"<td style='padding:2px 0'>{value}</td></tr>"
+        )
+    return f"<table cellspacing='0' cellpadding='0'>{''.join(rows)}</table>"
 
 
 def job_domain(domain: JobDomain) -> str:

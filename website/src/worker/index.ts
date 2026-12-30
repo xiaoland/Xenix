@@ -1,15 +1,9 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
-  defaultEdition, downloadAddress, editions, type DownloadRequest, type DownloadResponse,
+  defaultEdition, configuredDownload, editions, type DownloadRequest, type DownloadResponse,
   type DownloadVariable, type Edition, type EditionsResponse,
 } from "../lib/download";
-
-const DOWNLOAD_CONFIGURATION = {
-  consumer: "XENIX_CONSUMER_DOWNLOAD_URL",
-  "consumer-macos-arm64": "XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL",
-  "consumer-macos-x86_64": "XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL",
-} as const satisfies Record<Edition, DownloadVariable>;
 
 type Env = { DB: D1Database } & Partial<Record<DownloadVariable, string>>;
 
@@ -34,21 +28,6 @@ function parseContact(value: string): DownloadContact | null {
   }
 
   return null;
-}
-
-type DownloadTarget = { url: string; preview?: boolean };
-
-function configuredDownload(env: Env, edition: Edition): DownloadTarget | null {
-  const key = DOWNLOAD_CONFIGURATION[edition];
-  if (env[key]?.trim()) {
-    const url = downloadAddress(key, env[key]);
-    return url ? { url } : null;
-  }
-  if (edition === defaultEdition) return null;
-  const base = downloadAddress("XENIX_CONSUMER_MAC_PREVIEW_URL", env.XENIX_CONSUMER_MAC_PREVIEW_URL);
-  if (!base) return null;
-  const arch = edition === "consumer-macos-arm64" ? "arm64" : "x86_64";
-  return { url: `${base}/${arch}/Xenix.dmg`, preview: true };
 }
 
 function corsOrigin(origin: string): string {

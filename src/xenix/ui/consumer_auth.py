@@ -19,21 +19,24 @@ from ..consumer_api import inputs, models
 from ..consumer_api import operations as api
 from ..consumer_credentials import Credential
 from ..resources import package_resource_path
-from .design import style_button, style_checkbox, style_input, style_text
+from .consumer_notices import notice_label, set_notice
+from .design import style_button, style_input, style_text, new_combo
 from .icons import icon, wechat_icon
 from .motion import reveal
-from .picker import Picker
 from .semantic_identity import identify
 
 
 def account_error(code: str) -> str:
     return {
         "": "",
+        "device_required": QCoreApplication.translate("Account", "Device not recognized. Update Xenix or contact support."),
+        "device_conflict": QCoreApplication.translate("Account", "This device is linked to another account. Contact support to unlink it."),
+        "registration_domain": QCoreApplication.translate("Account", "New accounts cannot use this email domain. Use a phone number or another email."),
+        "forbidden": QCoreApplication.translate("Account", "This account does not have access."),
         "invalid_request": QCoreApplication.translate("Account", "Check the information you entered."),
         "invalid_proof": QCoreApplication.translate("Account", "Verification failed. Check your code and try again."),
         "challenge_expired": QCoreApplication.translate("Account", "Verification expired. Request a new code or authorization."),
         "session_invalid": QCoreApplication.translate("Account", "Your session has expired. Sign in again."),
-        "signup_restricted": QCoreApplication.translate("Account", "A valid invitation code is required. Start again with your invitation."),
         "identity_conflict": QCoreApplication.translate("Account", "This identity belongs to another account. Contact support if you need help."),
         "last_identity": QCoreApplication.translate("Account", "Keep at least one sign-in method."),
         "reauth_required": QCoreApplication.translate("Account", "Verify your identity again to complete this action."),
@@ -47,7 +50,7 @@ def account_error(code: str) -> str:
         "not_found": QCoreApplication.translate("Account", "Record not found. Refresh and try again."),
         "invalid_cursor": QCoreApplication.translate("Account", "The list changed. Refresh to see the latest records."),
         "quote_changed": QCoreApplication.translate("Account", "The price or terms changed. Refresh and review the new offer before buying."),
-        "channel_unavailable": QCoreApplication.translate("Account", "WeChat Pay is unavailable. Try again later."),
+        "channel_unavailable": QCoreApplication.translate("Account", "Payment is unavailable. Try again later."),
         "order_state_conflict": QCoreApplication.translate("Account", "The order changed. Refresh to check its status."),
         "idempotency_conflict": QCoreApplication.translate("Account", "Order conflict. Check Orders before buying again."),
         "credentials_unavailable": QCoreApplication.translate("Account", "Could not keep you signed in on this device. Sign in again next time."),
@@ -114,16 +117,14 @@ class ConsumerAuth(QWidget):
             style_text(label, "caption")
             layout.addWidget(label)
 
-        self.method = identify(Picker(), "account.method")
+        self.method = identify(new_combo(), "account.method")
         layout.addWidget(self.method)
         self.address = identify(QLineEdit(), "account.address")
-        self.invite = identify(QLineEdit(), "account.invite")
         self.code = identify(QLineEdit(), "account.code")
         self.code.setMaxLength(6)
         self.password = identify(QLineEdit(), "account.legacy-password")
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
-        self.invite.setEchoMode(QLineEdit.EchoMode.Password)
-        for editor in (self.address, self.invite, self.password):
+        for editor in (self.address, self.password):
             style_input(editor)
             layout.addWidget(editor)
         code_row = QHBoxLayout()
@@ -136,7 +137,6 @@ class ConsumerAuth(QWidget):
         layout.addLayout(code_row)
         self.remember = identify(QCheckBox(), "account.remember")
         self.remember.setChecked(session.credentials is not None)
-        style_checkbox(self.remember)
         layout.addWidget(self.remember)
 
         self.send = identify(QPushButton(), "account.challenge")
@@ -148,6 +148,8 @@ class ConsumerAuth(QWidget):
         for button in (self.submit, self.send, self.wechat, self.retry, self.forget, self.cancel):
             button.setAutoDefault(False)
             layout.addWidget(button)
+        self.notice = notice_label(purchase=False)
+        layout.addWidget(self.notice)
         style_button(self.send, "primary")
         style_button(self.submit, "primary")
         style_button(self.wechat, "secondary")
@@ -166,7 +168,6 @@ class ConsumerAuth(QWidget):
         self.code.returnPressed.connect(self.submit.click)
         self.password.returnPressed.connect(self.submit.click)
         self.address.returnPressed.connect(self.send.click)
-        self.invite.returnPressed.connect(self.send.click)
         self.method.currentIndexChanged.connect(self._reset_limit)
         self.address.textEdited.connect(self._address_edited)
 
@@ -214,7 +215,6 @@ class ConsumerAuth(QWidget):
         self._prompt = ""
         self.password.clear()
         self.code.clear()
-        self.invite.clear()
 
     def _back(self) -> None:
         if self.challenge or self._wechat or self._prompt or self._error == "credentials_clear_failed":
@@ -234,12 +234,12 @@ class ConsumerAuth(QWidget):
         self.method.setAccessibleName(self.tr("Verify with"))
         for editor, name in (
             (self.address, self.tr("Phone number or email")),
-            (self.invite, self.tr("Invitation code")),
             (self.code, self.tr("6-digit code")),
             (self.password, self.tr("Old password")),
         ):
             editor.setAccessibleName(name)
             editor.setPlaceholderText(name)
+        set_notice(self.notice, purchase=False)
         self.remember.setText(self.tr("Stay signed in"))
         self.retry.setText(self.tr("Retry saved login"))
         self.forget.setText(self.tr("Remove saved login"))
@@ -281,8 +281,6 @@ class ConsumerAuth(QWidget):
         self.wechat.setText(self.tr("Sign in with WeChat") if login else self.tr("Link WeChat"))
         if self.session.restoring:
             title = self.tr("Signing in…")
-        elif self._prompt == "invite":
-            title = self.tr("Enter your invitation code")
         elif self._prompt == "legacy":
             title = self.tr("Enter your old password")
         elif self.scope:
@@ -304,9 +302,9 @@ class ConsumerAuth(QWidget):
         self.info.setText(self._instructions())
         self.info.setVisible(bool(self.info.text()))
         self.method.setVisible(entry and bool(self.scope) and len(self.identities) > 1)
+        self.notice.setVisible(login and not recovering and not self.session.restoring)
         self.address.setVisible(entry and not self.scope)
-        self.wechat.setVisible(entry and not self.scope)
-        self.invite.setVisible(self._prompt == "invite")
+        self.wechat.setVisible(self.session.wechat_login and entry and not self.scope)
         self.password.setVisible(self._prompt == "legacy")
         entering_code = waiting and not wechat and self._prompt != "legacy"
         self.code.setVisible(entering_code)
@@ -331,7 +329,7 @@ class ConsumerAuth(QWidget):
             self._failed("challenge_expired")
             return
         busy = self._reply is not None or self.session.restoring
-        for control in (self.address, self.invite, self.code, self.password, self.method, self.remember,
+        for control in (self.address, self.code, self.password, self.method, self.remember,
                         self.wechat, self.retry, self.forget):
             control.setEnabled(not busy)
         limited = max(0, ceil(self._retry_at - monotonic()))
@@ -346,6 +344,8 @@ class ConsumerAuth(QWidget):
             message = self.tr("Code or password is incorrect.")
         elif self.challenge and self._is_wechat() and not self._error:
             message = self.tr("Finish WeChat authorization in your browser.")
+        if self._error == "device_conflict":
+            message += "\n" + self.tr("Device code: {code}").format(code=self.session.device[:16])
         self.feedback.setText(message)
         self.feedback.setVisible(bool(message))
         remaining = 0
@@ -381,12 +381,6 @@ class ConsumerAuth(QWidget):
                 body = {"purpose": "bind", "identity": identity}
             else:
                 body = {"purpose": "login", "identity": identity}
-                if self._prompt == "invite" and not self.invite.text().strip():
-                    self.invite.setFocus()
-                    self._failed("signup_restricted")
-                    return
-                if self.invite.text().strip():
-                    body["inviteCode"] = self.invite.text().strip()
         self._request(api.create_challenge(body=body), self._sent)
 
     def _request[T](self, operation: api.Request[T], apply: Callable[[T], None]) -> None:
@@ -478,20 +472,10 @@ class ConsumerAuth(QWidget):
         if code == "identity_conflict" and not self.session.active and self.challenge and "@" in self.address.text():
             self._prompt = "legacy"
             self._error = ""
-        elif code == "signup_restricted":
-            # The invitation must accompany the next challenge, including a new WeChat authorization.
-            if self._prompt != "invite" and not self.invite.text():
-                self._error = ""
-            wechat = self._wechat
-            self.stop()
-            self._wechat = wechat
-            self._prompt = "invite"
-        elif code in {"challenge_expired", "denied", "cancelled", "invalid_response"}:
+        elif code in {"device_conflict", "device_required", "registration_domain", "challenge_expired", "denied", "cancelled", "invalid_response"}:
             self.stop()
         self._sync()
         if self._prompt == "legacy":
             self.password.setFocus()
-        elif self._prompt == "invite":
-            self.invite.setFocus()
         elif self.challenge and not self._is_wechat():
             self.code.setFocus()

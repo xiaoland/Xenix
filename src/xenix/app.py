@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from .application_lifetime import ApplicationLifetime
 from .application_services import ApplicationServices
 from .config import APP_NAME, APP_ORGANIZATION, AppPaths, ensure_app_dirs, get_app_paths
+from .edition import set_consumer
 from .exceptions import StorageBootstrapError
 from .i18n import TranslationManager
 from .logging import setup_logging, shutdown_logging
@@ -77,7 +78,7 @@ def __getattr__(name: str) -> object:
 
 
 def create_application() -> QApplication:
-    from .ui.design import configure_application_font
+    from .ui.design import configure_application_theme
 
     app = cast(QApplication | None, QApplication.instance())
     if app is None:
@@ -85,10 +86,12 @@ def create_application() -> QApplication:
 
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ORGANIZATION)
-    configure_application_font(app)
+    configure_application_theme(app)
 
-    icon_path = package_resource_path("logo.png")
-    app.setWindowIcon(QIcon(str(icon_path)))
+    # Let macOS keep the bundle icon in the Dock throughout startup.
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        icon_name = "Xenix.icns" if sys.platform == "darwin" else "logo.png"
+        app.setWindowIcon(QIcon(str(package_resource_path(icon_name))))
 
     return app
 
@@ -175,7 +178,6 @@ def _prompt_storage_recovery(
     db_path: Path,
     exc: BaseException,
 ) -> StorageRecoveryAction:
-    from .ui.dialogs import style_message_box
 
     message_box = QMessageBox()
     message_box.setIcon(QMessageBox.Icon.Critical)
@@ -212,7 +214,6 @@ def _prompt_storage_recovery(
         QMessageBox.ButtonRole.RejectRole,
     )
     message_box.setDefaultButton(rebuild_button)
-    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -226,7 +227,6 @@ def _prompt_storage_recovery(
 
 
 def _prompt_trial_lock(check: TrialLockCheck) -> None:
-    from .ui.dialogs import style_message_box
 
     purchase_url = trial_purchase_url()
     message_box = QMessageBox()
@@ -264,7 +264,6 @@ def _prompt_trial_lock(check: TrialLockCheck) -> None:
         QMessageBox.ButtonRole.RejectRole,
     )
     message_box.setDefaultButton(buy_button)
-    style_message_box(message_box)
     message_box.exec()
 
     clicked_button = message_box.clickedButton()
@@ -483,6 +482,7 @@ def build_main_window(
     """Bind runtime cleanup before presenting the desktop. On failure close everything assembled so far."""
     build_start = time.perf_counter()
     _emit_startup_timing("build_main_window.start")
+    set_consumer(consumer_session is not None)
     app, paths, translation_manager = _create_startup_shell()
     startup = _StartupPresentation(app, show if show_splash is None else show_splash)
     lifetime = ApplicationLifetime()
@@ -517,12 +517,19 @@ def build_main_window(
 
             LOGGER.info("Xenix native shell started")
             record_counter("xenix.app.startup.count", attributes={"status": "succeeded"})
+            logging.getLogger("xenix.telemetry").info("desktop.startup", extra={
+                "duration_ms": round((time.perf_counter() - build_start) * 1000), "result": "succeeded",
+            })
         if flush_startup_observability:
             flush_observability()
         _emit_startup_timing("build_main_window.total", build_start)
         return app, window
     except Exception:
         record_counter("xenix.app.startup.count", attributes={"status": "failed"})
+        logging.getLogger("xenix.telemetry").error("desktop.startup", extra={
+            "duration_ms": round((time.perf_counter() - build_start) * 1000), "result": "failed",
+            "error_type": type(sys.exception()).__name__,
+        })
         lifetime.close()
         startup.close()
         raise
@@ -532,7 +539,7 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
     try:
         consumer_session = None
         if consumer:
-            from .consumer import ConsumerSession, consumer_api_url
+            from .consumer import ConsumerSession, consumer_api_url, consumer_gateway_url
             from .consumer_credentials import user_credentials
             from .runtime_profile import is_isolated_home_path
 
@@ -540,7 +547,7 @@ def run(*, smoke_test: bool = False, consumer: bool = False) -> int:
             credentials = None
             if not smoke_test and not is_isolated_home_path(get_app_paths().home):
                 credentials = user_credentials(api_url)
-            consumer_session = ConsumerSession(api_url, credentials)
+            consumer_session = ConsumerSession(api_url, credentials, gateway_url=consumer_gateway_url(api_url))
         app, window = build_main_window(
             show=not smoke_test,
             show_splash=not smoke_test,

@@ -11,7 +11,7 @@ from pydantic import ValidationError as PydanticValidationError
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.knowledge_ocr_artifact import (  # noqa: E402
+from scripts.knowledge_ocr_artifact import (
     BuildProvenance,
     KnowledgeOcrRuntimeCatalog,
     stage_runtime,
@@ -19,7 +19,7 @@ from scripts.knowledge_ocr_artifact import (  # noqa: E402
     write_catalog,
     write_content_addressed_archive,
 )
-from scripts.knowledge_ocr_inputs import (  # noqa: E402
+from scripts.knowledge_ocr_inputs import (
     LOCK_PATH,
     NATIVE_ROOT,
     ROOT,
@@ -27,7 +27,7 @@ from scripts.knowledge_ocr_inputs import (  # noqa: E402
     load_lock,
     sha256_file,
 )
-from scripts.knowledge_ocr_native import (  # noqa: E402
+from scripts.knowledge_ocr_native import (
     NativeRuntimeBuild,
     build_worker,
     extract_inputs,

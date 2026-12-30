@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import ClassVar
 
@@ -37,22 +38,17 @@ def load_qt_translation(app: QApplication, locale_code: str) -> QTranslator:
     return translator
 
 
-def normalize_locale(locale_name: str | None) -> str | None:
-    if not locale_name:
-        return None
+def _language_and_script(name: str) -> tuple[QLocale.Language, QLocale.Script]:
+    locale = QLocale(name)
+    return locale.language(), locale.script()
 
-    language, *tags = locale_name.strip().split(".", 1)[0].replace("-", "_").lower().split("_")
-    if language == "en":
-        return "en_US"
-    if language == "ja":
-        return "ja_JP"
-    if language == "zh":
-        if "hans" in tags:
-            return "zh_CN"
-        if {"hant", "tw", "hk", "mo"}.intersection(tags):
-            return "zh_TW"
-        return "zh_CN"
-    return None
+
+# Regional variants share a catalog when they use the same script.
+_CATALOGS = {_language_and_script(code): code for code in SUPPORTED_LOCALES}
+
+
+def normalize_locale(locale_name: str | None) -> str | None:
+    return _CATALOGS.get(_language_and_script(locale_name.strip())) if locale_name else None
 
 
 def read_saved_locale(paths: AppPaths) -> str | None:
@@ -81,13 +77,16 @@ def write_saved_locale(paths: AppPaths, locale_code: str) -> None:
     )
 
 
-def resolve_startup_locale(paths: AppPaths, *, system_locale: str | None = None) -> str:
+def resolve_startup_locale(paths: AppPaths) -> str:
     stored_locale = read_saved_locale(paths)
     if stored_locale is not None:
         return stored_locale
 
-    resolved_system_locale = normalize_locale(system_locale or QLocale.system().name())
-    return resolved_system_locale or DEFAULT_LOCALE
+    # On macOS PySide6 can report "C" for QLocale.system() even with a Chinese UI.
+    for language in QLocale().uiLanguages():
+        if code := normalize_locale(language):
+            return code
+    return DEFAULT_LOCALE
 
 
 class TranslationManager:
@@ -112,6 +111,18 @@ class TranslationManager:
     def supported_locales(self) -> tuple[str, ...]:
         return SUPPORTED_LOCALES
 
+    def _load_app_translation(self, locale_code: str) -> QTranslator:
+        # Plain compiled translators only: Qt also translates from its QML loader thread,
+        # where a Python-side override would wait for the GIL the startup thread holds.
+        translation_path = translation_file_path(locale_code)
+        if not translation_path.exists():
+            raise FileNotFoundError(f"Translation file not found: {translation_path}")
+        translator = QTranslator()
+        if not translator.load(str(translation_path)):
+            raise RuntimeError(f"Unable to load translation file '{translation_path}'.")
+        translator.setParent(self._app)
+        return translator
+
     def set_locale(self, locale_code: str, *, persist: bool = True) -> bool:
         resolved_locale = normalize_locale(locale_code)
         if resolved_locale is None:
@@ -119,22 +130,20 @@ class TranslationManager:
 
         app_key = id(self._app)
         active_locale, active_translators = self._active_translators.get(app_key, (DEFAULT_LOCALE, ()))
-        if resolved_locale == active_locale:
+        # macOS English still loads Xenix's own English file: it carries the app menu's current wording.
+        own_english = sys.platform == "darwin"
+        if resolved_locale == active_locale and (app_key in self._active_translators or not own_english):
             if persist:
                 write_saved_locale(self._paths, resolved_locale)
             return False
 
         next_translators: tuple[QTranslator, ...] = ()
         if resolved_locale != DEFAULT_LOCALE:
-            translation_path = translation_file_path(resolved_locale)
-            if not translation_path.exists():
-                raise FileNotFoundError(f"Translation file not found: {translation_path}")
-            next_translator = QTranslator()
-            if not next_translator.load(str(translation_path)):
-                raise RuntimeError(f"Unable to load translation file '{translation_path}'.")
+            next_translator = self._load_app_translation(resolved_locale)
             qt_translator = load_qt_translation(self._app, resolved_locale)
-            next_translator.setParent(self._app)
             next_translators = (qt_translator, next_translator)
+        elif own_english:
+            next_translators = (self._load_app_translation(resolved_locale),)
 
         for translator in active_translators:
             self._app.removeTranslator(translator)

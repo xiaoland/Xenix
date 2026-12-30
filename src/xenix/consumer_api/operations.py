@@ -37,7 +37,7 @@ def sign_out() -> Request[None]:
 
 
 def revoke_session(*, id: str, x_reauth_proof: str | None = None) -> Request[None]:
-    return request("DELETE", f"/v1/auth/sessions/{segment(id)}", {204: None}, headers={"x-reauth-proof": x_reauth_proof})
+    return request("DELETE", f"/v1/auth/sessions/{segment(id)}", {204: None}, headers={**({"x-reauth-proof": x_reauth_proof} if x_reauth_proof is not None else {})})
 
 
 def get_wallet() -> Request[models.WalletResponse]:
@@ -50,6 +50,10 @@ def list_entries(*, cursor: str | None = None, limit: str | None = None) -> Requ
 
 def list_usage(*, cursor: str | None = None, limit: str | None = None) -> Request[models.UsageResponse]:
     return request("GET", "/v1/usage", {200: models.UsageResponse}, query={"cursor": cursor, "limit": limit})
+
+
+def get_conversation_usage(*, id: str) -> Request[models.ConversationUsageResponse]:
+    return request("GET", f"/v1/usage/conversations/{segment(id)}", {200: models.ConversationUsageResponse})
 
 
 def get_catalog() -> Request[models.CatalogResponse]:
@@ -80,15 +84,15 @@ def embeddings(*, x_request_id: str, body: inputs.EmbeddingRequest) -> Request[m
     return request("POST", "/v1/embeddings", {200: models.EmbeddingResponse}, headers={"x-request-id": x_request_id}, body=body)
 
 
-def chat_completions(*, x_request_id: str, body: inputs.ChatRequest) -> Request[models.ChatResponse]:
+def chat_completions(*, x_request_id: str, x_xenix_conversation_id: str | None = None, body: inputs.ChatRequest) -> Request[models.ChatResponse]:
     '''Omit stream or set it to false. A true value raises ValueError before sending.'''
     if body.get("stream"):
         raise ValueError("Use stream_chat_completions for server-sent events")
-    return request("POST", "/v1/chat/completions", {200: models.ChatResponse}, headers={"x-request-id": x_request_id}, body=body)
+    return request("POST", "/v1/chat/completions", {200: models.ChatResponse}, headers={"x-request-id": x_request_id, **({"x-xenix-conversation-id": x_xenix_conversation_id} if x_xenix_conversation_id is not None else {})}, body=body)
 
 
-def stream_chat_completions(*, x_request_id: str, body: inputs.ChatRequest) -> EventStream[models.StreamEvent]:
+def stream_chat_completions(*, x_request_id: str, x_xenix_conversation_id: str | None = None, body: inputs.ChatRequest) -> EventStream[models.StreamEvent]:
     '''Requires stream=True. Missing or false raises ValueError before sending.'''
     if not body.get("stream"):
         raise ValueError("Streaming requires stream=True")
-    return EventStream("POST", "/v1/chat/completions", headers={"x-request-id": x_request_id}, body=encode_body(body), event_schema=models.StreamEvent)
+    return EventStream("POST", "/v1/chat/completions", headers={"x-request-id": x_request_id, **({"x-xenix-conversation-id": x_xenix_conversation_id} if x_xenix_conversation_id is not None else {})}, body=encode_body(body), event_schema=models.StreamEvent)

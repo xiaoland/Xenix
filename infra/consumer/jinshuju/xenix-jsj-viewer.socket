@@ -1,0 +1,6 @@
+[Unit]
+Description=Local Xenix checkout reader
+[Socket]
+ListenStream=/run/xenix-jsj-viewer.sock
+SocketMode=0600
+RemoveOnStop=yes

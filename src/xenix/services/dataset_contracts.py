@@ -28,8 +28,10 @@ class DatasetDerivationSourceInput(SQLModel):
 
 
 class DatasetDerivationInput(SQLModel):
+    """没有输入的派生表示由 Agent 生成的数据，例如演示用的样例数据。"""
+
     operation_name: RequiredDerivationText
-    inputs: list[DatasetDerivationSourceInput] = Field(min_length=1)
+    inputs: list[DatasetDerivationSourceInput] = Field(default_factory=list)
     parameters_payload: dict[str, Any] = Field(default_factory=dict)
     agent_explanation: str | None = None
     tool_call_message_id: int | None = None

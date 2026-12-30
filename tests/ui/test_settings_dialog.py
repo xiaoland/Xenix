@@ -6,13 +6,14 @@ from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QKeySequenceEdit, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
+from tests.ui.settings_fixture import build_settings_dialog
 from xenix import __version__
-from xenix.config import ensure_app_dirs, get_app_paths
+from xenix.config import get_app_paths
 from xenix.i18n import TranslationManager, resolve_startup_locale
 from xenix.services.ai_settings import AISettingsService
 from xenix.services.knowledge_index_service import KnowledgeIndexOverview
@@ -35,29 +36,6 @@ def _overview(state: str, *, unit_count: int) -> KnowledgeIndexOverview:
     )
 
 
-def _build_dialog(
-    *,
-    qapp: QApplication,
-    monkeypatch,
-    tmp_path: Path,
-    index_service,
-) -> SettingsDialog:
-    monkeypatch.setenv("XENIX_APP_HOME", str(tmp_path / "xenix-home"))
-    paths = ensure_app_dirs(get_app_paths())
-    dialog = SettingsDialog(
-        SettingsEnvironment(
-            paths,
-            paths.logs / "xenix.log",
-            paths.state / "xenix.db",
-            TranslationManager(qapp, paths),
-        ),
-        AISettingsService(paths),
-        MLWorkerSettingsService(paths),
-        SettingsCapabilities(knowledge_index=index_service),
-    )
-    return dialog
-
-
 def test_settings_controls_have_stable_unique_semantic_identities(
     monkeypatch,
     tmp_path: Path,
@@ -66,7 +44,7 @@ def test_settings_controls_have_stable_unique_semantic_identities(
 ) -> None:
     from tests.support.ui_queries import find_control
 
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -88,13 +66,13 @@ def test_settings_controls_have_stable_unique_semantic_identities(
         "settings.llm.default-model",
     )
     for semantic_id in expected_ids:
-        assert find_control(dialog, semantic_id) is not None
+        assert find_control(dialog, semantic_id, QWidget) is not None
     dialog.show()
     assert dialog.height() >= 500
     dialog.show_tab(SettingsTab.ML_WORKERS)
-    assert not find_control(dialog, "settings.save").isVisible()
+    assert not find_control(dialog, "settings.save", QPushButton).isVisible()
     dialog.show_tab(SettingsTab.AI)
-    assert find_control(dialog, "settings.save").isVisible()
+    assert find_control(dialog, "settings.save", QPushButton).isVisible()
     dialog.close()
     dialog.shutdown()
 
@@ -102,19 +80,19 @@ def test_settings_controls_have_stable_unique_semantic_identities(
 def test_shortcut_tab_records_and_persists_a_key_combination(
     monkeypatch, tmp_path: Path, qapp: QApplication, qtbot: QtBot,
 ) -> None:
-    dialog = _build_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
+    dialog = build_settings_dialog(qapp=qapp, monkeypatch=monkeypatch, tmp_path=tmp_path, index_service=None)
     qtbot.addWidget(dialog)
     dialog.show_tab(SettingsTab.SHORTCUTS)
-    shortcut = dialog._shortcut_settings.steer_editor
+    shortcut = dialog._shortcut_settings.alternate_editor
     shortcut.setFocus()
     qtbot.keyClick(shortcut, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
-    qtbot.waitUntil(lambda: dialog._shortcut_settings.current_settings().steer == "Alt+Return")
+    qtbot.waitUntil(lambda: dialog._shortcut_settings.current_settings().alternate == "Alt+Return")
 
     with qtbot.waitSignal(dialog.agent_settings_saved):
         dialog._save_button.click()
 
     assert ConversationShortcuts.load(get_app_paths().config / SHORTCUT_SETTINGS_FILE) == ConversationShortcuts(
-        send="Return", steer="Alt+Return",
+        send="Return", alternate="Alt+Return",
     )
     dialog.close()
     dialog.shutdown()
@@ -138,9 +116,9 @@ def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, a
     path = app_paths.config / SHORTCUT_SETTINGS_FILE
     try:
         assert not dialog._save_button.isEnabled() and not editor.defaults.isVisible()
-        editor.steer_editor.setKeySequence(editor.send_editor.keySequence())
+        editor.alternate_editor.setKeySequence(editor.send_editor.keySequence())
         assert dialog._feedback.text() and not dialog._save_button.isEnabled()
-        editor.steer_editor.setKeySequence(QKeySequence("Alt+Return"))
+        editor.alternate_editor.setKeySequence(QKeySequence("Alt+Return"))
         assert not dialog._feedback.text() and dialog._save_button.isEnabled()
         dialog._save_button.click()
         assert dialog._feedback.isVisible() and dialog._feedback.text() == dialog.tr("Saved")
@@ -148,7 +126,7 @@ def test_managed_shortcuts_show_conflicts_and_only_save_explicit_changes(qapp, a
         editor.defaults.click()
         assert editor.current_settings() == ConversationShortcuts()
         assert not dialog._feedback.text()
-        assert ConversationShortcuts.load(path).steer == "Alt+Return"
+        assert ConversationShortcuts.load(path).alternate == "Alt+Return"
         dialog.show_tab(SettingsTab.KNOWLEDGE_BASE)
         assert not dialog._save_button.isVisible()
         dialog.show_tab(SettingsTab.SHORTCUTS)
@@ -192,7 +170,7 @@ def test_settings_dialog_opens_before_index_status_finishes(
 
     indexes = BlockingIndexes()
     main_thread_id = threading.get_ident()
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -272,7 +250,7 @@ def test_settings_dialog_discards_status_from_previous_activation(
             return future
 
     indexes = SequencedIndexes()
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -334,7 +312,7 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
             return self.future
 
     indexes = RunningIndexes()
-    dialog = _build_dialog(
+    dialog = build_settings_dialog(
         qapp=qapp,
         monkeypatch=monkeypatch,
         tmp_path=tmp_path,
@@ -369,7 +347,7 @@ def test_settings_dialog_shutdown_does_not_wait_for_running_index_status(
 
 def test_about_keeps_local_paths_behind_diagnostics_and_preserves_update_action(qtbot, app_paths):
     log = app_paths.logs / "xenix.log"
-    dialog = AboutDialog(paths=app_paths, log_path=log, db_path=app_paths.state / "xenix.db", software_updates_available=True)
+    dialog = AboutDialog(paths=app_paths, log_path=log, db_path=app_paths.state / "xenix.db")
     qtbot.addWidget(dialog)
     dialog.show()
     assert dialog._version.isVisible() and __version__ in dialog._version.text()
@@ -385,8 +363,22 @@ def test_about_keeps_local_paths_behind_diagnostics_and_preserves_update_action(
     assert not dialog._open_logs_button.isVisible()
 
 
+def test_about_links_the_website_and_opens_diagnostics_downwards(qtbot, app_paths):
+    deep = app_paths.state.joinpath(*(["a-rather-long-folder-name"] * 8), "xenix.db")
+    dialog = AboutDialog(paths=app_paths, log_path=app_paths.logs / "xenix.log", db_path=deep)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert 'href="https://xenix.cn"' in dialog._website.text() and dialog._website.openExternalLinks()
+    width = dialog.width()
+    dialog._details_button.click()
+    assert dialog._details.isVisible() and dialog.width() == width
+    dialog._details_button.click()
+    assert dialog.width() == width
+
+
 @pytest.mark.parametrize("managed", [True, False])
-def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed):
+def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtbot, managed, monkeypatch):
+    monkeypatch.setattr(QLocale, "uiLanguages", lambda self: ["de-DE"])
     from tests.support.ui_queries import find_control
 
     manager = TranslationManager(qapp, app_paths)
@@ -405,7 +397,7 @@ def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtb
     dialog.show()
     languages = find_control(dialog, "settings.general.language", QComboBox)
     save = find_control(dialog, "settings.save", QPushButton)
-    steer = find_control(dialog, "settings.shortcuts.steer", QKeySequenceEdit)
+    steer = find_control(dialog, "settings.shortcuts.alternate", QKeySequenceEdit)
     custom = QKeySequence("Alt+Return")
     steer.setKeySequence(custom)
     try:
@@ -422,18 +414,21 @@ def test_language_switch_updates_open_settings_and_persists(qapp, app_paths, qtb
             assert steer.keySequence() == custom
             assert steer.findChild(QLineEdit).text() == custom.toString(QKeySequence.SequenceFormat.NativeText)
             assert qapp.translate("MessageQueuePanel", "%n attachment(s)", None, 3) == attachments
-            assert resolve_startup_locale(app_paths, system_locale="de_DE") == code
+            assert resolve_startup_locale(app_paths) == code
     finally:
         dialog.shutdown()
         manager.set_locale("en_US", persist=False)
 
 
-@pytest.mark.parametrize(("system", "expected"), [
-    ("zh-Hant", "zh_TW"), ("zh-HK", "zh_TW"), ("zh_MO", "zh_TW"), ("zh-Hans", "zh_CN"),
-    ("zh-SG", "zh_CN"), ("ja", "ja_JP"), ("ja-JP", "ja_JP"), ("fr_FR", "en_US"),
+@pytest.mark.parametrize(("languages", "expected"), [
+    (["zh-Hant"], "zh_TW"), (["zh-HK"], "zh_TW"), (["zh_MO"], "zh_TW"), (["zh-Hans"], "zh_CN"),
+    (["zh-SG"], "zh_CN"), (["ja"], "ja_JP"), (["ja-JP"], "ja_JP"), (["fr_FR"], "en_US"),
+    (["zh-Hans-US", "en-US"], "zh_CN"), (["fr-FR", "zh-Hant-HK", "ja"], "zh_TW"),
+    (["en-GB", "zh-Hans"], "en_US"), ([], "en_US"),
 ])
-def test_first_launch_follows_system_language(app_paths, system, expected):
-    assert resolve_startup_locale(app_paths, system_locale=system) == expected
+def test_first_launch_follows_system_language(app_paths, monkeypatch, languages, expected):
+    monkeypatch.setattr(QLocale, "uiLanguages", lambda self: languages)
+    assert resolve_startup_locale(app_paths) == expected
 
 
 def test_locale_follows_the_active_application_translator(qapp, app_paths):

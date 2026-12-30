@@ -9,10 +9,12 @@ from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import TypeAdapter
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
-from xenix.consumer_api import models, operations  # noqa: E402
+from xenix.consumer_api import models, operations
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def check_sample(method, path, operation, sample):
@@ -29,8 +31,10 @@ def check_sample(method, path, operation, sample):
     if "Retry-After" in response_headers or "retryAfter" in sample:
         assert "Retry-After" in response_headers and sample["retryAfter"] >= 1
     if status >= 400:
-        error = models.ErrorResponse.model_validate_json(body, strict=True).error
-        assert error.code in response["x-error-codes"]
+        problem = models.ErrorResponse.model_validate_json(body, strict=True)
+        assert sample["contentType"] == "application/problem+json" and sample["contentType"] in response["content"]
+        assert problem.status == status
+        assert problem.type in response["x-problem-types"]
         return
 
     fixture = sample["request"]

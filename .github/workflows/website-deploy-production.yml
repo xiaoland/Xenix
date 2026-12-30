@@ -1,29 +1,41 @@
 name: Website Deploy Production
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "website/**"
-      - ".github/workflows/website-*.yml"
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      desktop:
+        type: string
+        required: false
 
-concurrency:
-  group: website-production
-  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+  checks: read
 
 jobs:
   deploy-production:
-    if: vars.XENIX_CONSUMER_DOWNLOAD_URL != '' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 130
     environment: production
+    env:
+      XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
+      XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL }}
+      XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL }}
+      XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
     defaults:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v6
-
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Wait for verified installers and update feeds when shipping together
+        if: inputs.desktop != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_EVENT: push
+          CANDIDATE_BRANCH: v${{ inputs.desktop }}
+        run: python3 ../.github/scripts/await_workflow.py native-release.yml
       - uses: pnpm/action-setup@v6
         with:
           version: 10.28.1
@@ -37,15 +49,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Check required deployment variables
-        run: |
-          test -n "$XENIX_CONSUMER_DOWNLOAD_URL"
-          test -n "$XENIX_PAGES_PROJECT_NAME"
-          test -n "$XENIX_WORKER_NAME"
-          test -n "$XENIX_WORKER_ROUTE"
-          test -n "$XENIX_D1_DATABASE_NAME"
-          test -n "$XENIX_D1_DATABASE_ID"
+        run: bash ../.github/scripts/check_website.sh release
         env:
-          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_PAGES_PROJECT_NAME: ${{ vars.XENIX_PAGES_PROJECT_NAME }}
           XENIX_WORKER_NAME: ${{ vars.XENIX_WORKER_NAME }}
           XENIX_WORKER_ROUTE: ${{ vars.XENIX_WORKER_ROUTE }}
@@ -54,7 +59,6 @@ jobs:
 
       - run: pnpm run check
         env:
-          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_D1_DATABASE_NAME: ${{ vars.XENIX_D1_DATABASE_NAME }}
           XENIX_D1_DATABASE_ID: ${{ vars.XENIX_D1_DATABASE_ID }}
 
@@ -70,10 +74,6 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
-          XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL }}
-          XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL }}
-          XENIX_CONSUMER_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_DOWNLOAD_URL }}
           XENIX_WORKER_NAME: ${{ vars.XENIX_WORKER_NAME }}
           XENIX_WORKER_ROUTE: ${{ vars.XENIX_WORKER_ROUTE }}
           XENIX_WORKER_ZONE_NAME: ${{ vars.XENIX_WORKER_ZONE_NAME }}
@@ -83,8 +83,13 @@ jobs:
       - name: Build Pages
         run: pnpm run build && pnpm run verify:dist
         env:
-          VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN }}
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_CONSUMER_LIVE: 'true'
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+          VITE_LEGAL_EDITION: ${{ vars.VITE_LEGAL_EDITION }}
+          LEGAL_PROVIDER: ${{ vars.LEGAL_PROVIDER }}
+          LEGAL_ADDRESS: ${{ vars.LEGAL_ADDRESS }}
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
 
       - name: Deploy Pages
         run: pnpm exec wrangler pages deploy dist --project-name "$XENIX_PAGES_PROJECT_NAME" --branch main

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints
 
@@ -130,3 +130,11 @@ class AuditDetail(BaseModel):
     evidence: dict[str, Any] = Field(default_factory=dict)
     files: list[AuditFile] = Field(default_factory=list)
     explanations: list[AuditExplanation] = Field(default_factory=list)
+
+
+class AuditReader(Protocol):
+    def list_outputs(
+        self, scope: AuditScope, *, filters: OutputFilter | None = None, limit: int = 50, offset: int = 0,
+    ) -> list[AuditSummary]: ...
+
+    def get_detail(self, reference: AuditReference, *, thread_id: int | None = None) -> AuditDetail: ...

@@ -110,10 +110,7 @@ class UserSubmissions:
                 session.commit()
             # Only a committed new user message resumes the thread.
             control.paused = False
-            return ConversationSnapshot(
-                thread=thread,
-                messages=runtime.repository.list_messages(session, input_data.thread_id),
-            )
+            return runtime.read_snapshot(session, input_data.thread_id)
 
 def _submission_id(value: str) -> str:
     normalized = value.strip()

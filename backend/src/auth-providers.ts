@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import type { Config } from './config'
 import { loopback } from './config'
+import { pnvsSms } from './pnvs'
 import type { Clock } from './clock'
 
 type Delivery = { subject: string; code: string; challengeId: string; expiresAt: Date }
 type DeliveryResult = 'accepted' | 'throttled' | 'unavailable' | 'rejected'
-export interface SmsCodeSender { send(input: Delivery): Promise<DeliveryResult> }
-export interface EmailCodeSender { send(input: Delivery): Promise<DeliveryResult> }
+export interface CodeSender {
+  send(input: Delivery): Promise<{ result: DeliveryResult; detail?: Record<string, unknown> }>
+}
 
 type WechatResult =
   | { result: 'approved'; appId: string; subject: string }
@@ -18,7 +20,7 @@ export interface WechatLoginProvider {
   exchangeCode(code: string, callbackUrl: string): Promise<WechatResult>
 }
 
-class CodeSenderDouble implements SmsCodeSender, EmailCodeSender {
+class CodeSenderDouble implements CodeSender {
   private outbox = new Map<string, Delivery>()
   result: DeliveryResult | 'timeout' = 'accepted'
 
@@ -28,7 +30,7 @@ class CodeSenderDouble implements SmsCodeSender, EmailCodeSender {
     for (const [id, delivery] of this.outbox) if (delivery.expiresAt <= this.clock()) this.outbox.delete(id)
     if (this.result === 'timeout') throw new Error('Simulated delivery timeout')
     if (this.result === 'accepted') this.outbox.set(input.challengeId, input)
-    return this.result
+    return { result: this.result }
   }
 
   read(challengeId: string) {
@@ -81,6 +83,24 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const host = HOST === '::1' ? '[::1]' : HOST
   const origin = AUTH_PUBLIC_ORIGIN ?? `http://${host}:${PORT}`
   const callbackUrl = new URL('/v1/auth/wechat/callback', origin).toString()
+  if (SMS_PROVIDER === 'pnvs' || EMAIL_PROVIDER === 'worker') {
+    const email: CodeSender | undefined = EMAIL_PROVIDER === 'worker' ? {
+      async send({ subject, code }) {
+        const response = await fetch(config.EMAIL_WORKER_URL!, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+          headers: { Authorization: 'Bearer ' + config.EMAIL_WORKER_SECRET, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: subject, code }),
+        })
+        const result = response.status === 429 ? 'throttled' : response.status === 204 ? 'accepted' : 'unavailable'
+        return { result, detail: { provider: 'cloudflare', status: response.status, ray: response.headers.get('cf-ray'),
+          messageId: response.headers.get('x-message-id'), response: response.ok ? undefined : await response.text() } }
+      },
+    } : undefined
+    const sms = SMS_PROVIDER === 'pnvs' ? pnvsSms({
+      roleName: config.PNVS_ROLE!, signName: config.PNVS_SIGN!, templateCode: config.PNVS_TEMPLATE!,
+    }) : undefined
+    return { callbackUrl, email, sms, controls: undefined }
+  }
   if (process.env.NODE_ENV === 'production' || NODE_ENV === 'production'
       || !loopback(HOST) || !loopback(new URL(origin).hostname)) {
     return { callbackUrl, controls: undefined }
@@ -89,7 +109,7 @@ export function createAuthProviders(config: Config, clock: Clock) {
   const sms = SMS_PROVIDER === 'double' ? new CodeSenderDouble(clock) : undefined
   const wechat = WECHAT_LOGIN_PROVIDER === 'double' ? new WechatLoginDouble(origin, clock) : undefined
   return {
-    email: email as EmailCodeSender | undefined, sms: sms as SmsCodeSender | undefined,
+    email: email as CodeSender | undefined, sms: sms as CodeSender | undefined,
     wechat: wechat as WechatLoginProvider | undefined, callbackUrl,
     controls: email || sms || wechat ? { email, sms, wechat } : undefined,
   }

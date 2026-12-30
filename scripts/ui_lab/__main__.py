@@ -3,10 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from PySide6.QtWidgets import QApplication
-
 from .contracts import ScenarioContext
-from .gallery import ScenarioGallery
 from .registry import get_scenario, list_scenarios
 
 
@@ -25,6 +22,10 @@ def main() -> int:
             for scenario in list_scenarios():
                 print(f"{scenario.id}\t{scenario.title}")
         return 0
+
+    from PySide6.QtWidgets import QApplication
+
+    from .gallery import ScenarioGallery
 
     if args.scenario is not None:
         get_scenario(args.scenario)

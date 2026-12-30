@@ -19,16 +19,28 @@ from sqlmodel import Session
 
 from ...exceptions import NotFoundError, ValidationError
 from ...observability import (
+    LLMTokenUsage,
     LLMUsageObservability,
+    LLMUsageObservation,
     NullLLMUsageObservability,
 )
+from ..ai_providers import DEFAULT_CONTEXT_WINDOW
 from ..storage.models import (
+    ConversationCompactionRow,
+    ConversationMessageKind,
     ConversationThreadRow,
     default_agent_thread_system_prompt,
 )
 from ..storage.repositories import ProjectRepository
+from .compaction import (
+    context_occupancy,
+    is_context_length_error,
+    plan_compaction,
+    should_compact,
+)
 from .conversation_messages import build_provider_messages
 from .conversation_models import (
+    current_conversation_id,
     AppendUserMessageInput,
     ConversationLiveEvent,
     ConversationSnapshot,
@@ -49,14 +61,17 @@ from .providers import (
     ProviderResponse,
     ProviderStreamEvent,
 )
+from .messages import AssistantOutputItem
 from .sampling_exchanges import SamplingExchanges
 from .service import LLMModelOption, LLMService
 from .tool_protocol import (
+    AgentToolSpec,
     ToolScope,
 )
 from .tool_registry import (
     AgentToolRegistry,
 )
+from .thread_order import arrange, is_pinned, order_key, rank_between, spaced_ranks
 from .user_submissions import PreparedAttachments, UserSubmissions
 
 LOGGER = logging.getLogger(__name__)
@@ -192,6 +207,76 @@ class LLMConversationService:
             thread.project_id = project_id
             session.commit()
 
+    def set_thread_pinned(self, thread_id: int, pinned: bool) -> None:
+        """置顶只影响侧栏排列。新置顶的会话排在置顶区最上方，取消置顶后回到按创建时间排列。"""
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            repository = self._runtime.repository
+            thread = repository.get_thread(session, thread_id)
+            if thread is None:
+                raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+            if is_pinned(thread) == pinned:
+                return
+            if pinned:
+                ranks = [order_key(row) for row in repository.list_threads(session) if is_pinned(row)]
+                thread.pinned_at = _utc_now()
+                thread.display_rank = max(ranks) + 1.0 if ranks else None
+            else:
+                thread.pinned_at = None
+                thread.display_rank = None
+            session.commit()
+
+    def reorder_thread(self, thread_id: int, *, above_id: int | None, below_id: int | None) -> None:
+        """把会话放到侧栏同一段里两个相邻会话之间；只改排列，不改归属或置顶状态。"""
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            repository = self._runtime.repository
+            thread = repository.get_thread(session, thread_id)
+            if thread is None:
+                raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
+            if above_id is None and below_id is None:
+                return
+            neighbours = {key: repository.get_thread(session, key) for key in (above_id, below_id) if key is not None}
+            if any(row is None for row in neighbours.values()):
+                raise NotFoundError("A neighbouring conversation was not found.")
+
+            def bounds() -> tuple[float | None, float | None]:
+                above = order_key(neighbours[above_id]) if above_id is not None else None
+                below = order_key(neighbours[below_id]) if below_id is not None else None
+                return above, below
+
+            rank = rank_between(*bounds())
+            if rank is None:
+                # Repeated drags into one gap exhaust float precision; respace the section and retry.
+                section = [
+                    row for row in arrange(repository.list_threads(session))
+                    if row.id != thread_id and is_pinned(row) == is_pinned(thread)
+                    and (is_pinned(row) or row.project_id == thread.project_id)
+                ]
+                if section:
+                    for row, value in zip(section, spaced_ranks(section, order_key(section[0])), strict=True):
+                        row.display_rank = value
+                    session.flush()
+                rank = rank_between(*bounds())
+            if rank is not None:
+                thread.display_rank = rank
+            session.commit()
+
+    def mark_thread_read(self, thread_id: int) -> None:
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            thread = self._runtime.repository.get_thread(session, thread_id)
+            if thread is not None and thread.unread:
+                thread.unread = False
+                session.commit()
+
+    def record_turn_outcome(self, thread_id: int, *, failed: bool, unread: bool) -> None:
+        """记录侧栏标记，不改动会话内容或时间。会话已删除时忽略；unread 只置位，由打开会话清除。"""
+        with self._runtime.gate(thread_id), self._runtime.sessions() as session:
+            thread = self._runtime.repository.get_thread(session, thread_id)
+            if thread is None:
+                return
+            thread.last_turn_failed = failed
+            thread.unread = thread.unread or unread
+            session.commit()
+
     def set_thread_model(self, thread_id: int, fq_model_key: str) -> ConversationSnapshot:
         selected = self.validate_fq_model_key(fq_model_key)
         with self._runtime.gate(thread_id):
@@ -309,19 +394,11 @@ class LLMConversationService:
             yield ConversationLiveEvent(kind="sampling_started", pending_message_id=pending.pending_message_id)
             snapshot = self._runtime.snapshot(thread_id)
             selected_model_key = fq_model_key or snapshot.thread.selected_fq_model_key
-            messages = self._provider_messages(snapshot)
             tools = self._tool_registry.list_specs(effective_scope)
-            if provider is not None:
-                self._exchanges.require_active(pending.pending_message_id)
-                final_response = provider.complete(messages, tools)
-            else:
-                events = self._runtime.require_llm_service().stream(
-                    fq_model_key=selected_model_key,
-                    messages=messages,
-                    tools=tools,
-                    before_provider_request=lambda: self._exchanges.require_active(pending.pending_message_id),
+            with current_conversation_id.set(snapshot.usage_id):
+                final_response = yield from self._sample_within_budget(
+                    snapshot, tools, pending.pending_message_id, fq_model_key=selected_model_key, provider=provider
                 )
-                final_response = yield from _forward_progress(events, pending.pending_message_id)
             staged = self._exchanges.stage_response(
                 pending.pending_message_id,
                 final_response,
@@ -357,6 +434,132 @@ class LLMConversationService:
         """Main-writer startup barrier only. Workers must never call this."""
         return self._exchanges.discard_stale_pending_messages()
 
+    def _sample_within_budget(
+        self,
+        snapshot: ConversationSnapshot,
+        tools: list[AgentToolSpec],
+        pending_message_id: int,
+        *,
+        fq_model_key: str | None,
+        provider: AgentProvider | None,
+    ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
+        """Summarise older history when the window is nearly full, or once after the provider rejects its length."""
+        thread_id = snapshot.thread.id
+        messages = self._provider_messages(snapshot)
+        occupancy = context_occupancy(snapshot.messages, snapshot.compactions)
+        if occupancy is not None and should_compact(occupancy, self._context_window(fq_model_key)) and (
+            yield from self._compact(
+                thread_id, pending_message_id, fq_model_key=fq_model_key, provider=provider,
+                window=self._context_window(fq_model_key),
+            )
+        ):
+            messages = self._provider_messages(self._runtime.snapshot(thread_id))
+        try:
+            return (yield from self._request_model(messages, tools, pending_message_id, fq_model_key, provider))
+        except Exception as exc:
+            if not is_context_length_error(exc) or not (
+                yield from self._compact(
+                    thread_id, pending_message_id, fq_model_key=fq_model_key, provider=provider,
+                    window=self._context_window(fq_model_key), rejected=True,
+                )
+            ):
+                raise
+        messages = self._provider_messages(self._runtime.snapshot(thread_id))
+        return (yield from self._request_model(messages, tools, pending_message_id, fq_model_key, provider))
+
+    def _context_window(self, fq_model_key: str | None) -> int:
+        llm = self._runtime.llm
+        return DEFAULT_CONTEXT_WINDOW if llm is None else llm.context_window(fq_model_key)
+
+    def _request_model(
+        self,
+        messages: list[ProviderMessage],
+        tools: list[AgentToolSpec],
+        pending_message_id: int,
+        fq_model_key: str | None,
+        provider: AgentProvider | None,
+    ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
+        if provider is not None:
+            self._exchanges.require_active(pending_message_id)
+            return provider.complete(messages, tools)
+        events = self._runtime.require_llm_service().stream(
+            fq_model_key=fq_model_key,
+            messages=messages,
+            tools=tools,
+            before_provider_request=lambda: self._exchanges.require_active(pending_message_id),
+        )
+        return (yield from _forward_progress(events, pending_message_id))
+
+    def _compact(
+        self,
+        thread_id: int,
+        pending_message_id: int,
+        *,
+        fq_model_key: str | None,
+        provider: AgentProvider | None,
+        window: int,
+        rejected: bool = False,
+    ) -> Generator[ConversationLiveEvent, None, bool]:
+        """Persist one new summary, made by the turn's own model. False leaves the history as it was."""
+        snapshot = self._runtime.snapshot(thread_id)
+        rows = [row for row in snapshot.messages if row.kind is not ConversationMessageKind.PENDING_LLM_SAMPLING]
+        plan = plan_compaction(rows, snapshot.compactions, window=window, rejected=rejected)
+        if plan is None:
+            return False
+        try:
+            # The summary text is internal: only connection retries are reported, never its previews.
+            request = self._request_model(plan.request, [], pending_message_id, fq_model_key, provider)
+            while True:
+                try:
+                    event = next(request)
+                except StopIteration as finished:
+                    response = finished.value
+                    break
+                if event.kind == "retry":
+                    yield event
+            self._record_compaction_usage(thread_id, response, fq_model_key)
+            summary = "\n".join(
+                item.text or "" for item in response.output_items if isinstance(item, AssistantOutputItem)
+            ).strip()
+            if not summary or response.truncated:
+                # Half a summary would silently lose history for good; the full history still works.
+                LOGGER.warning("Conversation summary discarded: %s", "truncated" if summary else "empty")
+                return False
+        except ThreadPausedError:
+            raise
+        except Exception as exc:
+            # A stopped exchange raises here; any other failure leaves the turn to try the full history.
+            self._exchanges.require_active(pending_message_id)
+            LOGGER.warning("Conversation summary failed: %s", exc.__class__.__name__)
+            return False
+        record = ConversationCompactionRow(
+            thread_id=thread_id,
+            first_kept_message_id=plan.first_kept_message_id,
+            marker_message_id=plan.marker_message_id,
+            summary=summary,
+            created_at=_utc_now(),
+        )
+        with self._runtime.pending_lock, self._runtime.gate(thread_id):
+            self._exchanges.require_active(pending_message_id)
+            with self._runtime.sessions() as session:
+                self._runtime.repository.add_compaction(session, record)
+                session.commit()
+        marker = next(row for row in rows if row.id == record.marker_message_id)
+        yield ConversationLiveEvent(
+            kind="compacted", pending_message_id=pending_message_id,
+            compaction_id=record.id, sequence_index=marker.sequence_index,
+        )
+        return True
+
+    def _record_compaction_usage(
+        self, thread_id: int, response: ProviderResponse, fq_model_key: str | None
+    ) -> None:
+        usage = LLMTokenUsage.from_payload(response.usage_payload)
+        if usage is not None:
+            self._runtime.record_usage(LLMUsageObservation(
+                operation="compaction", usage=usage, thread_id=thread_id, fq_model_key=fq_model_key,
+            ))
+
     def _provider_messages(self, snapshot: ConversationSnapshot) -> list[ProviderMessage]:
         return build_provider_messages(
             snapshot,
@@ -369,7 +572,7 @@ def _forward_progress(
     events: Iterator[ProviderStreamEvent | LLMRetryEvent],
     pending_message_id: int,
 ) -> Generator[ConversationLiveEvent, None, ProviderResponse]:
-    """Only progress is observable before the final response is staged."""
+    """Only progress and display previews are observable before the final response is staged."""
     final_response: ProviderResponse | None = None
     for event in events:
         if isinstance(event, LLMRetryEvent):
@@ -377,6 +580,11 @@ def _forward_progress(
             continue
         if event.answer_progress:
             yield ConversationLiveEvent(kind="answer_progress", pending_message_id=pending_message_id)
+        if event.text_preview is not None:
+            yield ConversationLiveEvent(
+                kind="text_preview", pending_message_id=pending_message_id,
+                text=event.text_preview, document=event.preview_document,
+            )
         if event.is_tool_call_delta:
             yield ConversationLiveEvent(kind="tool_progress", pending_message_id=pending_message_id)
         if event.response is not None:

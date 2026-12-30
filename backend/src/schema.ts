@@ -1,15 +1,17 @@
 import { sql } from 'drizzle-orm'
+import type { Tariff } from './gateway-pricing'
 import type { Action, Channel, Fact, OrderView, Quote, RefundFact } from './payments'
 import {
-  bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  bigserial, boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey,
   text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
+const credits = () => numeric({ precision: 16, scale: 6, mode: 'number' })
 const time = () => timestamp({ withTimezone: true })
 export const identityKind = pgEnum('identity_kind', ['email', 'sms', 'wechat'])
 export const challengePurpose = pgEnum('challenge_purpose', ['login', 'bind', 'reauth'])
 export const creditBucket = pgEnum('credit_bucket', ['free', 'purchase', 'subscription', 'opening'])
-export const aiOperation = pgEnum('ai_operation', ['chat', 'embedding'])
+export const aiOperation = pgEnum('ai_operation', ['chat', 'embedding', 'title', 'transcription'])
 export const aiState = pgEnum('ai_state', ['reserved', 'settled', 'released'])
 
 export const accounts = pgTable('accounts', {
@@ -17,13 +19,22 @@ export const accounts = pgTable('accounts', {
   email: text().unique(), // Legacy claim address. Verified addresses live in identities.
   passwordHash: text(),
   createdAt: time().defaultNow().notNull(),
-  status: text({ enum: ['active', 'legacy_pending', 'merged'] }).default('active').notNull(),
+  status: text({ enum: ['active', 'legacy_pending', 'merged', 'suspended', 'closed'] }).default('active').notNull(),
   mergedInto: uuid().references((): AnyPgColumn => accounts.id),
   legacyCheckoutAt: time(),
 }, (t) => [
-  check('accounts_status_check', sql`${t.status} in ('active', 'legacy_pending', 'merged')`),
+  check('accounts_status_check', sql`${t.status} in ('active', 'legacy_pending', 'merged', 'suspended', 'closed')`),
   check('accounts_merge_destination_check', sql`(${t.status} = 'merged') = (${t.mergedInto} is not null)`),
 ])
+
+// Client-reported notice revision at successful sign-in or order creation. Older clients omit it.
+export const noticeReceipts = pgTable('notice_receipts', {
+  id: uuid().primaryKey(),
+  accountId: uuid().notNull().references(() => accounts.id),
+  action: text({ enum: ['login', 'order'] }).notNull(),
+  revision: text().notNull(),
+  createdAt: time().notNull(),
+}, (t) => [index('notice_account_idx').on(t.accountId, t.createdAt)])
 
 export const identities = pgTable('identities', {
   id: uuid().defaultRandom().primaryKey(),
@@ -38,9 +49,29 @@ export const identities = pgTable('identities', {
   index('identities_account_idx').on(t.accountId),
 ])
 
+export const registrationPolicy = pgTable('registration_policy', {
+  id: boolean().default(true).primaryKey(),
+  emailDomains: text().array(),
+  singleAccountPerDevice: boolean().default(false).notNull(),
+}, t => [check('registration_policy_singleton', sql`${t.id}`)])
+
+export const loginDevices = pgTable('login_devices', {
+  device: text().primaryKey(),
+  accountId: uuid().notNull().references(() => accounts.id),
+  boundAt: time().notNull(),
+}, t => [index('login_devices_owner_idx').on(t.accountId)])
+
+export const signupClaims = pgTable('signup_claims', {
+  identityKey: text().primaryKey(),
+  device: text().unique(),
+  accountId: uuid().notNull().references(() => accounts.id),
+  createdAt: time().notNull(),
+})
+
 export const sessions = pgTable('sessions', {
   id: uuid().defaultRandom().notNull().unique(),
   digest: text().primaryKey(),
+  device: text(),
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   createdAt: time().defaultNow().notNull(),
   expiresAt: time().notNull(),
@@ -49,6 +80,13 @@ export const sessions = pgTable('sessions', {
   index('sessions_account_expiry_idx').on(t.accountId, t.expiresAt),
   index('sessions_expiry_idx').on(t.expiresAt),
 ])
+
+// Counters outlive short-lived auth challenges. Only aggregate provider calls, never recipients.
+export const providerCalls = pgTable('provider_calls', {
+  provider: text().notNull(),
+  day: text().notNull(),
+  attempts: integer().notNull(),
+}, t => [primaryKey({ columns: [t.provider, t.day] }), check('provider_calls_positive', sql`${t.attempts} > 0`)])
 
 export const authChallenges = pgTable('auth_challenges', {
   id: uuid().defaultRandom().primaryKey(),
@@ -64,7 +102,6 @@ export const authChallenges = pgTable('auth_challenges', {
   identityId: uuid().references(() => identities.id),
   reauthAction: text({ enum: ['unlink_identity', 'revoke_session', 'revoke_all_sessions', 'merge_into', 'accept_merge'] }),
   targetId: uuid(),
-  inviteDigest: text(),
   codeDigest: text(),
   stateDigest: text().unique(),
   claimDigest: text(),
@@ -90,7 +127,8 @@ export const authChallenges = pgTable('auth_challenges', {
 export const wallets = pgTable('wallets', {
   accountId: uuid().primaryKey().references(() => accounts.id),
   createdAt: time().defaultNow().notNull(),
-})
+  debt: credits().default(0).notNull(),
+}, (t) => [check('wallet_debt_nonnegative', sql`${t.debt} >= 0`)])
 
 export const creditLots = pgTable('credit_lots', {
   id: uuid().defaultRandom().primaryKey(),
@@ -98,12 +136,12 @@ export const creditLots = pgTable('credit_lots', {
   bucket: creditBucket().notNull(),
   sourceType: text().notNull(),
   sourceRef: text().notNull(),
-  granted: integer().notNull(),
-  available: integer().notNull(),
-  reserved: integer().notNull().default(0),
-  frozen: integer().notNull().default(0),
-  spent: integer().notNull().default(0),
-  expired: integer().notNull().default(0),
+  granted: credits().notNull(),
+  available: credits().notNull(),
+  reserved: credits().notNull().default(0),
+  frozen: credits().notNull().default(0),
+  spent: credits().notNull().default(0),
+  expired: credits().notNull().default(0),
   startsAt: time().notNull(),
   expiresAt: time(),
   createdAt: time().defaultNow().notNull(),
@@ -115,7 +153,7 @@ export const creditLots = pgTable('credit_lots', {
   check('credit_lots_conservation_check', sql`
     ${t.granted} > 0 and ${t.available} >= 0 and ${t.reserved} >= 0 and ${t.frozen} >= 0
     and ${t.spent} >= 0 and ${t.expired} >= 0
-    and ${t.granted} = ${t.available}::bigint + ${t.reserved} + ${t.frozen} + ${t.spent} + ${t.expired}
+    and ${t.granted} = ${t.available} + ${t.reserved} + ${t.frozen} + ${t.spent} + ${t.expired}
   `),
 ])
 
@@ -133,13 +171,13 @@ export const ledger = pgTable('credit_ledger', {
   reference: text().primaryKey(),
   id: bigserial({ mode: 'bigint' }).notNull().unique(),
   accountId: uuid().notNull().references(() => accounts.id),
-  amount: integer().notNull(),
+  amount: credits().notNull(),
   reason: text().notNull(),
   createdAt: time().defaultNow().notNull(),
   commandId: uuid().references(() => walletCommands.id),
   lotId: uuid().references(() => creditLots.id),
   requestId: text(),
-  action: text({ enum: ['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'expire', 'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke'] }).default('legacy').notNull(),
+  action: text({ enum: ['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'precharge', 'precharge_return', 'expire', 'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke'] }).default('legacy').notNull(),
 }, (t) => [
   index('credit_ledger_account_page_idx').on(t.accountId, t.id),
   unique('credit_ledger_command_action_lot_unique').on(t.commandId, t.action, t.lotId),
@@ -164,7 +202,7 @@ export const creditGrantPolicies = pgTable('credit_grant_policies', {
   plan: text().notNull(),
   version: integer().notNull(),
   effectiveAt: time().notNull(),
-  credits: integer().notNull(),
+  credits: credits().notNull(),
   expiresAfterSeconds: integer(),
 }, (t) => [
   unique('credit_grant_policies_version_unique').on(t.plan, t.version),
@@ -178,8 +216,22 @@ export const aiRequests = pgTable('ai_requests', {
   requestId: text().notNull(),
   model: text().notNull(),
   operation: aiOperation().notNull(),
-  rateId: uuid().notNull().references(() => modelRates.id),
-  budget: integer().notNull(),
+  rateId: uuid().references(() => modelRates.id),
+  turnId: uuid(),
+  conversationId: uuid(),
+  gatewayTariff: jsonb().$type<Tariff>(),
+  gatewayCharge: credits(),
+  cachedTokens: integer(),
+  audioSeconds: integer(),
+  providerRequestId: text(),
+  provider: text(),
+  providerCost: numeric({ precision: 22, scale: 12 }),
+  reconcileUntil: time(),
+  // Null identifies legacy holds. New hosted requests debit the wallet before forwarding.
+  billingBasis: text({ enum: ['precharge', 'estimated', 'metered'] }),
+  held: credits(),
+  budget: credits().notNull(),
+  finalDraw: boolean().notNull().default(false),
   inputLimit: integer().notNull(),
   outputLimit: integer().notNull(),
   inputPerMillion: integer().notNull(),
@@ -192,15 +244,25 @@ export const aiRequests = pgTable('ai_requests', {
   evidenceAt: time(),
   interrupted: boolean().notNull().default(false),
   outcome: text({ enum: ['completed', 'interrupted', 'model_failed', 'missing_usage', 'invalid_usage', 'deadline'] }),
-  charged: integer().notNull().default(0),
+  charged: credits().notNull().default(0),
   acceptedAt: time().notNull(),
   finishedAt: time(),
 }, (t) => [
   unique('ai_requests_account_request_unique').on(t.accountId, t.requestId),
+  unique('ai_requests_provider_receipt').on(t.providerRequestId),
+  check('ai_requests_held_check', sql`${t.held} is null or ${t.held} between 0 and ${t.budget}`),
+  check('ai_requests_audio_check', sql`${t.audioSeconds} is null or (${t.audioSeconds} >= 0 and ${t.operation}::text = 'transcription')`),
   index('ai_requests_recovery_idx').on(t.deadline).where(sql`${t.state} = 'reserved'`),
+  index('ai_requests_conversation_idx').on(t.accountId, t.conversationId),
   index('ai_requests_usage_idx').on(t.accountId, t.finishedAt, t.id),
   index('ai_requests_active_account_idx').on(t.accountId).where(sql`${t.state} = 'reserved'`),
   check('ai_requests_charged_check', sql`${t.charged} >= 0 and ${t.charged} <= ${t.budget}`),
+  check('ai_requests_gateway_check', sql`
+    (${t.rateId} is null) = (${t.gatewayTariff} is not null)
+    and (${t.gatewayCharge} is not null) = (${t.gatewayTariff} is not null and ${t.evidenceAt} is not null)
+    and (${t.gatewayCharge} is null or ${t.gatewayCharge} between 0 and ${t.budget})
+    and (${t.cachedTokens} is null or ${t.cachedTokens} between 0 and ${t.inputTokens})
+  `),
   check('ai_requests_finished_check', sql`(${t.state} = 'reserved') = (${t.finishedAt} is null)`),
   check('ai_requests_evidence_check', sql`
     (${t.evidenceAt} is null and ${t.inputTokens} is null and ${t.outputTokens} is null)
@@ -213,7 +275,7 @@ export const aiReservationAllocations = pgTable('ai_reservation_allocations', {
   request: uuid().notNull().references(() => aiRequests.id),
   lotId: uuid().notNull().references(() => creditLots.id),
   position: integer().notNull(),
-  amount: integer().notNull(),
+  amount: credits().notNull(),
 }, (t) => [
   primaryKey({ columns: [t.request, t.lotId] }),
   unique('ai_reservation_allocations_order_unique').on(t.request, t.position),
@@ -242,7 +304,7 @@ export const quotes = pgTable('product_quotes', {
   effectiveAt: time().notNull(),
   amount: integer().notNull(),
   currency: text({ enum: ['CNY'] }).notNull(),
-  credits: integer().notNull(),
+  credits: credits().notNull(),
   validDays: integer(),
 }, (t) => [
   unique('quotes_product_version').on(t.productId, t.version),
@@ -374,3 +436,14 @@ export const doubleRefunds = pgTable('double_refunds', {
 }, (t) => [
   uniqueIndex('double_refunds_one_live').on(t.orderId).where(sql`${t.fact}->>'status' <> 'failed'`),
 ])
+
+// Provider-owned account balances and explicitly key-scoped billing totals are different measures.
+export const costSnapshots = pgTable('ai_cost_snapshots', {
+  provider: text().notNull(),
+  scope: text({ enum: ['account', 'api_key'] }).notNull(),
+  period: time().notNull(),
+  currency: text().notNull(),
+  amount: numeric({ precision: 24, scale: 12 }).notNull(),
+  models: text().array(),
+  observedAt: time().notNull(),
+}, t => [primaryKey({ columns: [t.provider, t.scope, t.period, t.currency] })])

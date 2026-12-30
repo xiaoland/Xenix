@@ -4,10 +4,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
+from PySide6.QtGui import QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -18,19 +17,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..resources import package_resource_path
 from ..services.dataset_contracts import DatasetAttachmentInput
 from ..services.project_workspace import ProjectWorkspaceService
 from .analysis_search import AnalysisSearch, SearchEntry
+from .app_menu import AppCommandHandlers, AppCommands
 from .chat_workspace import ChatWorkspace, ConversationServices
 from .chatbot import ThreadDetailView
 from .conversation.execution import SubmissionExecutor
 from .conversation_source_files import open_source_file
 from .conversation.shortcuts import ConversationShortcuts
+from .conversation_voice import VoiceServices
 from .design import COLORS, GEOMETRY, apply_theme, style_button, style_text
 from .history import HistoryPanel, HistoryPort
 from .icons import icon
-from .inspector_slide import InspectorSlide
 from .layout_debug import dump_layout_if_enabled
 from .motion import PageStack
 from .project_workspace import ProjectWorkspacePage
@@ -50,37 +49,8 @@ class WorkbenchWindows:
 class WorkbenchAccount:
     button: QPushButton
     admit_chat: Callable[[QWidget], bool]
-
-
-def _workbench_header(
-    root: QWidget, title: QLabel, find_button: QPushButton, account_button: QPushButton | None,
-) -> QWidget:
-    header = QWidget(root)
-    header.setObjectName("mainHeader")
-    apply_theme(header, background=COLORS.chrome)
-    header_layout = QGridLayout(header)
-    header_layout.setObjectName("mainHeaderLayout")
-    header_layout.setContentsMargins(
-        GEOMETRY.panel_padding, 7, GEOMETRY.panel_padding, 7,
-    )
-    header_layout.setSpacing(GEOMETRY.control_gap)
-    mark = QLabel(header)
-    mark.setPixmap(QIcon(str(package_resource_path("app-icon.svg"))).pixmap(QSize(21, 21), root.devicePixelRatioF()))
-    style_text(title, "wordmark")
-    brand = QHBoxLayout()
-    brand.addWidget(mark)
-    brand.addWidget(title)
-    brand.addStretch(1)
-    header_layout.setColumnStretch(0, 1)
-    header_layout.setColumnStretch(2, 1)
-    style_button(find_button, "field", compact=True, align_left=True)
-    find_button.setFixedSize(286, 31)
-    header_layout.addLayout(brand, 0, 0)
-    header_layout.addWidget(find_button, 0, 1)
-    if account_button is not None:
-        style_button(account_button, "quiet", compact=True)
-        header_layout.addWidget(account_button, 0, 2, Qt.AlignmentFlag.AlignRight)
-    return header
+    turn_finished: Callable[[], None] | None = None
+    usage_tooltip: Callable[[str, QLabel], None] | None = None
 
 
 class MainWindow(QMainWindow):
@@ -104,6 +74,7 @@ class MainWindow(QMainWindow):
         conversation_executor: SubmissionExecutor | None = None,
         shortcut_settings_path: Path | None = None,
         account: WorkbenchAccount | None = None,
+        voice: VoiceServices | None = None,
     ) -> None:
         super().__init__()
         self._projects = project_workspace
@@ -113,14 +84,12 @@ class MainWindow(QMainWindow):
         self._auxiliary_windows = windows.auxiliary(self)
         self._auxiliary_windows.settings_saved.connect(self._reload_agent_provider)
 
-        self._title_label = QLabel(parent=self)
         self._account_button = account.button if account is not None else None
+        self._balance_refresh = account.turn_finished if account is not None else None
         self._find_button = QPushButton(parent=self)
         self._find_button.setIcon(icon("ph.magnifying-glass"))
         self._find_button.clicked.connect(self._find_analysis)
         identify(self._find_button, "workbench.search")
-        self._find_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
-        self._find_shortcut.activated.connect(self._find_analysis)
 
         self._history_panel = HistoryPanel(
             history_port,
@@ -129,19 +98,30 @@ class MainWindow(QMainWindow):
             ),
             parent=self,
         )
-        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model="Xenix AI" if account is not None else None)
+        self._thread_detail_view = ThreadDetailView(parent=self, fixed_model=None)
+        if account:
+            self._thread_detail_view.timeline.usage_tooltip = account.usage_tooltip
         self._project_page = ProjectWorkspacePage(project_workspace, self)
         self._inspector = windows.inspector(self)
         self._inspector.hide()
+        self._inspector_width = 333
         self._chat_workspace = ChatWorkspace(
             services=conversation,
             history_panel=self._history_panel,
             thread_detail_view=self._thread_detail_view,
             conversation_executor=conversation_executor,
             admit_chat=(lambda: account.admit_chat(self)) if account else None,
+            voice=voice,
             parent=self,
         )
 
+        self._commands = AppCommands(self, AppCommandHandlers(
+            settings=self._open_settings,
+            about=self._auxiliary_windows.show_about,
+            check_for_updates=self._auxiliary_windows.check_for_updates,
+            new_analysis=self._chat_workspace.start_analysis,
+            find=self._find_analysis,
+        ))
         self._connect_feature_navigation()
         self.resize(1200, 780)
         self._setup_ui()
@@ -150,12 +130,17 @@ class MainWindow(QMainWindow):
         self._reload_conversation_shortcuts()
 
     def _connect_feature_navigation(self) -> None:
+        if self._chat_workspace.voice:
+            self._chat_workspace.voice.setup_requested.connect(lambda: self._open_settings(tab=SettingsTab.VOICE))
         self._auxiliary_windows.interactive_answers_changed.connect(self._chat_workspace.refresh_interactive_answers)
         self._chat_workspace.conversation_changed.connect(self._sync_inspector_thread)
         self._chat_workspace.conversation_selected.connect(self._show_conversation)
         self._chat_workspace.artifact_preview_requested.connect(self._inspect_artifact)
+        if self._balance_refresh is not None:
+            self._chat_workspace.turn_finished.connect(self._balance_refresh)
         self._history_panel.projects_requested.connect(self._show_projects)
         self._history_panel.create_project_requested.connect(self._project_page.create_project)
+        self._history_panel.create_project_for_thread_requested.connect(self._create_project_for_thread)
         self._history_panel.project_requested.connect(self._show_project)
         self._history_panel.project_analysis_requested.connect(self._chat_workspace.start_analysis)
         self._history_panel.threads_changed.connect(self._refresh_conversation_heading)
@@ -178,6 +163,9 @@ class MainWindow(QMainWindow):
         self._inspector.thread_requested.connect(self._chat_workspace.open_thread)
 
     # Public delegations (Widget Lab and headed harness) ---------------------
+
+    def refresh_hosted_models(self) -> None:
+        self._chat_workspace.sync_model_options()
 
     def pause_hosted_chats(self) -> None:
         self._chat_workspace.pause_hosted_chats()
@@ -211,17 +199,21 @@ class MainWindow(QMainWindow):
         identify(self._knowledge_button, "main.header.knowledge")
         identify(self._tasks_button, "workbench.background-tasks")
 
-        utilities = QHBoxLayout()
-        utilities.setSpacing(0)
-        for button in (self._knowledge_button, self._tasks_button, self._settings_button):
-            style_button(button, "quiet", compact=True, align_left=True)
-            style_text(button, "caption")
-            button.setIconSize(QSize(14, 14))
-            utilities.addWidget(button)
-        utilities.addStretch(1)
-        sidebar_layout = self._history_panel.layout()
-        assert isinstance(sidebar_layout, QVBoxLayout)
-        sidebar_layout.addLayout(utilities)
+        sidebar_rows = [self._knowledge_button, self._tasks_button, self._settings_button]
+        if self._account_button is not None:
+            sidebar_rows.append(self._account_button)
+        for button in sidebar_rows:
+            style_button(button, "row", align_left=True)
+            button.setFixedHeight(GEOMETRY.control_height)
+        # Search is a companion to "new analysis"; the shortcut lives in its tooltip.
+        style_button(self._find_button, "secondary", compact=True)
+        self._find_button.setFixedSize(GEOMETRY.control_height, GEOMETRY.control_height)
+        footer = (self._account_button, self._settings_button) if self._account_button else (self._settings_button,)
+        self._history_panel.install_navigation(
+            search=self._find_button,
+            destinations=(self._knowledge_button, self._tasks_button),
+            footer=footer,
+        )
 
     def _install_conversation_header(self, conversation: QWidget) -> None:
         self._inspect_button = QPushButton(self)
@@ -234,9 +226,22 @@ class MainWindow(QMainWindow):
         self._conversation_title.setTextFormat(Qt.TextFormat.PlainText)
         self._conversation_title.setMinimumWidth(0)
         self._conversation_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        style_text(self._conversation_title, "heading")
+        style_text(self._conversation_title, "title")
         self._project_context = QPushButton(self)
-        style_button(self._project_context, "quiet", compact=True, align_left=True)
+        style_button(self._project_context, "quiet", compact=True, align_left=True, interaction_fill=False)
+        # The project name starts on the title's left edge, so it gets no fill or side padding;
+        # hover darkens the text instead.
+        self._project_context.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {COLORS.muted};
+                border: 0;
+                padding: 1px 0;
+                text-align: left;
+            }}
+            QPushButton:hover {{ color: {COLORS.ink}; }}
+            QPushButton:focus {{ color: {COLORS.ink}; text-decoration: underline; }}
+        """)
         identify(self._project_context, "workbench.conversation.project")
         self._project_context.clicked.connect(self._back_to_project)
         heading = QHBoxLayout()
@@ -244,8 +249,10 @@ class MainWindow(QMainWindow):
         labels = QVBoxLayout()
         labels.setSpacing(0)
         self._project_context.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        labels.addStretch(1)
         labels.addWidget(self._project_context)
         labels.addWidget(self._conversation_title)
+        labels.addStretch(1)
         heading.addLayout(labels, 1)
         heading.addWidget(self._inspect_button)
         self._conversation_header = QWidget(conversation)
@@ -262,23 +269,15 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        layout.addWidget(_workbench_header(root, self._title_label, self._find_button, self._account_button))
-
         content_splitter = QSplitter(Qt.Orientation.Horizontal, root)
         content_splitter.setObjectName("workbenchSidebarSplitter")
         content_splitter.setChildrenCollapsible(False)
         content_splitter.setHandleWidth(5)
-        content_splitter.setStyleSheet(f"""
-            QSplitter#workbenchSidebarSplitter::handle {{ background: {COLORS.sidebar}; }}
-            QSplitter#workbenchSidebarSplitter::handle:hover,
-            QSplitter#workbenchSidebarSplitter::handle:pressed {{ background: {COLORS.control_border}; }}
-        """)
         self._install_sidebar_actions()
         content_splitter.addWidget(self._history_panel)
         self._splitter = QSplitter(Qt.Orientation.Horizontal, content_splitter)
         self._splitter.setChildrenCollapsible(False)
         self._splitter.setHandleWidth(3)
-        self._splitter.setStyleSheet(f"QSplitter::handle {{ background: {COLORS.subtle}; }}")
         self._workbench = PageStack(self._splitter)
         self._conversation_page = QWidget(self._workbench)
         work_area = QHBoxLayout(self._conversation_page)
@@ -295,8 +294,10 @@ class MainWindow(QMainWindow):
         work_area.addWidget(conversation, 1)
         self._workbench.addWidget(self._conversation_page)
         self._workbench.addWidget(self._project_page)
+        if self._chat_workspace.voice:
+            self._workbench.currentChanged.connect(self._chat_workspace.voice.leave)
         self._splitter.addWidget(self._workbench)
-        self._inspector_slide = InspectorSlide(self._splitter, self._inspector)
+        self._splitter.addWidget(self._inspector)
         self._splitter.setStretchFactor(0, 1)
         self._splitter.setStretchFactor(1, 0)
         content_splitter.addWidget(self._splitter)
@@ -308,10 +309,11 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(root)
         content_splitter.setSizes([GEOMETRY.sidebar_width, self.width() - GEOMETRY.sidebar_width])
-        self._search = AnalysisSearch(root, self._find_button)
+        self._search = AnalysisSearch(root, self._find_button, align=self._history_panel.new_button)
         self._search.entry_selected.connect(self._open_search_entry)
         self._refresh_projects()
         self._chat_workspace.refresh_history()
+        # With no conversations yet this draft is Getting Started; signing in can wait until the first message.
         self._chat_workspace.start_analysis()
         dump_layout_if_enabled(root, reason="main-window-setup")
 
@@ -352,6 +354,13 @@ class MainWindow(QMainWindow):
         self._project_names = {project.id: project.name for project in self._projects.list_projects()}
         self._history_panel.set_projects(self._project_names)
 
+    def _create_project_for_thread(self, thread_id: int) -> None:
+        project_id = self._project_page.ask_new_project()
+        if project_id is None:
+            return
+        self._refresh_projects()
+        self._history_panel.move_thread(thread_id, project_id)
+
     def _refresh_project_overview(self) -> None:
         if self._overview_project is not None:
             self._project_page.show_project(self._overview_project)
@@ -390,9 +399,21 @@ class MainWindow(QMainWindow):
         self._project_page.set_inspector_open(workspace and not is_conversation and self._overview_project is not None)
         self._tasks_button.setChecked(opened and self._inspector.mode == "background")
 
+    def _show_inspector(self, opened: bool) -> None:
+        if opened != self._inspector.isHidden():
+            return
+        if not opened:
+            if self._inspector.isVisible():
+                self._inspector_width = self._inspector.width()
+            self._inspector.hide()
+            return
+        self._inspector.show()
+        total = self._splitter.width() - self._splitter.handleWidth()
+        self._splitter.setSizes([max(1, total - self._inspector_width), self._inspector_width])
+
     def _open_inspector(self) -> None:
         if self._inspector.isHidden():
-            self._inspector_slide.set_open(True)
+            self._show_inspector(True)
             self._inspector.refresh(force=True)
         self._sync_inspector_buttons()
 
@@ -416,7 +437,7 @@ class MainWindow(QMainWindow):
     def _close_inspector(self, *, restore_focus: bool = True) -> None:
         mode = self._inspector.mode
         was_open = not self._inspector.isHidden()
-        self._inspector_slide.set_open(False)
+        self._show_inspector(False)
         self._sync_inspector_buttons()
         if restore_focus and was_open:
             if mode == "background":
@@ -518,35 +539,37 @@ class MainWindow(QMainWindow):
 
     def _reload_conversation_shortcuts(self) -> None:
         if self._shortcut_settings_path is not None:
-            self._thread_detail_view.composer.set_conversation_shortcuts(
-                ConversationShortcuts.load(self._shortcut_settings_path)
-            )
+            self._apply_shortcuts(ConversationShortcuts.load(self._shortcut_settings_path))
+        else:
+            self._apply_shortcuts(ConversationShortcuts())
+
+    def _apply_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
+        self._thread_detail_view.composer.set_conversation_shortcuts(shortcuts)
+        if self._chat_workspace.voice:
+            self._chat_workspace.voice.set_shortcut(shortcuts.voice)
 
     # Lifecycle --------------------------------------------------------------
 
-    def closeEvent(self, event) -> None:  # type: ignore[override]
+    def closeEvent(self, event: QCloseEvent) -> None:
         super().closeEvent(event)
         if event.isAccepted():
             self._chat_workspace.shutdown()
             self._history_panel.shutdown()
             self._inspector.shutdown()
             self._auxiliary_windows.shutdown()
+            self._commands.shutdown()
             self.closing.emit()
 
     def retranslate_ui(self) -> None:
-        if self._account_button is not None:
-            self.setWindowTitle(self.tr("Xenix"))
-        else:
-            self.setWindowTitle(self.tr("Xenix Native"))
-        self._title_label.setText(self.tr("Xenix"))
-        shortcut = self._find_shortcut.key().toString(QKeySequence.SequenceFormat.NativeText)
-        self._find_button.setText(f"{self.tr('Find analyses')}   {shortcut}")
+        self.setWindowTitle(self.tr("Xenix"))
+        self._commands.retranslate_ui()
+        shortcut = self._commands.find.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+        self._find_button.setToolTip(f"{self.tr('Find analyses')} ({shortcut})")
         self._find_button.setAccessibleName(self.tr("Find analyses"))
         self._inspect_button.setText(self.tr("Data and results"))
         self._sidebar_handle.setAccessibleName(self.tr("Resize sidebar"))
         self._sidebar_handle.setToolTip(self._sidebar_handle.accessibleName())
         self._settings_button.setText(self.tr("Settings"))
-        self._settings_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Preferences))
         self._knowledge_button.setText(self.tr("Knowledge"))
         self._tasks_button.setText(QCoreApplication.translate("WorkbenchInspector", "Tasks"))
         self._tasks_button.setToolTip(QCoreApplication.translate("WorkbenchInspector", "Background tasks"))
@@ -557,6 +580,6 @@ class MainWindow(QMainWindow):
         self._chat_workspace.retranslate_ui()
 
     def changeEvent(self, event: QEvent) -> None:
-        if event.type() == QEvent.LanguageChange:
+        if event.type() == QEvent.Type.LanguageChange:
             self.retranslate_ui()
         super().changeEvent(event)

@@ -5,7 +5,7 @@ import { and, eq, gte, lt } from 'drizzle-orm'
 import { z } from 'zod'
 import type { doublePaymentControl } from '../contract'
 import type { Database } from './db'
-import { BusinessError } from './http'
+import { BusinessError } from './errors'
 import {
   InvalidWebhook, type Fact, type PaymentFact, type PaymentInput, type PaymentLookup,
   type PaymentProvider, type RefundInput,

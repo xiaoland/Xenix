@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
+from itertools import product
 
+from xenix.services.agent.chatbot_events import ChatbotEventStatus, build_thinking_chatbot_event
 from xenix.services.agent.contracts import (
     AttachmentImportEvent,
     AttachmentImportProgress,
     AttachmentImportStatus,
     LiveChatEvent,
+    SubmissionEvent,
     TurnSnapshot,
 )
+from xenix.services.llm.conversation_models import ConversationSnapshot
+from xenix.services.storage.models import ConversationThreadRow
 from xenix.ui.conversation.turn_controller import (
     ConversationTurnController,
     FailureRecovery,
@@ -17,8 +21,18 @@ from xenix.ui.conversation.turn_controller import (
 )
 
 
-def _snapshot(thread_id: int) -> object:
-    return SimpleNamespace(thread=SimpleNamespace(id=thread_id))
+def _snapshot(thread_id: int) -> ConversationSnapshot:
+    return ConversationSnapshot(thread=ConversationThreadRow(id=thread_id))
+
+
+def _thinking() -> LiveChatEvent:
+    return LiveChatEvent(
+        kind="thinking",
+        pending_message_id=102,
+        thread_id=101,
+        client_submission_id="generation-1",
+        chatbot_event=build_thinking_chatbot_event(pending_message_id=102, status=ChatbotEventStatus.IN_PROGRESS),
+    )
 
 
 def test_matching_append_acknowledges_once_and_final_unlocks_turn() -> None:
@@ -80,20 +94,13 @@ def test_pause_allows_only_matching_final_snapshot() -> None:
     controller.select_thread(101)
     assert controller.begin("generation-1", attachment_count=0)
     controller.mark_paused(101)
-    live = LiveChatEvent(
-        kind="thinking",
-        pending_message_id=102,
-        thread_id=101,
-        client_submission_id="generation-1",
-        chatbot_event=object(),
-    )
     final = TurnSnapshot(
         chatbot_events=[],
         client_submission_id="generation-1",
         snapshot=_snapshot(101),
         is_final=True,
     )
-    assert controller.route(live).action is TurnAction.IGNORE
+    assert controller.route(_thinking()).action is TurnAction.IGNORE
     assert controller.route(final).action is TurnAction.FINAL_SNAPSHOT
 
 
@@ -117,3 +124,43 @@ def test_failure_stop_and_shutdown_gates() -> None:
     controller.shutdown()
     assert controller.begin("generation-3", attachment_count=0) is False
     assert controller.fail("generation-3") is FailureRecovery.IGNORE
+
+
+def test_first_terminal_event_wins_and_only_the_first_visible_append_acknowledges() -> None:
+    key = "generation-1"
+    events: dict[str, SubmissionEvent] = {
+        "append": TurnSnapshot(chatbot_events=[], client_submission_id=key, snapshot=_snapshot(101)),
+        "live": _thinking(),
+        "final": TurnSnapshot(chatbot_events=[], client_submission_id=key, snapshot=_snapshot(101), is_final=True),
+        "stale": TurnSnapshot(chatbot_events=[], client_submission_id="old", snapshot=_snapshot(99), is_final=True),
+    }
+    for trace in product((*events, "pause", "failure"), repeat=5):
+        controller = ConversationTurnController()
+        controller.select_thread(101)
+        assert controller.begin(key, attachment_count=0)
+
+        # The first terminal event ends ownership. Pause cuts off preview, but not the terminal event.
+        terminal = next((i for i, step in enumerate(trace) if step in {"final", "failure"}), len(trace))
+        preview = trace[:terminal]
+        if "pause" in preview:
+            preview = preview[:preview.index("pause")]
+        ack = preview.index("append") if "append" in preview else None
+        for i, step in enumerate(trace):
+            if step == "pause":
+                controller.mark_paused(101)
+            elif step == "failure":
+                recovery = FailureRecovery.IGNORE
+                if i == terminal:
+                    recovery = FailureRecovery.PRESERVE_COMPOSER if ack is None else FailureRecovery.RESTORE_SNAPSHOT
+                assert controller.fail(key) is recovery, trace
+            else:
+                update = controller.route(events[step])
+                if step == "final" and i == terminal:
+                    assert update.action is TurnAction.FINAL_SNAPSHOT, trace
+                elif i < len(preview) and step in {"append", "live"}:
+                    assert update.action is (TurnAction.SNAPSHOT if step == "append" else TurnAction.LIVE_EVENT), trace
+                else:
+                    assert update.action is TurnAction.IGNORE, trace
+                assert update.acknowledge_composer == (i == ack), trace
+            assert controller.thread_id == 101, trace
+            assert controller.active_submission_id == (key if i < terminal else None), trace

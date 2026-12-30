@@ -2,71 +2,152 @@ name: Consumer Backend CI
 
 on:
   pull_request:
-    paths:
-      - backend/**
-      - scripts/generate_consumer_api.py
-      - scripts/check_consumer_api.py
-      - src/xenix/consumer_api/**
-      - .github/workflows/consumer-backend-ci.yml
+    branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      journey_only:
+        description: Run the non-paying desktop journey with temporary services
+        type: boolean
+        default: false
+      revision:
+        description: Commit of the develop PR to exercise, or leave empty for develop
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   backend:
+    name: Consumer backend checks
+    if: inputs.journey_only != true
     runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: xenix
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: xenix-ci
           POSTGRES_DB: xenix_consumer
         ports:
           - 55482:5432
-        options: --health-cmd "pg_isready -U xenix" --health-interval 2s --health-timeout 3s --health-retries 12
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 12
     defaults:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: postgres://xenix:xenix-ci@127.0.0.1:55482/xenix_consumer
+      DATABASE_URL: postgres://postgres:xenix-ci@127.0.0.1:55482/xenix_consumer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: backend/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: backend/.node-version
           cache: pnpm
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check forward-only migration history
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/check-history.mjs "$BASE"
       - run: pnpm check
       - run: pnpm build
       - run: pnpm db:migrate
       - run: pnpm test
+        env:
+          XENIX_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+      - name: Check the previous API against the migrated database
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          XENIX_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: bash ../.github/scripts/check_rollback.sh
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.14.2"
-      - name: Verify desktop API generation and HTTP compatibility
+      - name: Check desktop API compatibility
+        run: bash ../.github/scripts/check_contract.sh
+      - name: Check delivery scripts, rollback and login email
         working-directory: .
-        run: |
-          python -m pip install uv==0.13.5 pydantic==2.13.4
-          node --experimental-strip-types backend/scripts/export-openapi.mjs | uvx --from openapi-spec-validator==0.9.0 openapi-spec-validator -
-          python scripts/generate_consumer_api.py --check
-          python scripts/check_consumer_api.py
-      - name: Build backend candidate image
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          set -o pipefail
-          image="xenix-consumer-backend:$GITHUB_SHA"
-          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
-          docker image save "$image" | gzip -1 > xenix-consumer-backend.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        run: bash .github/scripts/check_delivery.sh
+
+  journey:
+    permissions:
+      contents: read
+      actions: read
+    if: >-
+      github.repository == 'xiaoland/Xenix' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/develop' && inputs.journey_only
+    name: Live consumer journey
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    environment: ${{ vars.CONSUMER_JOURNEY_ENVIRONMENT }}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: journey
+          POSTGRES_DB: journey
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 12
+    steps:
+      - name: Verify the integration revision before using test credentials
+        if: inputs.revision != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.revision }}
+        run: test "$REQUESTED" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)"
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          name: xenix-consumer-backend
-          path: backend/xenix-consumer-backend.tar.gz
-          compression-level: 0
-          if-no-files-found: error
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: backend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: backend/.node-version
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - name: Build both services and migrate a new database
+        env:
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+        run: bash .github/scripts/prepare_journey.sh
+      - name: Install local TLS proxy, Qt libraries and CJK fonts
+        run: bash .github/scripts/journey_dependencies.sh
+      - uses: ./.github/actions/setup-native
+      - run: pdm run prepare
+      - name: Check real email, analysis, speech, billing and unpaid checkout
+        id: journey
+        shell: bash
+        env:
+          CONSUMER_IMAP_ADDRESS: ${{ vars.CONSUMER_IMAP_ADDRESS }}
+          CONSUMER_IMAP_HOST: ${{ vars.CONSUMER_IMAP_HOST }}
+          CONSUMER_IMAP_PASSWORD: ${{ secrets.CONSUMER_IMAP_PASSWORD }}
+          EMAIL_WORKER_URL: ${{ vars.EMAIL_WORKER_URL }}
+          EMAIL_SENDER: ${{ vars.EMAIL_SENDER }}
+          EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
+          BAILIAN_BASE_URL: ${{ vars.BAILIAN_BASE_URL }}
+          BAILIAN_API_KEY: ${{ secrets.BAILIAN_API_KEY }}
+          QT_QPA_PLATFORM: offscreen
+        run: pdm run python -B .github/scripts/consumer_stack.py 2>&1 | tee "$RUNNER_TEMP/journey.log"
+      - name: Report gateway events and actual charges before the database is removed
+        if: always() && steps.journey.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOURNEY_OUTCOME: ${{ steps.journey.outcome }}
+        run: python3 .github/scripts/journey_report.py
+      - name: Retain measurements for cross-revision comparisons
+        if: always() && steps.journey.outcome != 'skipped'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: journey-metrics
+          path: ${{ runner.temp }}/journey-metrics.json
+          overwrite: true

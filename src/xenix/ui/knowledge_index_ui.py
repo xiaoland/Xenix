@@ -16,7 +16,7 @@ from ..services.knowledge_indexes import (
     KnowledgeIndexOverview,
     KnowledgeIndexRequests,
 )
-from .design import apply_theme, style_button, style_checkbox
+from .design import apply_theme, style_button
 from .knowledge_index_status import KnowledgeIndexStatusRequest
 
 
@@ -43,8 +43,6 @@ class KnowledgeIndexRebuildDialog(QDialog):
         self._summary.setWordWrap(True)
         self._keyword_checkbox = QCheckBox(self)
         self._text_vector_checkbox = QCheckBox(self)
-        style_checkbox(self._keyword_checkbox)
-        style_checkbox(self._text_vector_checkbox)
         self._buttons = QDialogButtonBox(parent=self)
         self._rebuild_button = self._buttons.addButton(
             "",

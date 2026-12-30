@@ -15,16 +15,15 @@ from collections.abc import Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SRC_ROOT = PROJECT_ROOT / "src"
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-if str(SRC_ROOT) not in sys.path:
-    sys.path.insert(0, str(SRC_ROOT))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
 from xenix.release_config import ReleaseConfig
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _BUILD_COMMIT_PATTERN = re.compile(r"^[0-9a-fA-F]{7,40}$")
 _SEMVER_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$")
 
@@ -90,7 +89,7 @@ def _normalize_mtimes(directory: Path, epoch: int) -> None:
 
 def _resolve_app_version(project_root: Path) -> str:
     document = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
-    version = str(document["project"]["version"]).strip()
+    version = os.environ.get("XENIX_PREVIEW_VERSION") or str(document["project"]["version"]).strip()
     if not _SEMVER_PATTERN.fullmatch(version):
         raise ValueError(f"Project version must be SemVer, got {version!r}.")
     return version
@@ -98,6 +97,7 @@ def _resolve_app_version(project_root: Path) -> str:
 
 def _write_generated_build_info(
     project_root: Path, app_version: str, build_commit: str, *, consumer_api_url: str = "",
+    consumer_gateway_url: str = "", consumer_website_url: str = "",
 ) -> Path:
     build_info_path = project_root / "src" / "xenix" / "_generated_build_info.py"
     build_info_path.parent.mkdir(parents=True, exist_ok=True)
@@ -110,6 +110,11 @@ def _write_generated_build_info(
                 f'APP_VERSION = "{app_version}"',
                 f'BUILD_COMMIT = "{build_commit}"',
                 f"CONSUMER_API_URL = {consumer_api_url!r}",
+                f"CONSUMER_GATEWAY_URL = {consumer_gateway_url!r}",
+                f"CONSUMER_WEBSITE_URL = {consumer_website_url!r}",
+                f"SUPPORT_EMAIL = {os.environ.get('LEGAL_CONTACT', '')!r}",
+                f"CONSUMER_NOTICE = {os.environ.get('XENIX_CONSUMER_NOTICE', '')!r}",
+                f"ENVIRONMENT_PURCHASES = {os.environ.get('XENIX_CONSUMER_PURCHASE_SCOPE') == 'environment'!r}",
                 "",
             )
         ),
@@ -217,8 +222,7 @@ def _stage_sources(project_root: Path, stage: Path) -> None:
         shutil.copytree(project_root / directory, stage / directory, ignore=ignore)
     for filename in ("pyproject.toml", "release.toml", "xenix.spec", "logo.ico"):
         shutil.copyfile(project_root / filename, stage / filename)
-    for script in (["agent_skills.py", "generate"], ["compile_translations.py"], ["prepare_answer_ui.py"]):
-        subprocess.run([sys.executable, *script], cwd=stage / "scripts", check=True)
+    subprocess.run([sys.executable, "-m", "scripts.prepare"], cwd=stage, check=True)
 
 
 def _pyinstaller_environment(
@@ -311,17 +315,34 @@ def main() -> int:
     release = tomllib.loads((project_root / "release.toml").read_text(encoding="utf-8"))
     app = release["application"] | release["editions"][args.edition]
     release_environment = dict(os.environ)
-    consumer_url = ""
+    consumer_url = gateway_url = website_url = ""
     if args.edition == "consumer":
-        from xenix.consumer import CONSUMER_API_ENV, LOCAL_CONSUMER_API, normalize_consumer_url
+        from scripts.release_urls import public_url
+        from xenix.consumer import CONSUMER_API_ENV, CONSUMER_GATEWAY_ENV, LOCAL_CONSUMER_API, normalize_consumer_url
 
+        if website := os.environ.get("XENIX_CONSUMER_WEBSITE_URL"):
+            website_url = public_url(website)
         consumer_url = normalize_consumer_url(os.environ.get(CONSUMER_API_ENV, LOCAL_CONSUMER_API))
+        gateway_url = normalize_consumer_url(os.environ.get(CONSUMER_GATEWAY_ENV) or consumer_url)
+        # Never embed a workstation's OTLP credentials, legacy endpoint or unrestricted logs.
+        for name in tuple(release_environment):
+            if name.startswith(("OTEL_", "XENIX_OTEL_")):
+                del release_environment[name]
+        if website_url or os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
+            public_url(consumer_url)
+            release_environment.update(
+                OTEL_EXPORTER_OTLP_ENDPOINT=consumer_url + "/telemetry",
+                OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf",
+                XENIX_OTEL_EXPORT_LOGS="true",
+                XENIX_OTEL_LOGGER="xenix.telemetry",
+            )
+            public_url(gateway_url)
+            if consumer_url == gateway_url:
+                raise ValueError("Set a separate XENIX_CONSUMER_GATEWAY_URL for the consumer distribution")
         release_environment["RELEASES_OSS_PUBLIC_URL"] = os.environ.get("XENIX_CONSUMER_UPDATE_FEED", "")
         if sys.platform == "win32" and os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
-            from scripts.release_urls import public_url, validate_consumer_api
             from scripts.windows_release import windows_release
 
-            validate_consumer_api(consumer_url, os.environ)
             origin = public_url(os.environ.get("RELEASES_OSS_PUBLIC_URL", ""))
             target = windows_release(args.edition)
             release_environment["RELEASES_OSS_PUBLIC_URL"] = f"{origin}/{target.subdirectory}".rstrip("/")
@@ -350,7 +371,10 @@ def main() -> int:
                 stage,
                 required=os.environ.get("XENIX_PUBLIC_RELEASE_BUILD", "").strip() == "1",
             )
-        _write_generated_build_info(stage, app_version, build_commit, consumer_api_url=consumer_url)
+        _write_generated_build_info(
+            stage, app_version, build_commit, consumer_api_url=consumer_url, consumer_gateway_url=gateway_url,
+            consumer_website_url=website_url,
+        )
         if not macos:
             _write_windows_version_info(stage, app_version, title=app["title"], executable=app["main_exe"])
         _write_generated_release_config(stage, release_config)

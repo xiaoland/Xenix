@@ -78,7 +78,11 @@ class ConversationRuntime:
         thread = self.repository.get_thread(session, thread_id)
         if thread is None:
             raise NotFoundError(f"Conversation Thread '{thread_id}' was not found.")
-        return ConversationSnapshot(thread=thread, messages=self.repository.list_messages(session, thread_id))
+        return ConversationSnapshot(
+            thread=thread,
+            messages=self.repository.list_messages(session, thread_id),
+            compactions=self.repository.list_compactions(session, thread_id),
+        )
 
     def record_usage(self, observation: LLMUsageObservation) -> None:
         try:

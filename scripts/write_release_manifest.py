@@ -13,7 +13,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.windows_release import windows_release  # noqa: E402
+from scripts.windows_release import windows_release
 
 
 def _sha256(path: Path) -> str:

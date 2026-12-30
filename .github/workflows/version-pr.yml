@@ -1,0 +1,51 @@
+name: Version PR
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'xiaoland/Xenix' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: xenix-version-pr
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find pending changes
+        id: changes
+        run: echo "pending=$(git ls-files '.changeset/*.md' | wc -l)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: steps.changes.outputs.pending != '0'
+        with:
+          python-version-file: .python-version
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        if: steps.changes.outputs.pending != '0'
+        with:
+          version: '2026.12.19'
+          install_args: github:knope-dev/knope
+      - name: Prepare changed packages
+        if: steps.changes.outputs.pending != '0'
+        run: bash .github/scripts/prepare_version.sh
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        id: bot
+        with:
+          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Refresh the release candidate on top of main
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
+        run: bash .github/scripts/version_pr.sh

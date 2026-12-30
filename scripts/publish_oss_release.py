@@ -15,8 +15,8 @@ from uuid import uuid4
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.oss_release_store import OssReleaseStore  # noqa: E402
-from scripts.windows_release import WindowsRelease, windows_release  # noqa: E402
+from scripts.oss_release_store import OssReleaseStore
+from scripts.windows_release import WindowsRelease, windows_release
 
 MANIFEST_SCHEMA_VERSION = 4
 RELEASE_PROTOCOL_VERSION = 1

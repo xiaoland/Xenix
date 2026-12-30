@@ -1,13 +1,12 @@
 """Deterministic evidence ports driving the production centers, without a runtime home."""
 
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 from PySide6.QtCore import QTranslator
-from PySide6.QtWidgets import QApplication
-from types import SimpleNamespace
 
 from xenix.services.audit_contracts import (
     AuditDetail,
@@ -17,6 +16,7 @@ from xenix.services.audit_contracts import (
     AuditReference,
     AuditScope,
     AuditSummary,
+    JobScope,
     OutputFilter,
     CatalogScope,
     ThreadScope,
@@ -27,13 +27,13 @@ from xenix.ui.job_center import JobCenterView
 from xenix.ui.results_view import ResultsView
 from xenix.ui.workbench_inspector import WorkbenchInspector
 
-from .contracts import ScenarioHandle, ScenarioSpec
+from .contracts import ScenarioContext, ScenarioHandle
 
 NOW = datetime(2026, 9, 20, 8, 30, tzinfo=timezone.utc)
 
 
 class SyntheticAudit:
-    def __init__(self, variant="model-explained"):
+    def __init__(self, variant: str = "model-explained") -> None:
         self.variant = variant
         self.fail = False
         self.details = self._base_evidence()
@@ -162,12 +162,20 @@ class SyntheticAudit:
         selected = [item for item in items if filters is None or filters.matches(item)]
         return [item.model_copy(deep=True) for item in selected[start : start + max(1, limit)]]
 
-    def get_detail(self, reference, *, thread_id=None):
+    def get_detail(self, reference: AuditReference, *, thread_id: int | None = None) -> AuditDetail:
         return self.details[reference.key].model_copy(deep=True)
 
 
+@dataclass(frozen=True)
+class SyntheticTaskLogs:
+    logs: list[TaskLogEntry]
+
+
 class SyntheticJobs:
-    def list_jobs(self, *, domain=None, status=None, search="", limit=50, scope=CatalogScope.ALL):
+    def list_jobs(
+        self, *, domain: JobDomain | None = None, status: JobStatus | None = None,
+        search: str = "", limit: int = 50, scope: JobScope = CatalogScope.ALL,
+    ) -> list[JobItem]:
         base = JobItem(
             reference="ml:103",
             raw_reference=103,
@@ -223,34 +231,34 @@ class SyntheticJobs:
             and search.casefold() in f"{item.reference} {item.target}".casefold()
         ][:limit]
 
-    def get_task_details(self, task_id):
-        return SimpleNamespace(
+    def get_task_details(self, ml_task_id: int) -> SyntheticTaskLogs:
+        return SyntheticTaskLogs(
             logs=[
                 TaskLogEntry(
-                    timestamp=NOW.isoformat(), level="INFO", message=f"Task {task_id}: 已读取数据并记录执行参数。"
+                    timestamp=NOW.isoformat(), level="INFO", message=f"Task {ml_task_id}: 已读取数据并记录执行参数。"
                 )
             ],
-            artifacts=[111] if task_id == 103 else [],
         )
 
 
-def _translate(dialog, locale="zh_CN"):
+def _translate(
+    context: ScenarioContext, dialog: JobCenterView | ResultsView | WorkbenchInspector, locale: str = "zh_CN",
+) -> Callable[[], None]:
     translator = QTranslator(dialog)
     catalog = Path(__file__).resolve().parents[2] / "src/xenix/translations" / f"xenix_{locale}.qm"
     if not translator.load(str(catalog)):
         raise RuntimeError(f"Missing compiled UI Lab translation: {catalog}")
-    app = QApplication.instance()
+    app = context.application
     app.installTranslator(translator)
-    dialog._scenario_translator = translator
 
-    def stop():
+    def stop() -> None:
         dialog.shutdown()
         app.removeTranslator(translator)
 
     return stop
 
 
-def build_audit(_context, *, variant):
+def build_audit(context: ScenarioContext, *, variant: str) -> ScenarioHandle:
     view = ResultsView(service=SyntheticAudit(variant), preview=lambda *_: None, thread_id=201)
     if variant != "empty-and-error":
         reference = {
@@ -260,58 +268,22 @@ def build_audit(_context, *, variant):
         view.focus_reference(reference)
     return ScenarioHandle(
         view,
-        lambda: not view._list_loading and not view._detail_loading,
-        _translate(view, "en_US" if variant == "wide-en" else "zh_CN"),
+        lambda: not view.loading,
+        _translate(context, view, "en_US" if variant == "wide-en" else "zh_CN"),
     )
 
 
-def build_jobs(_context, *, variant):
+def build_jobs(context: ScenarioContext, *, variant: str) -> ScenarioHandle:
     service = SyntheticJobs()
     view = JobCenterView(
         service, ml_service=service, thread_id=None if variant == "session-and-global" else 201,
     )
     if variant == "running-and-failed":
         view.focus_task(106)
-    return ScenarioHandle(view, lambda: not view.loading, _translate(view))
+    return ScenarioHandle(view, lambda: not view.loading, _translate(context, view))
 
 
-AUDIT_SCENARIOS = tuple(
-    ScenarioSpec(
-        id=f"audit.{variant}",
-        title=f"Audit ({variant})",
-        description="Production result details with synthetic recorded evidence.",
-        viewport_width=280 if variant == "compact-zh" else 420 if variant == "wide-en" else 330,
-        viewport_height=600 if variant == "compact-zh" else 800 if variant == "wide-en" else 740,
-        font_family="Microsoft YaHei",
-        locale_name="en_US" if variant == "wide-en" else "zh_CN",
-        build=partial(build_audit, variant=variant),
-    )
-    for variant in (
-        "model-explained",
-        "dataset-lineage",
-        "chart-limits",
-        "awaiting-interpretation",
-        "history-incomplete",
-        "empty-and-error",
-        "compact-zh",
-        "wide-en",
-    )
-) + tuple(
-    ScenarioSpec(
-        id=f"jobs.{variant}",
-        title=f"Background tasks ({variant})",
-        description="Production Job Center with scoped synthetic tasks and logs.",
-        viewport_width=330,
-        viewport_height=740,
-        font_family="Microsoft YaHei",
-        locale_name="zh_CN",
-        build=partial(build_jobs, variant=variant),
-    )
-    for variant in ("session-and-global", "running-and-failed")
-)
-
-
-def build_navigation(_context):
+def build_navigation(context: ScenarioContext) -> ScenarioHandle:
     service = SyntheticJobs()
     audit = SyntheticAudit()
     artifacts = SimpleNamespace(resolve_uri=lambda _uri: SimpleNamespace(
@@ -325,21 +297,4 @@ def build_navigation(_context):
     root.task_results_requested.connect(lambda task_id, _thread: root.show_task_results(task_id))
     root.task_requested.connect(lambda task_id, _thread: root.show_task(task_id))
     root.show_task(103)
-    jobs = root._jobs_view
-    return ScenarioHandle(
-        root, lambda: not jobs.loading, _translate(root),
-    )
-
-
-AUDIT_SCENARIOS += (
-    ScenarioSpec(
-        id="centers.navigation",
-        title="Center navigation",
-        description="Production inspector routes background tasks to their results and back.",
-        viewport_width=330,
-        viewport_height=740,
-        font_family="Microsoft YaHei",
-        locale_name="zh_CN",
-        build=build_navigation,
-    ),
-)
+    return ScenarioHandle(root, lambda: not root.loading, _translate(context, root))

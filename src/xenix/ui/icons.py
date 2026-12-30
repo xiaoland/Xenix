@@ -9,6 +9,7 @@ from .design import COLORS
 DEFAULT_ICON_COLOR = COLORS.muted
 DEFAULT_CHEVRON_COLOR = COLORS.muted
 EDIT_OUTLINE_ICON = "mdi6.square-edit-outline"
+EDIT_MESSAGE_ICON = "ph.pencil-simple"
 
 _TOOL_ICON_NAMES: dict[str, str] = {
     "table": "ph.table",
@@ -24,12 +25,13 @@ _TOOL_ICON_NAMES: dict[str, str] = {
     "sliders": "ph.sliders-horizontal",
     "prediction": "ph.trend-up",
     "connection": "ph.link",
+    "history": "ph.clock-counter-clockwise",
     "tool": "ph.wrench",
 }
 
 
-def icon(name: str, *, color: QColor | str = DEFAULT_ICON_COLOR, rotation: int = 0) -> QIcon:
-    return qta.icon(name, color=_color_value(color), draw="path", scale_factor=1.1, rotated=rotation)
+def icon(name: str, *, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
+    return qta.icon(name, color=_color_value(color), draw="path", scale_factor=1.1)
 
 
 def wechat_icon(*, payment: bool = False) -> QIcon:
@@ -40,11 +42,9 @@ def tool_icon(icon_key: str | None, *, color: QColor | str = DEFAULT_ICON_COLOR)
     return icon(_TOOL_ICON_NAMES.get(icon_key or "tool", _TOOL_ICON_NAMES["tool"]), color=color)
 
 
-def chevron_icon(
-    *, expanded: bool, color: QColor | str = DEFAULT_CHEVRON_COLOR, rotation: int = 0,
-) -> QIcon:
+def chevron_icon(*, expanded: bool, color: QColor | str = DEFAULT_CHEVRON_COLOR) -> QIcon:
     name = "ph.caret-down" if expanded else "ph.caret-right"
-    return icon(name, color=color, rotation=rotation)
+    return icon(name, color=color)
 
 
 def attach_file_icon(*, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:

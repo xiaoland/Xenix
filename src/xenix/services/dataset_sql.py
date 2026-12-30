@@ -171,8 +171,7 @@ class DatasetSqlPlanner:
                     source_path=str(source_path.resolve()),
                 )
             )
-        if not normalized:
-            raise ValidationError("At least one dataset binding is required.")
+        # No bindings is valid: data.sample generates rows with range() and random(); file reads stay blocked.
         return normalized
 
     def _normalize_alias(self, alias: str) -> str:

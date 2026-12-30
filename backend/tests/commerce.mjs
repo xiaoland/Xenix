@@ -1,3 +1,5 @@
+import { jinshujuOrders } from './jinshuju.mjs'
+import { mbdOrders } from './mbd.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
@@ -61,17 +63,49 @@ async function commerceFixture({ db, sql, call, login, wallet, prove, clock, adv
 export async function commerceTests(t, dependencies) {
   const fixture = await commerceFixture(dependencies)
   await t.test('独立运营权限、报价与策略版本、真实目录、幂等审计', () => catalogVersions(fixture))
+  await t.test('面包多普通作品查单限定报价与收款方，错误和重复交易不发放', () => mbdOrders(fixture))
+  await t.test('金数据已支付通知自动到账，停单后仍可去重、补发和整单冲正', () => jinshujuOrders(fixture))
   await t.test('并发下单、换价快照、跨账号隔离、签名原文及通知去重', () => orderIdempotency(fixture))
   await t.test('响应丢失、到期确认、关单和付款竞态、游标稳定', () => paymentRaces(fixture))
   await t.test('手动续期、末期资格、冻结、退款失败恢复及重复成功', () => refundRecovery(fixture))
   await t.test('对账发现漏单，按原单补发，错金额和交易号冲突不入账', () => reconciliation(fixture))
   await t.test('同批次预占与已消费阻止退款，合并双证及会话与账本隔离', () => accountMerge(fixture))
 
+  await t.test('积分包逐单保留下单时的期限，从实际到账时计时', () => packValidity(fixture))
+
   const { buy, pay, sql, token, offers } = fixture
   const interrupted = await buy(offers.pack)
   await pay(interrupted.id)
   await sql('update orders set "nextCheck" = now() where id=$1', [interrupted.id])
   return { id: interrupted.id, token }
+}
+
+async function packValidity({ request, clock, offers, buy, pay, get, recover, advance, credit, sql }) {
+  const id = 'validity-pack'
+  await request(product, { id, body: { kind: 'pack', name: '有期限的积分包', active: true, reason } })
+  const offer = (version, validDays) => request(quote, {
+    id, body: { ...offers.terms, version, validDays, effectiveAt: clock().toISOString() },
+  })
+  const original = await buy((await offer(1, null)).id)
+  advance(1000)
+  const annual = await buy((await offer(2, 365)).id)
+  advance(1000)
+  const short = await offer(3, 90)
+  await pay(original.id)
+  await pay(annual.id)
+  await recover()
+  const latest = await credit(short.id)
+  for (const [orderId, days] of [[original.id, null], [annual.id, 365], [latest, 90]]) {
+    const order = await get(orderId)
+    assert.equal(order.status, 'fulfilled')
+    assert.equal(order.quote.validDays, days)
+    const { rows: [lot] } = await sql('select "startsAt", "expiresAt" from credit_lots where "sourceRef"=$1', [orderId])
+    if (days === null) assert.equal(lot.expiresAt, null)
+    else {
+      assert.ok(lot.startsAt > new Date(order.createdAt))
+      assert.equal(lot.expiresAt - lot.startsAt, days * 86400_000)
+    }
+  }
 }
 
 async function catalogVersions({ request, token, advance, clock, env, offers }) {
@@ -132,10 +166,10 @@ async function orderIdempotency({
   const notice = await pay(id, 'paid', true, 'notice')
   await request(webhook, { ...notice, body: notice.body + ' ', status: 400, code: 'invalid_signature', label: 'tampered' })
   await request(webhook, { ...notice, headers: { ...notice.headers, 'wechatpay-serial': 'unknown' }, status: 400, code: 'invalid_signature' })
-  assert.equal((await sql('select count(*)::int n from payment_events')).rows[0].n, 0)
+  assert.equal((await sql('select count(*)::int n from payment_events where channel=\'wechat\'')).rows[0].n, 0)
   await fault('queryPayment', 'unknown')
   await Promise.all([send(notice, 'accepted'), send(notice)])
-  assert.equal((await sql('select count(*)::int n from payment_events')).rows[0].n, 1)
+  assert.equal((await sql('select count(*)::int n from payment_events where channel=\'wechat\'')).rows[0].n, 1)
   assert.equal((await get(id)).status, 'pending_payment')
   await recover()
   assert.equal((await get(id, 'fulfilled')).status, 'fulfilled')
@@ -234,7 +268,8 @@ async function refundRecovery({
   assert.equal((await get(queued.id)).status, 'fulfilled')
   assert.equal((await wallet(token)).buckets.subscription, 100)
   assert.equal((await sql('select expired from credit_lots where "sourceRef"=$1', [a])).rows[0].expired, 100)
-  assert.equal((await sql(`select count(*)::int n from credit_ledger where action='refund_revoke'`)).rows[0].n, 1)
+  assert.equal((await sql(`select count(*)::int n from credit_ledger where action='refund_revoke'
+    and "accountId"=(select "accountId" from orders where id=$1)`, [b])).rows[0].n, 1)
   const queuedRefund = await request(refund, { id: queued.id, body: { reason } })
   await returnMoney(queuedRefund.id, 'succeeded')
   await recover()

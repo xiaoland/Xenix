@@ -6,57 +6,53 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class Error(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    code: Literal[
-        'invalid_request',
-        'invalid_callback',
-        'invalid_cursor',
-        'invalid_signature',
-        'session_invalid',
-        'invalid_proof',
-        'insufficient_credits',
-        'signup_restricted',
-        'reauth_required',
-        'forbidden',
-        'not_found',
-        'identity_conflict',
-        'last_identity',
-        'request_already_accepted',
-        'quote_changed',
-        'idempotency_conflict',
-        'order_state_conflict',
-        'state_conflict',
-        'version_conflict',
-        'merge_ineligible',
-        'challenge_expired',
-        'request_too_large',
-        'rate_limited',
-        'channel_unavailable',
-        'refund_ineligible',
-        'invalid_policy',
-        'invalid_merge_proof',
-        'model_failed',
-        'billing_unavailable',
-        'model_unavailable',
-        'delivery_unavailable',
-        'identity_provider_unavailable',
-        'service_unavailable',
-    ]
-    message: str
-    requestId: Annotated[
-        str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
-    ]
-    statusUrl: str | None = None
-
-
 class ErrorResponse(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
-    error: Error
+    type: Literal[
+        'tag:xenix.cn,2026-12-30:problem/invalid_request',
+        'tag:xenix.cn,2026-12-30:problem/invalid_callback',
+        'tag:xenix.cn,2026-12-30:problem/invalid_cursor',
+        'tag:xenix.cn,2026-12-30:problem/invalid_signature',
+        'tag:xenix.cn,2026-12-30:problem/session_invalid',
+        'tag:xenix.cn,2026-12-30:problem/invalid_proof',
+        'tag:xenix.cn,2026-12-30:problem/insufficient_credits',
+        'tag:xenix.cn,2026-12-30:problem/reauth_required',
+        'tag:xenix.cn,2026-12-30:problem/forbidden',
+        'tag:xenix.cn,2026-12-30:problem/registration_domain',
+        'tag:xenix.cn,2026-12-30:problem/device_required',
+        'tag:xenix.cn,2026-12-30:problem/device_conflict',
+        'tag:xenix.cn,2026-12-30:problem/not_found',
+        'tag:xenix.cn,2026-12-30:problem/identity_conflict',
+        'tag:xenix.cn,2026-12-30:problem/last_identity',
+        'tag:xenix.cn,2026-12-30:problem/request_already_accepted',
+        'tag:xenix.cn,2026-12-30:problem/quote_changed',
+        'tag:xenix.cn,2026-12-30:problem/idempotency_conflict',
+        'tag:xenix.cn,2026-12-30:problem/order_state_conflict',
+        'tag:xenix.cn,2026-12-30:problem/state_conflict',
+        'tag:xenix.cn,2026-12-30:problem/version_conflict',
+        'tag:xenix.cn,2026-12-30:problem/merge_ineligible',
+        'tag:xenix.cn,2026-12-30:problem/challenge_expired',
+        'tag:xenix.cn,2026-12-30:problem/request_too_large',
+        'tag:xenix.cn,2026-12-30:problem/rate_limited',
+        'tag:xenix.cn,2026-12-30:problem/channel_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/refund_ineligible',
+        'tag:xenix.cn,2026-12-30:problem/invalid_policy',
+        'tag:xenix.cn,2026-12-30:problem/invalid_merge_proof',
+        'tag:xenix.cn,2026-12-30:problem/model_failed',
+        'tag:xenix.cn,2026-12-30:problem/billing_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/model_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/delivery_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/identity_provider_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/service_unavailable',
+    ]
+    title: str
+    status: Annotated[int, Field(ge=400, le=599)]
+    requestId: Annotated[
+        str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
+    ]
+    statusUrl: str | None = None
 
 
 class VerifyResponseDenied(BaseModel):
@@ -80,11 +76,37 @@ class PendingResponse(BaseModel):
     status: Literal['pending']
 
 
+class GatewayAccess(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    jwt: Annotated[str, Field(max_length=2048, min_length=1)]
+    expiresAt: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
 class Entitlements(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
     byok: Literal[False]
+
+
+type ChatModel = Annotated[
+    str, Field(max_length=160, pattern='^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+]
+
+
+type EmbeddingDimensions = Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class Buckets(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    free: Annotated[float, Field(ge=0.0)]
+    purchase: Annotated[float, Field(ge=0.0)]
+    subscription: Annotated[float, Field(ge=0.0)]
+    opening: Annotated[float, Field(ge=0.0)]
 
 
 type NextCursor = Annotated[str, Field(max_length=200)]
@@ -96,6 +118,39 @@ class PaymentQr(BaseModel):
     )
     type: Literal['qr']
     codeUrl: str
+
+
+type InputTokens = Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+type OutputTokens = Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class Datum(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    object: Literal['embedding']
+    index: Annotated[int, Field(ge=0, le=9007199254740991)]
+    embedding: Annotated[list[float], Field(min_length=1)]
+
+
+class Usage(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    prompt_tokens: Annotated[int, Field(ge=0, le=9007199254740991)]
+    total_tokens: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class EmbeddingResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    object: Literal['list']
+    model: Literal['embedding']
+    data: Annotated[list[Datum], Field(min_length=1)]
+    usage: Usage
 
 
 class Function(BaseModel):
@@ -164,6 +219,15 @@ class StreamEvent2(BaseModel):
 type ValidDays = Annotated[int, Field(ge=1, le=3650)]
 
 
+class ModelUsage(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    prompt_tokens: Annotated[int, Field(ge=0, le=9007199254740991)]
+    completion_tokens: Annotated[int, Field(ge=0, le=9007199254740991)]
+    total_tokens: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
 class Function1(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
@@ -172,12 +236,58 @@ class Function1(BaseModel):
     arguments: str | None = None
 
 
+class ToolCall1(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    index: Annotated[int, Field(ge=0, le=9007199254740991)]
+    id: str | None = None
+    type: Literal['function'] | None = None
+    function: Function1 | None = None
+
+
 class FunctionCall1(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
     name: str | None = None
     arguments: str | None = None
+
+
+class Delta(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    role: Literal['assistant'] | None = None
+    content: str | None = None
+    reasoning_content: str | None = None
+    refusal: str | None = None
+    tool_calls: list[ToolCall1] | None = None
+    function_call: FunctionCall1 | None = None
+
+
+class Choice1(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    index: Literal[0]
+    finish_reason: (
+        Literal['stop', 'length', 'tool_calls', 'content_filter', 'function_call']
+        | None
+    )
+    delta: Delta
+
+
+class ChatChunk(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    id: Annotated[str, Field(min_length=1)]
+    object: Literal['chat.completion.chunk']
+    created: Annotated[int, Field(ge=0, le=9007199254740991)]
+    model: Literal['chat']
+    choices: Annotated[list[Choice1], Field(max_length=1)]
+    usage: ModelUsage | None = None
 
 
 type RequestId = Annotated[
@@ -210,7 +320,7 @@ type Timestamp = Annotated[
 ]
 
 
-type Units = Annotated[int, Field(ge=0, le=9007199254740991)]
+type Units = float
 
 
 class ChallengeResponse(BaseModel):
@@ -280,6 +390,7 @@ class MeResponse(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
+    gatewayAccess: GatewayAccess | None = None
     id: ResourceId
     email: str | None
     credits: Units
@@ -287,9 +398,13 @@ class MeResponse(BaseModel):
     billing: bool
     billingPortal: bool
     entitlements: Entitlements
+    chatModels: list[ChatModel] | None = None
     chat: bool
-    embeddingDimensions: Units | None
+    embeddingDimensions: EmbeddingDimensions | None
     embeddingProfile: str | None
+    transcription: bool | None = None
+    title: bool | None = None
+    chatContextWindow: Annotated[int | None, Field(gt=0, le=9007199254740991)] = None
     planPeriods: list[PlanPeriod] | None = None
 
 
@@ -310,14 +425,13 @@ class SessionsResponse(BaseModel):
     sessions: list[Session]
 
 
-class Buckets(BaseModel):
+class ValidityItem(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
-    free: Units
-    purchase: Units
-    subscription: Units
-    opening: Units
+    expiresAt: Timestamp | None
+    available: Annotated[float, Field(ge=0.0)]
+    buckets: Buckets
 
 
 class WalletResponse(BaseModel):
@@ -326,7 +440,17 @@ class WalletResponse(BaseModel):
     )
     available: Units
     buckets: Buckets
+    validity: list[ValidityItem]
     nextExpiryAt: Timestamp | None
+
+
+class ConversationUsageResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    charged: Annotated[float, Field(ge=0.0)]
+    pending: bool
+    since: Timestamp | None
 
 
 class AiRequestResponse(BaseModel):
@@ -336,12 +460,14 @@ class AiRequestResponse(BaseModel):
     requestId: Annotated[
         str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
     ]
-    operation: Literal['chat', 'embedding']
-    model: Literal['chat', 'embedding']
+    operation: Literal['chat', 'embedding', 'title', 'transcription']
+    model: Literal['chat', 'embedding', 'title', 'transcription']
     state: Literal['reserved', 'settled', 'released']
-    charged: Units
-    inputTokens: Units | None
-    outputTokens: Units | None
+    charged: Annotated[float, Field(ge=0.0)]
+    inputTokens: InputTokens | None
+    outputTokens: OutputTokens | None
+    audioSeconds: Annotated[int | None, Field(ge=0, le=9007199254740991)] = None
+    billingBasis: Literal['precharge', 'estimated', 'metered'] | None = None
     outcome: (
         Literal[
             'completed',
@@ -357,31 +483,26 @@ class AiRequestResponse(BaseModel):
     finishedAt: Timestamp | None
 
 
-class Datum(BaseModel):
+class ChatResponse(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
-    object: Literal['embedding']
-    index: Units
-    embedding: Annotated[list[float], Field(min_length=1)]
+    id: Annotated[str, Field(min_length=1)]
+    object: Literal['chat.completion']
+    created: Annotated[int, Field(ge=0, le=9007199254740991)]
+    model: Literal['chat']
+    choices: Annotated[list[Choice], Field(max_length=1, min_length=1)]
+    usage: ModelUsage
 
 
-class Usage(BaseModel):
+class StreamEventData(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
-    prompt_tokens: Units
-    total_tokens: Units
+    data: ChatChunk
 
 
-class EmbeddingResponse(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    object: Literal['list']
-    model: Literal['embedding']
-    data: Annotated[list[Datum], Field(min_length=1)]
-    usage: Usage
+type StreamEvent = StreamEventData | StreamEvent1 | StreamEvent2
 
 
 class QuoteResponse(BaseModel):
@@ -394,9 +515,9 @@ class QuoteResponse(BaseModel):
     kind: Literal['pack', 'plan']
     amount: Annotated[int, Field(ge=1, le=2147483647)]
     currency: Literal['CNY']
-    credits: Annotated[int, Field(ge=1, le=2147483647)]
+    credits: Annotated[float, Field(gt=0.0)]
     validDays: ValidDays | None
-    channels: tuple[Literal['wechat']]
+    channels: Annotated[list[Literal['wechat', 'mbd', 'jinshuju']], Field(min_length=1)]
 
 
 class IdentityResponse(BaseModel):
@@ -407,61 +528,6 @@ class IdentityResponse(BaseModel):
     kind: Literal['email', 'sms', 'wechat']
     label: str
     verifiedAt: Timestamp
-
-
-class ModelUsage(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    prompt_tokens: Units
-    completion_tokens: Units
-    total_tokens: Units
-
-
-class ToolCall1(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    index: Units
-    id: str | None = None
-    type: Literal['function'] | None = None
-    function: Function1 | None = None
-
-
-class Delta(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    role: Literal['assistant'] | None = None
-    content: str | None = None
-    reasoning_content: str | None = None
-    refusal: str | None = None
-    tool_calls: list[ToolCall1] | None = None
-    function_call: FunctionCall1 | None = None
-
-
-class Choice1(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    index: Literal[0]
-    finish_reason: (
-        Literal['stop', 'length', 'tool_calls', 'content_filter', 'function_call']
-        | None
-    )
-    delta: Delta
-
-
-class ChatChunk(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    id: Annotated[str, Field(min_length=1)]
-    object: Literal['chat.completion.chunk']
-    created: Units
-    model: Literal['chat']
-    choices: Annotated[list[Choice1], Field(max_length=1)]
-    usage: ModelUsage | None = None
 
 
 class WalletEntry(BaseModel):
@@ -480,6 +546,8 @@ class WalletEntry(BaseModel):
         'reserve',
         'settle',
         'release',
+        'precharge',
+        'precharge_return',
         'expire',
         'refund_freeze',
         'refund_release',
@@ -487,7 +555,7 @@ class WalletEntry(BaseModel):
         'merge_revoke',
     ]
     reason: str
-    amount: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
+    amount: Units
     createdAt: Timestamp
 
 
@@ -558,25 +626,3 @@ class OrdersResponse(BaseModel):
     )
     items: list[OrderResponse]
     nextCursor: NextCursor | None
-
-
-class ChatResponse(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    id: Annotated[str, Field(min_length=1)]
-    object: Literal['chat.completion']
-    created: Units
-    model: Literal['chat']
-    choices: Annotated[list[Choice], Field(max_length=1, min_length=1)]
-    usage: ModelUsage
-
-
-class StreamEventData(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    data: ChatChunk
-
-
-type StreamEvent = StreamEventData | StreamEvent1 | StreamEvent2

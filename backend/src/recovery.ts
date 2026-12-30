@@ -1,20 +1,49 @@
-import { pruneAuth } from './auth'
+import { backgroundFailure, type TraceConfig } from './traces'
+import { costCollection } from './cost-job'
+import type { Config } from './config'
+import { pruneAuth } from './auth-store'
 import type { Commerce } from './commerce'
 import { recoverWallets } from './wallet'
 
-export function startRecovery(commerce: Commerce, intervalMs: number) {
-  const { db, clock } = commerce
-  let running: Promise<void> | undefined
-  function recover() {
-    if (running) return
-    running = Promise.allSettled([recoverWallets(db, clock), pruneAuth(db, clock), commerce.recover()]).then((results) => {
-      if (results.some((result) => result.status === 'rejected')) console.error('Consumer background recovery failed')
-    }).finally(() => { running = undefined })
+// One in-flight execution per task. A stalled provider must not block unrelated recovery.
+export function recoveryJobs(tasks: Record<string, () => Promise<unknown>>, config: TraceConfig) {
+  const running = new Map<string, Promise<void>>()
+  let closed = false
+  return {
+    tick() {
+      if (closed) return
+      for (const [name, run] of Object.entries(tasks)) {
+        if (running.has(name)) continue
+        const started = Date.now()
+        const job = Promise.resolve().then(run).then(() => {}, error => {
+          backgroundFailure(config, 'recovery.job', name, error, started)
+        }).finally(() => running.delete(name))
+        running.set(name, job)
+      }
+    },
+    async drain() {
+      closed = true
+      await Promise.all(running.values())
+    },
   }
-  const timer = setInterval(recover, intervalMs)
+}
+
+export function startRecovery(commerce: Commerce, config: Config) {
+  const { db, clock } = commerce
+  const costs = costCollection(db, clock, config)
+  const jobs = recoveryJobs({
+    wallet: () => recoverWallets(db, clock),
+    sessions: () => pruneAuth(db, clock),
+    payments: () => commerce.recover(),
+  }, config)
+  function recover() {
+    costs.tick()
+    jobs.tick()
+  }
+  const timer = setInterval(recover, config.WALLET_RECOVERY_INTERVAL_MS)
   recover()
   return async () => {
     clearInterval(timer)
-    await running
+    await Promise.all([jobs.drain(), costs.drain()])
   }
 }

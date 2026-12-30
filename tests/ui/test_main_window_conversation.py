@@ -4,7 +4,7 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 from PySide6.QtCore import QEvent, QTimer, Qt
-from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
+from PySide6.QtWidgets import QApplication, QPushButton, QToolButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from xenix.exceptions import ValidationError
@@ -105,6 +105,24 @@ def test_queued_message_uses_available_draft_model_after_settings_refresh(
     assert queued.text == "Try another model"
 
 
+def test_each_finished_turn_reads_the_account_balance_again(qtbot, ui_artifacts, tmp_path) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    from xenix.ui.main_window import WorkbenchAccount
+
+    refreshed: list[bool] = []
+    account = WorkbenchAccount(QPushButton(), lambda _owner: True, turn_finished=lambda: refreshed.append(True))
+    window, _harness, executor = _window(qtbot, ui_artifacts, tmp_path, account=account)
+    view = window._thread_detail_view
+    view.composer.editor.setPlainText("How did lunch sell?")
+    qtbot.keyClick(view.composer.editor, Qt.Key.Key_Return)
+    active = executor.submissions[0]
+    active.on_event(_snapshot_event(active, final=False))
+    assert refreshed == []
+    active.on_event(_snapshot_event(active, final=True))
+    assert refreshed == [True]
+
+
 def test_chat_shortcuts_can_be_reassigned(qtbot, ui_artifacts, tmp_path) -> None:
     window, _harness, executor = _window(qtbot, ui_artifacts, tmp_path)
     view = window._thread_detail_view
@@ -113,7 +131,7 @@ def test_chat_shortcuts_can_be_reassigned(qtbot, ui_artifacts, tmp_path) -> None
     active = executor.submissions[0]
     active.on_event(_snapshot_event(active, final=False))
 
-    view.composer.set_conversation_shortcuts(ConversationShortcuts(send="Ctrl+Return", steer="Return"))
+    view.composer.set_conversation_shortcuts(ConversationShortcuts(send="Ctrl+Return", alternate="Return"))
     view.composer.editor.setPlainText("Queued using the remapped key")
     qtbot.keyClick(view.composer.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     view.composer.editor.setPlainText("Steered using the remapped key")
@@ -155,6 +173,72 @@ def test_copy_message_to_other_composer_keeps_original_attachment_paths(qtbot, u
     assert view.composer.attachment_states[str(missing)].status is ComposerAttachmentStatus.FAILED
 
 
+def test_answer_actions_start_at_the_answer_edge_and_user_actions_end_at_the_bubble(
+    qtbot, ui_artifacts, tmp_path,
+) -> None:
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    window._history_panel.open_thread(102)
+    view.timeline.add_message("You", [], message_id=42, actions=True)
+    view.timeline.add_message("Assistant", [], message_id=43, actions=True)
+    for message_id, leading in ((42, False), (43, True)):
+        bubble = view.timeline.message_bubbles_by_id[message_id]
+        copy = next(button for button in bubble.findChildren(QToolButton)
+                    if button.accessibleIdentifier() == "chat.message.copy")
+        qtbot.waitUntil(lambda bubble=bubble: bubble.width() > 200)
+        x = copy.mapTo(bubble, copy.rect().topLeft()).x()
+        assert (x < bubble.width() // 2) is leading
+
+
+def test_turn_usage_sits_beside_the_answer_copy_action(qtbot, ui_artifacts, tmp_path) -> None:
+    from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
+    from xenix.ui.conversation.widgets import UsageOverviewItem
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    window._history_panel.open_thread(102)
+    view.timeline.add_message("Assistant", [], message_id=43, actions=True)
+    usage = view.timeline.add_event(ChatbotEvent(
+        id="usage-43", kind=ChatbotEventKind.USAGE, author=ChatbotEventAuthor.ASSISTANT,
+        usage_payload={"input_tokens": 1200, "output_tokens": 80, "total_tokens": 1280},
+    ))
+    bubble = view.timeline.message_bubbles_by_id[43]
+    copy = next(button for button in bubble.findChildren(QToolButton)
+                if button.accessibleIdentifier() == "chat.message.copy")
+    assert isinstance(usage, UsageOverviewItem) and bubble.isAncestorOf(usage)
+    qtbot.waitUntil(lambda: usage.isVisible() and usage.height() > 0)
+    copy_mid = copy.mapTo(bubble, copy.rect().center()).y()
+    usage_mid = usage.mapTo(bubble, usage.rect().center()).y()
+    assert abs(copy_mid - usage_mid) <= 4
+    assert usage.mapTo(bubble, usage.rect().topLeft()).x() > copy.mapTo(bubble, copy.rect().topRight()).x()
+
+
+def test_long_conversation_leaves_no_blank_space_under_the_last_message(qtbot, ui_artifacts, tmp_path) -> None:
+    from xenix.services.agent.chatbot_events import ChatbotEvent, ChatbotEventAuthor, ChatbotEventKind
+
+    from xenix.ui.conversation.work_process import WorkProcess
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    window._history_panel.open_thread(102)
+    timeline = view.timeline
+    # Each one-line tool summary wraps to two lines at its minimum width; that minimum
+    # must not add up to blank space at the end of the column.
+    for index in range(24):
+        timeline.add_event(ChatbotEvent(
+            id=f"tool-{index}", kind=ChatbotEventKind.TOOL, author=ChatbotEventAuthor.TOOL,
+            summary="Read the uploaded customer table and profile every column",
+        ))
+    timeline.add_message("Assistant", [], message_id=43, actions=True)
+    group = timeline.findChild(WorkProcess)
+    assert not group._toggle.isChecked()
+    group._toggle.click()
+    container = timeline._message_container
+    qtbot.waitUntil(lambda: container.height() > timeline._scroll.viewport().height())
+    QApplication.processEvents()
+    assert container.height() == container.heightForWidth(container.width())
+
+
 @pytest.mark.parametrize("following", [(), (43, 44)])
 def test_edit_message_confirms_only_a_nonempty_suffix(qtbot, ui_artifacts, tmp_path, monkeypatch, following) -> None:
     window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
@@ -192,7 +276,7 @@ def test_main_window_routes_cross_conversation_task_results_into_results(qtbot: 
 
     audit = Mock(list_outputs=Mock(return_value=[]))
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path, audit=audit)
-    assert not find_controls(window, "main.header.audit")
+    assert not find_controls(window, "main.header.audit", QWidget)
     window._history_panel.open_thread(102)
     find_control(window, "workbench.inspect", QPushButton).click()
     tabs = find_control(window, "workbench.inspector.tabs", QTabBar)
@@ -240,10 +324,23 @@ def test_inspector_tabs_fit_at_the_smallest_panel_width(qtbot, ui_artifacts, tmp
         QApplication.removeTranslator(translator)
 
 
+def test_opening_the_side_panel_fits_a_small_window(qtbot, ui_artifacts, tmp_path) -> None:
+    """The hidden Projects page must not widen the conversation column past what a small window holds."""
+    from tests.support.ui_queries import find_control
+
+    window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
+    window.resize(1050, 730)
+    find_control(window, "workbench.inspect", QPushButton).click()
+    qtbot.waitUntil(window._inspector.isVisible)
+    window.resize(800, 730)
+    qtbot.waitUntil(lambda: window.width() == window.minimumSizeHint().width())
+    assert window.minimumSizeHint().width() <= 840
+
+
 def test_new_analysis_closes_workspace_panel_and_keeps_global_tasks_reachable(
     qtbot: QtBot, ui_artifacts, tmp_path,
 ) -> None:
-    from PySide6.QtWidgets import QTabBar, QWidget
+    from PySide6.QtWidgets import QTabBar
     from tests.support.ui_queries import find_control
 
     window, _harness, _executor = _window(qtbot, ui_artifacts, tmp_path)
@@ -517,3 +614,53 @@ def test_close_shuts_executor_and_late_callbacks_do_not_change_view(qtbot: QtBot
     assert view.composer.editor.toPlainText() == "Closing"
     assert set(view.timeline.message_bubbles_by_id) == rendered_ids
     assert window.conversation_idle
+
+
+def test_turns_finishing_out_of_view_mark_unread_and_failures_until_a_later_success(
+    qtbot: QtBot, ui_artifacts, tmp_path
+) -> None:
+    window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    first, second = harness.threads
+
+    _submit(view, "Fails in the background")
+    failing = executor.submissions[0]
+    window._history_panel.open_thread(101)
+    failing.on_failure(failing.submission.client_submission_id, RuntimeError("sampling failed"))
+    assert (first.unread, first.last_turn_failed) == (True, True)
+
+    window._history_panel.open_thread(102)
+    assert (first.unread, first.last_turn_failed) == (False, True)
+
+    _submit(view, "Succeeds while open")
+    open_turn = executor.submissions[-1]
+    open_turn.on_event(_turn_snapshot(
+        client_submission_id=open_turn.submission.client_submission_id,
+        snapshot=_snapshot(102, "Thread A"), is_final=True,
+    ))
+    assert (first.unread, first.last_turn_failed) == (False, False)
+
+    window._history_panel.open_thread(101)
+    _submit(view, "Finishes behind Projects")
+    hidden = executor.submissions[-1]
+    window._show_projects()
+    hidden.on_event(_turn_snapshot(
+        client_submission_id=hidden.submission.client_submission_id,
+        snapshot=_snapshot(101, "Thread B"), is_final=True,
+    ))
+    assert (second.unread, second.last_turn_failed) == (True, False)
+
+
+def test_a_stopped_turn_is_neither_failed_nor_unread(qtbot: QtBot, ui_artifacts, tmp_path) -> None:
+    window, harness, executor = _window(qtbot, ui_artifacts, tmp_path)
+    view = window._thread_detail_view
+    _submit(view, "Stop me")
+    stopped = executor.submissions[0]
+    stopped.on_event(_turn_snapshot(
+        client_submission_id=stopped.submission.client_submission_id, snapshot=_snapshot(102, "Thread A"),
+    ))
+    view.stop_requested.emit()
+    window._history_panel.open_thread(101)
+    stopped.on_failure(stopped.submission.client_submission_id, RuntimeError("stream closed"))
+
+    assert (harness.threads[0].unread, harness.threads[0].last_turn_failed) == (False, False)

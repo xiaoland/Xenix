@@ -155,6 +155,17 @@ class DataTransformInput(AgentToolInput):
     explanation: ExecutionRationale = Field(description="Business rationale and important tradeoffs saved in the audit. Interpret actual results afterwards with audit.explain.")
 
 
+class DataSampleInput(AgentToolInput):
+    sql: RequiredString = Field(
+        description=(
+            "DuckDB script that builds plausible business rows without reading any Dataset, for example from "
+            "range() with setseed() and random(). Saves the final SELECT, or the TEMP relation named output."
+        ),
+    )
+    name: RequiredString = Field(description="Dataset name in the user's language that says it is sample data.")
+    explanation: ExecutionRationale = Field(description="What business situation the sample imitates and why.")
+
+
 class RoleBindingInput(AgentToolInput):
     role: RequiredString = Field(description="Model role, e.g. feature, target, text or group.")
     columns: list[RequiredString] | None = Field(

@@ -1,0 +1,70 @@
+{
+  "name": "production",
+  "githubEnvironment": "consumer-production",
+  "branch": "main",
+  "region": "cn-shenzhen",
+  "zone": "hadream.ltd",
+  "api": "xenix",
+  "gateway": "xenix-ai",
+  "function": "xenix-production-ai",
+  "alerts": {"contactGroups": ["云账号报警联系人"], "silenceSeconds": 1800},
+  "fc": {
+    "cpu": 0.5,
+    "memoryMiB": 512,
+    "instanceConcurrency": 5,
+    "timeoutSeconds": 620,
+    "reservedConcurrency": 10,
+    "logProject": "xenix-production-logs-sz-e54c80",
+    "logStore": "gateway",
+    "logRole": "XenixProductionGatewayLogs",
+    "retentionDays": 7
+  },
+  "operations": {
+    "logStore": "backend",
+    "backupDays": 9,
+    "walSeconds": 300,
+    "balanceWarningCny": 10,
+    "smsWarningDaily": 100,
+    "inferenceWarningDailyCny": 20
+  },
+  "bucket": "xenix-production-delivery-sz-e54c80",
+  "readerDir": "/opt/xenix-jsj",
+  "network": "10.87",
+  "providerKey": "xenix-production",
+  "rolePrefix": "XenixProduction",
+  "mail": "https://mailer.xenix.cn/login",
+  "delivery": {
+    "PNVS_SIGN": "恒创联众",
+    "PNVS_TEMPLATE": "100001",
+    "BAILIAN_REGION": "cn-beijing"
+  },
+  "rehearsal": false,
+  "website": {"host": "xenix.cn"},
+  "mailWorker": {"name": "xenix-mail", "sender": "login@auth.xenix.cn"},
+  "purchaseScope": "account",
+  "initialRegistration": {
+    "singleAccountPerDevice": true,
+    "emailDomains": ["qq.com", "foxmail.com", "163.com", "126.com", "yeah.net", "139.com", "outlook.com", "gmail.com"]
+  },
+  "pricesFen": [
+    1000,
+    2899,
+    4688
+  ],
+  "seeds": [
+    {
+      "key": "signup",
+      "endpoint": "credit-grant-policies",
+      "method": "POST",
+      "version": 1,
+      "data": {
+        "plan": "signup",
+        "credits": 100,
+        "expiresAfterSeconds": 1209600,
+        "version": 1,
+        "effectiveAt": "2026-12-27T11:30:00.000Z",
+        "reason": "首次注册赠额"
+      }
+    }
+  ]
+}

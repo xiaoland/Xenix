@@ -1,0 +1,9 @@
+[Unit]
+Description=Xenix service diagnostics
+
+[Timer]
+OnCalendar=*-*-* *:*:25
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

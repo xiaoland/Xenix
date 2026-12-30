@@ -45,7 +45,9 @@ class _SnapshotTraversal:
     """One identity map and node budget for the ownership tree and the layout tree, including spacers."""
 
     def __init__(self) -> None:
-        self._references: dict[int, str] = {}
+        # Keep Qt's Python wrappers alive across both walks. A recycled id()
+        # can otherwise alias two controls or leave a layout reference dangling.
+        self._references: dict[int, tuple[QObject, str]] = {}
         self._visited_layouts: set[int] = set()
         self._emitted = 0
 
@@ -54,7 +56,8 @@ class _SnapshotTraversal:
         return self._emitted >= MAX_UI_SNAPSHOT_NODES
 
     def reference(self, obj: QObject) -> str:
-        return self._references.setdefault(id(obj), f"o{len(self._references)}")
+        _, reference = self._references.setdefault(id(obj), (obj, f"o{len(self._references)}"))
+        return reference
 
     def ownership(self, obj: QObject, *, depth: int) -> OwnershipNode:
         self._emitted += 1

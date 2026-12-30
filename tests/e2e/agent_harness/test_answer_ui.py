@@ -50,28 +50,15 @@ def amounts(text: str) -> list[int]:
 
 
 def first_render(answer: InteractiveAnswer) -> str:
-    """Compile in the product worker without pretending to observe a Qt interaction."""
-    from PySide6.QtCore import QCoreApplication, QEventLoop
+    """Run the product interpreter without pretending to observe a Qt interaction."""
+    from xenix.services.answer_script import ScriptFailure
+    from xenix.ui.conversation.answer_runtime import AnswerSession
 
-    from xenix.ui.conversation.answer_runtime import AnswerWorker
-
-    app = QCoreApplication.instance() or QCoreApplication([])
-    loop = QEventLoop()
-    worker = AnswerWorker(app, answer)
-    outcomes = []
-
-    def finish(status):
-        outcomes.append(status)
-        loop.quit()
-
-    worker.rendered.connect(lambda tree: finish("ready"))
-    worker.failed.connect(finish)
-    worker.start()
-    if not outcomes:
-        loop.exec()
-    worker.stop()
-    worker.deleteLater()
-    return outcomes[0]
+    try:
+        AnswerSession(answer).render()
+    except ScriptFailure as failure:
+        return failure.reason
+    return "ready"
 
 
 @dataclass(frozen=True)

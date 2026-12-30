@@ -1,8 +1,7 @@
-import { and, eq, lt, or, type AnyColumn } from 'drizzle-orm'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { endpoints, pageQuery } from '../contract'
-import { BusinessError, fail, type Env } from './http'
+import { endpoints } from '../contract'
+import { fail, jsonInput, validate, type Env } from './http'
 
 type Key = Extract<keyof typeof endpoints,
   `${string} /v1/admin/${string}` | `${string} /v1/orders${string}` | 'GET /v1/catalog' | 'POST /__dev/payments/wechat'>
@@ -22,14 +21,14 @@ export function bind<K extends Key>(app: Hono<Env>, key: K, handler: (
   const schema: JsonSpec = endpoints[key]
   const [method, path] = key.split(' ')
   app.on(method!, path!.replace(/\{(\w+)\}/g, ':$1'), async (c) => {
-    const params = schema.params?.safeParse(c.req.param())
+    const params = schema.params && validate(c, schema.params, c.req.param())
     if (params && !params.success) return fail(c, key.includes('/catalog/products/') ? 'invalid_request' : 'not_found')
-    const headers = schema.headers?.safeParse(c.req.header())
+    const headers = schema.headers && validate(c, schema.headers, c.req.header())
     if (headers && !headers.success) return fail(c, 'invalid_request')
-    const query = schema.query?.safeParse(c.req.query())
+    const query = schema.query && validate(c, schema.query, c.req.query())
     if (query && !query.success) return fail(c, 'invalid_cursor')
-    const raw = schema.body ? await c.req.json<unknown>().catch(() => undefined) : undefined
-    const data = schema.body?.safeParse(raw)
+    const raw = schema.body ? await jsonInput(c) : undefined
+    const data = schema.body && validate(c, schema.body, raw)
     if (data && !data.success) {
       const channel = key === 'POST /v1/orders' && z.object({ channel: z.string().min(1) }).safeParse(raw).success
         && data.error.issues.some((i) => i.path[0] === 'channel')
@@ -40,21 +39,4 @@ export function bind<K extends Key>(app: Hono<Env>, key: K, handler: (
     if (output === null && schema.responses[204]) return c.body(null, 204)
     return c.json(schema.responses[200]!.parse(output) as object, 200)
   })
-}
-
-export function pagePosition(query: z.infer<typeof pageQuery>, table: { createdAt: AnyColumn; id: AnyColumn }) {
-  const { limit = 50, cursor } = query
-  if (cursor === undefined) return { limit }
-  const value = Buffer.from(cursor, 'base64url').toString()
-  const parsed = z.tuple([z.iso.datetime({ precision: 3 }), z.uuid()]).safeParse(value.split('~'))
-  if (!parsed.success || Buffer.from(value).toString('base64url') !== cursor) throw new BusinessError('invalid_cursor')
-  const [date, id] = parsed.data
-  const at = new Date(date)
-  return { limit, before: or(lt(table.createdAt, at), and(eq(table.createdAt, at), lt(table.id, id))) }
-}
-
-export function pageResult<T extends { createdAt: Date; id: string }, U>(rows: T[], limit: number, view: (row: T) => U) {
-  const last = rows[limit - 1]
-  return { items: rows.slice(0, limit).map(view), nextCursor: rows.length > limit
-    ? Buffer.from(last!.createdAt.toISOString() + '~' + last!.id).toString('base64url') : null }
 }

@@ -10,17 +10,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
-def _project_src_path() -> Path:
-    return Path(__file__).resolve().parents[1] / "src"
-
-
-if str(_project_src_path()) not in sys.path:
-    sys.path.insert(0, str(_project_src_path()))
-
-from xenix.config import ensure_app_dirs, get_app_paths  # noqa: E402
-from xenix.observability import load_or_create_install_id  # noqa: E402
-from xenix.services.storage.layout import database_path  # noqa: E402
+from xenix.config import ensure_app_dirs, get_app_paths
+from xenix.observability import load_or_create_install_id
+from xenix.services.storage.layout import database_path
 
 
 def build_argument_parser() -> argparse.ArgumentParser:

@@ -38,6 +38,7 @@ class ReleaseConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     releases_oss_public_url: str = ""
+    component_base_url: str = ""
     trial_lock_days: int = Field(default=0, ge=0)
     trial_lock_state_secret: str = ""
     trial_lock_build_id: str = "development"
@@ -46,6 +47,7 @@ class ReleaseConfig(BaseModel):
 
     @field_validator(
         "releases_oss_public_url",
+        "component_base_url",
         "trial_purchase_url",
         mode="before",
     )
@@ -101,15 +103,16 @@ class ReleaseConfig(BaseModel):
         """Resolve one catalog-owned immutable release artifact."""
 
         name = str(artifact_name).strip()
+        base = self.component_base_url or self.releases_oss_public_url
         if (
-            not self.releases_oss_public_url
+            not base
             or not name
             or "/" in name
             or "\\" in name
             or name in {".", ".."}
         ):
             return ""
-        return f"{self.releases_oss_public_url}/{name}"
+        return f"{base}/{name}"
 
     @classmethod
     def from_environment(
@@ -129,6 +132,7 @@ class ReleaseConfig(BaseModel):
 
         config = cls(
             releases_oss_public_url=values.get(RELEASES_OSS_PUBLIC_URL_ENV, ""),
+            component_base_url=values.get("XENIX_COMPONENT_BASE_URL", ""),
             trial_lock_days=trial_lock_days,
             trial_lock_state_secret=values.get(TRIAL_LOCK_STATE_SECRET_ENV, ""),
             trial_lock_build_id=build_commit,

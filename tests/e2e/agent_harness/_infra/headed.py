@@ -57,7 +57,7 @@ class _HeadedKnowledgeDerivationAccess:
 
     def status_for_import(self, import_id: int) -> Any:
         self._cell.pump_events()
-        return self._cell.runtime_services.knowledge_derivation.status_for_import(  # noqa: SLF001
+        return self._cell.runtime_services.knowledge_derivation.status_for_import(
             import_id
         )
 
@@ -67,7 +67,7 @@ class _HeadedKnowledgeIndexAccess:
         self._cell = cell
 
     def enqueue_rebuild(self, index_kinds: Any, *, trigger: str) -> str:
-        task_id = self._cell.runtime_services.knowledge_index.enqueue_rebuild(  # noqa: SLF001
+        task_id = self._cell.runtime_services.knowledge_index.enqueue_rebuild(
             index_kinds,
             trigger=trigger,
         )
@@ -75,7 +75,7 @@ class _HeadedKnowledgeIndexAccess:
         return task_id
 
     def rebuild_now(self, task_id: int) -> Any:
-        service = self._cell.runtime_services.knowledge_index  # noqa: SLF001
+        service = self._cell.runtime_services.knowledge_index
 
         def terminal_task() -> Any | None:
             task = next(
@@ -133,10 +133,10 @@ class HeadedBenchmarkCell:
             if not self.window.isVisible():
                 raise HeadedBenchmarkError("headed_main_window_not_visible")
             self._install_metered_llm_gateway(metered_llm)
-            self.harness = self.runtime_services.agent.harness  # noqa: SLF001
-            self.datasets = self.runtime_services.agent.datasets  # noqa: SLF001
-            self.artifacts = self.runtime_services.agent.artifacts  # noqa: SLF001
-            self.models = self.runtime_services.agent.ml  # noqa: SLF001
+            self.harness = self.runtime_services.agent.harness
+            self.datasets = self.runtime_services.agent.datasets
+            self.artifacts = self.runtime_services.agent.artifacts
+            self.models = self.runtime_services.agent.ml
             self.preparation_services = BenchmarkCasePreparationServices(
                 knowledge_import=_HeadedKnowledgeImportAccess(self),
                 knowledge_derivation=_HeadedKnowledgeDerivationAccess(self),
@@ -196,7 +196,7 @@ class HeadedBenchmarkCell:
 
     def create_thread(self, *, title: str, fq_model_key: str) -> int:
         QTest.mouseClick(
-            self._control("main.history.new-thread"),  # noqa: SLF001
+            self._control("main.history.new-thread"),
             Qt.MouseButton.LeftButton,
         )
         # The new-analysis action opens a draft. Persist the fixture before the
@@ -214,11 +214,11 @@ class HeadedBenchmarkCell:
     def import_knowledge_file(self, source_path: Path, *, timeout: float) -> Any:
         path = source_path.expanduser().resolve(strict=True)
         QTest.mouseClick(
-            self._control("main.header.knowledge"),  # noqa: SLF001
+            self._control("main.header.knowledge"),
             Qt.MouseButton.LeftButton,
         )
         workspace = self.wait_for_value(
-            lambda: self.window.findChild(KnowledgeWorkspaceDialog),  # noqa: SLF001
+            lambda: self.window.findChild(KnowledgeWorkspaceDialog),
             timeout=10.0,
             error_code="headed_knowledge_workspace_unavailable",
         )
@@ -227,9 +227,9 @@ class HeadedBenchmarkCell:
             timeout=10.0,
             error_code="headed_knowledge_workspace_not_visible",
         )
-        service = self.runtime_services.knowledge_import  # noqa: SLF001
+        service = self.runtime_services.knowledge_import
         before_ids = {item.import_id for item in service.list_imports()}
-        self._drop_local_files(workspace._documents.viewport(), (path,))  # noqa: SLF001
+        self._drop_local_files(workspace._documents.viewport(), (path,))
 
         imported_view = self.wait_for_value(
             lambda: next(
@@ -284,7 +284,7 @@ class HeadedBenchmarkCell:
         self._select_model(fq_model_key)
 
         self._attach_sources(submission)
-        view = self.window._thread_detail_view  # noqa: SLF001
+        view = self.window._thread_detail_view
         editor = self._control("chat.composer.editor")
         request = str(getattr(submission, "text", "") or "")
         if editor.toPlainText() != request:
@@ -321,14 +321,14 @@ class HeadedBenchmarkCell:
             for item in getattr(submission, "source_attachments", ())
         )
         if attachments:
-            view = self.window._thread_detail_view  # noqa: SLF001
+            view = self.window._thread_detail_view
             self._drop_local_files(self._control("chat.composer.editor").viewport(), attachments)
             expected_paths = {str(path) for path in attachments}
             self.wait_until(
                 lambda: (
                     expected_paths.issubset(set(view.composer.attached_files))
                     and expected_paths.issubset(
-                        set(self.window._chat_workspace.composer_attachments)  # noqa: SLF001
+                        set(self.window._chat_workspace.composer_attachments)
                     )
                 ),
                 timeout=10.0,
@@ -358,8 +358,8 @@ class HeadedBenchmarkCell:
         def record_failure(failure: object) -> None:
             harness_failure.append(failure)
 
-        self.window._chat_workspace.harness_stream_event.connect(observe)  # noqa: SLF001
-        self.window._chat_workspace.harness_failed.connect(record_failure)  # noqa: SLF001
+        self.window._chat_workspace.harness_stream_event.connect(observe)
+        self.window._chat_workspace.harness_failed.connect(record_failure)
         try:
             QTest.mouseClick(self._control("chat.composer.send-or-stop"), Qt.MouseButton.LeftButton)
             self.wait_until(
@@ -380,8 +380,8 @@ class HeadedBenchmarkCell:
                 error_code="headed_ui_did_not_settle",
             )
         finally:
-            self.window._chat_workspace.harness_stream_event.disconnect(observe)  # noqa: SLF001
-            self.window._chat_workspace.harness_failed.disconnect(record_failure)  # noqa: SLF001
+            self.window._chat_workspace.harness_stream_event.disconnect(observe)
+            self.window._chat_workspace.harness_failed.disconnect(record_failure)
 
     def integrity_checks(self) -> tuple[OutcomeCheck, ...]:
         return tuple(self._checks)
@@ -481,7 +481,7 @@ class HeadedBenchmarkCell:
     def _capture_knowledge_integrity(self) -> None:
         if not self._knowledge_results:
             return
-        workspace = self.window.findChild(KnowledgeWorkspaceDialog)  # noqa: SLF001
+        workspace = self.window.findChild(KnowledgeWorkspaceDialog)
         expected_document_ids = {
             result.document_id for result in self._knowledge_results.values()
         }
@@ -489,11 +489,11 @@ class HeadedBenchmarkCell:
         try:
             self.wait_until(
                 lambda: (
-                    workspace._last_documents is not None  # noqa: SLF001
+                    workspace._last_documents is not None
                     and expected_document_ids.issubset(
                         {
                             item.document_id
-                            for item in workspace._last_documents.items  # noqa: SLF001
+                            for item in workspace._last_documents.items
                         }
                     )
                 ),
@@ -515,7 +515,7 @@ class HeadedBenchmarkCell:
             )
         )
 
-        task_query = self.runtime_services.knowledge_tasks  # noqa: SLF001
+        task_query = self.runtime_services.knowledge_tasks
         try:
             self.wait_until(
                 lambda: not task_query.has_active_work(),
@@ -525,7 +525,7 @@ class HeadedBenchmarkCell:
             tasks_terminal = True
         except HeadedBenchmarkError:
             tasks_terminal = False
-        queue_dialog = workspace._queue_dialog  # noqa: SLF001
+        queue_dialog = workspace._queue_dialog
         queue_surface_used = queue_dialog is not None
         self._checks.append(
             OutcomeCheck(

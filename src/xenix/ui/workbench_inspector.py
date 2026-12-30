@@ -16,12 +16,11 @@ from PySide6.QtWidgets import (
 
 from ..exceptions import XenixError, report_exception
 from ..services.artifact_service import ArtifactReader, ResolvedArtifact, build_artifact_uri
-from ..services.audit_contracts import AuditReference, CatalogScope, ProjectScope, ThreadScope
-from ..services.audit_service import AuditQueryService
+from ..services.audit_contracts import AuditReader, AuditReference, CatalogScope, ProjectScope, ThreadScope
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
-from .motion import PageStack, TabIndicator
-from .design import COLORS, GEOMETRY, apply_theme, style_button, style_scrollbar, style_table, style_text
+from .motion import PageStack
+from .design import COLORS, GEOMETRY, apply_theme, style_button, style_tab_bar, style_table, style_text
 from .icons import icon
 from .job_center import JobCenterView
 from .results_view import ResultsView
@@ -68,7 +67,7 @@ class WorkbenchInspector(QWidget):
     thread_requested = Signal(int)
 
     def __init__(
-        self, audit: AuditQueryService, artifacts: ArtifactReader, datasets: DatasetBrowser,
+        self, audit: AuditReader, artifacts: ArtifactReader, datasets: DatasetBrowser,
         jobs_factory: Callable[[QWidget], JobCenterView],
         parent: QWidget | None = None,
     ) -> None:
@@ -91,18 +90,11 @@ class WorkbenchInspector(QWidget):
         self._tabs = QTabBar(self)
         for _ in range(3):
             self._tabs.addTab("")
-        self._tabs.setDrawBase(False)
+        style_tab_bar(self._tabs)
         self._tabs.setUsesScrollButtons(False)
         self._tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self._tabs.setExpanding(False)
-        self._tabs.setStyleSheet(f"""
-            QTabBar::tab {{ color: {COLORS.ink}; padding: 6px 4px; border: 2px solid transparent;
-                border-radius: {GEOMETRY.control_radius}px; }}
-            QTabBar::tab:selected {{ font-weight: 600; }}
-            QTabBar::tab:hover {{ background: {COLORS.button_neutral_hover}; }}
-            QTabBar::tab:focus {{ border-color: {COLORS.focus}; }}
-        """)
-        TabIndicator(self._tabs, COLORS.action)
+        self._tabs.setDocumentMode(True)
         identify(self._tabs, "workbench.inspector.tabs")
         self._close = QToolButton(self)
         self._close.setIcon(icon("ph.x"))
@@ -114,7 +106,8 @@ class WorkbenchInspector(QWidget):
         header = QHBoxLayout()
         header.setContentsMargins(12, 0, 12, 0)
         header.setSpacing(GEOMETRY.micro_gap)
-        header.addWidget(self._tabs, 1)
+        # macOS centres tabs inside a wider bar; keep the bar at its own width on the left.
+        header.addWidget(self._tabs, 1, Qt.AlignmentFlag.AlignLeft)
         self._mode_heading = QLabel(self)
         style_text(self._mode_heading, "heading")
         self._mode_heading.hide()
@@ -128,7 +121,6 @@ class WorkbenchInspector(QWidget):
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setWidgetResizable(True)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        style_scrollbar(self._scroll.verticalScrollBar(), transient=True)
         apply_theme(self._scroll.viewport(), background=COLORS.subtle)
         self._results_view = ResultsView(service=audit, preview=self._result_preview, parent=self)
         self._results_view.task_requested.connect(self.task_requested)
@@ -150,6 +142,10 @@ class WorkbenchInspector(QWidget):
         self._tabs.currentChanged.connect(self._select_tab)
         self.retranslate_ui()
         self._sync_tabs()
+
+    @property
+    def loading(self) -> bool:
+        return self._jobs_view.loading or self._results_view.loading
 
     def shutdown(self) -> None:
         self._results_view.shutdown()
@@ -305,7 +301,8 @@ class WorkbenchInspector(QWidget):
         self._body.insertWidget(self._body.count() - 1, label)
 
     def _button(
-        self, text: str, action, *, glyph: str, key: str = "", reference: str = "", quiet: bool = False,
+        self, text: str, action: Callable[..., None], *, glyph: str, key: str = "", reference: str = "",
+        quiet: bool = False,
     ) -> QPushButton:
         button = QPushButton(text.replace("&", "&&"))
         button.setIcon(icon(glyph))
@@ -398,7 +395,7 @@ class WorkbenchInspector(QWidget):
             sheets.currentChanged.connect(
                 lambda index: self.open_dataset(siblings[index].id, from_result=self._source_from_result)
             )
-            self._body.insertWidget(self._body.count() - 1, sheets)
+            self._body.insertWidget(self._body.count() - 1, sheets, 0, Qt.AlignmentFlag.AlignLeft)
         elif dataset.sheet_name:
             self._note(dataset.sheet_name)
         try:
@@ -442,7 +439,7 @@ class WorkbenchInspector(QWidget):
         table.verticalHeader().setDefaultSectionSize(26)
         table.horizontalHeader().setMinimumSectionSize(56)
         table.setShowGrid(False)
-        style_table(table, transient_scrollbar=True)
+        style_table(table)
         for row, values in enumerate(frame.iter_rows()):
             for col, value in enumerate(values):
                 item = QTableWidgetItem("" if value is None else str(value))

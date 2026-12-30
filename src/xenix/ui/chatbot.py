@@ -11,10 +11,12 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QEvent, QTimer, Qt, Signal
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -22,6 +24,8 @@ from PySide6.QtWidgets import (
 )
 
 from .conversation.composer import ChatComposer
+from .conversation.draft_welcome import DraftStarters, DraftWelcome
+from .conversation.example_requests import ExampleRequestRotator
 from .conversation.presentation import ComposerAttachmentState, ComposerAttachmentStatus
 from .conversation.queue_panel import MessageQueuePanel
 from .conversation.timeline import ChatTimeline
@@ -35,6 +39,7 @@ from .conversation.widgets import (
 )
 from .design import COLORS, apply_theme, style_button, style_panel
 from .icons import icon, remove_icon, status_error_icon
+from .semantic_identity import identify
 
 
 class _OperationNotificationBar(QFrame):
@@ -52,7 +57,7 @@ class _OperationNotificationBar(QFrame):
         self._icon.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
         self._icon.setFixedWidth(24)
 
-        self._message = QLabel(self)
+        self._message = identify(QLabel(self), "chat.notification.message")
         self._message.setObjectName("chatOperationNotificationMessage")
         self._message.setWordWrap(True)
         self._message.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -124,6 +129,15 @@ class ThreadDetailView(QWidget):
         self.composer = ChatComposer(self, fixed_model=fixed_model)
         self.message_queue = MessageQueuePanel(self)
         self.notification_bar = _OperationNotificationBar(self)
+        self.welcome = DraftWelcome(self)
+        self.starters = DraftStarters(self)
+        self.welcome.hide()
+        self.starters.hide()
+        send = self.composer.findChild(QPushButton, "sendButton")
+        self._examples = ExampleRequestRotator(
+            self.composer.editor, self.welcome.onboarding_questions, guards=(send,) if send else (), parent=self,
+        )
+        self.starters.prompt_chosen.connect(self._use_starter)
 
         self.composer.message_submitted.connect(self.message_submitted.emit)
         self.composer.steering_submitted.connect(self.steering_submitted.emit)
@@ -138,24 +152,31 @@ class ThreadDetailView(QWidget):
         self.timeline.message_edit_requested.connect(self.message_edit_requested.emit)
         self.timeline.message_copy_requested.connect(self.message_copy_requested.emit)
         self.timeline.draft_requested.connect(self._add_answer_draft)
+        self.timeline.reply_requested.connect(self._send_answer_reply)
 
         root = QVBoxLayout(self)
         root.setObjectName("threadDetailLayout")
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
         root.addStretch(0)
+        root.addWidget(self.welcome, 0)
         root.addWidget(self.timeline, 1)
         root.addWidget(self.notification_bar, 0)
         root.addWidget(self.message_queue, 0)
         root.addWidget(self.composer, 0)
+        root.addWidget(self.starters, 0)
         root.addStretch(0)
         self._root_layout = root
 
     def retranslate_ui(self) -> None:
+        self.welcome.retranslate_ui()
+        self.starters.retranslate_ui()
         self.timeline.retranslate_ui()
         self.notification_bar.retranslate_ui()
         self.message_queue.retranslate_ui()
         self.composer.retranslate_ui()
+        if self._examples.active:
+            self._examples.start(self._examples.index)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.LanguageChange:
@@ -170,6 +191,19 @@ class ThreadDetailView(QWidget):
             editor.appendPlainText(text)
             editor.setFocus()
 
+    def _send_answer_reply(self, text: str, attach: bool) -> None:
+        editor = self.composer.editor
+        if not editor.isEnabled():
+            return
+        if not attach:
+            # A clicked reply is a complete user message; the composer draft and attachments stay as they are.
+            self.message_submitted.emit(text, [], self.selected_fq_model_key())
+            return
+        # The reply travels with the picked files through the composer, which imports them first.
+        if self._examples.owns(editor.toPlainText()):
+            self._examples.stop(clear=True)
+        self.composer.send_with_files(text)
+
     def set_artifact_resolver(self, resolver: Any) -> None:
         self.timeline.set_artifact_resolver(resolver)
 
@@ -179,8 +213,29 @@ class ThreadDetailView(QWidget):
     def clear_messages(self) -> None:
         self.timeline.clear_messages()
 
-    def set_draft_view(self, draft: bool) -> None:
+    def _use_starter(self, text: str) -> None:
+        editor = self.composer.editor
+        if editor.isEnabled() and not editor.isReadOnly():
+            self._examples.stop()
+            editor.setPlainText(text)
+            editor.moveCursor(QTextCursor.MoveOperation.End)
+            editor.setFocus()
+
+    def set_draft_view(self, draft: bool, *, onboarding: bool = False, question: int | None = None) -> None:
+        """Every draft shows the welcome and starters; the first conversation's draft also rotates example requests."""
+        onboarding = draft and onboarding
         self.timeline.setVisible(not draft)
+        self.welcome.setVisible(draft)
+        self.starters.setVisible(draft)
+        editor = self.composer.editor
+        untouched = not editor.toPlainText() or self._examples.owns(editor.toPlainText())
+        if onboarding and untouched:
+            self._examples.start(question)
+        elif untouched and self._examples.owns(editor.toPlainText()):
+            # A plain new analysis does not inherit an example the user never touched.
+            self._examples.stop(clear=draft)
+        else:
+            self._examples.stop()
         self._root_layout.setStretch(0, int(draft))
         self._root_layout.setStretch(self._root_layout.count() - 1, int(draft))
 

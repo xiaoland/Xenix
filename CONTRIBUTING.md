@@ -8,15 +8,40 @@
 
 ## Branch Promotion and Release
 
-- `develop` is the mutable integration line. An ordinary push to `develop` does not run Native CI.
-- Promote accepted work through one same-repository GitHub PR whose head is `develop` and base is `main`. Native CI is scoped to PRs targeting `main`; its single stable `Native CI` check is required before merge.
-- Do not locally merge `develop` into `main` and push the result. Do not open feature-branch PRs directly to `main`.
-- A merged promotion makes its resulting `main` state release-eligible. When the user requests a release, the Coding Agent follows the [Windows release procedure](docs/40-deployment/windows-distribution.md#one-tag-release-procedure).
+- 日常改动先进入 develop。进入 develop 的 PR 运行 CI。直接推送 develop 不触发 CI、CD 或版本更新。有打开的 develop → main PR 时，推送会更新该 PR 并触发候选检查。
+- main 只接收同仓库 develop → main 晋级 PR，以及基于 main 生成的 automation/versions → main 版本 PR。前者合并只更新待发内容。后者由发布负责人合并，代表批准正式发布。
+- 手动恢复标签仅按[桌面发布流程](docs/40-deployment/windows-distribution.md#one-tag-release-procedure)执行。
 - A release tag may select the current or an older eligible promotion result. After creating the local tag and before pushing it, run `pdm run release-identity --require-tag --require-promotion --repository xiaoland/Xenix`. The remote release workflow repeats this check.
 - A historical target must already contain the supported release workflow and protocol. Because GitHub resolves a push workflow from the tagged ref, the local preflight is the rejection boundary for older pre-protocol commits.
 - Never move or delete a pushed release tag. Product corrections use a new version; transient infrastructure failures rerun the unchanged tag.
 
 When monitoring asynchronous workflows such as GitHub Actions, prefer a completion or failure notification when the environment supports one. Otherwise, wait at least 60 seconds between status checks, including checks through different commands or tools; use a longer interval for slow builds and uploads. Batch checks for independent active runs. Notify the user only when a phase changes, an actionable failure or approval requirement appears, or the workflow completes; an unchanged queued/running state is not a progress update. Workflow monitoring is separate from a build or transfer process's own diagnostic heartbeat.
+
+### Change fragments and Version PRs
+
+[项目内的 mise 配置](mise.toml) 固定 Knope 版本，[锁文件](mise.lock) 校验 Linux、Windows 和 Mac 的发行包。首次使用先检查配置，再执行 `mise trust` 和 `mise install github:knope-dev/knope`。日常仍用 `pdm run fragment` 创建片段，`pdm run version-preview` 在本地预览。无需安装全局 Knope。
+
+用户可见改动在 `.changeset/` 添加独立 Markdown 文件。按实际受影响组件声明补丁、功能或不兼容变更。仅内部维护可以没有片段。组件名和版本文件以 [knope.toml](knope.toml) 为准。以下示例只影响后端和桌面，不改变官网版本。
+
+```md
+---
+backend: minor
+desktop: patch
+---
+
+支持查看本次调用的积分结算结果。
+```
+
+[Version PR](.github/workflows/version-pr.yml) 读取 main 的 `.changeset/*.md`，用 Knope 分别生成桌面、后端、官网版本和 CHANGELOG。机器人从最新 main 添加一个版本提交，维护唯一的版本 PR。无待发片段时关闭旧 PR。首次配置需要为 GitHub App 授予 Contents 与 Pull requests 读写权限，设置仓库变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。
+
+| 触发条件 | 检查与交付 |
+| --- | --- |
+| PR → develop | 桌面、后端与官网 CI，Mac 检查按路径触发。 |
+| develop → main PR | CI、[独立端到端流程](infra/consumer/README.md#桌面自动化)、[预演交付](.github/workflows/staging.yml)。各 CD 在 develop 上核对候选 SHA 并独立构建，三端及服务成功后再切换预演官网。确认 Native CI、Consumer backend checks 和 Staging delivery 通过后合并。 |
+| main 更新 | 按当前 main 重新计算 Version PR，也可在 main 手动刷新。 |
+| 更新 Version PR | 运行 PR 检查，确认版本提交直接基于当前 main。无需再次部署预演。 |
+| 合并 Version PR | [回写 develop](.github/workflows/sync-release.yml)。已启用 `CONSUMER_PRODUCTION_READY` 时按组件版本变化[发布](.github/workflows/production.yml)。同时发版时先发布服务，再打桌面标签，官网等待桌面分发成功。单独发官网无需等待桌面。 |
+| 推送 v* 标签 | [桌面发布](.github/workflows/native-release.yml) 校验标签、版本与晋级 PR。消费版还依赖生产开关和 `XENIX_CONSUMER_RELEASE_ENABLED`，Mac 分发另有发布选项。 |
 
 ## Regression Postmortems
 
@@ -53,15 +78,17 @@ Check the startup manifest's `runtime_home` and confirm the main window and expe
 ## Development Commands
 
 - Python `3.14.2` is the project and packaged runtime.
-- Use PDM `2.26.6` and `pdm sync --only-keep -G :all` to synchronize the project-local virtual environment. Platform selection matters because the Windows CPU and non-Windows distributions of XGBoost share import paths. The weaker `--clean` keeps packages locked for another platform. On Windows x64, make npm available for the [interactive answer runtime](docs/40-deployment/runtime-state.md#交互式回答). Follow synchronization with `pdm run prepare` to prepare this runtime, generate the ignored Skill catalog and compile translations before a first static check.
+- Use PDM `2.26.6` and `pdm sync --only-keep -G :all` to synchronize the project-local virtual environment. Platform selection matters because the Windows CPU and non-Windows distributions of XGBoost share import paths. The weaker `--clean` keeps packages locked for another platform. Follow synchronization with `pdm run prepare` to generate the ignored Skill catalog and compile translations before a first static check.
 - `pdm run test` prepares runtime resources and runs the complete offline acceptance portfolio in one process. Pass normal pytest selectors directly, for example `pdm run test tests/ml/test_data_cleaning_service.py -q`; `--direct` remains accepted for existing scripts but does not select a different runner.
+- `pdm run test-parallel` runs the same portfolio locally using four workers grouped by file. Each worker can start Qt and ML processes. Use `pdm run test` for constrained machines, single-process diagnosis and the serial CI reference.
 - `pdm run test-fast` runs the fast behavioral verification tier (`-m "not slow and not ui_capture"`), covering unit, boundary, contract, service, and pure Qt UI behavioral checks while deferring heavy ML training, subprocess acceptance, and Windows pixel-capture tests to `pdm run test`.
 - `pdm run pytest --direct <pytest selectors/options>` runs a focused selection with the same isolated temporary-path setup. The reusable pytest cache lives in the worktree's `.runtime/pytest-cache`, separate from each invocation's temporary files.
-- `pdm run test-affected` runs only the offline tests affected by source changes via `pytest-testmon`'s coverage-based selection: the first run builds the `.testmondata` baseline (running everything), and later runs re-run only affected tests. `pdm run list-affected` lists the affected set without running. It is a developer aid and never narrows CI.
+- `pdm run test-affected` builds a local `.testmondata` baseline on its first run. Later runs use Python coverage to select affected tests. A change to translations, Skill files, packaged UI resources, fixtures or the build inputs in [the runner](scripts/run_pytest.py) triggers a fresh baseline. `pdm run list-affected` previews the selection. Use the full suite for untracked dependencies such as code running only in child processes. CI always uses full selection on Windows.
 - `pdm run lint` runs Ruff over source, tests, and scripts.
 - `pdm run typecheck` runs the strict Mypy slice over typed boundary modules.
-- `pdm run check` checks the existing Skill catalog, runs Ruff and Mypy, validates the native OCR lock, then quietly compiles the Python tree. It never regenerates the catalog to conceal stale output: run `pdm run prepare` explicitly when it reports missing or outdated generated resources. CI follows the same prepare-then-check sequence.
-- `pdm run verify` runs static checks, the offline portfolio, and isolated desktop smoke in order. It does not invoke live provider benchmarks or release publication.
+- `pdm run boundaries` checks imports, module size and test paths in contributor documentation. Pass individual Python or Markdown files for fast local feedback. CI scans the full tree.
+- `pdm run check` checks the existing Skill catalog, runs Ruff, boundary checks and Mypy, validates the native OCR lock, then quietly compiles the Python tree. Run `pdm run prepare` explicitly when it reports missing or outdated generated resources. CI follows the same prepare-then-check sequence.
+- `pdm run verify` prepares a fresh checkout, runs static checks and the full offline portfolio, then runs isolated desktop smoke. Both `verify` and `feedback` use fixed test discovery, ignore inherited `PYTEST_ADDOPTS` and reject partial or dry runs. Use `pdm run test` for custom selection.
 - `pdm run smoke` runs the desktop application in smoke-test mode against the platform default home; combine with `--isolated` to use a fresh temp home.
 - `pdm run i18n-extract` and `pdm run i18n-compile` update Qt translations.
 - `pdm run package` builds the Windows bundle. Use `pdm run package --dist-dir dist/review` while another bundle is running, then `pdm run smoke-package --executable dist/review/xenix/xenix.exe` to verify that output.
@@ -94,11 +121,15 @@ The first command writes OpenAPI 3.1 to stdout. Generation reads it directly and
 
 ### Choosing a feedback loop
 
+`pdm run feedback --list` shows the exact offline selectors. Each `pdm run feedback <route>` prepares the worktree and writes a fresh `result.json` under `.runtime/feedback/` or `--output <directory>`. It records failed test IDs and phases alongside `pytest.xml` when pytest produces a report. Every selected test body must run and pass locally. Empty, filtered, skipped and distributed runs fail. Windows CI and `verify` require every route to resolve and all its tests to pass during the full run. Use the full portfolio for changes that span routes.
+
 | Changed behavior | Focused route | Broader evidence when needed |
 | --- | --- | --- |
-| Background dispatch, recovery, cancellation | `pdm run test tests/test_job_scheduler.py tests/test_knowledge_job_handlers.py tests/test_job_service.py -q` | Real desktop composition via isolated smoke |
-| Data cleaning and registered outputs | `pdm run test tests/ml/test_data_cleaning_service.py tests/ml/test_ml_foundation_profile_cleaning.py -q` | Agent guidance and packaged worker imports |
-| Conversation state and callback delivery | `pdm run test tests/ui_models tests/ui/test_chatbot_contract.py -q` | Harness acceptance and native Windows smoke |
+| Background dispatch, recovery, cancellation | `pdm run feedback jobs` | Real desktop composition via isolated smoke |
+| Data cleaning and registered outputs | `pdm run feedback cleaning` | Agent guidance and packaged worker imports |
+| Conversation queue, Stop and callback delivery | `pdm run feedback turn` | `pdm run test tests/ui/test_chatbot_contract.py -q` |
+| Provider failure, model switch and window reopen | `pdm run feedback conversation` | Review `ui/conversation/timeline.json` and the three adjacent widget trees and screenshots. Only the HTTP transport is simulated for the conversation. |
+| UI Lab and evidence capture | `pdm run feedback lab` | Capture the affected scenarios and run Windows native smoke |
 | Application assembly or dependency imports | `pdm run check`, then `pdm run smoke --isolated` | Bundle and packaged smoke after import-path changes |
 | Documentation only | Inspect changed links, commands, and ownership consistency | Check any runtime claims that need new evidence |
 
@@ -117,7 +148,7 @@ Use the Widget Lab for the shortest deterministic feedback loop around an admitt
 - `pdm run ui-lab -- chat.empty` opens the searchable gallery at one scenario.
 - `pdm run ui-lab -- design.foundations` opens the [desktop design system](DESIGN.md) samples. `design.conversation` applies the same styles to the production conversation widgets using synthetic data.
 - `pdm run ui-capture -- chat.mixed-timeline --output ui-artifacts/local` renders a fixed synthetic state and writes `manifest.json`, `tree.json`, and `actual.png`.
-- `pdm run ui-capture-all --output ui-artifacts/scenarios` captures every admitted scenario into a fresh run directory. `--prune-runs` removes only historical Xenix capture run dirs under the output root first. `--verify <run-dir>` checks that every captured scenario has complete artifacts and that the batch is reconciled (expected == captured, no failures).
+- `pdm run ui-capture-all --output ui-artifacts/scenarios` captures every admitted scenario and writes `verification.json` after checking the batch, manifests, widget trees and decoded image dimensions on disk. Recheck saved evidence with `pdm run ui-capture-all --verify <run-dir>`. `--prune-runs` removes only historical Xenix capture run directories under the output root.
 - `--isolated` selects a unique fresh temp home for smoke and production runs; the real user home is never read, migrated, or written. Combine with `pdm run smoke` or `pdm run dev`.
 - `main.history-populated` renders the production history panel (not the full application). `settings.provider-and-ocr` composes the production provider editor and OCR card with in-memory draft/status ports.
 - `pdm run pytest --direct tests/ui -q` runs the offscreen widget contracts.

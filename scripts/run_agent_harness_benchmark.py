@@ -5,14 +5,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(_PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(_PROJECT_ROOT))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from run_pytest import main as run_pytest  # noqa: E402
-from tests.e2e.agent_harness._infra.dispatch import (  # noqa: E402
-    benchmark_pytest_arguments,
-)
+from scripts.run_pytest import main as run_pytest
+from tests.e2e.agent_harness._infra.dispatch import benchmark_pytest_arguments
 
 
 def main(argv: list[str] | None = None) -> int:

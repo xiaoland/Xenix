@@ -59,6 +59,8 @@ class ProviderResponse(SQLModel):
     assistant_content_blocks: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls: list[ProviderToolCall] = Field(default_factory=list)
     usage_payload: dict[str, Any] | None = None
+    # The provider stopped at its output limit, so the text ends early.
+    truncated: bool = False
     raw_payload: dict[str, Any] = Field(default_factory=dict)
     output_items: list[ProviderOutputItem] = Field(default_factory=list)
 
@@ -96,6 +98,9 @@ class ProviderStreamEvent:
     raw_payload: dict[str, Any] = field(default_factory=dict)
 
     answer_progress: bool = False
+    # Cumulative visible text of the current attempt, for display only. "" withdraws it.
+    text_preview: str | None = None
+    preview_document: bool = False
 
     @property
     def is_tool_call_delta(self) -> bool:

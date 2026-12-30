@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QApplication, QWidget
-from shiboken6 import isValid
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QApplication, QWidget
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,8 @@ class ScenarioHandle:
         Repeated calls are safe: cleanup is idempotent and QWidget.close is a
         no-op after the first close.
         """
+        from shiboken6 import isValid
+
         self.cleanup()
         if isValid(self.root):
             self.root.close()

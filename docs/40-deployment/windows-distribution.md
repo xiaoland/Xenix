@@ -18,11 +18,9 @@ Packaging reports the exact Windows Setup size and warns at 300,000,000 bytes fo
 
 ## Promotion and Release Authority
 
-`develop` is the integration line. Promote it through a same-repository
-`develop -> main` pull request. Native CI is scoped to PRs targeting `main`; its
-single stable `Native CI` check is required. Do not locally merge and push `main`, and do not open feature-branch PRs directly to `main`.
+按[晋级流程](../../CONTRIBUTING.md#branch-promotion-and-release)先合并同仓库的 develop → main 候选。Knope 从 main 生成独立的 automation/versions → main 版本 PR。普通候选不打标签。
 
-The human requests a release and the Coding Agent carries it out. Merging the promotion PR makes its `main` result eligible. The Coding Agent starts `Native Release` by pushing an immutable `v<project-version>` tag on the selected eligible promotion result. The selected commit must meet these conditions.
+The release owner approves publication by merging the Version PR. When production is enabled and the desktop version changes, the tag workflow creates an immutable `v<project-version>` tag that starts `Native Release`. Use the manual tag procedure below only for explicit recovery. The selected commit must meet these conditions.
 
 - occur in `origin/main` first-parent history;
 - contain the supported release protocol;
@@ -44,9 +42,9 @@ contains this supported workflow/protocol. The local preflight is mandatory:
 tagging a pre-protocol commit can produce no remote workflow run rather than a
 remote rejection.
 
-## 本地 API 预览
+## 消费版服务地址
 
-仅在官网明确说明账号服务未开放的分发演练中，将受保护环境的 `XENIX_LOCAL_API_PREVIEW` 设为 `1`，同时显式设置 `XENIX_CONSUMER_API_URL=http://127.0.0.1:8788`。此地址指向用户自己的机器，仅限 Windows 消费版和未公证的 Mac 消费版，更新源仍要求公网 HTTPS。发布完成即移除预览开关。上线账号服务时设置公网 HTTPS 地址，发布新版本并更新官网提示。
+分发时由 [desktop_environment.py](../../.github/scripts/desktop_environment.py) 从同一部署清单选取业务、网关、官网和条款版本。公开安装包的业务与网关各用独立的 HTTPS 地址。本地联调使用源码启动，桌面自动化使用任务自己的临时服务。详见[消费版部署手册](../../infra/consumer/README.md)。
 
 ## One-Tag Release Procedure
 

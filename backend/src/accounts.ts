@@ -4,7 +4,7 @@ import { and, eq, gt, isNull } from 'drizzle-orm'
 import { bearerHeader } from '../contract'
 import type { Clock } from './clock'
 import type { Database, Transaction } from './db'
-import { accounts, identities, sessions } from './schema'
+import { accounts, identities, loginDevices, registrationPolicy, sessions } from './schema'
 
 export const opaqueToken = () => randomBytes(32).toString('base64url')
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -20,24 +20,33 @@ export async function verifyLegacyPassword(password: string, encoded: string | n
   return timingSafeEqual(actual, Buffer.from(expected, 'hex'))
 }
 
-export async function issueSession(tx: Transaction, accountId: string, now: Date) {
+export async function issueSession(tx: Transaction, accountId: string, now: Date, device?: string) {
   const token = opaqueToken()
   const expiresAt = new Date(now.getTime() + 7 * 86400_000)
-  await tx.insert(sessions).values({ digest: digest(token), accountId, expiresAt, createdAt: now })
+  if (device) await tx.insert(loginDevices).values({ device, accountId, boundAt: now }).onConflictDoNothing()
+  await tx.insert(sessions).values({ digest: digest(token), accountId, device, expiresAt, createdAt: now })
   return { status: 'signed_in' as const, accountId, token, expiresAt: expiresAt.toISOString() }
 }
 
-export async function sessionAccount(db: Database, now: Date, authorization?: string) {
-  const bearer = bearerHeader.safeParse(authorization)
-  if (!bearer.success) return
-  const [session] = await db.select({ id: accounts.id, sessionId: sessions.id })
-    .from(sessions).innerJoin(accounts, eq(accounts.id, sessions.accountId))
-    .where(and(eq(sessions.digest, digest(bearer.data.slice(7))), gt(sessions.expiresAt, now),
-      isNull(sessions.revokedAt), eq(accounts.status, 'active')))
-  return session
-}
+export type Account = { id: string; sessionId: string }
+export type Identity = { account: Account; reason?: never } | { account?: never; reason: string }
 
-export type Account = NonNullable<Awaited<ReturnType<typeof sessionAccount>>>
+export async function sessionAccount(db: Database, now: Date, authorization?: string, device?: string): Promise<Identity> {
+  const bearer = bearerHeader.safeParse(authorization)
+  if (!bearer.success) return { reason: authorization ? 'malformed_bearer' : 'missing_bearer' }
+  const [session] = await db.select({ id: accounts.id, sessionId: sessions.id, status: accounts.status,
+    device: sessions.device, deviceRequired: registrationPolicy.singleAccountPerDevice,
+    revokedAt: sessions.revokedAt, expiresAt: sessions.expiresAt })
+    .from(sessions).innerJoin(accounts, eq(accounts.id, sessions.accountId))
+    .leftJoin(registrationPolicy, eq(registrationPolicy.id, true))
+    .where(eq(sessions.digest, digest(bearer.data.slice(7))))
+  if (!session) return { reason: 'session_unknown' }
+  if (session.revokedAt) return { reason: 'session_revoked' }
+  if (session.expiresAt <= now) return { reason: 'session_expired' }
+  if (session.deviceRequired && (!session.device || session.device !== device)) return { reason: 'device_mismatch' }
+  if (session.status !== 'active') return { reason: 'account_' + session.status }
+  return { account: { id: session.id, sessionId: session.sessionId } }
+}
 
 export async function lockAccount(tx: Transaction, accountId: string) {
   const [account] = await tx.select().from(accounts).where(eq(accounts.id, accountId)).for('update')

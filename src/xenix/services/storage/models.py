@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import JSON, Column, Index, UniqueConstraint, text
+from sqlalchemy import JSON, Column, ForeignKey, Index, Integer, UniqueConstraint, text
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlmodel import Field, SQLModel
 
@@ -28,6 +28,9 @@ from .row_defaults import (
     default_agent_thread_system_prompt as default_agent_thread_system_prompt,
 )
 from .row_defaults import utc_now as utc_now
+
+
+schema_metadata = SQLModel.metadata
 
 
 class MLTaskType(StrEnum):
@@ -341,6 +344,13 @@ class ConversationThreadRow(SQLModel, table=True):
     selected_fq_model_key: str | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+    # Sidebar arrangement only: pinned conversations lead the list, and a
+    # dragged conversation keeps display_rank instead of following created_at.
+    pinned_at: datetime | None = Field(default=None)
+    display_rank: float | None = Field(default=None)
+    # Sidebar marks: a turn finished out of view, and the latest turn failed.
+    unread: bool = Field(default=False)
+    last_turn_failed: bool = Field(default=False)
 
 
 class ConversationMessageRow(SQLModel, table=True):
@@ -388,6 +398,8 @@ class ConversationMessageRow(SQLModel, table=True):
     text: str | None = None
     reasoning: str | None = None
     refusal: str | None = None
+    # Input plus output tokens reported for the model response that wrote this row.
+    context_tokens: int | None = None
     provider_call_id: str | None = Field(default=None, index=True)
     tool_id: str | None = Field(default=None, index=True)
     contract_version: str | None = None
@@ -421,6 +433,28 @@ class ConversationMessageRow(SQLModel, table=True):
         sa_column=Column(JSON, nullable=True),
     )
     error_summary: str | None = None
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class ConversationCompactionRow(SQLModel, table=True):
+    """A summary standing in for older Messages in provider requests.
+
+    Messages from ``first_kept_message_id`` on are still sent verbatim;
+    ``marker_message_id`` is where the timeline notes that it happened. Removing
+    either Message, by editing history or deleting the Thread, removes the record.
+    """
+
+    __tablename__ = "conversation_compaction"
+
+    id: int = Field(sa_column=identity_column(primary_key=True))
+    thread_id: int = Field(foreign_key="conversation_thread.id", index=True)
+    first_kept_message_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("conversation_message.id", ondelete="CASCADE"), nullable=False)
+    )
+    marker_message_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("conversation_message.id", ondelete="CASCADE"), nullable=False)
+    )
+    summary: str
     created_at: datetime = Field(default_factory=utc_now)
 
 

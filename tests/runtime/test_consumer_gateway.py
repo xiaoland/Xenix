@@ -9,6 +9,7 @@ from tests.support.consumer_http import CHAT, EMBED, loopback, sample
 from xenix.consumer import AccountSession, ConsumerSession
 from xenix.consumer_api import models, operations
 from xenix.consumer_gateway import ConsumerEmbeddingService, ConsumerEmbeddingSettings, ConsumerLLMService
+from xenix.edition import AUTOMATIC_TITLES_OFF_FILE
 from xenix.exceptions import ValidationError
 from xenix.services.llm import ProviderMessage
 
@@ -30,8 +31,92 @@ def stream(events):
     return ("\n".join(lines) + "\n").encode()
 
 
+def test_split_gateway_routes_inference_to_gateway_only():
+    with loopback() as accounts, loopback() as gateway:
+        session = ConsumerSession(accounts.url, gateway_url=gateway.url)
+        profile = {**sample("GET /v1/me"), "gatewayAccess": {"jwt": "gateway-only", "expiresAt": 4102444800}}
+        session.active = AccountSession(models.MeResponse.model_validate(profile), "z" * 43)
+        gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        ConsumerLLMService(session).complete(messages=[ProviderMessage(role="user", content="hello")], tools=[])
+        assert session.api_url == accounts.url
+        assert not accounts.calls
+        assert len(gateway.calls) == 1
+        assert gateway.calls[0].headers["authorization"] == "Bearer gateway-only"
+
+
+def test_account_offers_model_choices_without_an_effort_override():
+    with loopback() as gateway:
+        session = logged_in(gateway.url)
+        session.active.account.chatModels = ["DeepSeek-V4.1-Flash", "Qwen4-Max", "glm-5.3-flash"]
+        service = ConsumerLLMService(session)
+        assert service.validate_fq_model_key("xenix-cloud/chat") == "xenix-cloud/DeepSeek-V4.1-Flash"
+        assert service.default_fq_model_key() == "xenix-cloud/DeepSeek-V4.1-Flash"
+        assert [m.label for m in service.model_options()] == session.active.account.chatModels
+        assert [m.fq_model_key for m in service.model_options()] == [
+            "xenix-cloud/DeepSeek-V4.1-Flash", "xenix-cloud/Qwen4-Max", "xenix-cloud/glm-5.3-flash"
+        ]
+        gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        service.complete(fq_model_key="xenix-cloud/Qwen4-Max", messages=[ProviderMessage(role="user", content="hello")], tools=[])
+        assert gateway.calls[0].data["model"] == "Qwen4-Max"
+        assert gateway.calls[0].data["reasoning_effort"] == "high"
+        with pytest.raises(ValidationError):
+            service.complete(fq_model_key="xenix-cloud/unlisted", messages=[], tools=[])
+        assert len(gateway.calls) == 1
+
+
+def test_automatic_title_uses_a_private_non_streaming_model():
+    with loopback() as gateway:
+        session = logged_in(gateway.url)
+        session.active.account.title = True
+        service = ConsumerLLMService(session)
+        key = service.thread_title_fq_model_key()
+        assert key == "xenix-cloud/title"
+        assert key not in [m.fq_model_key for m in service.model_options()]
+        gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        service.complete(fq_model_key=key, messages=[ProviderMessage(role="user", content="hello")], tools=[])
+        body = gateway.calls[0].data
+        assert body["model"] == "title"
+        assert not body.get("stream")
+        assert "reasoning_effort" not in body
+
+
+def test_expired_gateway_credential_refreshes_once_without_replaying_a_post():
+    with loopback() as accounts, loopback() as gateway:
+        session = ConsumerSession(accounts.url, gateway_url=gateway.url)
+        profile = {**sample("GET /v1/me"), "gatewayAccess": {"jwt": "expired", "expiresAt": 1}}
+        session.active = AccountSession(models.MeResponse.model_validate(profile), "z" * 43)
+        profile["gatewayAccess"] = {"jwt": "new-token", "expiresAt": 4102444800}
+        accounts.respond("GET", "/v1/me", profile)
+        for _ in range(2):
+            gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+            ConsumerLLMService(session).complete(messages=[ProviderMessage(role="user", content="ok")], tools=[])
+        assert len(accounts.calls) == 1
+        assert accounts.calls[0].headers["authorization"] == "Bearer " + "z" * 43
+        assert [r.headers["authorization"] for r in gateway.calls] == ["Bearer new-token"] * 2
+
+
+def test_packaged_gateway_rejects_env_override(monkeypatch):
+    from types import SimpleNamespace
+
+    from xenix import consumer
+
+    monkeypatch.setenv(consumer.CONSUMER_GATEWAY_ENV, "https://wrong.example")
+    monkeypatch.setattr(consumer, "import_module", lambda _: SimpleNamespace())
+    assert consumer.consumer_gateway_url("https://api.example") == "https://api.example"
+    monkeypatch.setattr(consumer, "import_module", lambda _: SimpleNamespace(CONSUMER_GATEWAY_URL="https://ai.example/"))
+    assert consumer.consumer_gateway_url("https://api.example") == "https://ai.example"
+
+
 def ask(service):
     return list(service.stream(messages=[ProviderMessage(role="user", content="private-text")], tools=[]))
+
+
+def test_xenix_ai_names_new_conversations_until_the_user_turns_it_off(tmp_path):
+    off = tmp_path / AUTOMATIC_TITLES_OFF_FILE
+    chat = ConsumerLLMService(logged_in("http://127.0.0.1:9"), off)
+    assert chat.thread_title_fq_model_key() == "xenix-cloud/chat"
+    off.touch()
+    assert chat.thread_title_fq_model_key() is None
 
 
 def test_chat_request_mode_must_match_its_response_reader():
@@ -56,6 +141,30 @@ def test_unexpected_chat_fields_are_rejected_before_sending(monkeypatch):
     assert error.value.error_code == "invalid_request"
     assert "private-text" not in str(error.value)
     assert not backend.calls
+
+
+def test_conversation_key_survives_reopening_and_scopes_both_chat_modes():
+    from datetime import UTC, datetime, timedelta
+
+    from xenix.services.llm.conversation_models import ConversationSnapshot, current_conversation_id
+    from xenix.services.storage.models import ConversationThreadRow
+
+    def snapshot(created):
+        return ConversationSnapshot(thread=ConversationThreadRow(id=42, created_at=created))
+
+    created = datetime.now(UTC)
+    key = snapshot(created).usage_id
+    assert key == snapshot(created.replace(tzinfo=None)).usage_id
+    assert key != snapshot(created + timedelta(seconds=1)).usage_id
+    with loopback() as backend:
+        chat = ConsumerLLMService(logged_in(backend.url))
+        backend.respond("POST", CHAT, stream(sample("POST " + CHAT, "stream")))
+        backend.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+        with current_conversation_id.set(key):
+            ask(chat)
+            chat.complete(messages=[ProviderMessage(role="user", content="title")], tools=[])
+        assert [call.headers["x-xenix-conversation-id"] for call in backend.calls] == [key, key]
+        assert current_conversation_id.get() is None
 
 
 def test_consumer_adapters_send_only_gateway_fields_and_use_distinct_ids():
@@ -128,7 +237,7 @@ def test_uncertain_result_is_queried_once_without_replaying_or_exposing_payload(
 
 
 @pytest.mark.parametrize("case,status", [("insufficient_credits", 402), ("session_revoked", 401)])
-def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, status):
+def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, status, caplog):
     with loopback() as backend:
         session = logged_in(backend.url)
         backend.respond("POST", CHAT, sample("POST " + CHAT, case), status=status)
@@ -137,6 +246,8 @@ def test_gateway_rejection_does_not_retry_or_clear_an_unrelated_session(case, st
         assert error.value.error_code == ("session_invalid" if status == 401 else "insufficient_credits")
         assert (session.active is None) == (status == 401)
         assert len(backend.calls) == 1
+        assert backend.calls[0].headers["x-request-id"] in caplog.text
+        assert f"status={status}" in caplog.text and error.value.error_code in caplog.text
 
 
 def test_stop_leaves_the_socket_for_the_posix_reader_to_close():
@@ -202,7 +313,7 @@ def test_embedding_task_failure_reports_only_a_safe_action_and_request_id():
 
     with loopback() as backend:
         failure = sample("POST " + EMBED, "insufficient_credits")
-        failure["error"]["message"] = "private-provider-response"
+        failure["title"] = "private-provider-response"
         backend.respond("POST", EMBED, failure, status=402)
         service = ConsumerEmbeddingService(ConsumerEmbeddingSettings(logged_in(backend.url)))
         with pytest.raises(ManagedEmbeddingError) as error:

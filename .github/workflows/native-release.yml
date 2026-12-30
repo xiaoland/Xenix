@@ -25,6 +25,7 @@ jobs:
       tag: ${{ steps.identity.outputs.tag }}
       commit: ${{ steps.identity.outputs.commit }}
       promotion_pr: ${{ steps.identity.outputs.promotion_pr }}
+      editions: ${{ vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && '["self-hosted","consumer"]' || '["self-hosted"]' }}
       protocol_version: ${{ steps.identity.outputs.protocol_version }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -39,18 +40,14 @@ jobs:
         id: identity
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          python scripts/verify_release_identity.py
-          --require-tag
-          --require-promotion
-          --repository "${{ github.repository }}"
+        run: python scripts/verify_release_identity.py --require-tag --require-promotion --repository "${{ github.repository }}"
 
   release:
     name: Build, Verify, Publish Windows ${{ matrix.edition }}
     strategy:
       fail-fast: false
       matrix:
-        edition: ${{ fromJSON(vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && '["self-hosted","consumer"]' || '["self-hosted"]') }}
+        edition: ${{ fromJSON(needs.preflight.outputs.editions) }}
     needs: preflight
     runs-on: windows-2022
     timeout-minutes: 120
@@ -95,41 +92,11 @@ jobs:
       - name: Re-verify exact release identity
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          pdm run release-identity
-          --require-tag
-          --require-promotion
-          --repository "${{ github.repository }}"
+        run: pdm run release-identity --require-tag --require-promotion --repository "${{ github.repository }}"
       - run: pdm run prepare
       - run: pdm run check
 
-      - name: Restore locked OCR inputs
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: build/knowledge-ocr/downloads
-          key: knowledge-ocr-inputs-v1-${{ runner.os }}-${{ hashFiles('native/knowledge_ocr/runtime.lock.json') }}
-      - name: Restore verified OCR output
-        id: ocr-output-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: dist/knowledge-ocr
-          key: knowledge-ocr-output-v1-${{ runner.os }}-vs2022-${{ hashFiles('native/knowledge_ocr/**', 'scripts/build_knowledge_ocr_runtime.py', 'scripts/knowledge_ocr_*.py', 'release.toml') }}
-      - name: Build or verify native OCR runtime
-        shell: pwsh
-        run: |
-          $verified = $false
-          if ("${{ steps.ocr-output-cache.outputs.cache-hit }}" -eq "true") {
-            pdm run build-knowledge-ocr --verify-output
-            $verified = $LASTEXITCODE -eq 0
-            if (-not $verified) {
-              Remove-Item -LiteralPath "dist/knowledge-ocr" -Recurse -Force -ErrorAction SilentlyContinue
-            }
-          }
-          if (-not $verified) {
-            pdm run build-knowledge-ocr
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
+      - uses: ./.github/actions/windows-ocr
       - name: Package and verify self-hosted release
         if: matrix.edition == 'self-hosted'
         env:
@@ -137,11 +104,14 @@ jobs:
           XENIX_TRIAL_LOCK_STATE_SECRET: ${{ secrets.XENIX_TRIAL_LOCK_STATE_SECRET }}
           XENIX_TRIAL_PURCHASE_URL: ${{ vars.XENIX_TRIAL_PURCHASE_URL }}
         run: pdm run release-package
-      - name: Package and verify consumer release
+      - name: Load consumer deployment addresses
         if: matrix.edition == 'consumer'
         env:
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
-          XENIX_LOCAL_API_PREVIEW: ${{ vars.XENIX_LOCAL_API_PREVIEW }}
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+        run: python .github/scripts/desktop_environment.py --release
+      - name: Package and verify consumer release
+        if: matrix.edition == 'consumer'
         run: pdm run release-package-consumer
       - name: Publish directly to OSS
         id: publish
@@ -150,13 +120,7 @@ jobs:
           ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
           OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
           OSS_BUCKET: ${{ vars.OSS_BUCKET }}
-        run: >-
-          pdm run release-publish
-          --edition "${{ matrix.edition }}"
-          --tag "${{ needs.preflight.outputs.tag }}"
-          --commit "${{ needs.preflight.outputs.commit }}"
-          --promotion-pr "${{ needs.preflight.outputs.promotion_pr }}"
-          --repository "${{ github.repository }}"
+        run: pdm run release-publish --edition "${{ matrix.edition }}" --tag "${{ needs.preflight.outputs.tag }}" --commit "${{ needs.preflight.outputs.commit }}" --promotion-pr "${{ needs.preflight.outputs.promotion_pr }}" --repository "${{ github.repository }}"
       - name: Write release status
         if: always()
         shell: pwsh
@@ -169,20 +133,7 @@ jobs:
           ROLLBACK_HISTORY: ${{ steps.publish.outputs.rollback_history }}
           PUBLICATION_SECONDS: ${{ steps.publish.outputs.publication_seconds }}
           VISIBILITY_SECONDS: ${{ steps.publish.outputs.visibility_seconds }}
-        run: |
-          @"
-          ## Native Release
-
-          - status: ``$env:RELEASE_JOB_STATUS``
-          - version: ``$env:RELEASE_VERSION``
-          - tag: ``$env:RELEASE_TAG``
-          - commit: ``$env:RELEASE_COMMIT``
-          - promotion PR: ``#$env:PROMOTION_PR``
-          - run attempt: ``${{ github.run_attempt }}``
-          - publication: ``$env:PUBLICATION_SECONDS s``
-          - visibility/final verification: ``$env:VISIBILITY_SECONDS s``
-          - rollback history: ``$env:ROLLBACK_HISTORY``
-          "@ >> $env:GITHUB_STEP_SUMMARY
+        run: ./.github/scripts/release_summary.ps1
       - name: Preserve non-secret release evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -204,13 +155,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [self-hosted, consumer]
+        edition: ${{ fromJSON(needs.preflight.outputs.editions) }}
         arch: [arm64, x86_64]
         include:
           - {arch: arm64, os: macos-15}
           - {arch: x86_64, os: macos-15-intel}
-          - {edition: self-hosted, title: Xenix}
-          - {edition: consumer, title: Xenix Consumer}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
@@ -221,9 +170,13 @@ jobs:
       - name: Verify host and run macOS tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          DYLD_LIBRARY_PATH="$PWD/.venv/share/xenix" .venv/bin/python scripts/run_pytest.py -m 'not ui_capture' -q
+        run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
+      - name: Load consumer deployment addresses
+        if: matrix.edition == 'consumer'
+        env:
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+        run: python .github/scripts/desktop_environment.py --release
       - name: Build signed application and notarize both app and disk image
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
@@ -232,7 +185,6 @@ jobs:
           XENIX_MAC_SIGN_IDENTITY: ${{ vars.XENIX_MAC_SIGN_IDENTITY }}
           XENIX_SPARKLE_PUBLIC_KEY: ${{ vars.XENIX_SPARKLE_PUBLIC_KEY }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
           XENIX_TRIAL_LOCK_DAYS: ${{ matrix.edition == 'self-hosted' && vars.XENIX_TRIAL_LOCK_DAYS || '' }}
           XENIX_TRIAL_LOCK_STATE_SECRET: ${{ matrix.edition == 'self-hosted' && secrets.XENIX_TRIAL_LOCK_STATE_SECRET || '' }}
           XENIX_TRIAL_PURCHASE_URL: ${{ matrix.edition == 'self-hosted' && vars.XENIX_TRIAL_PURCHASE_URL || '' }}
@@ -242,7 +194,7 @@ jobs:
           MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
           MAC_NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
           QT_QPA_PLATFORM: offscreen
-        run: bash scripts/sign_macos.sh "${{ matrix.edition }}" "${{ matrix.title }}"
+        run: bash scripts/sign_macos.sh "${{ matrix.edition }}" "${{ matrix.edition == 'consumer' && 'Xenix Consumer' || 'Xenix' }}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: notarized-${{ matrix.edition }}-${{ matrix.arch }}
@@ -276,12 +228,12 @@ jobs:
           OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
           OSS_BUCKET: ${{ vars.OSS_BUCKET }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
-        run: .venv/bin/python scripts/publish_macos.py
+        run: .venv/bin/python scripts/publish_macos.py --editions ${{ join(fromJSON(needs.preflight.outputs.editions), ' ') }}
 
   macos-preview:
     name: Build consumer Mac preview on ${{ matrix.arch }}
     needs: preflight
-    if: vars.XENIX_MAC_PREVIEW_ENABLED == 'true' && vars.XENIX_MAC_RELEASE_ENABLED != 'true'
+    if: vars.CONSUMER_PRODUCTION_READY == 'true' && vars.XENIX_CONSUMER_RELEASE_ENABLED == 'true' && vars.XENIX_MAC_PREVIEW_ENABLED == 'true' && vars.XENIX_MAC_RELEASE_ENABLED != 'true'
     environment: native-release
     strategy:
       fail-fast: false
@@ -299,21 +251,20 @@ jobs:
       - name: Test the native desktop
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          DYLD_LIBRARY_PATH="$PWD/.venv/share/xenix" .venv/bin/python scripts/run_pytest.py -m 'not ui_capture' -q
+        run: bash .github/scripts/test_mac.sh "${{ matrix.arch }}"
+      - name: Load consumer deployment addresses
+        env:
+          LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
+        run: python .github/scripts/desktop_environment.py --release
       - name: Package consumer preview with signed Sparkle updates
         env:
           XENIX_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
           XENIX_MAC_PREVIEW_BUILD: "1"
-          XENIX_CONSUMER_API_URL: ${{ vars.XENIX_CONSUMER_API_URL }}
-          XENIX_LOCAL_API_PREVIEW: ${{ vars.XENIX_LOCAL_API_PREVIEW }}
           RELEASES_OSS_PUBLIC_URL: ${{ vars.RELEASES_OSS_PUBLIC_URL }}
           XENIX_SPARKLE_PUBLIC_KEY: ${{ vars.XENIX_SPARKLE_PUBLIC_KEY }}
           QT_QPA_PLATFORM: offscreen
-        run: |
-          .venv/bin/python scripts/package_app.py --edition consumer
-          .venv/bin/python scripts/package_dmg.py "dist/macos-$(uname -m)/Xenix Consumer.app"
+        run: bash .github/scripts/build_mac_preview.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: preview-macos-${{ matrix.arch }}

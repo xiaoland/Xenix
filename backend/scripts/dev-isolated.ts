@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createServer } from 'node:http'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { migrateForward } from '../src/migrations'
 import pg from 'pg'
 import {
   catalogResponse, challengeResponse, chatResponse, doubleDelivery, orderResponse, refundResponse, usageResponse,
@@ -13,10 +13,11 @@ import {
 import { createApp } from '../src/app'
 import { loadConfig } from '../src/config'
 import { openDatabase } from '../src/db'
+import { testDatabase } from './test-database'
 import { startRecovery } from '../src/recovery'
 
 const host = '127.0.0.1'
-const parent = new URL('postgres://xenix:xenix-dev-only@127.0.0.1:55492/xenix_credits')
+const parent = testDatabase()
 const name = 'xenix_credits_test_' + randomUUID().replaceAll('-', '')
 const admin = new pg.Client({ connectionString: parent.href })
 const smoke = process.argv.includes('--smoke')
@@ -152,11 +153,11 @@ async function run() {
   })
   const service = openDatabase(database.href)
   try {
-    await migrate(service.db, { migrationsFolder: 'drizzle' })
+    await migrateForward(database.href, 'drizzle')
     const app = createApp(service.db, config, { connectionInfo: getConnInfo })
     const server = serve({ fetch: app.fetch, hostname: host, port: smoke ? 0 : config.PORT })
     if (!server.listening) await once(server, 'listening')
-    const stop = startRecovery(app.commerce, config.WALLET_RECOVERY_INTERVAL_MS)
+    const stop = startRecovery(app.commerce, config)
     try {
       const bound = server.address()
       if (!bound || typeof bound === 'string') throw new Error('Missing API port')

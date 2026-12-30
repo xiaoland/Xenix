@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -52,6 +53,7 @@ class ChatbotEvent(SQLModel):
     id: str
     kind: ChatbotEventKind
     sequence_index: int = 0
+    created_at: datetime | None = Field(default=None, exclude=True)
     author: ChatbotEventAuthor
     status: ChatbotEventStatus = ChatbotEventStatus.COMPLETED
     content_blocks: list[dict[str, Any]] = Field(default_factory=list)
@@ -125,6 +127,18 @@ def build_thinking_chatbot_event(
     )
 
 
+def build_compaction_chatbot_event(*, compaction_id: int, sequence_index: int) -> ChatbotEvent:
+    """One quiet line without detail; it renders like a finished step."""
+    return ChatbotEvent(
+        id=f"compaction:{compaction_id}",
+        kind=ChatbotEventKind.TOOL,
+        sequence_index=sequence_index,
+        author=ChatbotEventAuthor.ASSISTANT,
+        icon_key="history",
+        summary="Earlier messages were summarized to keep this analysis going",
+    )
+
+
 def build_llm_connection_chatbot_event(
     *, sampling_id: int, retry_events: list[dict[str, Any]],
     status: ChatbotEventStatus = ChatbotEventStatus.IN_PROGRESS,
@@ -164,6 +178,12 @@ def project_chatbot_events(
                     message, result_message=result,
                     tool_presentation_lookup=tool_presentation_lookup,
                 ))
+    rows = {message.id: message.sequence_index for message in messages}
+    for record in getattr(snapshot, "compactions", []):
+        if (sequence := rows.get(record.marker_message_id)) is None:
+            continue
+        position = sum(1 for event in events if event.sequence_index <= sequence)
+        events.insert(position, build_compaction_chatbot_event(compaction_id=record.id, sequence_index=sequence))
     return events
 
 
@@ -175,7 +195,7 @@ def project_text_message_event(
     blocks = _message_blocks(message)
     return ChatbotEvent(
         id=str(message.id), kind=ChatbotEventKind.TEXT,
-        sequence_index=message.sequence_index, author=author,
+        sequence_index=message.sequence_index, author=author, created_at=message.created_at,
         content_blocks=blocks,
         text=_optional_text(message.text) if kind == "assistant" else None,
         reasoning=_optional_text(message.reasoning) if kind == "assistant" else None,

@@ -19,6 +19,7 @@ from .embedding_service import (
 )
 from .knowledge_indexes import IndexTrigger, KnowledgeIndexKind, KnowledgeIndexRequests
 from .llm.service import ConversationSettings, LLMSettings, LLMSettingsService
+from .transcription import TranscriptionSettings
 
 
 class KnowledgeEmbeddingSettings(BaseModel):
@@ -28,12 +29,27 @@ class KnowledgeEmbeddingSettings(BaseModel):
     batch_size: int = Field(default=DEFAULT_EMBEDDING_BATCH_SIZE, ge=1, le=2048)
 
 
+class VoiceSettings(BaseModel):
+    fq_model_key: str = ""
+
+
+def transcription_settings(providers: list[AIProviderConfig], voice: VoiceSettings) -> TranscriptionSettings | None:
+    """未选择或所选模型已移除时使用第一个语音识别模型，没有可用模型时返回 None。"""
+    options = model_options(providers, AIModelKind.TRANSCRIPTION)
+    if not options:
+        return None
+    option = next((item for item in options if item.fq_model_key == voice.fq_model_key), options[0])
+    provider = next(item for item in providers if item.key == option.provider_key)
+    return TranscriptionSettings(base_url=provider.base_url, api_key=provider.api_key, model=option.model_key)
+
+
 class AISettings(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
     providers: list[AIProviderConfig] = Field(default_factory=lambda: [AIProviderConfig()])
     conversation: ConversationSettings = Field(default_factory=ConversationSettings)
     knowledge: KnowledgeEmbeddingSettings = Field(default_factory=KnowledgeEmbeddingSettings)
+    voice: VoiceSettings = Field(default_factory=VoiceSettings)
 
     @model_validator(mode="after")
     def _validate_references(self) -> AISettings:
@@ -68,6 +84,9 @@ class AISettings(BaseModel):
             batch_size=selection.batch_size,
             timeout_seconds=provider.timeout_seconds,
         )
+
+    def transcription_settings(self) -> TranscriptionSettings | None:
+        return transcription_settings(self.providers, self.voice)
 
 
 @dataclass(frozen=True)

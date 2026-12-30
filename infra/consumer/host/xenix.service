@@ -1,0 +1,29 @@
+[Unit]
+Description=Xenix consumer service
+After=network-online.target postgresql@17-main.service
+Wants=network-online.target postgresql@17-main.service
+RequiresMountsFor=/var/lib/postgresql
+
+[Service]
+User=xenix
+Group=xenix
+WorkingDirectory=/opt/xenix/current
+EnvironmentFile=/etc/xenix/backend.env
+EnvironmentFile=-/opt/xenix/current/runtime.env
+ExecStart=/opt/xenix/node/bin/node dist/server.mjs
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=xenix
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+MemoryMax=512M
+LimitCORE=0
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

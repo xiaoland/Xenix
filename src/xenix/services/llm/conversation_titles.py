@@ -10,6 +10,7 @@ from ...exceptions import NotFoundError, ValidationError, report_exception
 from ...observability import LLMTokenUsage, LLMUsageObservation
 from ..storage.models import ConversationMessageKind, ConversationMessageRow
 from .conversation_models import (
+    current_conversation_id,
     ConversationSnapshot,
     SubmissionClaim,
     ThreadPausedError,
@@ -53,10 +54,9 @@ class ThreadTitles:
 
         if not self.has_thread_title_model():
             raise ValidationError("Thread title model is not configured.")
-        title = self._model_thread_title(
-            self._thread_title_snapshot_prompt(self._runtime.snapshot(thread_id)),
-            thread_id=thread_id,
-        )
+        snapshot = self._runtime.snapshot(thread_id)
+        with current_conversation_id.set(snapshot.usage_id):
+            title = self._model_thread_title(self._thread_title_snapshot_prompt(snapshot), thread_id=thread_id)
         if title is None:
             raise ValidationError("Thread title model returned an empty title.")
         return title
@@ -130,10 +130,11 @@ class ThreadTitles:
         if not self.has_thread_title_model():
             return fallback
         try:
-            title = self._model_thread_title(
-                self._initial_thread_title_prompt(snapshot),
-                thread_id=snapshot.thread.id,
-            )
+            with current_conversation_id.set(snapshot.usage_id):
+                title = self._model_thread_title(
+                    self._initial_thread_title_prompt(snapshot),
+                    thread_id=snapshot.thread.id,
+                )
             if title is None:
                 raise ValidationError("Thread title model returned an empty title.")
             return title

@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, update
 from sqlmodel import Session, col, select
 
 from ....exceptions import ValidationError
-from ..models import ConversationMessageRow, ConversationThreadRow
+from ..models import ConversationCompactionRow, ConversationMessageRow, ConversationThreadRow
 
 
 class ConversationRepository:
@@ -27,12 +27,14 @@ class ConversationRepository:
         return session.get(ConversationThreadRow, thread_id)
 
     def list_threads(self, session: Session) -> list[ConversationThreadRow]:
-        statement = select(ConversationThreadRow).order_by(ConversationThreadRow.updated_at.desc())
+        statement = select(ConversationThreadRow).order_by(
+            ConversationThreadRow.created_at.desc(), ConversationThreadRow.id.desc(),
+        )
         return list(session.exec(statement))
 
     def list_project_threads(self, session: Session, project_id: int) -> list[ConversationThreadRow]:
         statement = select(ConversationThreadRow).where(ConversationThreadRow.project_id == project_id).order_by(
-            ConversationThreadRow.updated_at.desc(), ConversationThreadRow.id.desc(),
+            ConversationThreadRow.created_at.desc(), ConversationThreadRow.id.desc(),
         )
         return list(session.exec(statement))
 
@@ -116,6 +118,18 @@ class ConversationRepository:
                 ConversationMessageRow.kind == "pending_llm_sampling",
             )
             .order_by(ConversationMessageRow.sequence_index)
+        )
+        return list(session.exec(statement))
+
+    def add_compaction(self, session: Session, row: ConversationCompactionRow) -> None:
+        session.add(row)
+        session.flush()
+
+    def list_compactions(self, session: Session, thread_id: int) -> list[ConversationCompactionRow]:
+        statement = (
+            select(ConversationCompactionRow)
+            .where(ConversationCompactionRow.thread_id == thread_id)
+            .order_by(col(ConversationCompactionRow.id))
         )
         return list(session.exec(statement))
 

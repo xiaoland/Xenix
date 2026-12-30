@@ -1,0 +1,27 @@
+name: Sync release to develop
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: >-
+      github.event.pull_request.merged && github.event.pull_request.head.ref == 'automation/versions' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        id: bot
+        with:
+          client-id: ${{ vars.VERSION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VERSION_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Merge versions back into develop
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/merges" -f base=develop -f "head=$GITHUB_SHA" --silent

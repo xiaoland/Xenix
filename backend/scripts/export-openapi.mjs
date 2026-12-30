@@ -15,6 +15,7 @@ const operations = {
   'GET /v1/wallet': 'get_wallet',
   'GET /v1/wallet/entries': 'list_entries',
   'GET /v1/usage': 'list_usage',
+  'GET /v1/usage/conversations/{id}': 'get_conversation_usage',
   'GET /v1/catalog': 'get_catalog',
   'POST /v1/orders': 'create_order',
   'GET /v1/orders': 'list_orders',
@@ -74,10 +75,12 @@ for (const [key, operationId] of Object.entries(operations)) {
     } else response.content = json(body)
   }
   for (const code of endpoint.errors) {
-    const response = responses[contract.errorStatuses[code]] ??= {
-      description: 'Consumer API error', content: json(contract.errorResponse), 'x-error-codes': [],
+    const response = responses[contract.problems[code].status] ??= {
+      description: 'Consumer API problem',
+      content: { 'application/problem+json': { schema: reference(contract.errorResponse) } },
+      'x-problem-types': [],
     }
-    response['x-error-codes'].push(code)
+    response['x-problem-types'].push(contract.problemType(code))
   }
   const tracksRequest = parameters.some(p => p.name === 'x-request-id' || p.name === 'requestId')
   for (const [status, response] of Object.entries(responses)) {
@@ -86,7 +89,7 @@ for (const [key, operationId] of Object.entries(operations)) {
         'X-Request-ID': { required: status === '200', schema: schema(contract.requestId, 'output') },
       }
     }
-    if (response['x-error-codes']?.includes('rate_limited')) {
+    if (response['x-problem-types']?.includes(contract.problemType('rate_limited'))) {
       response.headers ??= {}
       response.headers['Retry-After'] = { required: true, schema: { type: 'integer', minimum: 1 } }
     }

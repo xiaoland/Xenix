@@ -1,6 +1,6 @@
 # macOS 桌面版
 
-在 Mac 上为 Apple 芯片（`arm64`）和 Intel（`x86_64`）分别构建。当前锁定的原生依赖要求 macOS 15 或更高版本。构建架构由运行打包脚本的 Python 决定。Apple 芯片的 Mac 可以通过 Rosetta 构建和运行 Intel 包，交付前还应在实体 Intel Mac 复核启动和训练。
+在 Mac 上为 Apple 芯片（`arm64`）和 Intel（`x86_64`）分别构建。Apple 芯片版的部署目标为 macOS 14，Intel 版因 pikepdf 的 x86_64 wheel 要求 macOS 15。构建架构由运行打包脚本的 Python 决定。Apple 芯片的 Mac 可以通过 Rosetta 构建和运行 Intel 包，交付前还应在实体 Intel Mac 复核启动和训练。
 
 ## 准备环境
 
@@ -16,6 +16,8 @@ uv venv --python cpython-3.14.2-macos-x86_64-none .venv-intel
 
 准备脚本校验 PDM 锁，按哈希安装桌面依赖，生成技能目录与翻译。Intel 通过 [macos-intel.txt](../../scripts/macos-intel.txt) 覆盖缺少对应 wheel 的 LanceDB 与 cryptography 版本。Intel 的 NumPy 和 SciPy 使用锁文件内同版本的 OpenBLAS 构建，以保持 Holt-Winters 的预测可复现。更新依赖后需在两种架构上验证实际的向量写入和检索，并在原生 Intel 运行器复核预测和区间摘要。仅构建时可以去掉 `--dev`。
 
+PySide6 和 shiboken6 6.11.1 的 Python 绑定标记为 macOS 15。Apple 芯片版在 PyInstaller 签名前用 vtool 将绑定副本的最低版本调整到 14，保留 SDK 版本和虚拟环境原件。升级绑定时，先核对 arm64 的 Mach-O 最低版本和系统导入符号，再决定是否保留这一步。交付前在最低版本系统上复核启动、OCR、检索和训练。
+
 XGBoost、LightGBM 和 scikit-learn 共用随虚拟环境安装的 LLVM OpenMP。直接从源码运行时，将对应环境的库目录交给动态链接器。打包时脚本会自动设置该路径，安装后的应用不依赖 Homebrew 或环境变量。
 
 ```sh
@@ -26,6 +28,10 @@ DYLD_LIBRARY_PATH="$PWD/$v/share/xenix" XENIX_APP_HOME="$PWD/.runtime/dev" XENIX
 ```
 
 macOS 的 `--smoke-test` 默认使用 Qt 的 offscreen 平台，验证时不会弹出窗口。仅在手动验收时启动可见的开发窗口。
+
+## 应用图标
+
+修改共享标志 `src/xenix/resources/app-icon.svg` 后，在装有 librsvg 的 Mac 上运行 `scripts/build_macos_icon.sh`，同时提交生成的 `Xenix.icns`。常规打包直接使用这套十档图标。开发模式用 Qt 加载同一份 ICNS，安装版由 macOS 从应用包读取，避免启动后用通用 PNG 覆盖 Dock 图标。
 
 ## 生成和验证安装镜像
 
@@ -51,7 +57,9 @@ done
 
 ## 未公证的 Mac 消费版
 
-预览版通过 [Native Release](../../.github/workflows/native-release.yml) 的版本标签和主线检查。应用使用临时签名，Sparkle 用长期 Ed25519 密钥验证更新源和镜像。首次打开可能需要在「系统设置 → 隐私与安全性」中选择「仍要打开」。下载页提供 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。出现损坏或恶意软件警告时应停止安装。
+预览版通过 [Native Release](../../.github/workflows/native-release.yml) 的版本标签和主线检查。应用使用临时签名，Sparkle 用长期 Ed25519 密钥验证更新源和镜像。未公证的 DMG 在应用旁附带和官网相同的[首次打开图解](../../website/public/images/xenix/macos-first-open.png)，说明如何在「系统设置 → 隐私与安全性」中选择「仍要打开」。公证版不附带此图。下载页提供 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。出现损坏或恶意软件警告时应停止安装。
+
+图解取自 macOS 15 的访达、系统拦截提示和隐私与安全性设置。替换图片时只截取相关窗口，检查不含账户和设备信息，再在仓库根目录用 `rsvg-convert -z 2 scripts/macos-first-open.svg -o website/public/images/xenix/macos-first-open.png` 更新共用图片。
 
 1. 在受保护的 `native-release` 环境中配置 `XENIX_CONSUMER_API_URL`、`RELEASES_OSS_PUBLIC_URL`、OSS 凭据、`XENIX_SPARKLE_PUBLIC_KEY` 和 Secret `XENIX_SPARKLE_PRIVATE_KEY`。密钥生成和备份见下节。禁止使用日常 CI 的一次性密钥。仅在验证分发链路且线上账号服务未开放时，可使用 [本地 API 预览配置](windows-distribution.md#本地-api-预览)。
 2. 设置仓库变量 `XENIX_MAC_PREVIEW_ENABLED=true`。同时启用 `XENIX_MAC_RELEASE_ENABLED` 时只执行正式发布。两个架构都要通过原生测试、打包冒烟和离线重启。

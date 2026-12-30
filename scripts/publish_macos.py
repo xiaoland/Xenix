@@ -20,10 +20,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.macos_native import ROOT, sparkle_distribution  # noqa: E402
-from scripts.macos_release import ARCHITECTURES, EDITIONS, channel, sparkle_settings  # noqa: E402
-from scripts.oss_release_store import OssReleaseStore  # noqa: E402
-from scripts.release_urls import public_url  # noqa: E402
+from scripts.macos_native import MINIMUM_MACOS, ROOT, sparkle_distribution
+from scripts.macos_release import ARCHITECTURES, EDITIONS, channel, sparkle_settings
+from scripts.oss_release_store import OssReleaseStore
+from scripts.release_urls import public_url
 
 NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", NAMESPACE)
@@ -50,6 +50,7 @@ def version_tuple(version: str) -> tuple[int, ...]:
 
 def verify_image(
     image: Path, arch: str, version: str, application: dict[str, str], settings: dict[str, object],
+    *, build: str | None = None,
 ) -> None:
     executable = Path(application["main_exe"]).stem
     subprocess.run(["hdiutil", "verify", image], check=True)
@@ -66,8 +67,9 @@ def verify_image(
             info = plistlib.loads((contents / "Info.plist").read_bytes())
             actual = subprocess.check_output(["lipo", "-archs", contents / "MacOS" / executable], text=True).strip()
             if (actual != arch or info["CFBundleShortVersionString"] != version
+                    or info["LSMinimumSystemVersion"] != MINIMUM_MACOS[arch]
                     or info["CFBundleIdentifier"] != application["pack_id"]
-                    or info["CFBundleVersion"] != version or info["CFBundleExecutable"] != executable
+                    or info["CFBundleVersion"] != (build or version) or info["CFBundleExecutable"] != executable
                     or any(info.get(k) != value for k, value in settings.items())
                     or not (contents / "Frameworks/libxenix-updates.dylib").is_file()):
                 raise ValueError(f"Unexpected Mac identity or update feed in {image.name}")
@@ -82,14 +84,16 @@ def verify_feed(tool: Path, private_key: str, xml: Path) -> None:
 
 
 def signed_download(
-    image: Path, *, relative: str, origin: str, version: str, application: dict[str, str],
+    image: Path, *, edition: str, arch: str, origin: str, version: str, application: dict[str, str],
     tool: Path, private_key: str, public_key: str, preview: bool = False,
+    build: str | None = None,
 ) -> Download:
     def sign(path: Path) -> str:
         return subprocess.check_output(
             [tool, "--ed-key-file", "-", "-p", path], input=private_key.strip() + "\n", text=True,
         ).strip()
 
+    relative = channel(edition, arch)
     signature = sign(image)
     verifier = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True))
     data = image.read_bytes()
@@ -104,9 +108,9 @@ def signed_download(
     if preview:
         ET.SubElement(item, "category").text = "preview"
     ET.SubElement(item, "title").text = f"{application['title']} {version}"
-    ET.SubElement(item, SPARKLE + "version").text = version
+    ET.SubElement(item, SPARKLE + "version").text = build or version
     ET.SubElement(item, SPARKLE + "shortVersionString").text = version
-    ET.SubElement(item, SPARKLE + "minimumSystemVersion").text = "15.0"
+    ET.SubElement(item, SPARKLE + "minimumSystemVersion").text = MINIMUM_MACOS[arch]
     ET.SubElement(item, "enclosure", {
         "url": f"{origin}/{relative}/{image.name}", "length": str(image.stat().st_size),
         "type": "application/octet-stream", SPARKLE + "edSignature": signature,
@@ -119,8 +123,12 @@ def signed_download(
         return Download("published/" + relative, image, digest, xml.read_bytes())
 
 
-def publish(store: OssReleaseStore, downloads: list[Download], version: str, *, preview: bool = False) -> None:
-    editions = ("consumer",) if preview else EDITIONS
+def publish(
+    store: OssReleaseStore, downloads: list[Download], version: str, *, preview: bool = False,
+    editions: tuple[str, ...] = EDITIONS,
+) -> None:
+    if preview:
+        editions = ("consumer",)
     expected = {"published/" + channel(e, a) for e in editions for a in ARCHITECTURES}
     if len(downloads) != len(expected) or {d.prefix for d in downloads} != expected:
         raise ValueError("Missing or unexpected macOS downloads")
@@ -152,7 +160,10 @@ def publish(store: OssReleaseStore, downloads: list[Download], version: str, *, 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", action="store_true", help="Publish the two ad-hoc consumer builds")
-    preview = parser.parse_args().preview
+    parser.add_argument("--editions", nargs="+", choices=EDITIONS, default=EDITIONS)
+    args = parser.parse_args()
+    preview = args.preview
+    editions = ("consumer",) if preview else tuple(args.editions)
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     version_tuple(version)
     if os.environ["GITHUB_REF"] != f"refs/tags/v{version}":
@@ -163,7 +174,7 @@ def main() -> None:
     public_key = os.environ["XENIX_SPARKLE_PUBLIC_KEY"].strip()
     tool = sparkle_distribution() / "bin/sign_update"
     downloads = []
-    for edition in (("consumer",) if preview else EDITIONS):
+    for edition in editions:
         application = release["application"] | release["editions"][edition]
         for arch in ARCHITECTURES:
             stem = Path(application["main_exe"]).stem
@@ -177,7 +188,7 @@ def main() -> None:
                     "spctl", "--assess", "--type", "open", "--context", "context:primary-signature", image,
                 ], check=True)
             downloads.append(signed_download(
-                image, relative=channel(edition, arch), origin=origin, version=version, application=application,
+                image, edition=edition, arch=arch, origin=origin, version=version, application=application,
                 tool=tool, private_key=private_key, public_key=public_key, preview=preview,
             ))
     store = OssReleaseStore.from_environment(checkpoint_root=ROOT / "build/macos-upload")
@@ -189,7 +200,7 @@ def main() -> None:
             if store.exists(key):
                 xml.write_bytes(store.read(key))
                 verify_feed(tool, private_key, xml)
-    publish(store, downloads, version, preview=preview)
+    publish(store, downloads, version, preview=preview, editions=editions)
     if preview:
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
             print(f"消费版双架构预览包和更新源已验证。`XENIX_CONSUMER_MAC_PREVIEW_URL={origin}/macos/consumer`", file=summary)

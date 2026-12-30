@@ -36,6 +36,7 @@ from ..services.artifact_service import ArtifactReader
 from ..services.link_router import LinkRouter
 from .chatbot import ComposerAttachmentStatus, ThreadDetailView
 from .conversation.execution import SubmissionExecutor, ThreadedSubmissionExecutor
+from .conversation.failure_text import failure_text
 from .conversation.inputs import ConversationInputs, DraftAttachment, Submission, ThreadInput
 from .conversation.queue_panel import QueuedMessage
 from .conversation.turn_controller import (
@@ -48,6 +49,7 @@ from .conversation_source_files import open_source_file, register_source_attachm
 from .conversation_links import ConversationLinks
 from .conversation_messages import ConversationMessages
 from .conversation_model_selection import ConversationModelSelection
+from .conversation_voice import ConversationVoice, VoiceServices
 from .history import HistoryPanel
 from .motion import reveal
 
@@ -83,6 +85,7 @@ class ChatWorkspace(QObject):
     harness_failed = Signal(object)
     _harness_failure_received = Signal(str, object)
     artifact_preview_requested = Signal(str)
+    turn_finished = Signal()
 
     def __init__(
         self,
@@ -92,11 +95,13 @@ class ChatWorkspace(QObject):
         thread_detail_view: ThreadDetailView,
         conversation_executor: SubmissionExecutor | None = None,
         admit_chat: Callable[[], bool] | None = None,
+        voice: VoiceServices | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._agent_harness_service = services.session
         self._admit_chat = admit_chat
+        self._onboarding_draft = False
         self._artifact_service = services.artifacts
         self._current_locale = services.current_locale
         self._history_panel = history_panel
@@ -107,6 +112,7 @@ class ChatWorkspace(QObject):
         self._links = ConversationLinks(services.link_router, thread_detail_view)
         self._messages = ConversationMessages(services.session, thread_detail_view, services.current_locale)
         self._models = ConversationModelSelection(services.session, services.models, thread_detail_view)
+        self.voice = ConversationVoice(voice, thread_detail_view, lambda: self._lane, self) if voice else None
 
         self._thread_detail_view.set_artifact_resolver(self._artifact_service.resolve_uri)
         self._thread_detail_view.message_submitted.connect(self._submit_chat_message)
@@ -177,7 +183,8 @@ class ChatWorkspace(QObject):
 
     def shutdown(self) -> None:
         self._closed = True
-        self._thread_detail_view.timeline.stop_answers()
+        if self.voice:
+            self.voice.shutdown()
         if self._admit_chat:
             self.pause_hosted_chats()
         self._inputs.shutdown()
@@ -202,11 +209,13 @@ class ChatWorkspace(QObject):
             try:
                 snapshot = self._agent_harness_service.create_thread(
                     interface_locale=self._current_locale(), project_id=self._lane.project_id,
+                    onboarding=self._onboarding_draft,
                 )
             except XenixError as exc:
                 self._thread_detail_view.show_operation_error(str(exc))
                 return
             thread_id = snapshot.thread.id
+            self._onboarding_draft = False
             self._inputs.promote_draft(thread_id)
             self._thread_detail_view.set_draft_view(False)
             self.conversation_changed.emit(thread_id)
@@ -237,6 +246,7 @@ class ChatWorkspace(QObject):
         assert submission_id is not None
         if not self._inputs.begin(lane, entry):
             return
+        self._history_panel.sync_running()
         if self._admit_chat and entry.input.thread_id is not None:
             from ..consumer_gateway import ConsumerTurn
 
@@ -377,6 +387,7 @@ class ChatWorkspace(QObject):
         if update.acknowledge_composer:
             entry.holding_draft = False
         if update.action is TurnAction.FINAL_SNAPSHOT:
+            self._record_turn_outcome(lane, entry, failed=False)
             self._finish_submission(lane, submission_id)
 
     def _render_active_event(
@@ -413,25 +424,40 @@ class ChatWorkspace(QObject):
         lane = self._inputs.owner(submission_id)
         if lane is None or lane.active is None:
             return
-        recovery = lane.fail(submission_id, str(failure), hosted=self._admit_chat is not None)
+        recovery = lane.fail(submission_id, failure_text(failure), hosted=self._admit_chat is not None)
         if recovery is FailureRecovery.IGNORE:
             return
+        self._record_turn_outcome(lane, lane.active, failed=True)
         if lane is self._lane:
             self._thread_detail_view.hide_thinking_indicator()
             if recovery is FailureRecovery.RESTORE_SNAPSHOT:
                 self._restore_stable_message_view()
             self._thread_detail_view.abort_composer_submission()
-            self._thread_detail_view.show_submission_error(str(failure))
+            self._thread_detail_view.show_submission_error(failure_text(failure))
             self._thread_detail_view.set_running(False)
             self.harness_failed.emit(failure)
         if isinstance(failure, Exception) and not isinstance(failure, XenixError):
             report_exception(failure)
         self._finish_submission(lane, submission_id)
 
+    def _record_turn_outcome(self, lane: ThreadInput, entry: Submission, *, failed: bool) -> None:
+        """A stopped turn is neither a failure nor news to the person who stopped it."""
+        thread_id = lane.controller.thread_id
+        if thread_id is None:
+            return
+        view = self._thread_detail_view
+        # Another main page (Projects) hides the conversation even while its lane stays selected.
+        open_now = lane is self._lane and view.isVisibleTo(view.window())
+        self._history_panel.record_turn_outcome(
+            thread_id, failed=failed and not entry.stopped, unread=not entry.stopped and not open_now,
+        )
+
     def _finish_submission(self, lane: ThreadInput, submission_id: str) -> None:
         self._inputs.finish(submission_id)
         self._render_queue()
         self._drain_queue(lane)
+        self._history_panel.sync_running()
+        self.turn_finished.emit()
 
     def _restore_stable_message_view(self) -> None:
         if self.conversation_thread_id is None:
@@ -494,6 +520,8 @@ class ChatWorkspace(QObject):
         turn = self._lane.active.turn if self._lane.active else None
         if turn:
             turn.stop()
+        if self._lane.active:
+            self._lane.active.stopped = True
         self._lane.controller.mark_paused(thread_id)
         self._lane.set_paused(True)
         self._render_queue()
@@ -507,10 +535,14 @@ class ChatWorkspace(QObject):
     # Thread lifecycle -------------------------------------------------------
 
     def start_analysis(self, project_id: int | None = None) -> None:
+        # Only the very first conversation is guided: its draft rotates example requests
+        # and its first message creates a Getting Started thread.
+        onboarding = not self._history_panel.threads
+        self._onboarding_draft = onboarding
         self._history_panel.clear_active_thread()
         self._select_conversation_thread(None, project_id=project_id)
         self._thread_detail_view.clear_messages()
-        self._thread_detail_view.set_draft_view(True)
+        self._thread_detail_view.set_draft_view(True, onboarding=onboarding)
         self._thread_detail_view.composer.editor.setFocus()
         reveal(self._thread_detail_view.composer)
 
@@ -524,6 +556,7 @@ class ChatWorkspace(QObject):
         snapshot = self._agent_harness_service.get_thread_snapshot(thread_id)
         self._select_conversation_thread(thread_id, project_id=snapshot.thread.project_id)
         self._thread_detail_view.set_draft_view(False)
+        self._history_panel.mark_read(thread_id)
         self._models.from_snapshot(snapshot)
         self._thread_detail_view.render_events(self._agent_harness_service.project_chatbot_events(snapshot))
         if switching:
@@ -545,6 +578,8 @@ class ChatWorkspace(QObject):
             self._thread_detail_view.abort_composer_submission()
             self._thread_detail_view.set_running(lane.active is not None and not lane.paused)
         self._render_queue()
+        if self.voice:
+            self.voice.lane_changed()
 
     def _switch_composer_draft(self, previous: ThreadInput, lane: ThreadInput) -> None:
         composer = self._thread_detail_view.composer
@@ -562,6 +597,8 @@ class ChatWorkspace(QObject):
                 self.conversation_changed.emit(thread_id)
 
     def _on_history_thread_deleted(self, thread_id: int) -> None:
+        if self.voice:
+            self.voice.forget(self._inputs.threads.get(thread_id))
         self._inputs.forget(thread_id)
         if self.conversation_thread_id != thread_id:
             self.refresh_history(selected_thread_id=self.conversation_thread_id)

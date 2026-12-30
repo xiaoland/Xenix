@@ -19,6 +19,10 @@ from xenix.services.storage.migrations import (
     migrate_v24_to_v25,
     migrate_v25_to_v26,
     migrate_v26_to_v27,
+    migrate_v30_to_v31,
+    migrate_v31_to_v32,
+    migrate_v32_to_v33,
+    migrate_v33_to_v34,
     run_migrations,
 )
 from xenix.services.storage.identity import reserve_ids
@@ -396,7 +400,8 @@ def _assert_current_round_trip(context, *, suffix: str) -> None:
         assert loaded is not None
         assert loaded.pipeline_payload == {"parser": "docling"}
         assert loaded.warnings_payload == ["legacy_safe"]
-        assert repository.get_derivation(session, retry.id).retry_of == first.id  # type: ignore[union-attr]
+        reloaded_retry = repository.get_derivation(session, retry.id)
+        assert reloaded_retry is not None and reloaded_retry.retry_of == first.id
         assert [row.id for row in repository.list_current_units(session, library_id="global") if row.document_id == document_id] == [unit_id]
         assert repository.search_unit_ids(
             session,
@@ -562,6 +567,92 @@ def test_supported_version_with_incomplete_source_shape_is_preserved(
     assert sqlite_user_version(db_path) == version
 
 
+def test_v31_adds_unpinned_unranked_sidebar_order_to_existing_threads(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v30.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY, title VARCHAR, "
+                "project_id INTEGER, system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
+                "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_thread VALUES (7, 'Kept', NULL, 'Prompt', NULL, ?, ?)",
+                (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
+            )
+            connection.exec_driver_sql("PRAGMA user_version=30")
+
+        assert migrate_v30_to_v31(engine) == 31
+        with engine.connect() as connection:
+            row = connection.exec_driver_sql(
+                "SELECT title, pinned_at, display_rank FROM conversation_thread WHERE id = 7"
+            ).one()
+        assert tuple(row) == ("Kept", None, None)
+    finally:
+        engine.dispose()
+
+
+def test_v32_starts_existing_threads_as_read_and_not_failed(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v31.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY, title VARCHAR, "
+                "project_id INTEGER, system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
+                "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, pinned_at DATETIME, display_rank FLOAT)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_thread VALUES (7, 'Kept', NULL, 'Prompt', NULL, ?, ?, NULL, 2.5)",
+                (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
+            )
+            connection.exec_driver_sql("PRAGMA user_version=31")
+
+        assert migrate_v31_to_v32(engine) == 32
+        with Session(engine) as session:
+            thread = session.get(ConversationThreadRow, 7)
+            assert thread is not None and thread.display_rank == 2.5
+            assert thread.unread is False and thread.last_turn_failed is False
+    finally:
+        engine.dispose()
+
+
+def test_v33_adds_conversation_summaries_that_follow_their_messages(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v32.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("CREATE TABLE conversation_thread (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql("CREATE TABLE conversation_message (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql("PRAGMA user_version=32")
+
+        assert migrate_v32_to_v33(engine) == 33
+        with engine.begin() as connection:
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.exec_driver_sql("INSERT INTO conversation_thread VALUES (7)")
+            connection.exec_driver_sql("INSERT INTO conversation_message VALUES (8), (9)")
+            connection.exec_driver_sql(
+                "INSERT INTO conversation_compaction VALUES (1, 7, 8, 9, 'Kept', ?)", (FIXTURE_TIMESTAMP,),
+            )
+            connection.exec_driver_sql("DELETE FROM conversation_message WHERE id = 9")
+            assert connection.exec_driver_sql("SELECT COUNT(*) FROM conversation_compaction").scalar_one() == 0
+    finally:
+        engine.dispose()
+
+
+def test_v34_adds_reported_context_occupancy_to_messages(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'v33.db'}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("CREATE TABLE conversation_message (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql("INSERT INTO conversation_message VALUES (8)")
+            connection.exec_driver_sql("PRAGMA user_version=33")
+
+        assert migrate_v33_to_v34(engine) == 34
+        with engine.connect() as connection:
+            assert connection.exec_driver_sql("SELECT context_tokens FROM conversation_message").scalar_one() is None
+    finally:
+        engine.dispose()
+
+
 def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_path: Path) -> None:
     engine = create_engine(f"sqlite:///{tmp_path / 'v29.db'}")
     try:
@@ -575,6 +666,7 @@ def test_v30_preserves_old_projects_and_keeps_existing_threads_independent(tmp_p
                 "system_prompt VARCHAR NOT NULL, selected_fq_model_key VARCHAR, "
                 "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
             )
+            connection.exec_driver_sql("CREATE TABLE conversation_message (id INTEGER PRIMARY KEY)")
             connection.exec_driver_sql(
                 "INSERT INTO project VALUES (21, 'Agent Analysis', NULL, ?, ?)", (FIXTURE_TIMESTAMP, FIXTURE_TIMESTAMP),
             )

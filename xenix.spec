@@ -29,11 +29,6 @@ polars_datas = (
     + collect_data_files("fastexcel")
 )
 skill_catalog = src_root / "xenix" / "services" / "agent" / "skills" / "catalog.json"
-prepared = project_root / ".runtime" / "answer-ui"
-answer_runtime = [] if macos else [
-    (str(prepared / "worker.cjs"), "xenix/answer-ui"),
-    (str(prepared / "node_modules"), "xenix/answer-ui/node_modules"),
-]
 knowledge_binaries = []
 knowledge_datas = []
 knowledge_hiddenimports = []
@@ -82,7 +77,6 @@ a = Analysis(
         (str(src_root / "xenix" / "translations"), "xenix/translations"),
         (str(skill_catalog), "xenix/services/agent/skills"),
     ]
-    + answer_runtime
     + collect_xenix_worker_source()
     + xgboost_datas
     + polars_datas
@@ -168,6 +162,9 @@ def keep_in_app(entry):
     if not macos and root in {"lancedb", "pyarrow", "pyarrow.libs"}:
         vector_files[name] = Path(source)
         return False
+    # BUNDLE installs the Mac icon at the resource root.
+    if name == "xenix/resources/Xenix.icns":
+        return False
     if name.startswith("PySide6/translations/"):
         return name.endswith(("_en.qm", "_en_US.qm", "_zh.qm", "_zh_CN.qm", "_zh_TW.qm", "_ja.qm"))
     # Only JPEG/PNG are accepted by the image pipeline. Documents use PDFium.
@@ -182,6 +179,11 @@ if not macos:
     catalog = write_vector_bundle(vector_files, Path(DISTPATH) / "knowledge-vector")
     a.datas.append(("xenix/resources/vector_catalog.json", str(catalog), "DATA"))
 else:
+    from macos_native import MINIMUM_MACOS, stage_arm64_bindings
+
+    if platform.machine() == "arm64":
+        stage_arm64_bindings(a.binaries, Path(workpath) / "bindings")
+
     # PyInstaller rewrites all OpenMP references to @rpath/libomp.dylib.
     # The copy from sklearn alone lacks symbols required by Intel XGBoost.
     runtime = Path(sys.prefix) / "share" / "xenix"
@@ -209,18 +211,19 @@ exe = EXE(
 )
 
 if macos:
-    version = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    version = os.environ.get("XENIX_PREVIEW_VERSION") or tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     app = BUNDLE(
         exe, a.binaries, a.datas,
         name=application["title"] + ".app",
-        icon=str(src_root / "xenix" / "resources" / "logo.png"),
+        icon=str(src_root / "xenix" / "resources" / "Xenix.icns"),
         bundle_identifier=application["pack_id"],
         version=version,
         info_plist={
-            "CFBundleVersion": version.split("+")[0].split("-")[0],
-            "LSMinimumSystemVersion": "15.0",
+            "CFBundleVersion": os.environ.get("XENIX_MAC_BUILD_NUMBER") or version.split("+")[0].split("-")[0],
+            "LSMinimumSystemVersion": MINIMUM_MACOS[platform.machine()],
             "LSApplicationCategoryType": "public.app-category.productivity",
             "CFBundleLocalizations": ["en", "zh-Hans", "zh-Hant", "ja"],
+            "NSMicrophoneUsageDescription": "Xenix listens only while you record a voice message, and turns it into text.",
         },
     )
 else:

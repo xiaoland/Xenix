@@ -52,6 +52,7 @@ class UsagePayload(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     input_tokens: int = 0
+    conversation_id: str | None = None
     cached_input_tokens: int = 0
     output_tokens: int = 0
 
@@ -353,6 +354,9 @@ def translate_tool_status(status: str) -> str:
 _TOOL_SUMMARIES = {
     "Running tool...": lambda: QCoreApplication.translate("ToolCallItem", "Running tool..."),
     "Ran tool": lambda: QCoreApplication.translate("ToolCallItem", "Ran tool"),
+    "Earlier messages were summarized to keep this analysis going": lambda: QCoreApplication.translate(
+        "ToolCallItem", "Earlier messages were summarized to keep this analysis going"
+    ),
     "Cancelled tool run": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled tool run"),
     "Searching knowledge...": lambda: QCoreApplication.translate("ToolCallItem", "Searching knowledge..."),
     "Searched knowledge": lambda: QCoreApplication.translate("ToolCallItem", "Searched knowledge"),
@@ -379,6 +383,11 @@ _TOOL_SUMMARIES = {
     "Transforming dataset...": lambda: QCoreApplication.translate("ToolCallItem", "Transforming dataset..."),
     "Transformed dataset": lambda: QCoreApplication.translate("ToolCallItem", "Transformed dataset"),
     "Cancelled dataset transformation": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled dataset transformation"),
+    "Generating sample data...": lambda: QCoreApplication.translate("ToolCallItem", "Generating sample data..."),
+    "Generated sample data": lambda: QCoreApplication.translate("ToolCallItem", "Generated sample data"),
+    "Cancelled sample data generation": lambda: QCoreApplication.translate(
+        "ToolCallItem", "Cancelled sample data generation"
+    ),
     "Selecting features...": lambda: QCoreApplication.translate("ToolCallItem", "Selecting features..."),
     "Selected features": lambda: QCoreApplication.translate("ToolCallItem", "Selected features"),
     "Cancelled feature selection": lambda: QCoreApplication.translate("ToolCallItem", "Cancelled feature selection"),

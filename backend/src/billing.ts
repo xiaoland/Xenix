@@ -1,13 +1,13 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import Stripe from 'stripe'
 import { z } from 'zod'
 import type { Clock } from './clock'
 import { grantCredits } from './wallet'
 import { InvalidWebhook, type ExternalRefund, type Fact, type PaymentFact, type PaymentProvider, type RefundFact } from './payments'
-import { BusinessError } from './http'
-import { lockAccount, lockActiveSession, type Account } from './accounts'
+import { BusinessError } from './errors'
+import { lockAccount, lockActiveSession, verifiedEmail, type Account } from './accounts'
 import type { Config } from './config'
-import type { Database } from './db'
+import { advisoryLock, type Database } from './db'
 import { accounts, subscriptions } from './schema'
 
 export const checkoutKind = z.enum(['topup', 'subscription'])
@@ -37,7 +37,7 @@ function legacyCheckout({ db, config, stripe }: StripeBilling) {
     return record?.id
   }
 
-  async function checkout(account: Account & { email?: string }, kind: CheckoutKind, clock: Clock) {
+  async function checkout(account: Account, kind: CheckoutKind, clock: Clock) {
     // A legacy checkout can still deliver a paid event after its browser has been closed.
     await db.transaction(async (tx) => {
       const now = await lockActiveSession(tx, account, clock)
@@ -51,7 +51,7 @@ function legacyCheckout({ db, config, stripe }: StripeBilling) {
       line_items: [{ price: kind === 'topup' ? topupPrice : subscriptionPrice, quantity: 1 }],
       client_reference_id: account.id,
       metadata,
-      ...(customer ? { customer } : { customer_email: account.email }),
+      ...(customer ? { customer } : { customer_email: await verifiedEmail(db, account.id) }),
       ...(kind === 'subscription' ? { subscription_data: { metadata } } : {}),
       success_url: returnUrl,
       cancel_url: returnUrl,
@@ -74,7 +74,7 @@ async function syncSubscription(billing: StripeBilling, id: string, invoice?: St
   const subscriptionPrice = config.STRIPE_SUBSCRIPTION_PRICE!
   // Fetch live subscription state so an older webhook cannot restore an expired entitlement.
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`)
+    await advisoryLock(tx, id)
     const subscription = await stripe.subscriptions.retrieve(id)
     const accountId = accountIdSchema.safeParse(subscription.metadata.xenixAccountId)
     if (!accountId.success) return

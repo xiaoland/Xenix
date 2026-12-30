@@ -2,15 +2,10 @@ name: Website CI
 
 on:
   pull_request:
-    paths:
-      - "website/**"
-      - ".github/workflows/website-*.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "website/**"
-      - ".github/workflows/website-*.yml"
+    branches: [develop, main]
+
+permissions:
+  contents: read
 
 jobs:
   website-ci:
@@ -37,10 +32,13 @@ jobs:
         env:
           XENIX_CONSUMER_DOWNLOAD_URL: https://downloads.example.invalid/consumer/Xenix-Setup.exe
 
+      - name: Verify legal pages with sample public details only
+        run: bash ../.github/scripts/check_legal.sh
+        env:
+          VITE_LEGAL_EDITION: draft
+          LEGAL_PROVIDER: Example
+          LEGAL_ADDRESS: Example
+          LEGAL_CONTACT: support@example.invalid
+
       - name: Rehearse download with local D1
         run: pnpm run smoke:download
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: website-dist
-          path: website/dist

@@ -48,6 +48,7 @@ def parse_chat_completion(raw: object) -> ProviderResponse:
         choice["message"],
         usage_payload=_normalize_usage_payload(raw.get("usage")),
         raw_payload=raw,
+        truncated=choice.get("finish_reason") == "length",
     )
 
 
@@ -59,6 +60,7 @@ def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]
     raw_chunks: list[dict[str, Any]] = []
     tool_call_accumulator: dict[int, _PartialCall] = {}
     usage_payload: dict[str, Any] | None = None
+    truncated = False
     for chunk in chunks:
         if not isinstance(chunk, dict):
             raise ValidationError("LLM provider stream chunk must be an object.")
@@ -69,6 +71,7 @@ def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]
         delta = _stream_delta(chunk)
         if delta is None:
             continue
+        truncated = truncated or chunk["choices"][0].get("finish_reason") == "length"
         content = _optional_text(delta, "content")
         reasoning = _optional_text(delta, "reasoning_content")
         refusal = _optional_text(delta, "refusal")
@@ -103,6 +106,7 @@ def parse_chat_stream(chunks: Iterator[object]) -> Iterator[ProviderStreamEvent]
             raw_message,
             usage_payload=usage_payload,
             raw_payload={"chunks": raw_chunks},
+            truncated=truncated,
         )
     )
 
@@ -130,6 +134,7 @@ def _assistant_response(
     *,
     usage_payload: dict[str, Any] | None,
     raw_payload: dict[str, Any],
+    truncated: bool = False,
 ) -> ProviderResponse:
     content = _optional_text(message, "content")
     reasoning = _optional_text(message, "reasoning_content")
@@ -160,6 +165,7 @@ def _assistant_response(
         tool_calls=tool_calls,
         usage_payload=usage_payload,
         raw_payload=raw_payload,
+        truncated=truncated,
         output_items=output_items,
     )
 

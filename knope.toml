@@ -1,0 +1,24 @@
+[packages.desktop]
+versioned_files = ["pyproject.toml"]
+changelog = "CHANGELOG.md"
+
+[packages.backend]
+versioned_files = ["backend/package.json"]
+changelog = "backend/CHANGELOG.md"
+
+[packages.website]
+versioned_files = ["website/package.json"]
+changelog = "website/CHANGELOG.md"
+
+[changes]
+ignore_conventional_commits = true
+
+[[workflows]]
+name = "prepare-version"
+help_text = "Apply pending change fragments to the affected packages"
+steps = [{ type = "PrepareRelease" }]
+
+[[workflows]]
+name = "fragment"
+help_text = "Document a change for the next release"
+steps = [{ type = "CreateChangeFile" }]

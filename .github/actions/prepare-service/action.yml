@@ -1,0 +1,35 @@
+name: Prepare service release
+description: Build only the selected entry points
+inputs:
+  component:
+    description: Service selected by its CD workflow
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: eligibility
+      shell: bash
+      run: python3 .github/scripts/service_revision.py ${{ inputs.component }}
+    - uses: pnpm/action-setup@v4
+      if: steps.eligibility.outputs.build == 'true'
+      with:
+        package_json_file: backend/package.json
+    - uses: actions/setup-node@v4
+      if: steps.eligibility.outputs.build == 'true'
+      with:
+        node-version-file: backend/.node-version
+    - name: Install locked service dependencies
+      if: steps.eligibility.outputs.build == 'true'
+      shell: bash
+      run: pnpm --dir backend install --frozen-lockfile
+    - name: Build the selected service in CD
+      if: steps.eligibility.outputs.build == 'true'
+      shell: bash
+      working-directory: backend
+      run: node scripts/bundle.mjs ${{ inputs.component }}
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.12'
+    - name: Install the delivery client
+      shell: bash
+      run: python -m pip install --disable-pip-version-check -q -r infra/consumer/ops/deploy-requirements.txt

@@ -6,8 +6,6 @@ from ctypes import wintypes
 
 
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
-_JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x100
-_JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x8
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 
 
@@ -57,23 +55,6 @@ def arm_current_process_tree() -> int | None:
 
     if sys.platform != "win32":
         return None
-    return _assign_job(None, 0)
-
-
-def limit_worker(pid: int, memory_bytes: int) -> int:
-    """Limit a newly started child before sending it any untrusted input."""
-    return _assign_job(pid, memory_bytes)
-
-
-def close_worker_job(handle: int) -> None:
-    if sys.platform != "win32":
-        raise OSError("Job Objects require Windows")
-    ctypes.WinDLL("kernel32").CloseHandle(wintypes.HANDLE(handle))
-
-
-def _assign_job(pid: int | None, memory_bytes: int) -> int:
-    if sys.platform != "win32":
-        raise OSError("Job Objects require Windows")
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
     kernel32.CreateJobObjectW.restype = wintypes.HANDLE
@@ -98,12 +79,6 @@ def _assign_job(pid: int | None, memory_bytes: int) -> int:
     information.BasicLimitInformation.LimitFlags = (
         _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     )
-    if memory_bytes:
-        information.BasicLimitInformation.LimitFlags |= (
-            _JOB_OBJECT_LIMIT_PROCESS_MEMORY | _JOB_OBJECT_LIMIT_ACTIVE_PROCESS
-        )
-        information.BasicLimitInformation.ActiveProcessLimit = 1
-        information.ProcessMemoryLimit = memory_bytes
     if not kernel32.SetInformationJobObject(
         handle,
         _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -113,21 +88,11 @@ def _assign_job(pid: int | None, memory_bytes: int) -> int:
         error = ctypes.get_last_error()
         kernel32.CloseHandle(handle)
         raise ctypes.WinError(error)
-    if pid is None:
-        process = kernel32.GetCurrentProcess()
-    else:
-        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        process = kernel32.OpenProcess(0x0100 | 0x0001, False, pid)  # SET_QUOTA | TERMINATE
-    try:
-        if not process or not kernel32.AssignProcessToJobObject(handle, process):
-            error = ctypes.get_last_error()
-            kernel32.CloseHandle(handle)
-            raise ctypes.WinError(error)
-    finally:
-        if pid is not None and process:
-            kernel32.CloseHandle(process)
+    if not kernel32.AssignProcessToJobObject(handle, kernel32.GetCurrentProcess()):
+        error = ctypes.get_last_error()
+        kernel32.CloseHandle(handle)
+        raise ctypes.WinError(error)
     return int(handle)
 
 
-__all__ = ["arm_current_process_tree", "close_worker_job", "limit_worker"]
+__all__ = ["arm_current_process_tree"]

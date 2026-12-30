@@ -3,34 +3,63 @@ import { z } from 'zod'
 const id = z.uuid()
 const instant = z.iso.datetime()
 const units = z.number().int().nonnegative()
+const creditBalance = z.number()
+const creditQuantity = creditBalance.nonnegative()
 const token = z.base64url().length(43)
-const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
-const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
+export const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
+export const phone = z.string().trim().regex(/^(?:\+86)?1[3-9]\d{9}$/).transform((value) => value.startsWith('+86') ? value : '+86' + value)
 const identityKind = z.enum(['email', 'sms', 'wechat'])
-const operation = z.enum(['chat', 'embedding'])
+export const modelLabel = z.string().max(160).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/)
+const operation = z.enum(['chat', 'embedding', 'title', 'transcription'])
 const opaqueCursor = z.string().max(200)
 export const requestId = z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/)
 export const bearerHeader = z.string().regex(/^Bearer [A-Za-z0-9_-]{43}$/)
 
-export const errorStatuses = {
-  invalid_request: 400, invalid_callback: 400, invalid_cursor: 400, invalid_signature: 400,
-  session_invalid: 401, invalid_proof: 401,
-  insufficient_credits: 402,
-  signup_restricted: 403, reauth_required: 403, forbidden: 403,
-  not_found: 404,
-  identity_conflict: 409, last_identity: 409, request_already_accepted: 409,
-  quote_changed: 409, idempotency_conflict: 409, order_state_conflict: 409,
-  state_conflict: 409, version_conflict: 409, merge_ineligible: 409,
-  challenge_expired: 410, request_too_large: 413, rate_limited: 429,
-  channel_unavailable: 422, refund_ineligible: 422, invalid_policy: 422, invalid_merge_proof: 422,
-  model_failed: 502, billing_unavailable: 502,
-  model_unavailable: 503, delivery_unavailable: 503,
-  identity_provider_unavailable: 503, service_unavailable: 503,
+export const problems = {
+  invalid_request: { status: 400, title: '请求格式无效' },
+  invalid_callback: { status: 400, title: '微信授权回调无效' },
+  invalid_cursor: { status: 400, title: '分页参数无效' },
+  invalid_signature: { status: 400, title: '回调签名无效' },
+  session_invalid: { status: 401, title: '请重新登录' },
+  invalid_proof: { status: 401, title: '身份证明无效' },
+  insufficient_credits: { status: 402, title: '可用积分不足' },
+  reauth_required: { status: 403, title: '请重新验证身份' },
+  forbidden: { status: 403, title: '当前账号无权访问' },
+  registration_domain: { status: 403, title: '此邮箱域名暂不支持注册，请使用手机号或其他邮箱' },
+  device_required: { status: 403, title: '无法识别设备，请更新择析或联系客服' },
+  device_conflict: { status: 403, title: '这台设备已绑定其他账号，如需解绑请联系客服' },
+  not_found: { status: 404, title: '找不到该记录' },
+  identity_conflict: { status: 409, title: '该身份需要认领或已绑定其他账号' },
+  last_identity: { status: 409, title: '账号至少需要保留一个登录身份' },
+  request_already_accepted: { status: 409, title: '该请求已被接收' },
+  quote_changed: { status: 409, title: '报价已变更，请重新选择' },
+  idempotency_conflict: { status: 409, title: '请求标识已用于其他操作' },
+  order_state_conflict: { status: 409, title: '当前状态无法关闭订单' },
+  state_conflict: { status: 409, title: '操作与当前状态冲突' },
+  version_conflict: { status: 409, title: '该版本或生效时间已存在' },
+  merge_ineligible: { status: 409, title: '该账号不符合合并条件' },
+  challenge_expired: { status: 410, title: '验证挑战已到期或已失效' },
+  request_too_large: { status: 413, title: '请求超过大小或用量上限' },
+  rate_limited: { status: 429, title: '操作过于频繁，请稍后再试' },
+  channel_unavailable: { status: 422, title: '支付渠道暂不可用' },
+  refund_ineligible: { status: 422, title: '该订单无法完整撤回，请人工核对' },
+  invalid_policy: { status: 422, title: '配置与商品或模型不匹配' },
+  invalid_merge_proof: { status: 422, title: '合并证明无效或已过期' },
+  model_failed: { status: 502, title: '模型调用未完成' },
+  billing_unavailable: { status: 502, title: 'Stripe 服务暂不可用' },
+  model_unavailable: { status: 503, title: '模型暂不可用' },
+  delivery_unavailable: { status: 503, title: '暂时无法发送验证码或发起授权' },
+  identity_provider_unavailable: { status: 503, title: '身份服务暂不可用，请稍后重试' },
+  service_unavailable: { status: 503, title: '服务暂不可用' },
 } as const
-export type ErrorCode = keyof typeof errorStatuses
-export const errorCode = z.enum(Object.keys(errorStatuses) as [ErrorCode, ...ErrorCode[]])
+export type ErrorCode = keyof typeof problems
+export const problemType = (code: ErrorCode) => `tag:xenix.cn,2026-12-30:problem/${code}` as const
 export const errorResponse = z.object({
-  error: z.object({ code: errorCode, message: z.string(), requestId: requestId, statusUrl: z.string().optional() }),
+  type: z.enum((Object.keys(problems) as ErrorCode[]).map(problemType)),
+  title: z.string(),
+  status: z.int().min(400).max(599),
+  requestId,
+  statusUrl: z.string().optional(),
 })
 
 const loginIdentity = z.discriminatedUnion('kind', [
@@ -45,7 +74,7 @@ export const reauthScope = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['merge_into', 'accept_merge']), targetId: id }),
 ])
 export const challengeRequest = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('login'), identity: loginIdentity, inviteCode: z.string().max(256).optional() }),
+  z.strictObject({ purpose: z.literal('login'), identity: loginIdentity }),
   z.strictObject({ purpose: z.literal('bind'), identity: loginIdentity }),
   z.strictObject({ purpose: z.literal('reauth'), identityId: id, scope: reauthScope }),
 ])
@@ -79,15 +108,23 @@ export const sessionsResponse = z.object({ sessions: z.array(z.object({
   id, createdAt: instant, expiresAt: instant, current: z.boolean(),
 })) })
 export const meResponse = z.object({
-  id, email: z.string().nullable(), credits: units, subscription: z.string().nullable(),
+  gatewayAccess: z.object({ jwt: z.string().min(1).max(2048), expiresAt: units }).optional(),
+  id, email: z.string().nullable(), credits: creditBalance, subscription: z.string().nullable(),
   billing: z.boolean(), billingPortal: z.boolean(),
   entitlements: z.object({ byok: z.literal(false) }),
+  chatModels: z.array(modelLabel).optional(),
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
+  // Absent until the gateway serves realtime transcription. The desktop shows voice input only when true.
+  transcription: z.boolean().optional(), title: z.boolean().optional(),
+  // The chat model's context window in tokens. The desktop assumes 128,000 without one.
+  chatContextWindow: z.number().int().positive().optional(),
   planPeriods: z.array(z.object({ name: z.string(), startsAt: instant, endsAt: instant })).optional(),
 })
+const creditBuckets = z.object({ free: creditQuantity, purchase: creditQuantity, subscription: creditQuantity, opening: creditQuantity })
 export const walletResponse = z.object({
-  available: units,
-  buckets: z.object({ free: units, purchase: units, subscription: units, opening: units }),
+  available: creditBalance,
+  buckets: creditBuckets,
+  validity: z.array(z.object({ expiresAt: instant.nullable(), available: creditQuantity, buckets: creditBuckets })),
   nextExpiryAt: instant.nullable(),
 })
 export const pageQuery = z.strictObject({
@@ -98,17 +135,22 @@ const page = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), 
 export const entriesResponse = page(z.object({
   id: z.string().regex(/^[1-9]\d*$/), reference: z.string(), lotId: id.nullable(), requestId: requestId.nullable(),
   source: z.object({ type: z.string(), reference: z.string(), bucket: z.enum(['free', 'purchase', 'subscription', 'opening']) }).nullable(),
-  action: z.enum(['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'expire',
+  action: z.enum(['legacy', 'opening', 'grant', 'reserve', 'settle', 'release', 'precharge', 'precharge_return', 'expire',
     'refund_freeze', 'refund_release', 'refund_revoke', 'merge_revoke']),
-  reason: z.string(), amount: z.number().int(), createdAt: instant,
+  reason: z.string(), amount: creditBalance, createdAt: instant,
 }))
 export const aiRequestResponse = z.object({
-  requestId, operation, model: operation, state: z.enum(['reserved', 'settled', 'released']), charged: units,
-  inputTokens: units.nullable(), outputTokens: units.nullable(),
+  requestId, operation, model: operation, state: z.enum(['reserved', 'settled', 'released']), charged: creditQuantity,
+  inputTokens: units.nullable(), outputTokens: units.nullable(), audioSeconds: units.optional(),
+  billingBasis: z.enum(['precharge', 'estimated', 'metered']).optional(),
   outcome: z.enum(['completed', 'interrupted', 'model_failed', 'missing_usage', 'invalid_usage', 'deadline']).nullable(),
   acceptedAt: instant, finishedAt: instant.nullable(),
 })
 export const usageResponse = page(aiRequestResponse)
+export const conversationId = z.uuid()
+export const conversationUsageResponse = z.object({
+  charged: creditQuantity, pending: z.boolean(), since: instant.nullable(),
+})
 
 const functionCall = z.strictObject({ name: z.string().min(1), arguments: z.string() })
 const message = z.strictObject({
@@ -127,9 +169,10 @@ const tool = z.strictObject({
   }),
 })
 export const chatRequest = z.strictObject({
-  model: z.literal('chat'),
-  messages: z.array(message).min(1).max(1024),
-  tools: z.array(tool).max(128).optional(),
+  model: modelLabel,
+  reasoning_effort: z.string().optional(),
+  messages: z.array(message).min(1),
+  tools: z.array(tool).optional(),
   tool_choice: z.union([z.enum(['auto', 'none', 'required']), z.strictObject({
     type: z.literal('function'), function: z.strictObject({ name: z.string().min(1) }),
   })]).optional(),
@@ -139,9 +182,37 @@ export const chatRequest = z.strictObject({
   max_tokens: z.number().int().positive().optional(),
   max_completion_tokens: z.number().int().positive().optional(),
 }).refine((input) => !(input.max_tokens && input.max_completion_tokens))
+// GET /v1/realtime?model=transcription upgrades to a WebSocket that carries desktop transcription events as JSON text.
+// corpus.text is recognition context (names and terms), never an instruction.
+export const transcriptionClientEvent = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('session.update'),
+    session: z.strictObject({
+      modalities: z.tuple([z.literal('text')]), input_audio_format: z.literal('pcm'), sample_rate: z.literal(16000),
+      input_audio_transcription: z.strictObject({ corpus: z.strictObject({ text: z.string().max(4000) }).optional() }),
+      // null sends a finished recording: each commit ends a segment, and the next one follows its completed event.
+      turn_detection: z.strictObject({
+        type: z.literal('server_vad'), threshold: z.number().min(-1).max(1), silence_duration_ms: z.number().int().min(200).max(6000),
+      }).nullable(),
+    }),
+  }),
+  z.strictObject({ type: z.literal('input_audio_buffer.append'), audio: z.string().min(1).max(16 * 1024) }),
+  z.strictObject({ type: z.literal('input_audio_buffer.commit') }),
+  z.strictObject({ type: z.literal('session.finish') }),
+])
+// Clients ignore other event types. Segments the client commits may omit item_id.
+export const transcriptionServerEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('session.created') }), z.object({ type: z.literal('session.updated') }),
+  // text is confirmed. stash is a guess that later events may rewrite.
+  z.object({ type: z.literal('conversation.item.input_audio_transcription.text'), item_id: z.string().optional(), text: z.string(), stash: z.string() }),
+  z.object({ type: z.literal('conversation.item.input_audio_transcription.completed'), item_id: z.string().optional(), transcript: z.string() }),
+  z.object({ type: z.literal('conversation.item.input_audio_transcription.failed'), item_id: z.string().optional(), error: z.object({ code: z.string() }) }),
+  z.object({ type: z.literal('session.finished') }),
+  z.object({ type: z.literal('error'), error: z.object({ code: z.string() }) }),
+])
 export const embeddingRequest = z.strictObject({
   model: z.literal('embedding'),
-  input: z.union([z.string().min(1).max(100_000), z.array(z.string().min(1).max(100_000)).min(1).max(128)]),
+  input: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
 })
 export const modelUsage = z.object({
   prompt_tokens: units, completion_tokens: units, total_tokens: units,
@@ -207,15 +278,17 @@ export const doubleWechatResponse = z.object({ callbackUrl: z.url() })
 
 const dbUnits = units.max(2_147_483_647)
 const positiveUnits = dbUnits.min(1)
+const configuredCredits = creditQuantity.max(2_147_483_647).multipleOf(0.000001)
 const productId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)
 const productName = z.string().trim().min(1).max(100)
 const reason = z.string().trim().min(1).max(500)
 const validDays = z.number().int().min(1).max(3650)
 const currency = z.literal('CNY')
+const checkoutChannel = z.enum(['wechat', 'mbd', 'jinshuju'])
 export const quoteResponse = z.object({
   quoteId: id, productId, name: productName, kind: z.enum(['pack', 'plan']),
-  amount: positiveUnits, currency, credits: positiveUnits, validDays: validDays.nullable(),
-  channels: z.tuple([z.literal('wechat')]),
+  amount: positiveUnits, currency, credits: creditQuantity.positive(), validDays: validDays.nullable(),
+  channels: z.array(checkoutChannel).min(1),
 })
 export const catalogResponse = z.object({ items: z.array(quoteResponse) })
 export const orderStatus = z.enum([
@@ -227,13 +300,13 @@ export const orderResponse = z.object({
 })
 export const ordersResponse = page(orderResponse)
 export const idempotencyKey = id
-export const orderRequest = z.strictObject({ quoteId: id, channel: z.literal('wechat') })
+export const orderRequest = z.strictObject({ quoteId: id, channel: checkoutChannel })
 export const productRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('pack'), name: productName, active: z.boolean(), reason }),
   z.strictObject({ kind: z.literal('plan'), name: productName, active: z.boolean(), family: productId, reason }),
 ])
 export const quoteRequest = z.strictObject({
-  version: positiveUnits, amount: positiveUnits, currency, credits: positiveUnits,
+  version: positiveUnits, amount: positiveUnits, currency, credits: configuredCredits.positive(),
   validDays: validDays.nullable(), effectiveAt: instant, reason,
 })
 export const modelRateRequest = z.strictObject({
@@ -242,7 +315,7 @@ export const modelRateRequest = z.strictObject({
 })
 export const grantPolicyRequest = z.strictObject({
   plan: z.literal('signup'), version: positiveUnits, effectiveAt: instant,
-  credits: dbUnits, expiresAfterSeconds: positiveUnits.nullable(), reason,
+  credits: configuredCredits, expiresAfterSeconds: positiveUnits.nullable(), reason,
 })
 export const refundRequest = z.strictObject({ reason })
 export const refundResponse = z.object({
@@ -254,9 +327,9 @@ export const accountMergeRequest = z.strictObject({
 export const accountMergeResponse = z.object({ accountId: id, revokedSessions: units, auditId: id })
 export const versionResponse = z.object({ id, auditId: id })
 export const productResponse = z.object({ id: productId, auditId: id })
-export const reconciliationRequest = z.strictObject({ channel: z.enum(['wechat', 'stripe']), date: z.iso.date(), reason })
+export const reconciliationRequest = z.strictObject({ channel: z.enum(['wechat', 'mbd', 'stripe']), date: z.iso.date(), reason })
 export const reconciliationItem = z.object({
-  id, channel: z.enum(['wechat', 'stripe']), kind: z.string(), reference: z.string(),
+  id, channel: z.enum(['wechat', 'mbd', 'jinshuju', 'stripe']), kind: z.string(), reference: z.string(),
   status: z.enum(['open', 'resolved']), createdAt: instant,
 })
 export const reconciliationScan = z.object({ checked: units, auditId: id })
@@ -311,10 +384,11 @@ function endpoint<const K extends Record<string, unknown>, const E extends reado
 export const endpoints = {
   'GET /healthz': endpoint({ responses: ok(z.object({ status: z.literal('ok') })) }),
   'POST /v1/auth/challenges': endpoint({ headers: optionalAuth, body: challengeRequest, responses: { 201: challengeResponse } },
-    'invalid_request', 'session_invalid', 'not_found', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
+    'invalid_request', 'session_invalid', 'not_found', 'forbidden', 'registration_domain', 'device_required', 'rate_limited', 'delivery_unavailable', 'request_too_large'),
   'POST /v1/auth/challenges/{id}/verify': endpoint({
     params: challengePath, headers: optionalAuth, body: verifyRequest, responses: { 200: verifyResponse, 202: pendingResponse },
-  }, 'invalid_request', 'session_invalid', 'invalid_proof', 'signup_restricted', 'identity_conflict',
+  }, 'invalid_request', 'session_invalid', 'forbidden', 'invalid_proof', 'identity_conflict',
+  'registration_domain', 'device_required', 'device_conflict',
   'challenge_expired', 'rate_limited', 'identity_provider_unavailable', 'request_too_large'),
   'GET /v1/auth/wechat/callback': endpoint({ query: callbackQuery, responses: ok(callbackResponse) },
     'invalid_callback', 'challenge_expired', 'identity_provider_unavailable'),
@@ -329,9 +403,13 @@ export const endpoints = {
   'DELETE /v1/auth/sessions': endpoint({ headers: proof, responses: noContent }, 'session_invalid', 'reauth_required'),
   'GET /v1/wallet': endpoint({ headers: auth, responses: ok(walletResponse) }, 'session_invalid'),
   'GET /v1/wallet/entries': endpoint({ query: pageQuery, headers: auth, responses: ok(entriesResponse) }, 'session_invalid', 'invalid_cursor'),
+  'GET /v1/usage/conversations/{id}': endpoint({
+    params: z.object({ id: conversationId }), headers: auth, responses: ok(conversationUsageResponse),
+  }, 'session_invalid', 'invalid_request'),
   'GET /v1/usage': endpoint({ query: pageQuery, headers: auth, responses: ok(usageResponse) }, 'session_invalid', 'invalid_cursor'),
   'POST /v1/chat/completions': endpoint({
-    body: chatRequest, headers: aiHeaders, responses: ok(z.union([chatResponse, z.array(streamEvent)])),
+    body: chatRequest, headers: aiHeaders.extend({ 'x-xenix-conversation-id': conversationId.optional() }),
+    responses: ok(z.union([chatResponse, z.array(streamEvent)])),
   }, ...modelErrors),
   'POST /v1/embeddings': endpoint({ body: embeddingRequest, headers: aiHeaders, responses: ok(embeddingResponse) }, ...modelErrors),
   'GET /v1/ai/requests/{requestId}': endpoint({ params: z.object({ requestId }), headers: auth, responses: ok(aiRequestResponse) },

@@ -1,0 +1,19 @@
+[Unit]
+Description=Xenix read-only checkout reconciliation (%i)
+Wants=xenix-jsj-viewer.socket
+After=xenix-jsj-viewer.socket network-online.target postgresql@17-main.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+WorkingDirectory=@@READER_DIR@@
+EnvironmentFile=/etc/xenix/jsj-trial.env
+ExecStart=@@READER_DIR@@/poll %i
+UMask=0077
+TimeoutStartSec=240
+LimitCORE=0
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run
+MemoryMax=256M
+NoNewPrivileges=true

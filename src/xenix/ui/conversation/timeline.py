@@ -7,14 +7,16 @@ and re-emits link activations; it never reaches into the composer.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from types import SimpleNamespace
 
-from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QSize, QTimer, Signal
-from PySide6.QtGui import QColor, QHideEvent, QPalette
+from PySide6.QtCore import QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QHideEvent, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QFrame,
-    QGraphicsDropShadowEffect,
     QHBoxLayout,
+    QLabel,
+    QLayout,
     QScrollArea,
     QToolButton,
     QVBoxLayout,
@@ -30,20 +32,59 @@ from ...services.agent import (
     ChatbotEventStatus,
     project_chatbot_events,
 )
-from ..design import apply_theme, style_button, style_scrollbar
+from ..design import apply_theme, style_button
 from ..icons import scroll_to_bottom_icon
 from .. import motion
-from ..motion import PopIn, reveal, tween
+from ..motion import reveal, tween
 from ..semantic_identity import identify
 from .answer_panel import AnswerPanel
+from .navigation import ConversationNavigation
+from .work_process import WorkProcess
 from .presentation import ArtifactResolver, ChatbotBlock, coerce_blocks, event_display_blocks
 from .widgets import ChatMessageBubble, ConnectionRetryItem, ToolCallItem, UsageOverviewItem
 
 _SCROLL_FOLLOW_THRESHOLD = 24
 
 
+# A conversation opens with its latest turns; earlier ones are built as the reader gets near them.
+_OPENING_EVENTS = 12
+_PAGES_AHEAD = 2
+
+
+def _is_request(event: ChatbotEvent) -> bool:
+    return event.kind is ChatbotEventKind.TEXT and event.author is ChatbotEventAuthor.USER
+
+
+def _turn_start(events: Sequence[ChatbotEvent], index: int) -> int:
+    """The request that opened the turn at `index`: a turn is always shown whole."""
+    while index > 0 and not _is_request(events[index]):
+        index -= 1
+    return index
+
+
+class _MessageContainer(QWidget):
+    """The scrolled message column, sized by height-for-width alone.
+
+    Wrapping labels report a two-line minimum measured at a narrow width; summed over a
+    long conversation that overstates the column and leaves blank space under the last
+    message. The scroll area already sizes the column by its height for the viewport width.
+    """
+
+    def minimumSizeHint(self) -> QSize:
+        # Without a wrapping label there is no height-for-width, and the plain sum is exact.
+        if not self.layout().hasHeightForWidth():
+            return super().minimumSizeHint()
+        # Keep minimums set on purpose; drop only the ones summed from wrapped labels.
+        explicit = max(
+            (child.minimumHeight() for child in self.findChildren(
+                QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)),
+            default=0,
+        )
+        return QSize(super().minimumSizeHint().width(), explicit)
+
 class ChatTimeline(QWidget):
     draft_requested = Signal(str)
+    reply_requested = Signal(str, bool)
     service_link_activated = Signal(str)
     source_file_activated = Signal(str)
     message_edit_requested = Signal(object)
@@ -51,21 +92,29 @@ class ChatTimeline(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.usage_tooltip: Callable[[str, QLabel], None] | None = None
         self._thinking_bubble: ChatMessageBubble | None = None
         self._event_widgets_by_id: dict[int | str, QWidget] = {}
         self._message_bubbles_by_id: dict[int | str, ChatMessageBubble] = {}
         self._answers: dict[str, AnswerPanel] = {}
+        self._answer_events: dict[str, ChatbotEvent] = {}
+        self._earlier: list[ChatbotEvent] = []
+        self._requests: dict[str, ChatbotEvent] = {}
+        self._destination: str | None = None
+        self._insert_at: int | None = None
+        self._distance_from_end: int | None = None
         self._artifact_resolver: ArtifactResolver | None = None
         self._auto_follow_latest = True
         self._scroll_to_latest_token = 0
         self._scrollbar_adjusting = False
 
-        self._message_container = QWidget()
+        self._message_container = _MessageContainer()
         self._message_container.setObjectName("chatMessageContainer")
         apply_theme(self._message_container)
         self._message_outer_layout = QHBoxLayout(self._message_container)
         self._message_outer_layout.setObjectName("chatMessageOuterLayout")
         self._message_outer_layout.setContentsMargins(0, 0, 0, 0)
+        self._message_outer_layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self._message_outer_layout.setSpacing(0)
 
         self._message_column = QWidget()
@@ -86,13 +135,18 @@ class ChatTimeline(QWidget):
         self._scroll.viewport().setBackgroundRole(QPalette.ColorRole.Window)
         apply_theme(self._scroll.viewport())
         scrollbar = self._scroll.verticalScrollBar()
-        style_scrollbar(scrollbar, transient=True)
         self._jump = QPropertyAnimation(scrollbar, b"value", self)
         self._jump.finished.connect(self._finish_jump)
         scrollbar.actionTriggered.connect(self._jump.stop)
         scrollbar.sliderPressed.connect(self._jump.stop)
         scrollbar.valueChanged.connect(self._handle_scroll_value_changed)
         scrollbar.rangeChanged.connect(self._handle_scroll_range_changed)
+        # One turn at a time, with room in between for scrolling and painting.
+        self._earlier_timer = QTimer(self, singleShot=True, interval=30)
+        self._earlier_timer.timeout.connect(self._load_earlier_turn)
+        self._hold_timer = QTimer(self, singleShot=True, interval=300)
+        self._hold_timer.timeout.connect(self._release_position)
+        scrollbar.sliderReleased.connect(self._want_earlier)
 
         self._scroll_to_bottom_button = QToolButton(self)
         self._scroll_to_bottom_button.setObjectName("scrollToBottomButton")
@@ -101,15 +155,16 @@ class ChatTimeline(QWidget):
         self._scroll_to_bottom_button.setIconSize(QSize(18, 18))
         self._scroll_to_bottom_button.setAutoRaise(True)
         style_button(self._scroll_to_bottom_button, compact=True)
-        shadow = QGraphicsDropShadowEffect(self._scroll_to_bottom_button)
-        shadow.setBlurRadius(14.0)
-        shadow.setOffset(0.0, 2.0)
-        shadow.setColor(QColor(24, 25, 29, 40))
-        self._scroll_to_bottom_button.setGraphicsEffect(shadow)
         self._scroll_to_bottom_button.clicked.connect(self._handle_scroll_to_bottom_clicked)
         self._scroll_to_bottom_button.hide()
-        self._jump_in = PopIn(self._scroll_to_bottom_button)
         identify(self._scroll_to_bottom_button, "chat.timeline.scroll-to-bottom")
+
+        self._navigation = ConversationNavigation(self)
+        self._navigation.requested.connect(self._show_outline)
+        self._navigation.selected.connect(self._go_to_question)
+        self._navigation.reply.connect(self._go_to_reply)
+        self._jump_timer = QTimer(self, singleShot=True)
+        self._jump_timer.timeout.connect(self._reveal_destination)
 
         root = QVBoxLayout(self)
         root.setObjectName("chatTimelineRootLayout")
@@ -122,6 +177,7 @@ class ChatTimeline(QWidget):
         self._sync_scroll_to_bottom_button_visibility()
 
     def retranslate_ui(self) -> None:
+        self._navigation.retranslate_ui()
         self._scroll_to_bottom_button.setToolTip(self.tr("Scroll to bottom"))
         self._scroll_to_bottom_button.setAccessibleName(self.tr("Scroll to bottom"))
         for index in range(self._message_layout.count()):
@@ -149,13 +205,30 @@ class ChatTimeline(QWidget):
 
     def render_events(self, events: list[ChatbotEvent]) -> None:
         self.hide_thinking_indicator()
+        # Whatever the reader already scrolled back to stays available.
+        start = _turn_start(events, max(0, len(events) - _OPENING_EVENTS))
+        shown = next((index for index, event in enumerate(events) if event.id in self._event_widgets_by_id), start)
+        start = min(start, shown)
+        self._earlier, events = list(events[:start]), events[start:]
         retained = {event.id: event.interactive_answer for event in events if event.interactive_answer}
         for key, panel in list(self._answers.items()):
             if retained.get(key) != panel.answer:
                 self._answers.pop(key).stop()
-        self._clear_widgets()
+        # An unchanged answer stays on screen as it is, with whatever is open or typed in it.
+        kept: dict[str, ChatMessageBubble] = {}
         for event in events:
-            self.add_event(event, auto_scroll=False)
+            bubble = self._event_widgets_by_id.get(event.id)
+            if event.id in self._answers and self._answer_events.get(event.id) == event and isinstance(bubble, ChatMessageBubble):
+                bubble.clear_footer_note()
+                kept[event.id] = bubble
+        self._clear_widgets(keep=list(kept.values()))
+        for event in events:
+            if (bubble := kept.get(event.id)) is None:
+                self.add_event(event, auto_scroll=False)
+                continue
+            if event.source_message_ids:
+                self._message_bubbles_by_id[event.source_message_ids[0]] = bubble
+            self._insert_item(bubble, event.id, False)
         self._auto_follow_latest = True
         self._scroll_to_latest(force=True)
 
@@ -167,31 +240,74 @@ class ChatTimeline(QWidget):
 
     def refresh_answer_preference(self) -> None:
         enabled = answer_ui.enabled()
-        for panel in self._answers.values():
-            if not enabled and panel.worker is not None:
+        for event_id, panel in self._answers.items():
+            if enabled:
+                panel.start()
+            else:
                 panel.stop()
             panel.setVisible(enabled or not panel.answer.prose)
-
-    def stop_answers(self) -> None:
-        for panel in self._answers.values():
-            if panel.worker is not None:
-                panel.stop()
+            bubble = self._event_widgets_by_id.get(event_id)
+            if isinstance(bubble, ChatMessageBubble):
+                bubble.show_static_text(not panel.live)
 
     def clear_messages(self) -> None:
-        self.stop_answers()
         self._answers.clear()
+        self._answer_events.clear()
+        self._earlier = []
         self._clear_widgets()
 
-    def _clear_widgets(self) -> None:
+    def _clear_widgets(self, keep: Sequence[QWidget] = ()) -> None:
         self._jump.stop()
+        self._earlier_timer.stop()
+        self._jump_timer.stop()
+        self._destination = None
+        self._requests.clear()
+        self._navigation.popup.hide()
+        self._navigation.hide()
+        self._release_position()
         self._thinking_bubble = None
         self._event_widgets_by_id.clear()
         self._message_bubbles_by_id.clear()
         while self._message_layout.count() > 1:
             item = self._message_layout.takeAt(0)
             widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
+            if widget is not None and widget not in keep:
+                self._discard(widget)
+
+    def _want_earlier(self) -> None:
+        if self._earlier and not self._earlier_timer.isActive():
+            self._earlier_timer.start()
+
+    def _load_earlier_turn(self) -> None:
+        """Put the turn before the first shown one on top, without moving what is being read."""
+        bar = self._scroll.verticalScrollBar()
+        if not self._earlier or not self.isVisible() or bar.isSliderDown() or (not self._destination and bar.value() >= _PAGES_AHEAD * bar.pageStep()):
+            return
+        start = _turn_start(self._earlier, len(self._earlier) - 1)
+        turn, self._earlier = self._earlier[start:], self._earlier[:start]
+        if not self._auto_follow_latest:
+            self._distance_from_end = bar.maximum() - bar.value()
+            self._hold_timer.start()
+        # Both lookups stay in conversation order.
+        widgets, bubbles = dict(self._event_widgets_by_id), dict(self._message_bubbles_by_id)
+        self._event_widgets_by_id.clear()
+        self._message_bubbles_by_id.clear()
+        self._insert_at = 0
+        try:
+            for event in turn:
+                self.add_event(event, auto_scroll=False)
+        finally:
+            self._insert_at = None
+            self._event_widgets_by_id.update(widgets)
+            self._message_bubbles_by_id.update(bubbles)
+        if self._destination:
+            self._jump_timer.start()
+        else:
+            self._want_earlier()
+
+    def _release_position(self) -> None:
+        self._hold_timer.stop()
+        self._distance_from_end = None
 
     def add_message(
         self,
@@ -220,6 +336,52 @@ class ChatTimeline(QWidget):
         self._insert_item(bubble, event_id or message_id, auto_scroll)
         return bubble
 
+    def _current_request(self) -> str:
+        bar = self._scroll.verticalScrollBar()
+        keys = [key for key in self._event_widgets_by_id if key in self._requests]
+        if self._is_scroll_at_bottom():
+            return keys[-1]
+        return next((key for key in reversed(keys) if self._event_widgets_by_id[key].y() <= bar.value() + 32), keys[0])
+
+    def _show_outline(self) -> None:
+        requests = [event for event in self._earlier if _is_request(event)]
+        requests.extend(self._requests[key] for key in self._event_widgets_by_id if key in self._requests)
+        rows = []
+        for event in requests:
+            blocks = event_display_blocks(event)
+            text = " ".join(block.text for block in blocks).strip() or " ".join(block.file_name for block in blocks)
+            if text.strip():
+                rows.append((event.id, " ".join(text.split()), event.created_at))
+        if rows:
+            self._navigation.show_outline(rows, self._current_request())
+
+    def _go_to_question(self, key: str) -> None:
+        self._destination = key
+        self._jump.stop()
+        self._cancel_pending_scroll_to_latest()
+        self._auto_follow_latest = False
+        self._reveal_destination()
+
+    def _reveal_destination(self) -> None:
+        key = self._destination
+        if key is None:
+            return
+        if key not in self._event_widgets_by_id and self._earlier:
+            self._want_earlier()
+            return
+        self._destination = None
+        self._release_position()
+        if widget := self._event_widgets_by_id.get(key):
+            self._scroll.verticalScrollBar().setValue(widget.y() - 12)
+
+    def _go_to_reply(self) -> None:
+        question = self._event_widgets_by_id[self._current_request()]
+        index = self._message_layout.indexOf(question)
+        reply = self._message_layout.itemAt(index + 1).widget()
+        if reply is not None:
+            self._cancel_pending_scroll_to_latest()
+            self._scroll.verticalScrollBar().setValue(reply.y() - 12)
+
     def _insert_item(
         self,
         widget: ChatMessageBubble | ToolCallItem | ConnectionRetryItem | UsageOverviewItem,
@@ -228,11 +390,16 @@ class ChatTimeline(QWidget):
     ) -> None:
         """Keep layout order and event lookup in sync before following a new entry."""
         widget.set_available_width(self._message_column.width())
-        self._message_layout.insertWidget(self._message_insert_index(), widget)
+        self._insert_row(widget)
         if event_id is not None:
             self._event_widgets_by_id[event_id] = widget
         if auto_scroll:
             self._scroll_to_latest()
+
+    def _insert_row(self, widget: QWidget) -> None:
+        self._message_layout.insertWidget(self._message_insert_index(), widget)
+        if self._insert_at is not None:
+            self._insert_at += 1
 
     def add_user_message(self, blocks: list[ChatbotBlock], *, auto_scroll: bool = True) -> None:
         self.add_message("You", blocks, auto_scroll=auto_scroll)
@@ -246,11 +413,31 @@ class ChatTimeline(QWidget):
         if event.kind is ChatbotEventKind.TOOL:
             tool = ToolCallItem(event, artifact_resolver=self._artifact_resolver, parent=self)
             tool.link_activated.connect(self.service_link_activated.emit)
-            self._insert_item(tool, event.id, auto_scroll)
+            if event.icon_key == "history":
+                self._insert_item(tool, event.id, auto_scroll)
+                return tool
+            before = self._message_layout.itemAt(self._message_insert_index() - 1)
+            group = before.widget() if before is not None else None
+            if not isinstance(group, WorkProcess):
+                group = WorkProcess(self)
+                self._insert_row(group)
+            group.append(tool)
+            self._event_widgets_by_id[event.id] = tool
+            if auto_scroll:
+                self._scroll_to_latest()
             return tool
-        if event.kind in {ChatbotEventKind.CONNECTION, ChatbotEventKind.USAGE}:
-            item = (ConnectionRetryItem(event, parent=self) if event.kind is ChatbotEventKind.CONNECTION
-                    else UsageOverviewItem(event, parent=self))
+        if event.kind is ChatbotEventKind.USAGE:
+            usage = UsageOverviewItem(event, parent=self, tooltip=self.usage_tooltip)
+            if self._attach_to_answer(usage):
+                if event.id is not None:
+                    self._event_widgets_by_id[event.id] = usage
+                if auto_scroll:
+                    self._scroll_to_latest()
+                return usage
+            self._insert_item(usage, event.id, auto_scroll)
+            return usage
+        if event.kind is ChatbotEventKind.CONNECTION:
+            item = ConnectionRetryItem(event, parent=self)
             self._insert_item(item, event.id, auto_scroll)
             return item
         blocks = event_display_blocks(event)
@@ -267,6 +454,10 @@ class ChatTimeline(QWidget):
             auto_scroll=auto_scroll,
             actions=event.kind is ChatbotEventKind.TEXT and bool(event.source_message_ids),
         )
+        if _is_request(event):
+            self._requests[event.id] = event
+            self._navigation.show()
+            self._navigation.raise_()
         self._attach_answer(event, bubble)
         return bubble
 
@@ -278,26 +469,20 @@ class ChatTimeline(QWidget):
             panel.hide()
             panel.deleteLater()
             panel = None
+            bubble.show_static_text(True)
         if answer is None or (answer.disabled and answer.prose):
             return
+        self._answer_events[event.id] = event
         created = panel is None
         if panel is None:
-            panel = AnswerPanel(answer, bubble)
+            panel = AnswerPanel(answer, bubble, markdown=bubble.markdown_view)
             self._answers[event.id] = panel
             panel.draft_requested.connect(self.draft_requested.emit)
-            panel.activation_requested.connect(self._activate_answer)
+            panel.reply_requested.connect(self.reply_requested.emit)
         bubble.attach_answer(panel)
-        if created and answer.auto_start and answer.source:
-            self._activate_answer(panel)
-
-    def _activate_answer(self, panel: AnswerPanel) -> None:
-        # The user may have disabled interaction while this snapshot was in flight.
-        if not answer_ui.enabled():
-            panel.hide()
-            return
-        # Only one answer owns an active guest in this timeline.
-        self.stop_answers()
-        panel.start()
+        if not created:
+            panel.rehost(bubble.markdown_view)
+        bubble.show_static_text(not panel.live)
 
     def _activity_blocks(self, event: ChatbotEvent) -> list[ChatbotBlock]:
         if event.content_blocks:
@@ -331,6 +516,9 @@ class ChatTimeline(QWidget):
             self._remove_event_widget(event.id)
             return
         self.hide_thinking_indicator()
+        self._apply_committed_event(event, auto_scroll=auto_scroll)
+
+    def _apply_committed_event(self, event: ChatbotEvent, *, auto_scroll: bool) -> None:
         display_blocks = event_display_blocks(event)
         if event.kind is ChatbotEventKind.TEXT and not display_blocks:
             self._remove_event_widget(event.id)
@@ -339,12 +527,20 @@ class ChatTimeline(QWidget):
                     self._remove_event_widget(source_id)
             return
         existing = self._event_widgets_by_id.get(event.id)
+        waiting = next((index for index, item in enumerate(self._earlier) if item.id == event.id), None)
+        if waiting is not None:
+            self._earlier[waiting] = event
+            return
         if existing is None:
             self.add_event(event, auto_scroll=auto_scroll)
             return
         if isinstance(existing, (ToolCallItem, ConnectionRetryItem, UsageOverviewItem)):
             existing.set_event(event)
+            if isinstance(group := existing.parentWidget(), WorkProcess):
+                group.refresh()
         elif isinstance(existing, ChatMessageBubble):
+            if _is_request(event):
+                self._requests[event.id] = event
             existing.set_blocks(display_blocks)
             self._attach_answer(event, existing)
         if auto_scroll:
@@ -353,6 +549,9 @@ class ChatTimeline(QWidget):
     def _apply_activity_event(self, event: ChatbotEvent, *, auto_scroll: bool) -> None:
         if event.status is not ChatbotEventStatus.IN_PROGRESS:
             self._remove_event_widget(event.id)
+            return
+        if event.summary in {"answer_preview", "answer_preview_document"}:
+            self._apply_preview(event, auto_scroll=auto_scroll)
             return
         if event.kind is ChatbotEventKind.ACTIVITY:
             bubble = self._thinking_bubble
@@ -369,10 +568,34 @@ class ChatTimeline(QWidget):
                 self._add_activity_indicator(event, auto_scroll=auto_scroll)
                 return
             self._thinking_bubble = bubble
-        bubble.set_blocks(self._activity_blocks(event))
-        bubble.set_answer_progress(event.summary == "interactive_answer")
+        if not bubble.has_preview:
+            bubble.set_blocks(self._activity_blocks(event))
+            bubble.set_answer_progress(event.summary == "interactive_answer")
         if auto_scroll:
             self._scroll_to_latest()
+
+    def _apply_preview(self, event: ChatbotEvent, *, auto_scroll: bool) -> None:
+        """The reply as it is being written; an empty preview withdraws a failed attempt's text."""
+        bubble = self._thinking_bubble
+        if bubble is None:
+            bubble = self._add_activity_indicator(event, auto_scroll=False)
+        for event_id, widget in list(self._event_widgets_by_id.items()):
+            if widget is bubble:
+                self._event_widgets_by_id.pop(event_id, None)
+        self._event_widgets_by_id[event.id] = bubble
+        if event.text:
+            bubble.show_preview(event.text, document=event.summary == "answer_preview_document")
+        else:
+            bubble.clear_preview()
+            bubble.set_blocks(self._activity_blocks(event))
+        if auto_scroll:
+            self._scroll_to_latest()
+
+    def _discard(self, widget: QWidget) -> None:
+        if isinstance(widget, ChatMessageBubble):
+            widget.clear_preview()
+        widget.hide()
+        widget.deleteLater()
 
     def _remove_event_widget(self, event_id: str) -> None:
         panel = self._answers.pop(event_id, None)
@@ -384,15 +607,24 @@ class ChatTimeline(QWidget):
         if widget is None:
             return
         for mapped_id, mapped_widget in list(self._event_widgets_by_id.items()):
-            if mapped_widget is widget:
+            if mapped_widget is widget or widget.isAncestorOf(mapped_widget):
                 self._event_widgets_by_id.pop(mapped_id, None)
         for mapped_id, mapped_widget in list(self._message_bubbles_by_id.items()):
             if mapped_widget is widget:
                 self._message_bubbles_by_id.pop(mapped_id, None)
         if widget is self._thinking_bubble:
             self._thinking_bubble = None
+        if self._requests.pop(event_id, None):
+            self._navigation.popup.hide()
+            self._navigation.setVisible(bool(self._requests))
+        if isinstance(widget, ToolCallItem) and isinstance(group := widget.parentWidget(), WorkProcess):
+            group.remove(widget)
+            self._discard(widget)
+            if group.steps:
+                return
+            widget = group
         self._message_layout.removeWidget(widget)
-        widget.deleteLater()
+        self._discard(widget)
 
     def hide_thinking_indicator(self) -> None:
         if self._thinking_bubble is None:
@@ -403,9 +635,20 @@ class ChatTimeline(QWidget):
             if widget is bubble:
                 self._event_widgets_by_id.pop(event_id, None)
         self._message_layout.removeWidget(bubble)
-        bubble.deleteLater()
+        self._discard(bubble)
+
+    def _attach_to_answer(self, usage: UsageOverviewItem) -> bool:
+        """Put a turn's usage on the row of the answer it follows, beside the copy action."""
+        item = self._message_layout.itemAt(self._message_insert_index() - 1)
+        answer = item.widget() if item is not None else None
+        if not isinstance(answer, ChatMessageBubble) or answer.is_user_message:
+            return False
+        usage.set_inline()
+        return answer.attach_footer_note(usage)
 
     def _message_insert_index(self) -> int:
+        if self._insert_at is not None:
+            return self._insert_at
         if self._thinking_bubble is None:
             return self._message_layout.count() - 1
         for index in range(self._message_layout.count()):
@@ -415,7 +658,7 @@ class ChatTimeline(QWidget):
         self._thinking_bubble = None
         return self._message_layout.count() - 1
 
-    def resizeEvent(self, event) -> None:  # type: ignore[override]
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._resize_user_messages()
         self._sync_scroll_to_bottom_button_geometry()
@@ -457,22 +700,32 @@ class ChatTimeline(QWidget):
                 self._scrollbar_adjusting = False
             self._auto_follow_latest = True
             self._sync_scroll_to_bottom_button_visibility()
+            self._want_earlier()
             return
         QTimer.singleShot(0, lambda: self._scroll_to_latest_after_layout(remaining_ticks - 1, token))
 
-    def _handle_scroll_value_changed(self, _value: int) -> None:
+    def _handle_scroll_value_changed(self, value: int) -> None:
         if self._scrollbar_adjusting:
             self._sync_scroll_to_bottom_button_visibility()
             return
         self._auto_follow_latest = self._is_scroll_at_bottom()
         if not self._auto_follow_latest:
             self._cancel_pending_scroll_to_latest()
+        if self._distance_from_end is not None:
+            self._distance_from_end = self._scroll.verticalScrollBar().maximum() - value
+        self._want_earlier()
         self._sync_scroll_to_bottom_button_visibility()
 
-    def _handle_scroll_range_changed(self, _minimum: int, _maximum: int) -> None:
+    def _handle_scroll_range_changed(self, _minimum: int, maximum: int) -> None:
         if self._auto_follow_latest:
             self._scroll_to_latest(settle_ticks=0, force=True)
             return
+        if self._distance_from_end is not None:
+            self._scrollbar_adjusting = True
+            try:
+                self._scroll.verticalScrollBar().setValue(maximum - self._distance_from_end)
+            finally:
+                self._scrollbar_adjusting = False
         self._sync_scroll_to_bottom_button_visibility()
 
     def _handle_scroll_to_bottom_clicked(self) -> None:
@@ -486,6 +739,10 @@ class ChatTimeline(QWidget):
 
     def _finish_jump(self) -> None:
         self._scroll_to_latest(force=True, settle_ticks=0)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._want_earlier()
 
     def hideEvent(self, event: QHideEvent) -> None:
         self._jump.stop()
@@ -503,13 +760,10 @@ class ChatTimeline(QWidget):
             return
         scrollbar = self._scroll.verticalScrollBar()
         visible = scrollbar.maximum() > 0 and not self._is_scroll_at_bottom()
-        entering = visible and self._scroll_to_bottom_button.isHidden()
         self._scroll_to_bottom_button.setVisible(visible)
+        self._sync_scroll_to_bottom_button_geometry()
         if visible:
-            self._sync_scroll_to_bottom_button_geometry()
             self._scroll_to_bottom_button.raise_()
-            if entering:
-                self._jump_in.play(6)
 
     def _sync_scroll_to_bottom_button_geometry(self) -> None:
         if not self._is_scroll_target_alive():
@@ -518,7 +772,10 @@ class ChatTimeline(QWidget):
         scroll_geometry = self._scroll.geometry()
         x = scroll_geometry.x() + max(0, (scroll_geometry.width() - button.width()) // 2)
         y = scroll_geometry.y() + max(0, scroll_geometry.height() - button.height() - 14)
-        self._jump_in.place(QPoint(x, y))
+        button.move(x, y)
+        nav = self._navigation
+        right = self.width() - (self._scroll.verticalScrollBar().sizeHint().width() if self._scroll.verticalScrollBar().isVisible() else 0)
+        nav.move(right - nav.width() - 4, self.height() - nav.height())
 
     def _is_scroll_target_alive(self) -> bool:
         try:

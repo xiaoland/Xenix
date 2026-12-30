@@ -23,7 +23,6 @@ class IdentityWechat(TypedDict, closed=True):
 class ChallengeRequestLogin(TypedDict, closed=True):
     purpose: Literal['login']
     identity: IdentityEmail | IdentitySms | IdentityWechat
-    inviteCode: NotRequired[str]
 
 
 class ChallengeRequestBind(TypedDict, closed=True):
@@ -50,7 +49,7 @@ type VerifyRequest = VerifyRequest1 | VerifyRequestClaimToken
 
 class OrderRequest(TypedDict, closed=True):
     quoteId: str
-    channel: Literal['wechat']
+    channel: Literal['wechat', 'mbd', 'jinshuju']
 
 
 type Input = str
@@ -124,7 +123,8 @@ class StreamOptions(TypedDict, closed=True):
 
 
 class ChatRequest(TypedDict, closed=True):
-    model: Literal['chat']
+    model: str
+    reasoning_effort: NotRequired[str]
     messages: list[Message]
     tools: NotRequired[list[Tool]]
     tool_choice: NotRequired[Literal['auto', 'none', 'required'] | ToolChoiceFunction]

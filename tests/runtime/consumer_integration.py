@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QPushButton
 
 from scripts.ui_lab.driver import configure_scenario_application
 from scripts.ui_lab.registry import get_scenario
@@ -122,6 +122,7 @@ def _checkout_with_email(dialog, qtbot, port):
     index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "pack")
     quote = dialog.quotes[index]
     find_controls(dialog, "account.buy", QPushButton)[index].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     assert dialog.order.status == "pending_payment"
     assert not find_control(dialog, "account.payment-qr", QLabel).pixmap().isNull()
@@ -187,6 +188,7 @@ def _check_usage_and_buy_plan(dialog, qtbot, port, session, monkeypatch):
     qtbot.waitUntil(lambda: dialog.loaded == STORE)
     index = next(i for i, value in enumerate(dialog.quotes) if value.kind == "plan")
     find_controls(dialog, "account.buy", QPushButton)[index].click()
+    find_control(dialog, "account.confirm-purchase", QPushButton).click()
     qtbot.waitUntil(lambda: dialog.order is not None)
     control(port, "payments/wechat", {"action": "payment", "result": "pay_on_close", "orderId": dialog.order.id})
     monkeypatch.setattr("xenix.ui.consumer_account.confirm_action", lambda *args, **kwargs: True)
@@ -283,7 +285,7 @@ def test_isolated_consumer_desktop(qapp, qtbot, app_paths, monkeypatch):
             _check_embedding_usage(dialog, qtbot, handles[0].agent.embedding)
 
         try:
-            assert isinstance(composer.model_picker, QLabel) and composer.model_picker.text() == "Xenix AI"
+            assert isinstance(composer.model_picker, QComboBox) and composer.model_picker.currentText() == "Xenix AI"
             assert session.credentials is None
             draft = "请简短回复以验证本地联调。"
             composer.editor.setPlainText(draft)

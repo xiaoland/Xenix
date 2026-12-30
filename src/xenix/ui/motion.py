@@ -3,17 +3,39 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import sys
+from collections.abc import Callable
 
 from PySide6.QtCore import (
-    QEasingCurve, QEvent, QModelIndex, QObject, QPersistentModelIndex, QPoint, QPropertyAnimation,
-    QRect, QRectF, Qt, QTimer, QVariantAnimation,
+    QEasingCurve, QEvent, QModelIndex, QObject, QPersistentModelIndex, QSize, Qt, QTimer, QVariantAnimation,
 )
-from PySide6.QtGui import QColor, QFocusEvent, QHideEvent, QPaintEvent, QPainter, QPen
+from PySide6.QtGui import QHideEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import (
-    QAbstractButton, QAbstractItemView, QLabel, QStackedWidget, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
-    QTabBar, QTableWidget, QWidget,
+    QAbstractItemView, QLabel, QStackedWidget, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
+    QWidget,
 )
+
+
+@functools.cache
+def _macos_reduce_motion() -> Callable[[], bool]:
+    """Reads System Settings > Accessibility > Display > Reduce motion, which Qt's macOS style ignores."""
+    try:
+        objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+        ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
+    except OSError:
+        return lambda: False
+    objc.objc_getClass.restype = ctypes.c_void_p
+    objc.objc_getClass.argtypes = [ctypes.c_char_p]
+    objc.sel_registerName.restype = ctypes.c_void_p
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    send_id = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))
+    send_bool = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))
+    workspace = send_id(objc.objc_getClass(b"NSWorkspace"), objc.sel_registerName(b"sharedWorkspace"))
+    selector = objc.sel_registerName(b"accessibilityDisplayShouldReduceMotion")
+    if not workspace or not selector:
+        return lambda: False
+    return lambda: bool(send_bool(workspace, selector))
 
 
 def duration(widget: QWidget, limit: int) -> int:
@@ -31,6 +53,8 @@ def duration(widget: QWidget, limit: int) -> int:
         enabled = ctypes.c_int()
         if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0) and not enabled.value:
             return 0  # SPI_GETCLIENTAREAANIMATION
+    elif sys.platform == "darwin" and _macos_reduce_motion()():
+        return 0
     return min(limit, hint)
 
 
@@ -41,129 +65,6 @@ def tween(animation: QVariantAnimation, start: object, end: object, ms: int) -> 
     animation.setStartValue(start)
     animation.setEndValue(end)
     animation.start()
-
-
-class ButtonFill(QVariantAnimation):
-    """Paint behind the native label, icon, menu arrow and focus border."""
-
-    def __init__(self, button: QAbstractButton) -> None:
-        super().__init__(button)
-        self._button = button
-        self._fill = QColor()
-        self._target = QColor()
-        self._keyboard_focus = True
-        self.valueChanged.connect(self._set_fill)
-        button.installEventFilter(self)
-        button.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        button.pressed.connect(self._press)
-
-    def configure(self, normal: str, hover: str, pressed: str, focus: str, radius: int) -> None:
-        self.stop()
-        self._normal = QColor(normal)
-        self._hover = QColor(hover)
-        self._pressed = QColor(pressed)
-        if not self._normal.alpha():
-            # Fade the hover tint to clear, avoiding a muddy interpolation through black.
-            self._normal = QColor(self._hover)
-            self._normal.setAlpha(0)
-        self._focus = QColor(focus)
-        self._radius = radius
-        self._fill = self._target = self._normal
-        self._button.update()
-
-    def _set_fill(self, color: QColor) -> None:
-        self._fill = color
-        self._button.update()
-
-    def _press(self) -> None:
-        self.stop()
-        self._target = self._pressed
-        self._set_fill(self._pressed)
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        kind = event.type()
-        if kind == QEvent.Type.FocusIn and isinstance(event, QFocusEvent):
-            self._keyboard_focus = event.reason() != Qt.FocusReason.MouseFocusReason
-        elif kind == QEvent.Type.KeyPress:
-            self._keyboard_focus = True
-        elif kind == QEvent.Type.MouseButtonPress:
-            self._keyboard_focus = False
-        elif kind in (QEvent.Type.Hide, QEvent.Type.EnabledChange):
-            self.stop()
-            self._fill = self._target = self._normal
-        elif kind == QEvent.Type.Paint and self._button.isEnabled():
-            button = self._button
-            down = button.isDown() or button.isChecked()
-            target = self._pressed if down else self._hover if button.underMouse() else self._normal
-            if target != self._target:
-                self._target = target
-                ms = 0 if down else duration(button, 90 if button.underMouse() else 130)
-                if ms:
-                    tween(self, self._fill, target, ms)
-                else:
-                    self.stop()
-                    self._fill = target
-            outline = button.hasFocus() and self._keyboard_focus
-            if self._fill.alpha() or outline:
-                with QPainter(button) as painter:
-                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                    painter.setBrush(self._fill)
-                    rect = QRectF(button.rect())
-                    if outline:
-                        painter.setPen(QPen(self._focus, 2))
-                        rect.adjust(1, 1, -1, -1)
-                    else:
-                        painter.setPen(Qt.PenStyle.NoPen)
-                    painter.drawRoundedRect(rect, self._radius, self._radius)
-        return False
-
-
-class TabIndicator(QWidget):
-    """A single underline follows the selected tab, including keyboard navigation."""
-
-    def __init__(self, bar: QTabBar, color: str) -> None:
-        super().__init__(bar)
-        self._bar = bar
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.setStyleSheet(f"background: {color}; border: 0;")
-        self._target = QRect()
-        self._slide = QPropertyAnimation(self, b"geometry", self)
-        bar.currentChanged.connect(self._select)
-        bar.installEventFilter(self)
-        self.hide()
-
-    def _place(self, animate: bool) -> None:
-        rect = self._bar.tabRect(self._bar.currentIndex())
-        if rect.isEmpty():
-            self._slide.stop()
-            self._target = QRect()
-            self.hide()
-            return
-        target = QRect(rect.x(), rect.bottom() - 1, rect.width(), 2)
-        if target == self._target:
-            return
-        ms = duration(self, 155) if animate else 0
-        self._target = target
-        if ms:
-            tween(self._slide, self.geometry(), target, ms)
-        else:
-            self._slide.stop()
-            self.setGeometry(target)
-        self.show()
-
-    def _select(self) -> None:
-        self._place(True)
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if event.type() == QEvent.Type.Hide:
-            self._slide.stop()
-            self._target = QRect()
-            self.hide()
-        elif event.type() in (QEvent.Type.Show, QEvent.Type.Paint):
-            # Tab widths and offsets also change on translation, scrolling and resize.
-            self._place(False)
-        return False
 
 
 class _SurfaceLayer(QWidget):
@@ -316,67 +217,17 @@ class CatalogRows(FilteredRows):
 
 
 class PageStack(QStackedWidget):
+    """Sized by the page on screen: a hidden page's minimum must not widen the window or crowd a side pane."""
+
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.currentChanged.connect(lambda: reveal(self.currentWidget()))
+        self.currentChanged.connect(self.updateGeometry)
 
+    def minimumSizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
 
-class FocusOutline(_SurfaceLayer):
-    """Follow the embedded editor's focus without resizing its frame or moving the caret."""
-
-    def __init__(self, host: QWidget, editor: QWidget, color: str, radius: int) -> None:
-        super().__init__(host)
-        self._ink = QColor(color)
-        self._ink.setAlpha(0)
-        self._radius = radius
-        self._fade = QVariantAnimation(self)
-        self._fade.valueChanged.connect(self._frame)
-        editor.installEventFilter(self)
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        kind = event.type()
-        if kind in (QEvent.Type.FocusIn, QEvent.Type.FocusOut, QEvent.Type.Hide):
-            alpha = 255 if kind == QEvent.Type.FocusIn else 0
-            ms = duration(self, 110) if kind != QEvent.Type.Hide else 0
-            if ms:
-                tween(self._fade, self._ink.alpha(), alpha, ms)
-            else:
-                self._fade.stop()
-                self._frame(alpha)
-        return super().eventFilter(watched, event)
-
-    def _frame(self, alpha: int) -> None:
-        self._ink.setAlpha(alpha)
-        self.update()
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        with QPainter(self) as painter:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(QPen(self._ink, 1.5))
-            painter.drawRoundedRect(QRectF(self.rect()).adjusted(.75, .75, -.75, -.75), self._radius, self._radius)
-
-
-class PopIn(QPropertyAnimation):
-    """Small entrance offset for floating controls positioned outside a layout."""
-
-    def __init__(self, widget: QWidget) -> None:
-        super().__init__(widget, b"pos", widget)
-        self._widget = widget
-        widget.installEventFilter(self)
-
-    def place(self, point: QPoint) -> None:
-        if self.state() == self.State.Running and self.endValue() == point:
-            return
-        self.stop()
-        self._widget.move(point)
-
-    def play(self, offset: int) -> None:
-        ms = duration(self._widget, 135)
-        if ms:
-            point = self._widget.pos()
-            tween(self, point + QPoint(0, offset), point, ms)
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if event.type() == QEvent.Type.Hide:
-            self.stop()
-        return False
+    def sizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return page.sizeHint() if page is not None else super().sizeHint()

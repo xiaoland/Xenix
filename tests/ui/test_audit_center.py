@@ -137,10 +137,11 @@ def test_explanation_evidence_back_and_missing_file(qtbot):
         qtbot.mouseClick(dialog._list.viewport(), Qt.MouseButton.LeftButton, pos=cell)
         qtbot.waitUntil(lambda: dialog._detail_page.detail is not None)
         assert "平均偏差约 12 件" in dialog._detail_page._explanation.text()
+        assert dialog._detail_page._sources.isVisible()
+        assert ">合并后的区域销量</a>" in dialog._detail_page._sources.text()
         assert not dialog._detail_page._evidence.isVisible()
         dialog._detail_page._evidence_toggle.click()
         assert dialog._detail_page._evidence.isVisible()
-        assert ">合并后的区域销量</a>" in dialog._detail_page._evidence.text()
         qtbot.waitUntil(lambda: dialog._detail_page.verticalScrollBar().maximum() > 0)
         assert dialog._detail_page._evidence.height() >= dialog._detail_page._evidence.heightForWidth(dialog._detail_page._evidence.width())
         qtbot.waitUntil(lambda: dialog._detail_page._raw.y() >= dialog._detail_page._evidence.y() + dialog._detail_page._evidence.height())
@@ -261,8 +262,8 @@ def test_failed_partial_output_and_read_retry_remain_distinct(qtbot, monkeypatch
         dialog.show()
         dialog.focus_reference(AuditReference(kind="model", id=105))
         qtbot.waitUntil(lambda: dialog._detail_page.detail is not None)
-        assert dialog.tr("Failed") in dialog._detail_page._state.text()
-        assert dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._detail_page._state.text()
+        assert dialog.tr("Failed") == dialog._detail_page._status.text()
+        assert dialog._detail_page._state.isHidden()
         assert dialog._detail_page._open.isEnabled()
         service.fail = True
         dialog._back.click()
@@ -273,7 +274,7 @@ def test_failed_partial_output_and_read_retry_remain_distinct(qtbot, monkeypatch
         dialog._refresh.click()
         qtbot.waitUntil(dialog._timer.isActive)
         dialog.focus_reference(AuditReference(kind="model", id=105))
-        qtbot.waitUntil(lambda: dialog.tr("Output available; the Agent has not interpreted it yet.") in dialog._detail_page._state.text())
+        qtbot.waitUntil(lambda: dialog._detail_page.detail is not None and dialog._detail_page._state.isHidden())
     finally:
         dialog.shutdown()
 

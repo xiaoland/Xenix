@@ -26,6 +26,7 @@ storage libraries are owned by source, migrations, configuration, and tests.
 ## Identity and Consistency
 
 - Xenix-owned business objects use persistent positive integer IDs allocated by one runtime-local SQLite sequence. Database rows, service inputs, Tool schemas and canonical JSON use those same integers; URI and display boundaries use decimal text. Published IDs are never reused within that runtime, and allocation may leave gaps. Provider identifiers, configuration keys and content hashes are not business-object IDs.
+- Thread rows own sidebar arrangement (pin and manual rank, otherwise creation time) and the unread and latest-turn-failed marks; writing a mark changes neither messages nor `updated_at`.
 - Dataset registrations reference service-owned tabular materializations.
 - Explicit workspaces use the existing Project identity. Thread project membership can change when the conversation is idle. The Thread ID, message references, and existing Dataset, import, and ML task ownership are retained. Project results are grouped by their originating Thread, and Harness uses the current durable Thread project for future source-file imports. An import without an explicit project or derivation source uses the internal destination, which is outside the user-visible Projects list.
 - A table with columns and zero rows is a valid Dataset, including a cleaning result that removed every row. Registration and export preserve its schema; operations that require samples enforce that requirement at execution.

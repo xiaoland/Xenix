@@ -10,21 +10,21 @@ from pathlib import Path
 import sys
 from typing import Any, Iterable, Sequence
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[1]
-for import_root in (_PROJECT_ROOT, _PROJECT_ROOT / "src"):
-    if str(import_root) not in sys.path:
-        sys.path.insert(0, str(import_root))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if (_src := str(Path(__file__).resolve().parents[1] / "src")) not in sys.path:
+    sys.path.insert(0, _src)
 
-from tests.e2e.agent_harness._infra.calibration_manifest import (  # noqa: E402
+from tests.e2e.agent_harness._infra.calibration_manifest import (
     load_calibration_manifest_suite,
 )
-from tests.e2e.agent_harness._infra.judge_calibration import (  # noqa: E402
+from tests.e2e.agent_harness._infra.judge_calibration import (
     JudgeCalibrationError,
     JudgeCalibrationPacket,
     run_judge_calibration,
     write_calibration_report,
 )
-from tests.e2e.agent_harness._infra.benchmark_settings import (  # noqa: E402
+from tests.e2e.agent_harness._infra.benchmark_settings import (
     BenchmarkSettingsError,
     load_settings_snapshot,
     resolve_judge_llm_settings_path,

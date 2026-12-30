@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...config import AppPaths
+from ...edition import AUTOMATIC_TITLES_OFF_FILE
 from ...exceptions import report_exception
 from ...i18n import LANGUAGE_NAMES, TranslationManager
 from ...services import answer_ui
@@ -31,12 +32,12 @@ from ...services.ai_settings import AISettings, AISettingsChange, AISettingsServ
 from ...services.knowledge_indexes import KnowledgeIndexRequests
 from ...services.ml.worker_settings import MLWorkerSettingsService
 from ...services.paddle_ocr import PaddleOcrDeploymentPort
+from ...services.transcription import VOCABULARY_FILE
 from ..about_dialog import AboutDialog
 from ..conversation.shortcuts import ConversationShortcuts, SHORTCUT_SETTINGS_FILE
-from ..design import COLORS, apply_theme, style_button, style_scrollbar, style_tabs, style_text
-from ..dialogs import show_message, style_message_box
+from ..design import COLORS, apply_theme, style_button, style_tabs, style_text, new_combo, separator
+from ..dialogs import show_message
 from ..icons import icon
-from ..picker import Picker
 from ..semantic_identity import identify
 from ._card import Card
 from .contracts import SettingsTab
@@ -47,6 +48,8 @@ from .ml_workers import MLWorkers
 from .ocr import OcrSettings
 from .provider import ProviderSettingsEditor
 from .shortcuts import ShortcutSettingsEditor
+from .voice import VoiceSettingsEditor
+from ..voice.microphones import MICROPHONE_FILE
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,6 @@ class SettingsEnvironment:
 
 @dataclass(frozen=True, kw_only=True)
 class SettingsCapabilities:
-    software_updates: bool = False
     managed_models: bool = False
     ocr_deployment: PaddleOcrDeploymentPort | None = None
     knowledge_index: KnowledgeIndexRequests | None = None
@@ -90,7 +92,6 @@ class SettingsDialog(QDialog):
         managed_models = capabilities.managed_models
         self._ai_settings_service = ai_settings_service
         self._managed_models = managed_models
-        self._software_updates_available = capabilities.software_updates
         self._update_operation_active = False
         self._knowledge_index_service = capabilities.knowledge_index
         self._about_dialog: AboutDialog | None = None
@@ -104,8 +105,16 @@ class SettingsDialog(QDialog):
         self._answer_hint = QLabel()
         self._answer_hint.setWordWrap(True)
         style_text(self._answer_hint, "caption")
+        self._titles_preference = environment.paths.config / AUTOMATIC_TITLES_OFF_FILE
+        self._automatic_titles = QCheckBox()
+        self._automatic_titles.setChecked(not self._titles_preference.exists())
+        identify(self._automatic_titles, "settings.general.automatic-titles")
+        self._automatic_titles.clicked.connect(self._change_automatic_titles)
+        self._titles_hint = QLabel()
+        self._titles_hint.setWordWrap(True)
+        style_text(self._titles_hint, "caption")
         self._language_label = QLabel()
-        self._language_selector = Picker()
+        self._language_selector = new_combo()
         self._about_button = QPushButton()
         self._save_button = QPushButton()
         style_button(self._about_button, "quiet")
@@ -116,6 +125,10 @@ class SettingsDialog(QDialog):
         self._shortcut_path = environment.paths.config / SHORTCUT_SETTINGS_FILE
         self._saved_shortcuts = ConversationShortcuts.load(self._shortcut_path)
         self._shortcut_settings = ShortcutSettingsEditor(self._saved_shortcuts)
+        self._voice_settings = VoiceSettingsEditor(
+            environment.paths.config / VOCABULARY_FILE, environment.paths.config / MICROPHONE_FILE,
+            choose_model=not managed_models,
+        )
         self._index_status = KnowledgeIndexStatus(capabilities.knowledge_index, managed_models=managed_models)
         self._feedback_timer = QTimer(self, singleShot=True, interval=1800)
         self._feedback_timer.timeout.connect(self._clear_feedback)
@@ -133,6 +146,7 @@ class SettingsDialog(QDialog):
             self._refresh_model_choices(self._saved_settings.providers)
             self._conversation_settings.load_settings(self._saved_settings.conversation)
             self._embedding_settings.load_settings(self._saved_settings.knowledge)
+            self._voice_settings.load_settings(self._saved_settings.voice)
 
         self._tab_indexes: dict[SettingsTab, int] = {}
         self._assign_semantic_identities()
@@ -140,7 +154,7 @@ class SettingsDialog(QDialog):
         self._build_ui()
         self._wire_events()
         self.retranslate_ui()
-        self.resize(534 if managed_models else 760, 364 if managed_models else 716)
+        self.resize(600 if managed_models else 760, 440 if managed_models else 716)
 
     def _assign_semantic_identities(self) -> None:
         identify(self._language_selector, "settings.general.language")
@@ -172,16 +186,16 @@ class SettingsDialog(QDialog):
         preferences.addLayout(language)
         preferences.addWidget(self._interactive)
         preferences.addWidget(self._answer_hint)
-        divider = QFrame()
-        divider.setFixedHeight(1)
-        divider.setStyleSheet(f"background: {COLORS.line}")
-        preferences.addWidget(divider)
+        if self._managed_models:
+            # The enterprise edition chooses a title model on the Conversation page instead.
+            preferences.addWidget(self._automatic_titles)
+            preferences.addWidget(self._titles_hint)
+        preferences.addWidget(separator())
         preferences.addWidget(self._shortcut_settings)
 
         def add_tab(key: SettingsTab, glyph: str, *widgets: QWidget) -> None:
             # Only the page scrolls. Navigation and actions stay accessible.
             page = QScrollArea()
-            style_scrollbar(page.verticalScrollBar(), transient=True)
             page.setFrameShape(QFrame.Shape.NoFrame)
             page.setWidgetResizable(True)
             body = QWidget()
@@ -199,6 +213,7 @@ class SettingsDialog(QDialog):
             add_tab(SettingsTab.AI, "ph.cpu", self._provider_editor)
             add_tab(SettingsTab.CONVERSATION, "ph.chats", Card(self._conversation_settings))
         add_tab(SettingsTab.SHORTCUTS, "ph.sliders-horizontal", Card(general))
+        add_tab(SettingsTab.VOICE, "ph.microphone", Card(self._voice_settings))
         if self._managed_models:
             add_tab(SettingsTab.KNOWLEDGE_BASE, "ph.books", Card(self._index_status))
         else:
@@ -221,7 +236,10 @@ class SettingsDialog(QDialog):
         self._save_button.clicked.connect(self._save_agent_settings)
         self._tabs.currentChanged.connect(self._sync_footer)
         self._shortcut_settings.send_editor.keySequenceChanged.connect(self._sync_footer)
-        self._shortcut_settings.steer_editor.keySequenceChanged.connect(self._sync_footer)
+        self._shortcut_settings.alternate_editor.keySequenceChanged.connect(self._sync_footer)
+        self._shortcut_settings.working_send.currentIndexChanged.connect(self._sync_footer)
+        self._shortcut_settings.voice_editor.keySequenceChanged.connect(self._sync_footer)
+        self._voice_settings.changed.connect(self._sync_footer)
         if not self._managed_models:
             self._provider_editor.providers_changed.connect(self._refresh_model_choices)
             self._ml_workers.worker_saved.connect(self.ml_worker_settings_saved.emit)
@@ -240,13 +258,16 @@ class SettingsDialog(QDialog):
             shortcuts = None
         self._shortcut_settings.defaults.setVisible(shortcuts != ConversationShortcuts())
         if self._managed_models:
-            self._save_button.setVisible(general)
-            self._save_button.setEnabled(shortcuts is not None and shortcuts != self._saved_shortcuts)
+            self._save_button.setVisible(general or current == self._tab_indexes[SettingsTab.VOICE])
+            self._save_button.setEnabled(
+                shortcuts is not None
+                and (shortcuts != self._saved_shortcuts or self._voice_settings.device_settings_changed)
+            )
         else:
             self._save_button.setVisible(current != self._tab_indexes[SettingsTab.ML_WORKERS])
             self._save_button.setEnabled(not general or shortcuts is not None)
         if general and shortcuts is None:
-            self._feedback.setText(self.tr("Choose two distinct keyboard shortcuts."))
+            self._feedback.setText(self.tr("Choose a different key for each shortcut."))
             self._feedback.setStyleSheet(f"color: {COLORS.error}")
 
     def _show_saved(self) -> None:
@@ -259,13 +280,19 @@ class SettingsDialog(QDialog):
         self.setWindowTitle(self.tr("Settings"))
         self._language_label.setText(self.tr("Interface language"))
         self._interactive.setText(self.tr("Enable interactive answers"))
+        self._automatic_titles.setText(self.tr("Name new conversations automatically"))
+        self._titles_hint.setText(self.tr(
+            "Xenix AI gives each new conversation a short name. Turn off to name it after your first message."
+        ))
         self._answer_hint.setText(self.tr(
             "Run AI-generated controls locally to compare options and try different values. "
             "Figures may be inaccurate. Turn off to show text only."
         ))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.SHORTCUTS], self.tr("General"))
+        self._tabs.setTabText(self._tab_indexes[SettingsTab.VOICE], self.tr("Voice"))
         self._tabs.setTabText(self._tab_indexes[SettingsTab.KNOWLEDGE_BASE], self.tr("Knowledge Base"))
         self._shortcut_settings.retranslate_ui()
+        self._voice_settings.retranslate_ui()
         self._index_status.retranslate_ui()
         if not self._managed_models:
             self._tabs.setTabText(self._tab_indexes[SettingsTab.AI], self.tr("AI"))
@@ -297,6 +324,7 @@ class SettingsDialog(QDialog):
             super().showEvent(event)
             self.hide()
             return
+        self._voice_settings.reload_vocabulary()
         self._sync_footer()
         self._sync_knowledge_tab()
         super().showEvent(event)
@@ -345,6 +373,17 @@ class SettingsDialog(QDialog):
             self._language_selector.setCurrentIndex(index)
         self._language_selector.blockSignals(False)
 
+    def _change_automatic_titles(self, checked: bool) -> None:
+        try:
+            if checked:
+                self._titles_preference.unlink(missing_ok=True)
+            else:
+                self._titles_preference.parent.mkdir(parents=True, exist_ok=True)
+                self._titles_preference.touch()
+        except OSError as exc:
+            self._automatic_titles.setChecked(not checked)
+            show_message("error", self, self.tr("Unable to save the conversation naming preference"), str(exc))
+
     def _change_interactive_answers(self, checked: bool) -> None:
         try:
             if checked:
@@ -377,13 +416,16 @@ class SettingsDialog(QDialog):
                 self.tr("Unable to switch the application language.\n\n{details}").format(details=str(exc)),
             )
 
+    def open_about(self) -> None:
+        """Open About on its own, as the macOS application menu does."""
+        self._open_about_dialog()
+
     def _open_about_dialog(self) -> None:
         if self._about_dialog is None:
             self._about_dialog = AboutDialog(
                 paths=self._environment.paths,
                 log_path=self._environment.log_path,
                 db_path=self._environment.db_path,
-                software_updates_available=self._software_updates_available,
                 parent=self,
             )
             self._about_dialog.software_update_requested.connect(
@@ -404,6 +446,7 @@ class SettingsDialog(QDialog):
     def _refresh_model_choices(self, providers: list[AIProviderConfig]) -> None:
         self._conversation_settings.set_model_options(model_options(providers, AIModelKind.CHAT))
         self._embedding_settings.set_model_options(model_options(providers, AIModelKind.EMBEDDING))
+        self._voice_settings.set_providers(providers)
 
     def _save_agent_settings(self) -> None:
         self._clear_feedback()
@@ -412,10 +455,10 @@ class SettingsDialog(QDialog):
         except ValueError:
             self.show_tab(SettingsTab.SHORTCUTS)
             self._sync_footer()
-            self._shortcut_settings.steer_editor.setFocus()
+            self._shortcut_settings.alternate_editor.setFocus()
             return
         if self._managed_models:
-            self._save_managed_shortcuts(shortcuts)
+            self._save_managed_settings(shortcuts)
             return
         settings = self._edited_settings()
         if settings is None:
@@ -436,6 +479,7 @@ class SettingsDialog(QDialog):
             self._ai_settings_service.save(settings)
             if shortcuts != self._saved_shortcuts:
                 shortcuts.save(self._shortcut_path)
+            self._voice_settings.save_device_settings()
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
             show_message("warning", self, self.tr("Settings"), str(exc))
@@ -455,6 +499,7 @@ class SettingsDialog(QDialog):
                 providers=self._provider_editor.current_providers(),
                 conversation=self._conversation_settings.current_settings(),
                 knowledge=knowledge,
+                voice=self._voice_settings.current_settings(),
             )
         except Exception as exc:
             logging.getLogger(__name__).exception("UI operation failed: %s", exc)
@@ -481,11 +526,12 @@ class SettingsDialog(QDialog):
             self._index_status.refresh()
         self._show_saved()
 
-    def _save_managed_shortcuts(self, shortcuts: ConversationShortcuts) -> None:
-        if shortcuts == self._saved_shortcuts:
+    def _save_managed_settings(self, shortcuts: ConversationShortcuts) -> None:
+        if shortcuts == self._saved_shortcuts and not self._voice_settings.device_settings_changed:
             return
         try:
             shortcuts.save(self._shortcut_path)
+            self._voice_settings.save_device_settings()
         except OSError as exc:
             show_message("warning", self, self.tr("Settings"), str(exc))
             return
@@ -513,7 +559,6 @@ class SettingsDialog(QDialog):
         )
         cancel = message.addButton(QMessageBox.StandardButton.Cancel)
         message.setDefaultButton(rebuild)
-        style_message_box(message)
         message.exec()
         selected = message.clickedButton()
         if selected is rebuild:

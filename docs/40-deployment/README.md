@@ -1,5 +1,7 @@
 # Deployment Operations
 
+消费版变更及上线决策可查看[商业上线清单与实测缺口](consumer-readiness.md)。
+
 Use this layer when runtime or release operations fail, or when an action can destroy local state. Route by trigger:
 
 - Build, packaged acceptance, distribution, packaged-only failure, or rollback: [Packaging](packaging.md)
