@@ -273,4 +273,36 @@ Hono 路由使用 `@hono/otel`，OpenTelemetry SDK 传播 W3C 上下文。API �
 
 ### 账号访问范围
 
-未设置 `AUTH_ALLOWLIST` 时开放注册。要启用时，在目标的私密配置目录放置 `auth-allowlist.txt`，每行一个完整邮箱或内地手机号，按规范化后的标识精确匹配。通过主机配置同步后重启后端生效，移除文件再同步可恢复开放。名单不进仓库。启用后只开放符合规则的手机与邮箱，旧验证码和既有会话也受检查。已开始的计费与付款可继续结算。
+整账号访问名单 `AUTH_ALLOWLIST` 默认关闭，与新注册策略相互独立。要启用时，在目标的私密配置目录放置 `auth-allowlist.txt`，每行一个完整邮箱或内地手机号，按规范化后的标识精确匹配。通过主机配置同步后重启后端生效，移除文件再同步可恢复开放。名单不进仓库。启用后只开放符合规则的手机与邮箱，旧验证码和既有会话也受检查。已开始的计费与付款可继续结算。
+
+### 新注册策略
+
+`registration_policy` 只有一行，写入目标库后下一次请求生效。邮箱域名填小写完整域名，不带 @，不自动匹配子域。NULL 取消域名限制，空数组暂停邮箱新注册，两者均不影响已有账号登录。按需修改单列，避免覆盖另一项设置。变更前后读回原值和新值。独立自动化在临时库配置自己的收件域。
+
+```sql
+SELECT "emailDomains", "singleAccountPerDevice" FROM registration_policy;
+-- 在 psql 中将 domains 设为完整的逗号分隔清单
+UPDATE registration_policy SET "emailDomains" = string_to_array(:'domains', ',') WHERE id;
+```
+
+开启 `"singleAccountPerDevice"` 后，之前未记录设备的会话需重新登录。设备冲突返回 `device_conflict`，缺少设备编号返回 `device_required`，新邮箱域名不匹配返回 `registration_domain`。在 SLS 按请求编号查 `http.request`，用 `auth.signup` 核对注册时赠额是否实际发放。注册规则和首赠限制见[身份与认证会话](../../docs/20-prd-tdd/consumer-identity-sessions.md#注册与设备)。
+
+### 客服解绑
+
+通过登录或账号页的客服链接获取设备编号前 16 位。核对账号归属和设备，订单问题用完整订单号查账。选择对应的 `XENIX_TARGET` 后，在仓库根目录加载 `source infra/consumer/ops/env.sh`，通过 `"$py" infra/consumer/ops/remote.py` 从标准输入执行主机命令。云助手会记录命令和结果，避免在命令里写入凭据。用目标库查询绑定，前缀只用于定位。
+
+```sql
+SELECT "accountId", device, "boundAt" FROM login_devices WHERE left(device, 16) = :'prefix';
+```
+
+确认是对应工单的绑定后，在主机用应用身份执行以下操作，替换账号、设备摘要、工单号、原因和操作 UUID。同一工单同一次操作重试时复用完全相同的输入，记录返回的 `auditId`。
+
+```sh
+systemd-run --quiet --pipe --wait --collect --uid=xenix \
+  -p WorkingDirectory=/opt/xenix/current -p EnvironmentFile=/etc/xenix/backend.env \
+  /opt/xenix/node/bin/node dist/review.mjs <<'JSON'
+{"action":"unbind-device","accountId":"<账号 UUID>","device":"<完整设备摘要>","ticket":"<工单号>","reason":"<原因>","key":"<操作 UUID>"}
+JSON
+```
+
+解绑只撤销该账号在该设备上的会话，保留其他设备、历史账务和首赠领取记录。下一次成功登录会重新绑定。
