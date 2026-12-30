@@ -206,6 +206,7 @@ test('Hono 的成功和拒绝请求共享路由模板，保留 W3C 父链并记�
     const app = new Hono()
     app.use('*', observeHttp('api'))
     app.get('/orders/:id', c => c.body(null, Number(c.req.param('id'))))
+    app.use('/orders/*', async (_, next) => next())
     for (const code of [200, 401]) {
       const headers = { traceparent: '00-' + 'a'.repeat(32) + '-' + 'b'.repeat(16) + '-01', 'x-request-id': String(code) }
       const res = await app.request('/orders/' + code + '?secret=hidden', { headers })

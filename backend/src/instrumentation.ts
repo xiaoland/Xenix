@@ -4,8 +4,9 @@ import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-ho
 import { hrTimeToMilliseconds, W3CTraceContextPropagator } from '@opentelemetry/core'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { NoopSpanProcessor, TracerProvider, type ReadableSpan, type SpanProcessor } from '@opentelemetry/sdk-trace'
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { routePath } from 'hono/route'
+import { matchedRoutes } from 'hono/route'
 import type { Env } from './http'
 import { traceIdFor } from './traces'
 
@@ -20,11 +21,10 @@ export function enableTracing(service: string, version: string, processor: SpanP
 }
 
 export function observeHttp(surface: 'api' | 'ledger' | 'gateway') {
-  // Hono restores the current middleware index after next(). The final match owns the route template.
+  // ALL middleware may be registered after an endpoint, including on nested routers.
+  const route = (c: Context) => matchedRoutes(c).find(r => r.method !== 'ALL')?.path ?? 'unmatched'
   const instrument = httpInstrumentationMiddleware({
-    getUrlFull: c => routePath(c, -1),
-    getRoute: c => routePath(c, -1),
-    spanNameFactory: c => c.req.method + ' ' + routePath(c, -1),
+    getUrlFull: route, getRoute: route, spanNameFactory: c => c.req.method + ' ' + route(c),
   })
   return createMiddleware<Env>((c, next) => instrument(c, async () => {
     await next()

@@ -22,13 +22,11 @@ resource "alicloud_log_store" "gateway" {
 resource "alicloud_log_store_index" "gateway" {
   project  = alicloud_log_project.gateway.project_name
   logstore = alicloud_log_store.gateway.logstore_name
-  dynamic "field_search" {
-    for_each = toset(["message"])
-    content {
-      name             = field_search.value
-      type             = "text"
-      enable_analytics = true
-    }
+  field_search {
+    name             = "message"
+    type             = "text"
+    token            = " ,:'\"{}[]\n\r\t"
+    enable_analytics = true
   }
   full_text {
     case_sensitive = false
