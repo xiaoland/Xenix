@@ -89,7 +89,7 @@ def _normalize_mtimes(directory: Path, epoch: int) -> None:
 
 def _resolve_app_version(project_root: Path) -> str:
     document = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
-    version = str(document["project"]["version"]).strip()
+    version = os.environ.get("XENIX_PREVIEW_VERSION") or str(document["project"]["version"]).strip()
     if not _SEMVER_PATTERN.fullmatch(version):
         raise ValueError(f"Project version must be SemVer, got {version!r}.")
     return version

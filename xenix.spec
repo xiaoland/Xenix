@@ -211,7 +211,7 @@ exe = EXE(
 )
 
 if macos:
-    version = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    version = os.environ.get("XENIX_PREVIEW_VERSION") or tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     app = BUNDLE(
         exe, a.binaries, a.datas,
         name=application["title"] + ".app",
@@ -219,7 +219,7 @@ if macos:
         bundle_identifier=application["pack_id"],
         version=version,
         info_plist={
-            "CFBundleVersion": version.split("+")[0].split("-")[0],
+            "CFBundleVersion": os.environ.get("XENIX_MAC_BUILD_NUMBER") or version.split("+")[0].split("-")[0],
             "LSMinimumSystemVersion": MINIMUM_MACOS[platform.machine()],
             "LSApplicationCategoryType": "public.app-category.productivity",
             "CFBundleLocalizations": ["en", "zh-Hans", "zh-Hant", "ja"],

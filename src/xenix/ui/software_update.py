@@ -168,7 +168,7 @@ class SoftwareUpdateController(QObject):
         *,
         interactive: bool,
     ) -> None:
-        if self._closing or not interactive:
+        if self._closing or (not interactive and status.state is not UpdateState.UPDATE_AVAILABLE):
             return
         if status.state is UpdateState.UNAVAILABLE:
             show_message("info", self._parent_window, self.tr("Updates"), self.tr("Updates are unavailable in this build."))

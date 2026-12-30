@@ -50,6 +50,7 @@ def version_tuple(version: str) -> tuple[int, ...]:
 
 def verify_image(
     image: Path, arch: str, version: str, application: dict[str, str], settings: dict[str, object],
+    *, build: str | None = None,
 ) -> None:
     executable = Path(application["main_exe"]).stem
     subprocess.run(["hdiutil", "verify", image], check=True)
@@ -68,7 +69,7 @@ def verify_image(
             if (actual != arch or info["CFBundleShortVersionString"] != version
                     or info["LSMinimumSystemVersion"] != MINIMUM_MACOS[arch]
                     or info["CFBundleIdentifier"] != application["pack_id"]
-                    or info["CFBundleVersion"] != version or info["CFBundleExecutable"] != executable
+                    or info["CFBundleVersion"] != (build or version) or info["CFBundleExecutable"] != executable
                     or any(info.get(k) != value for k, value in settings.items())
                     or not (contents / "Frameworks/libxenix-updates.dylib").is_file()):
                 raise ValueError(f"Unexpected Mac identity or update feed in {image.name}")
@@ -85,6 +86,7 @@ def verify_feed(tool: Path, private_key: str, xml: Path) -> None:
 def signed_download(
     image: Path, *, edition: str, arch: str, origin: str, version: str, application: dict[str, str],
     tool: Path, private_key: str, public_key: str, preview: bool = False,
+    build: str | None = None,
 ) -> Download:
     def sign(path: Path) -> str:
         return subprocess.check_output(
@@ -106,7 +108,7 @@ def signed_download(
     if preview:
         ET.SubElement(item, "category").text = "preview"
     ET.SubElement(item, "title").text = f"{application['title']} {version}"
-    ET.SubElement(item, SPARKLE + "version").text = version
+    ET.SubElement(item, SPARKLE + "version").text = build or version
     ET.SubElement(item, SPARKLE + "shortVersionString").text = version
     ET.SubElement(item, SPARKLE + "minimumSystemVersion").text = MINIMUM_MACOS[arch]
     ET.SubElement(item, "enclosure", {

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,10 +30,21 @@ def main():
     revision = notice_revision(target["pricesFen"], scope)
 
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
-        if sys.platform == "win32" and "previewDownloads" in target and "--release" not in sys.argv:
+        if "--preview" in sys.argv:
+            # Preview builds advance independently between two approved Version PRs.
+            version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+            base, patch = version.rsplit(".", 1)
+            build = f"{os.environ['GITHUB_RUN_NUMBER']}.{os.environ['GITHUB_RUN_ATTEMPT']}"
+            print(f"XENIX_PREVIEW_VERSION={base}.{int(patch) + 1}-preview.{build}", file=output)
             cfg = target["previewDownloads"]
             origin = f"https://{cfg['bucket']}.oss-{cfg['region']}.aliyuncs.com/published/{cfg['prefix']}"
-            print(f"XENIX_COMPONENT_BASE_URL={origin}", file=output)
+            if sys.platform == "win32":
+                print(f"XENIX_CONSUMER_UPDATE_FEED={origin}", file=output)
+                print(f"XENIX_UPDATE_CHANNEL=win-x64-consumer-{target['name']}", file=output)
+            else:
+                print(f"RELEASES_OSS_PUBLIC_URL={origin}", file=output)
+                print(f"XENIX_MAC_BUILD_NUMBER={build}.0", file=output)
+                print("XENIX_MAC_PREVIEW_BUILD=1", file=output)
         if contact := os.environ.get("LEGAL_CONTACT"):
             print(f"LEGAL_CONTACT={contact}", file=output)
         print(f"XENIX_CONSUMER_NOTICE={revision}", file=output)
