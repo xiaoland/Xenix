@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from unittest.mock import Mock
 
 import pytest
@@ -34,7 +35,10 @@ def test_delivery_failure_matches_desktop_request_to_service_log(login, qtbot, c
     auth.address.setText("alice@example.net")
     auth.send.click()
     qtbot.waitUntil(lambda: "delivery_unavailable" in caplog.text)
-    assert backend.calls[-1].headers["x-request-id"] in caplog.text
+    request_id = backend.calls[-1].headers["x-request-id"]
+    assert request_id in caplog.text
+    [failure] = [r for r in caplog.records if r.getMessage() == "desktop.http.failed"]
+    assert vars(failure)["xenix.request"] == sha256(request_id.encode()).hexdigest()[:32]
     assert "status=503" in caplog.text
 
 

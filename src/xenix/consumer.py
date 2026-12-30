@@ -6,6 +6,7 @@ import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from hashlib import sha256
 from importlib import import_module
 from threading import Lock
 from time import monotonic
@@ -130,6 +131,8 @@ class ConsumerSession(QObject):
         request_id = operation.headers.get("x-request-id") or uuid4().hex
         request.setRawHeader(b"X-Request-ID", request_id.encode())
         span = trace.get_tracer("xenix").start_span("desktop.http", kind=trace.SpanKind.CLIENT)
+        request_trace = sha256(request_id.encode()).hexdigest()[:32]
+        span.set_attribute("xenix.request", request_trace)
         span.set_attribute("http.request.method", operation.method)
         carrier: dict[str, str] = {}
         propagate.inject(carrier, context=trace.set_span_in_context(span))
@@ -174,7 +177,7 @@ class ConsumerSession(QObject):
                     round((monotonic() - started) * 1000), code, reason,
                 )
                 logging.getLogger("xenix.telemetry").warning("desktop.http.failed", extra={
-                    "request_id": request_id, "code": code, "http_status": status or 0,
+                    "xenix.request": request_trace, "code": code, "http_status": status or 0,
                     "duration_ms": round((monotonic() - started) * 1000),
                 })
                 failure(code)
