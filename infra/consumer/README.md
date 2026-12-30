@@ -311,7 +311,7 @@ JSON
 
 以下操作由运维人员在新环境单独执行。日常 CD 只运行迁移和应用更新，不运行这些脚本，也不改写运营策略。
 
-1. 核对 `XENIX_TARGET`，从仓库根目录加载 `. infra/consumer/ops/env.sh`。按主机准备流程配置证书、密钥与数据库运行环境。运行 `"$py" infra/consumer/ops/runtime_config.py` 下发路由、上游凭据和价格快照。
-2. 在构建后端后执行 `"$py" infra/consumer/ops/host.py`，用加密包首次安装角色、数据库与服务。主机健康后再初始化业务。
+1. 核对 `XENIX_TARGET`，从仓库根目录加载 `. infra/consumer/ops/env.sh`。先准备证书、密钥、Nginx、Node、系统盘上的 PostgreSQL 17 和后端构建。运行 `"$py" infra/consumer/ops/remote.py < infra/consumer/host/prepare.sh`，创建系统用户、数据库与角色。此时已有模型目录所需的 xenix 用户组。再运行 `"$py" infra/consumer/ops/runtime_config.py` 下发路由、上游凭据和价格快照。
+2. 执行 `"$py" infra/consumer/ops/host.py`，用加密包首次安装证书、配置与服务。主机健康后再初始化业务。
 3. 执行 `"$py" infra/consumer/ops/initialize.py` 预览域名名单、每设备单账号、首赠 100 积分与三档报价。价格来自目标清单的 `pricesFen`，有效期来自[每个商品](initial-products.json)。仅在首次开通时加 `--apply`。注册策略只插入缺失行。管理 API 按目标、项目、版本生成幂等键，相同输入可重试。调整存量策略和商品使用运行时管理流程。
 4. 对照输出的三个报价 ID，按 `quoteId` 与 `form` 逐一绑定私有配置 `private/jinshuju.json` 的 `offers`。核对表单金额、有效期和查看权限后再开启 `acceptNew` 并用主机配置流程下发。不要复制其他环境的报价 ID。

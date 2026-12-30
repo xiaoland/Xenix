@@ -44,6 +44,9 @@ def recover(run_id: int, provision: bool):
         subprocess.run(["bash", "infra/consumer/ops/release.sh", "check"], cwd=stage, check=True)
         if provision:
             # Infrastructure recovery includes credentials and configuration. Routine CD only replaces code.
+            with (stage / "infra/consumer/host/prepare.sh").open("rb") as prepare:
+                subprocess.run([tools / "venv/bin/python", "-B", "infra/consumer/ops/remote.py"],
+                               stdin=prepare, cwd=stage, check=True)
             for name in ("runtime_config", "host", "gateway"):
                 subprocess.run([tools / "venv/bin/python", "-B", f"infra/consumer/ops/{name}.py"],
                                cwd=stage, check=True)
