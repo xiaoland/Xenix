@@ -13,11 +13,17 @@ permissions:
   checks: read
 
 jobs:
+  gallery:
+    uses: ./.github/workflows/desktop-gallery.yml
+    with:
+      revision: ${{ github.sha }}
   deploy-production:
+    needs: gallery
     runs-on: ubuntu-latest
     timeout-minutes: 130
     environment: production
     env:
+      GALLERY_REVISION: ${{ github.sha }}
       XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
       XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_ARM64_DOWNLOAD_URL }}
       XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL: ${{ vars.XENIX_CONSUMER_MACOS_X86_64_DOWNLOAD_URL }}
@@ -36,6 +42,10 @@ jobs:
           CHECK_EVENT: push
           CANDIDATE_BRANCH: v${{ inputs.desktop }}
         run: python3 ../.github/scripts/await_workflow.py native-release.yml
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: gallery-${{ github.sha }}
+          path: website/public/gallery/desktop
       - uses: pnpm/action-setup@v6
         with:
           version: 10.28.1

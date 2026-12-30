@@ -63,10 +63,6 @@ def status_error_icon(*, color: QColor | str = COLORS.error) -> QIcon:
     return icon("ph.warning-circle", color=color)
 
 
-def scroll_to_bottom_icon(*, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
-    return icon("ph.arrow-down", color=color)
-
-
 def remove_icon(*, color: QColor | str = DEFAULT_ICON_COLOR) -> QIcon:
     return icon("ph.x", color=color)
 

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "capture": "tsx scripts/capture.ts",
     "dev:worker": "tsx scripts/run-worker.ts dev",
     "build": "vite build && tsx scripts/legal.ts",
     "build:worker": "tsx scripts/run-worker.ts dry-run",
@@ -26,6 +27,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260603.0",
     "@types/node": "^24.10.1",
+    "playwright-core": "1.66.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^7.2.4",

@@ -1,0 +1,32 @@
+name: Capture desktop gallery
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-native
+      - run: pdm run prepare
+      - run: pdm run ui-record gallery
+      - id: media
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gallery-${{ inputs.revision }}
+          path: gallery
+          if-no-files-found: error
+          retention-days: 14
+      - name: 界面审阅
+        run: '"[Windows 界面截图和 APNG](${{ steps.media.outputs.artifact-url }})，提交 ${{ inputs.revision }}，请人工查看画面。" >> $env:GITHUB_STEP_SUMMARY'

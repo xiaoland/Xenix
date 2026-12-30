@@ -142,6 +142,8 @@ Coordinate concurrency with events/barriers and use `JobScheduler.wait_idle(time
 
 ## Qt Widget Lab
 
+界面变更的 PR 需要附上本次提交的截图或对应 Actions 产物链接，写明希望审阅的界面状态。Website CI 的 `gallery-<PR head SHA>` 包含当前 Windows 客户端的会话回放和控件演示，`website-<PR head SHA>` 包含 1440 和 390 像素宽的页面。Native CI 的 `ui-artifacts-<merge SHA>` 含合并候选的场景截图和控件树。按相同案例、输入、平台及视口与上一版对照，人工检查排版和动作。未覆盖的变更请补对应的场景截图。自动化通过不代表视觉验收完成。
+
 Use the Widget Lab for the shortest deterministic feedback loop around an admitted Qt Widgets state:
 
 - `pdm run ui-lab -- --list --json` discovers scenario IDs without starting Qt or any application service.

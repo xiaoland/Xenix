@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>界面图库，择析 Xenix</title>
+    <link rel="icon" href="/images/xenix/app-icon.svg" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/gallery.css" />
+    <script type="module" src="/src/gallery.ts"></script>
+  </head>
+  <body id="top">
+    <header class="wrap album-head">
+      <a href="/" class="brand"><img width="36" height="36" src="/images/xenix/app-icon.svg" alt="" />择析 Xenix</a>
+      <a href="/">返回首页</a>
+    </header>
+    <main class="wrap">
+      <div class="album-title">
+        <h1>界面图库</h1>
+        <div role="group" aria-label="筛选图库">
+          <button data-filter="all" aria-pressed="true">全部</button>
+          <button data-filter="motion" aria-pressed="false">录屏</button>
+          <button data-filter="still" aria-pressed="false">截图</button>
+        </div>
+      </div>
+      <div class="album"><!-- gallery:all --></div>
+    </main>
+    <footer class="wrap"><a href="/">返回首页</a><a class="back" href="#top">回到顶部</a></footer>
+    <dialog id="viewer" aria-label="查看界面">
+      <form method="dialog">
+        <button type="button" class="magnify" aria-pressed="false">放大图片</button>
+        <button type="button" class="playback" hidden aria-label="播放录屏"></button>
+        <button class="close" aria-label="关闭大图"></button>
+      </form>
+      <div class="enlarged"><img alt="" /></div>
+    </dialog>
+  </body>
+</html>

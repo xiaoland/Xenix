@@ -94,7 +94,7 @@ def test_chat_shell_has_stable_unique_semantic_identities(qtbot: QtBot) -> None:
     view = ThreadDetailView()
     qtbot.addWidget(view)
     controls = (
-        view.timeline.scroll_to_bottom_button,
+        view.timeline._navigation.jump,
         view.composer.attach_button,
         view.composer.editor,
         view.composer.model_picker,
@@ -109,7 +109,7 @@ def test_chat_shell_has_stable_unique_semantic_identities(qtbot: QtBot) -> None:
     assert len(identities) == len(set(identities))
     assert view.composer.attach_button.accessibleName() == view.tr("Attach files")
     assert view.composer.editor.accessibleName() == view.tr("Message Xenix")
-    assert view.timeline.scroll_to_bottom_button.accessibleName() == view.tr("Scroll to bottom")
+    assert view.timeline._navigation.jump.accessibleName() == view.timeline._navigation.tr("Previous message end")
 
 
 @pytest.mark.parametrize("explanation", [None, "", "Removed incomplete rows."])

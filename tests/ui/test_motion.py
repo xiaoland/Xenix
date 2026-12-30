@@ -59,18 +59,18 @@ def test_back_to_latest_yields_to_reader_and_does_not_sweep_long_history(qtbot, 
     qtbot.waitUntil(lambda: bar.maximum() > 3 * bar.pageStep() > 0)
 
     bar.setValue(bar.maximum() - 180)
-    timeline.scroll_to_bottom_button.click()
+    timeline._navigation.jump.click()
     timeline._jump.setCurrentTime(40)
     assert bar.maximum() - 180 < bar.value() < bar.maximum()
     bar.triggerAction(QScrollBar.SliderAction.SliderSingleStepSub)
     assert timeline._jump.state() == QAbstractAnimation.State.Stopped
     assert bar.value() < bar.maximum()
-    timeline.scroll_to_bottom_button.click()
+    timeline._navigation.jump.click()
     qtbot.waitUntil(lambda: bar.value() == bar.maximum())
-    assert not timeline.scroll_to_bottom_button.isVisible()
+    assert not timeline._navigation.jump.isVisible()
 
     bar.setValue(0)
-    timeline.scroll_to_bottom_button.click()
+    timeline._navigation.jump.click()
     assert bar.value() == bar.maximum() and timeline._jump.state() == QAbstractAnimation.State.Stopped
 
 

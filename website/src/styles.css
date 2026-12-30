@@ -84,7 +84,9 @@ figcaption span { margin-right: auto; }
 .inspector p { margin-top: 1rem; }
 .inspector .subjects { display: none; }
 .evidence { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.25rem, 2.5vw, 2.5rem); margin-block: 3.25rem 2.25rem; }
-.inspector .shot img { border: 0; }
+.inspector .shot img { max-height: 32rem; object-fit: contain; background: #f7f7f9; }
+.answers .text-link { margin-top: 1.25rem; }
+.inspector .text-link { text-decoration: underline; text-underline-offset: .3em; }
 .inspector .text-link { width: fit-content; margin-inline: auto; }
 @media (min-width: 941px) {
   .answers .subjects { flex-direction: column; margin-top: 2rem; }

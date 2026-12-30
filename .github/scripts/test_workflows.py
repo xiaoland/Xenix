@@ -74,7 +74,10 @@ class WorkflowTests(unittest.TestCase):
                             self.assertNotIn("wrangler deploy", command)
                             self.assertNotIn("infra/consumer/ops/deploy", command)
                         if cd:
-                            self.assertNotIn("download-artifact", action)
+                            # Jobs in the same CD run may exchange their own build inputs.
+                            if action.startswith("actions/download-artifact@"):
+                                external = {"run-id", "repository", "github-token"} & step.get("with", {}).keys()
+                                self.assertFalse(external, f"Cross-run artifact settings: {external}")
                             self.assertNotIn("gh run download", command)
                             self.assertNotIn("/actions/artifacts/", command)
 

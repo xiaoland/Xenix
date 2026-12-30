@@ -8,14 +8,28 @@ permissions:
   contents: read
 
 jobs:
+  gallery:
+    uses: ./.github/workflows/desktop-gallery.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha }}
   website-ci:
+    needs: gallery
+    env:
+      GALLERY_REVISION: ${{ github.event.pull_request.head.sha }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: website
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: gallery-${{ github.event.pull_request.head.sha }}
+          path: website/public/gallery/desktop
       - uses: pnpm/action-setup@v6
         with:
           version: 10.28.1
@@ -31,6 +45,18 @@ jobs:
       - run: pnpm run check
         env:
           XENIX_CONSUMER_DOWNLOAD_URL: https://downloads.example.invalid/consumer/Xenix-Setup.exe
+
+      - name: 安装中文字体
+        run: sudo apt-get install -y fonts-noto-cjk
+      - name: 检查图库交互并截取桌面和手机页面
+        run: pnpm run capture
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: website-${{ github.event.pull_request.head.sha }}
+          path: website/ui-captures
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Verify legal pages with sample public details only
         run: bash ../.github/scripts/check_legal.sh

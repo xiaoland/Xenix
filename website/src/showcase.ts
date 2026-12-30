@@ -40,17 +40,7 @@ function mountPlayer(figure: HTMLElement) {
     const canvas = canvases[index];
     const url = narrow?.matches ? slide.querySelector<HTMLSourceElement>("source")!.dataset.motion! : slide.href;
     try {
-      const [{ default: parse }, response] = await Promise.all([
-        import("apng-js"), fetch(url, { signal: request.signal }),
-      ]);
-      if (!response.ok) throw new Error("Recording unavailable");
-      const recording = parse(await response.arrayBuffer());
-      if (recording instanceof Error) throw recording;
-      recording.numPlays = 1;
-      if (request.signal.aborted) return;
-      canvas.width = recording.width;
-      canvas.height = recording.height;
-      const decoded = await recording.getPlayer(canvas.getContext("2d")!);
+      const decoded = await decode(url, canvas, request.signal, 1);
       if (request.signal.aborted) return;
       player = decoded;
       player.on("end", queueNext);
@@ -132,4 +122,16 @@ export function mountShowcase() {
     choices.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
     panels.forEach((panel, i) => panel.classList.toggle("selected", i === index));
   }));
+}
+
+export async function decode(url: string, canvas: HTMLCanvasElement, signal: AbortSignal, plays = 0) {
+  const [{ default: parse }, response] = await Promise.all([import("apng-js"), fetch(url, { signal })]);
+  if (!response.ok) throw new Error("Recording unavailable");
+  const recording = parse(await response.arrayBuffer());
+  if (recording instanceof Error) throw recording;
+  recording.numPlays = plays;
+  signal.throwIfAborted();
+  canvas.width = recording.width;
+  canvas.height = recording.height;
+  return recording.getPlayer(canvas.getContext("2d")!);
 }

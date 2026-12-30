@@ -14,7 +14,7 @@
     <header class="wrap mast">
       <a href="#top" class="brand"><img width="36" height="36" src="/images/xenix/app-icon.svg" alt="" />择析 Xenix</a>
       <button type="button" class="menu" aria-controls="navigation" aria-expanded="false" aria-label="打开导航"></button>
-      <nav id="navigation" aria-label="首页导航"><a href="#work">能做什么</a><a href="#example">分析示例</a><a href="#faq">常见问题</a></nav>
+      <nav id="navigation" aria-label="首页导航"><a href="#work">能做什么</a><a href="#example">分析示例</a><a href="/gallery/">界面图库</a><a href="#faq">常见问题</a></nav>
       <button type="button" class="primary small" data-choose data-download aria-haspopup="dialog">下载择析</button>
     </header>
     <main id="main">
@@ -32,26 +32,7 @@
         </div>
         <figure class="gallery" aria-label="择析数据分析" aria-roledescription="轮播图">
           <div class="slides">
-            <a class="shot" href="/images/xenix/hero-inspector.png" data-label="查看图表与数据">
-              <img fetchpriority="high" src="/images/xenix/dataset.png" width="1625" height="1138" alt="在图表旁查看门店月报和数据集" />
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
-            <a class="shot" href="/images/xenix/hero-ranking.png" data-label="按增幅给门店排名" hidden>
-              <img fetchpriority="low" src="/images/xenix/analysis.png" width="1625" height="1138" alt="门店月报中的环比增幅与排名" />
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
-            <a class="shot" href="/images/xenix/hero-recommendation.png" data-label="加购手冲壶，推荐什么？" hidden>
-              <img fetchpriority="low" src="/images/xenix/conclusion.png" width="1625" height="1138" alt="从购买记录找出常和手冲壶一起买的滤纸和咖啡豆" />
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
-            <a class="shot" href="/images/xenix/hero-chart.png" data-label="对比两个月的销售额" hidden>
-              <img fetchpriority="low" src="/images/xenix/chart.png" width="1625" height="1138" alt="四家门店两个月的销售额分组柱状图" />
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
-            <a class="shot" href="/images/xenix/monthly-report.png" data-label="从月报到分析结果" hidden>
-              <img fetchpriority="low" src="/images/xenix/ask.png" width="1625" height="1138" alt="添加门店月报，提问并追问两种排名" />
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
+            <!-- gallery:desktop -->
           </div>
           <figcaption>
             <span class="slide-title" aria-live="off"></span>
@@ -92,62 +73,26 @@
               <button type="button" aria-pressed="false"><span>切换指标，看</span>门店排名</button>
               <button type="button" aria-pressed="false"><span>点选区域，</span>核对退款</button>
             </div>
+          <a class="text-link" href="/examples/store-sales.csv" download="门店月报.csv" aria-label="下载门店示例数据，CSV">下载门店示例数据</a>
           </figcaption>
           <div class="slides">
-            <a class="shot" href="/images/xenix/answer-budget-motion.png" data-label="调整预算，试算毛利">
-              <picture>
-                <source media="(max-width: 520px)" srcset="/images/xenix/answer-budget-narrow.png" data-motion="/images/xenix/answer-budget-narrow-motion.png" width="792" height="1200" />
-                <img loading="lazy" src="/images/xenix/answer-budget.png" width="1272" height="1180" alt="采购预算从 2,250 元调到 2,920 元，毛利曲线、采购额和预计毛利随之变化" />
-              </picture>
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
-            <a class="shot" href="/images/xenix/answer-sales-motion.png" data-label="切换指标，看门店排名" hidden>
-              <picture>
-                <source media="(max-width: 520px)" srcset="/images/xenix/answer-sales-narrow.png" data-motion="/images/xenix/answer-sales-narrow-motion.png" width="792" height="1200" />
-                <img loading="lazy" src="/images/xenix/answer-sales.png" width="1272" height="1180" alt="从增幅切到增收，排名第一的门店从番禺店变为天河店" />
-              </picture>
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
-            <a class="shot" href="/images/xenix/answer-month-motion.png" data-label="点选区域，核对退款" hidden>
-              <picture>
-                <source media="(max-width: 520px)" srcset="/images/xenix/answer-month-narrow.png" data-motion="/images/xenix/answer-month-narrow-motion.png" width="792" height="1200" />
-                <img loading="lazy" src="/images/xenix/answer-month.png" width="1272" height="1180" alt="选中不同区域，查看退款编号和净回款变动原因" />
-              </picture>
-              <canvas hidden aria-hidden="true"></canvas>
-            </a>
+            <!-- gallery:answers -->
           </div>
         </figure>
       </section>
       <section class="inspector band" aria-labelledby="inspector-title">
         <div class="wrap">
           <h2 id="inspector-title">看清模型做了什么</h2>
-          <p>在成果面板看数据来源和计算依据。</p>
+          <p>打开图表，追溯来源数据。</p>
           <div class="subjects" role="group" aria-label="选择成果面板">
-            <button type="button" aria-pressed="true">采购预算</button>
-            <button type="button" aria-pressed="false">销售分析</button>
-            <button type="button" aria-pressed="false">退款核对</button>
+            <button type="button" aria-pressed="true">城市等级</button>
+            <button type="button" aria-pressed="false">会员等级</button>
+            <button type="button" aria-pressed="false">人均消费</button>
           </div>
           <div class="evidence">
-            <a href="/images/xenix/inspector-budget-narrow.png" class="shot selected" aria-label="放大查看采购预算试算的成果面板">
-              <picture>
-                <source media="(min-width: 471px) and (max-width: 940px)" srcset="/images/xenix/inspector-budget.png" width="1296" height="1104" />
-                <img loading="lazy" src="/images/xenix/inspector-budget-narrow.png" width="876" height="1158" alt="先排除超出仓库容量的组合，再从毛利最高的方案中选择花费最少的一个" />
-              </picture>
-            </a>
-            <a href="/images/xenix/inspector-narrow.png" class="shot" aria-label="放大查看门店销售分析的成果面板">
-              <picture>
-                <source media="(min-width: 471px) and (max-width: 940px)" srcset="/images/xenix/inspector.png" width="1296" height="1104" />
-                <img loading="lazy" src="/images/xenix/inspector-narrow.png" width="876" height="1158" alt="各店上月销售额不同，用增收金额除以上月销售额来比较增长速度" />
-              </picture>
-            </a>
-            <a href="/images/xenix/inspector-month-narrow.png" class="shot" aria-label="放大查看退款核对的成果面板">
-              <picture>
-                <source media="(min-width: 471px) and (max-width: 940px)" srcset="/images/xenix/inspector-month.png" width="1296" height="1104" />
-                <img loading="lazy" src="/images/xenix/inspector-month-narrow.png" width="876" height="1158" alt="按退款编号核对两版记录，避免同一笔退款重复扣减" />
-              </picture>
-            </a>
+            <!-- gallery:panels -->
           </div>
-          <a class="text-link" href="/examples/store-sales.csv" download="门店月报.csv" aria-label="下载门店示例数据，CSV">下载门店示例数据</a>
+          <a class="text-link" href="/gallery/">查看完整图库</a>
         </div>
       </section>
       <section id="faq" class="wrap split faq">
