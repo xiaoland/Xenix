@@ -2,7 +2,6 @@
 set -euo pipefail
 
 branch=automation/versions
-repo="repos/$GITHUB_REPOSITORY"
 number=$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')
 if git diff --cached --quiet; then
   if [[ -n "$number" ]]; then gh pr close "$number"; fi
@@ -11,10 +10,6 @@ fi
 
 # Preserve the complete integration history. Only the generated version commit
 # belongs to the bot, so the PR can be merged directly into main.
-if [[ $(gh api "$repo/git/ref/heads/develop" --jq .object.sha) != "$(git rev-parse HEAD)" ]]; then
-  echo "A newer integration revision is queued."
-  exit 0
-fi
 id=$(gh api "/users/$BOT" --jq .id)
 git -c user.name="$BOT" -c user.email="$id+$BOT@users.noreply.github.com" \
   commit -m 'chore(release): 汇总变更片段并独立更新组件版本'

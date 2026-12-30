@@ -33,13 +33,13 @@ desktop: patch
 支持查看本次调用的积分结算结果。
 ```
 
-[Version PR](.github/workflows/version-pr.yml) 在 develop 更新且存在待发片段时，用 Knope 分别生成桌面、后端、官网版本与 CHANGELOG。机器人从最新 develop 添加一个版本提交，维护唯一的 `automation/versions → main` PR。无片段时关闭过时的 PR。首次配置需要为本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，设置仓库变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。
+[Version PR](.github/workflows/version-pr.yml) 仅在推送到 develop 的差异包含 `.changeset/*.md` 增删改，或在 develop 手动触发时运行。存在待发片段时，用 Knope 分别生成桌面、后端、官网版本与 CHANGELOG。机器人从最新 develop 添加一个版本提交，维护唯一的 `automation/versions → main` PR。无片段时关闭过时的 PR。普通提交不会刷新候选或重跑发布检查。发布时核对候选版本提交的父提交，如要纳入后续修复，更新对应片段或在 develop 手动运行 Version PR。首次配置需要为本仓库的 GitHub App 授予 Contents 与 Pull requests 读写权限，设置仓库变量 `VERSION_APP_CLIENT_ID` 和密钥 `VERSION_APP_PRIVATE_KEY`。
 
 | 触发条件 | 检查与交付 |
 | --- | --- |
 | 推送 develop | [后端 CI](.github/workflows/consumer-backend-ci.yml) 运行。API、网关和分析视图[分别发布](infra/consumer/README.md#消费版服务自动发布)，API 和网关按各自输入决定是否重建。桌面相关改动触发[版本构建](.github/workflows/edition-builds.yml)、[Mac 检查](.github/workflows/macos.yml)及[三平台预演下载](.github/workflows/desktop-preview-cd.yml)。官网和发信 Worker 按各自路径触发。 |
 | 更新 Version PR | [Native CI](.github/workflows/native-ci.yml) 核对候选父提交的 API、网关和分析 CD，独立环境以候选 SHA 执行端到端流程，Windows 运行原生检查。后端 CI 单独检查。 |
-| 人工合并 Version PR 到 main | 合并代表批准正式发布。GitHub App 将 main 合回 develop，保留合并期间的新提交。冲突时在 develop 解决冲突，勿重置分支。 |
+| 人工合并 Version PR 到 main | 合并代表批准正式发布。GitHub App [将 main 合回 develop](.github/workflows/sync-release.yml)，保留合并期间的新提交。冲突时在 develop 解决冲突，勿重置分支。 |
 | 推送 main | `CONSUMER_PRODUCTION_READY=true` 时按各自版本变化触发服务、[桌面标签](.github/workflows/native-tag.yml)及[官网生产 CD](.github/workflows/website-deploy-production.yml)，邮件按路径。官网还要求配置下载地址。开关关闭时不得用合并来预演发布，重新打开不会回放过去的 push。 |
 | 推送 v* 标签 | [桌面发布](.github/workflows/native-release.yml) 校验标签、版本与晋级 PR。消费版还依赖生产开关和 `XENIX_CONSUMER_RELEASE_ENABLED`，Mac 分发另有发布选项。 |
 
