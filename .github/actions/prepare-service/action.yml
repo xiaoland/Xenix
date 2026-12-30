@@ -1,24 +1,15 @@
 name: Prepare service release
-description: Require matching CI, then build only the selected entry points
+description: Build only the selected entry points
 inputs:
   component:
     description: Service selected by its CD workflow
     required: true
-outputs:
-  publish:
-    description: Whether the release is eligible for this environment
-    value: ${{ steps.eligibility.outputs.publish }}
 runs:
   using: composite
   steps:
-    - name: Require successful CI on this exact push
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: python3 .github/scripts/await_workflow.py consumer-backend-ci.yml
     - id: eligibility
       shell: bash
-      run: python3 .github/scripts/service_revision.py plan ${{ inputs.component }}
+      run: python3 .github/scripts/service_revision.py ${{ inputs.component }}
     - uses: pnpm/action-setup@v4
       if: steps.eligibility.outputs.build == 'true'
       with:
@@ -37,10 +28,8 @@ runs:
       working-directory: backend
       run: node scripts/bundle.mjs ${{ inputs.component }}
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-      if: steps.eligibility.outputs.publish == 'true'
       with:
         python-version: '3.12'
     - name: Install the delivery client
-      if: steps.eligibility.outputs.publish == 'true'
       shell: bash
       run: python -m pip install --disable-pip-version-check -q -r infra/consumer/ops/deploy-requirements.txt

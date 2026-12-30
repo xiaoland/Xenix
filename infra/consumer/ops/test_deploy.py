@@ -83,7 +83,7 @@ class BundleTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
         with tempfile.TemporaryDirectory() as home, patch.object(transfer, "ROOT", Path(home)), patch.dict(
-            os.environ, GITHUB_REPOSITORY=transfer.REPO, GITHUB_REF="refs/heads/" + transfer.target["branch"], GITHUB_EVENT_NAME="push"
+            os.environ, GITHUB_REPOSITORY=transfer.REPO, GITHUB_REF="refs/heads/" + transfer.target["branch"], GITHUB_EVENT_NAME="workflow_dispatch"
         ), patch.object(transfer, "output", side_effect=lambda *a: SHA.encode() if "rev-parse" in a else b""):
             out = Path(home) / "backend/dist/services"
             out.mkdir(parents=True)
@@ -93,7 +93,7 @@ class BundleTests(unittest.TestCase):
             (out / "server.mjs").write_text("stale")
             with self.assertRaisesRegex(RuntimeError, "Stale"):
                 transfer.local_bundle("api", SHA)
-            with self.assertRaisesRegex(RuntimeError, "Wrong checkout"):
+            with patch.dict(transfer.target, rehearsal=True), self.assertRaisesRegex(RuntimeError, "Wrong checkout"):
                 transfer.check_checkout("b" * 40)
             os.environ["GITHUB_EVENT_NAME"] = "pull_request"
             with self.assertRaisesRegex(RuntimeError, "Wrong event"):

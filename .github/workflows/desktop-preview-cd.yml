@@ -1,28 +1,11 @@
 name: Consumer desktop preview CD
 on:
-  push:
-    branches: [develop]
-    paths:
-      - 'src/**'
-      - 'scripts/**'
-      - 'website/public/images/xenix/macos-first-open.png'
-      - 'website/legal/**'
-      - 'native/**'
-      - 'xenix.spec'
-      - 'pyproject.toml'
-      - 'pdm.lock'
-      - 'release.toml'
-      - 'infra/consumer/targets/**'
-      - '.github/scripts/build_candidate.sh'
-      - '.github/scripts/desktop_environment.py'
-      - '.github/scripts/build_mac_preview.sh'
-      - '.github/scripts/publish_preview.py'
-      - '.github/actions/setup-macos/**'
-      - '.github/actions/setup-native/**'
-      - '.github/actions/windows-ocr/**'
-      - '.github/scripts/build_ocr.ps1'
-      - '.github/workflows/desktop-preview-cd.yml'
   workflow_dispatch:
+    inputs:
+      revision:
+        description: Integration PR head
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -30,7 +13,7 @@ permissions:
 
 jobs:
   desktop:
-    if: github.ref == 'refs/heads/develop' && github.repository == 'xiaoland/Xenix'
+    if: github.ref == 'refs/heads/develop' && inputs.revision == github.sha && github.repository == 'xiaoland/Xenix'
     strategy:
       fail-fast: false
       matrix:
@@ -78,10 +61,6 @@ jobs:
         shell: bash
         run: bash .github/scripts/build_candidate.sh
       - run: python -m pip install oss2==2.19.1 cryptography
-      - name: Check the matching revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python .github/scripts/await_workflow.py consumer-backend-ci.yml
       - uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
         id: sts
         with:

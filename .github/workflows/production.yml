@@ -1,0 +1,78 @@
+name: Publish approved versions
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+  id-token: write
+
+concurrency:
+  group: commercial-publication
+  cancel-in-progress: false
+
+jobs:
+  versions:
+    if: >-
+      github.event.pull_request.merged && github.event.pull_request.head.ref == 'automation/versions' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.CONSUMER_PRODUCTION_READY == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      backend: ${{ steps.plan.outputs.backend }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      website: ${{ steps.plan.outputs.website }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: python3 .github/scripts/release_versions.py
+      - name: Confirm consumer distribution on all desktop platforms
+        if: >-
+          steps.plan.outputs.desktop &&
+          (vars.XENIX_CONSUMER_RELEASE_ENABLED != 'true' ||
+           (vars.XENIX_MAC_RELEASE_ENABLED != 'true' && vars.XENIX_MAC_PREVIEW_ENABLED != 'true'))
+        run: exit 1
+
+  api:
+    needs: versions
+    if: needs.versions.outputs.backend
+    uses: ./.github/workflows/consumer-backend-cd.yml
+  gateway:
+    needs: versions
+    if: needs.versions.outputs.backend
+    uses: ./.github/workflows/consumer-gateway-cd.yml
+  analytics:
+    needs: versions
+    if: needs.versions.outputs.backend
+    uses: ./.github/workflows/consumer-analytics-cd.yml
+  mail:
+    needs: versions
+    if: needs.versions.outputs.backend
+    uses: ./.github/workflows/consumer-mail.yml
+    secrets: inherit
+
+  tag:
+    needs: [versions, api, gateway, analytics, mail]
+    if: >-
+      !cancelled() && !failure() && needs.versions.outputs.desktop
+    uses: ./.github/workflows/native-tag.yml
+    with:
+      version: ${{ needs.versions.outputs.desktop }}
+    secrets: inherit
+
+  website:
+    needs: [versions, api, gateway, analytics, mail, tag]
+    if: >-
+      !cancelled() && !failure() && needs.versions.outputs.website
+    uses: ./.github/workflows/website-deploy-production.yml
+    with:
+      desktop: ${{ needs.versions.outputs.desktop }}
+    secrets: inherit

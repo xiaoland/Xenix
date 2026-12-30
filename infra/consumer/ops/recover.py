@@ -25,8 +25,11 @@ def recover(run_id: int, provision: bool):
     run = json.loads(output("gh", "api", f"repos/{repository}/actions/runs/{run_id}"))
     if (run["path"] != ".github/workflows/consumer-backend-ci.yml" or run["head_sha"] != head
             or run["conclusion"] != "success" or run["head_branch"] != target["branch"]
-            or run["event"] != "push" or run["head_repository"]["full_name"].lower() != repository.lower()):
-        raise ValueError("Expected successful backend CI on this exact pushed commit")
+            or run["event"] not in {"pull_request", "push", "workflow_dispatch"} or run["head_repository"]["full_name"].lower() != repository.lower()):
+        raise ValueError("Expected successful backend CI on this revision")
+    jobs = json.loads(output("gh", "api", f"repos/{repository}/actions/runs/{run_id}/jobs"))["jobs"]
+    if not any(j["name"] == "Consumer backend checks" and j["conclusion"] == "success" for j in jobs):
+        raise ValueError("Recovery requires backend checks, not a journey-only run")
     tools = tools_dir()
     work = tools / "tmp"
     work.mkdir(parents=True, exist_ok=True)
@@ -41,7 +44,7 @@ def recover(run_id: int, provision: bool):
         subprocess.run(["bash", "infra/consumer/ops/release.sh", "check"], cwd=stage, check=True)
         if provision:
             # Infrastructure recovery includes credentials and configuration. Routine CD only replaces code.
-            for name in ("host", "gateway", "runtime_config"):
+            for name in ("runtime_config", "host", "gateway"):
                 subprocess.run([tools / "venv/bin/python", "-B", f"infra/consumer/ops/{name}.py"],
                                cwd=stage, check=True)
 

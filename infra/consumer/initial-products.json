@@ -1,0 +1,5 @@
+[
+  {"id":"credits-100","name":"择析 AI 分析基础包","credits":100,"validDays":365},
+  {"id":"credits-300","name":"择析 AI 分析标准包","credits":300,"validDays":365},
+  {"id":"credits-500","name":"择析 AI 分析进阶包","credits":500,"validDays":365}
+]

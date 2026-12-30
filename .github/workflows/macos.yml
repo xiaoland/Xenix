@@ -1,7 +1,8 @@
 name: macOS desktop
 on:
   pull_request:
-    paths: &desktop
+    branches: [develop, main]
+    paths:
       - 'src/**'
       - 'tests/**'
       - 'scripts/**'
@@ -15,9 +16,6 @@ on:
       - '.github/workflows/macos.yml'
       - '.github/scripts/*mac*.sh'
       - '.github/workflows/native-release.yml'
-  push:
-    branches: [develop, main]
-    paths: *desktop
   workflow_dispatch:
 
 permissions:

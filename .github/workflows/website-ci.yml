@@ -2,19 +2,7 @@ name: Website CI
 
 on:
   pull_request:
-    paths:
-      - "website/**"
-      - ".github/workflows/website-*.yml"
-      - ".github/scripts/check_legal.sh"
-  push:
-    branches:
-      - main
-      - develop
-    paths:
-      - "infra/consumer/targets/**"
-      - "website/**"
-      - ".github/workflows/website-*.yml"
-      - ".github/scripts/check_legal.sh"
+    branches: [develop, main]
 
 permissions:
   contents: read

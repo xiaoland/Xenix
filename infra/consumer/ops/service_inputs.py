@@ -9,7 +9,10 @@ ROOT = Path(__file__).resolve().parents[3]
 BUILD = json.loads((ROOT / "backend/services.json").read_text())
 COMMON = ("backend/contract/", "backend/.node-version", "backend/pnpm-lock.yaml", "backend/tsconfig.json",
           "backend/scripts/bundle.mjs", "backend/scripts/build-options.mjs", "backend/services.json")
-HOST = ("backend/drizzle/", "infra/consumer/ops/target.py", "infra/consumer/host/", "infra/consumer/jinshuju/poll",
+HOST = ("backend/drizzle/", "infra/consumer/ops/target.py", "infra/consumer/host/install.sh",
+        "infra/consumer/host/apply-ci.sh", "infra/consumer/host/privileges.sql",
+        "infra/consumer/host/xenix.service", "infra/consumer/host/nginx.conf", "infra/consumer/host/otelcol.yaml",
+        "infra/consumer/host/operations/monitor.py", "infra/consumer/host/operations/archive.py", "infra/consumer/jinshuju/poll",
         "infra/consumer/jinshuju/browser.mjs", "infra/consumer/jinshuju/reader-policy.mjs",
         "infra/consumer/jinshuju/xenix-jsj-viewer.service")
 TARGET_KEYS = {
@@ -32,6 +35,9 @@ def changed(service, base, head="HEAD", *, name):
     """The base is the deployed source, never just the previous push."""
     def git(*args):
         return subprocess.check_output(["git", *args])
+    # The initial operator install identifies the bundle by content digest, not a Git commit.
+    if subprocess.run(["git", "cat-file", "-e", base + "^{commit}"], stderr=subprocess.DEVNULL).returncode:
+        return True
     paths = git("diff", "--no-renames", "--name-only", base, head, "--").decode().splitlines()
     if any(affects(service, p) for p in paths):
         return True

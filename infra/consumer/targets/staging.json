@@ -52,6 +52,10 @@
   },
   "rehearsal": true,
   "purchaseScope": "environment",
+  "initialRegistration": {
+    "singleAccountPerDevice": true,
+    "emailDomains": ["qq.com", "foxmail.com", "163.com", "126.com", "yeah.net", "139.com", "outlook.com", "gmail.com"]
+  },
   "pricesFen": [
     100,
     290,
@@ -69,7 +73,7 @@
         "expiresAfterSeconds": 1209600,
         "version": 2,
         "effectiveAt": "2026-12-27T11:30:00.000Z",
-        "reason": "仅限隔离环境验证用量与账本，未发布商品"
+        "reason": "首次注册赠额"
       }
     }
   ]

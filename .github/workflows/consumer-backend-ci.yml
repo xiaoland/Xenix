@@ -1,9 +1,8 @@
 name: Consumer Backend CI
 
 on:
-  push:
-    branches: [develop, main]
   pull_request:
+    branches: [develop, main]
   workflow_dispatch:
     inputs:
       journey_only:
@@ -11,7 +10,7 @@ on:
         type: boolean
         default: false
       revision:
-        description: Commit of the Version PR to exercise, or leave empty for develop
+        description: Commit of the develop PR to exercise, or leave empty for develop
         type: string
         required: false
 
@@ -53,9 +52,9 @@ jobs:
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Check forward-only migration history
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-history.mjs "$BASE"
       - run: pnpm check
       - run: pnpm build
@@ -64,9 +63,9 @@ jobs:
         env:
           XENIX_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
       - name: Check the previous API against the migrated database
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           XENIX_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: bash ../.github/scripts/check_rollback.sh
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -99,12 +98,12 @@ jobs:
           - 5432/tcp
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 12
     steps:
-      - name: Resolve the generated candidate before using test credentials
+      - name: Verify the integration revision before using test credentials
         if: inputs.revision != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.revision }}
-        run: test "$REQUESTED" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/versions" --jq .object.sha)"
+        run: test "$REQUESTED" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)"
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           ref: ${{ inputs.revision || github.sha }}

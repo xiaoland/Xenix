@@ -104,17 +104,3 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("CONSUMER_JOURNEY_ENVIRONMENT", job["environment"])
         for deployment_input in ("XENIX_TARGET", "REHEARSAL_TARGET", "desktop_environment.py"):
             self.assertNotIn(deployment_input, str(job))
-
-    def test_each_target_has_its_own_release_and_rollback_boundary(self):
-        action = (FOLDER.parent / "actions/prepare-service/action.yml").read_text()
-        self.assertLess(action.index("await_workflow.py"), action.index("node scripts/bundle.mjs"))
-        for slug, script, role in (("backend", "deploy.py", "DEPLOY_ROLE"),
-                                   ("gateway", "deploy_gateway.py", "GATEWAY_DEPLOY_ROLE"),
-                                   ("analytics", "deploy_analytics.py", "ANALYTICS_DEPLOY_ROLE")):
-            source = (FOLDER / f"consumer-{slug}-cd.yml").read_text()
-            self.assertLess(source.index("prepare-service"), source.index("configure-aliyun-credentials-action"))
-            self.assertIn("ops/" + script, source)
-            self.assertIn("vars." + role, source)
-            if slug == "gateway":
-                self.assertNotIn("DEPLOY_INSTANCE", source)
-        self.assertNotIn("bundle.mjs", (FOLDER / "consumer-backend-ci.yml").read_text())

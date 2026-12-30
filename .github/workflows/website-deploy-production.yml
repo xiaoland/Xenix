@@ -1,14 +1,11 @@
 name: Website Deploy Production
 
 on:
-  push:
-    branches:
-      - main
-    paths: ["website/package.json"]
-
-concurrency:
-  group: website-production
-  cancel-in-progress: false
+  workflow_call:
+    inputs:
+      desktop:
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -16,22 +13,9 @@ permissions:
   checks: read
 
 jobs:
-  version:
-    runs-on: ubuntu-24.04
-    outputs:
-      website: ${{ steps.release.outputs.website }}
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: release
-        run: python3 .github/scripts/release_versions.py
-
   deploy-production:
-    needs: version
-    if: vars.CONSUMER_PRODUCTION_READY == 'true' && needs.version.outputs.website != '' && vars.XENIX_CONSUMER_DOWNLOAD_URL != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 130
     environment: production
     env:
       XENIX_CONSUMER_MAC_PREVIEW_URL: ${{ vars.XENIX_CONSUMER_MAC_PREVIEW_URL }}
@@ -45,11 +29,13 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           persist-credentials: false
-      - name: Require matching website checks
+      - name: Wait for verified installers and update feeds when shipping together
+        if: inputs.desktop != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 ../.github/scripts/await_workflow.py website-ci.yml
-
+          CHECK_EVENT: push
+          CANDIDATE_BRANCH: v${{ inputs.desktop }}
+        run: python3 ../.github/scripts/await_workflow.py native-release.yml
       - uses: pnpm/action-setup@v6
         with:
           version: 10.28.1
@@ -98,7 +84,7 @@ jobs:
         run: pnpm run build && pnpm run verify:dist
         env:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
-          VITE_CONSUMER_LIVE: ${{ vars.VITE_CONSUMER_LIVE }}
+          VITE_CONSUMER_LIVE: 'true'
           XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
           VITE_LEGAL_EDITION: ${{ vars.VITE_LEGAL_EDITION }}
           LEGAL_PROVIDER: ${{ vars.LEGAL_PROVIDER }}

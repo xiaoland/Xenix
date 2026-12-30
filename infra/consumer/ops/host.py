@@ -145,10 +145,10 @@ def deploy():
         add("fullchain.pem", cert.read_bytes())
         add("tls.key", cert.with_suffix(".key").read_bytes())
         add("backend.env", config() + b"XENIX_REVISION=" + md.hexdigest()[:16].encode() + b"\n")
-        for n in ("nginx.conf", "xenix.service", "privileges.sql"):
+        for n in ("nginx.conf", "xenix.service", "privileges.sql", "install.sh"):
             add(n, render(host / n))
     deliver(archive.getvalue())
-    print(command(render(host / "install.sh").decode()).splitlines()[-1])
+    print(command(render(host / "provision.sh").decode()).splitlines()[-1])
 
 
 if __name__ == "__main__":

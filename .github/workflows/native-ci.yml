@@ -2,7 +2,7 @@ name: Native CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [develop, main]
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   live:
     name: Consumer promotion rehearsal
-    if: github.head_ref == 'automation/versions' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.base_ref == 'main' && github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -28,11 +28,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 2
           persist-credentials: false
-      - name: Check service delivery for the integration parent
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_BRANCH: develop
-        run: CANDIDATE="$(git rev-parse HEAD^)" python3 .github/scripts/service_revision.py release
       - name: Run the candidate in a disposable environment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,13 +39,17 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - name: Verify promotion result
-        if: github.head_ref == 'automation/versions'
-        env:
-          LIVE_RESULT: ${{ needs.live.result }}
-        shell: bash
-        run: test "$LIVE_RESULT" = success
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - name: Verify the source of a main PR
+        if: github.base_ref == 'main'
+        shell: bash
+        env:
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+          LIVE_RESULT: ${{ needs.live.result }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/check_promotion.sh
       - uses: ./.github/actions/setup-native
       - name: Prepare generated resources
         run: pdm run prepare

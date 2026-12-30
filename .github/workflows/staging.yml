@@ -1,0 +1,74 @@
+name: Staging delivery
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: rehearsal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CANDIDATE: ${{ github.event.pull_request.head.sha }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  checks:
+    if: github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Match checks on this PR revision
+        env:
+          CHECK_EVENT: pull_request
+          CANDIDATE_BRANCH: develop
+        run: python3 .github/scripts/await_workflow.py consumer-backend-ci.yml website-ci.yml
+
+  deliver:
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [consumer-backend-cd, consumer-gateway-cd, consumer-analytics-cd, consumer-mail, desktop-preview-cd]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - run: bash .github/scripts/dispatch_stage.sh "${{ matrix.component }}"
+
+  website:
+    name: Staging delivery
+    needs: deliver
+    if: always() && !cancelled() && github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+    steps:
+      - name: Confirm component delivery
+        env:
+          RESULT: ${{ needs.deliver.result }}
+        run: test "$RESULT" = success
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - run: bash .github/scripts/dispatch_stage.sh website-rehearsal-cd

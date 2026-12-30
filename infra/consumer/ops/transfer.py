@@ -33,7 +33,13 @@ def require(ok, message):
 def check_checkout(commit):
     require(os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/" + target["branch"],
             "Wrong repository or branch")
-    require(os.environ.get("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch"), "Wrong event")
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    if event == "pull_request" and os.getenv("GITHUB_EVENT_PATH"):
+        pr = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()).get("pull_request", {})
+        require(pr.get("merged") and pr["head"]["ref"] == "automation/versions"
+                and pr["head"]["repo"]["full_name"] == REPO and pr["merge_commit_sha"] == commit, "Wrong event")
+    else:
+        require(event == "workflow_dispatch" and target["rehearsal"], "Wrong event")
     require(output("git", "rev-parse", "HEAD").decode().strip() == commit, "Wrong checkout")
     require(not output("git", "status", "--porcelain", "--untracked-files=no"), "Tracked sources have changed")
 
@@ -134,7 +140,7 @@ def live_revision(origin, journal):
 
 
 def needs_release(component, previous, commit):
-    return os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or changed(
+    return changed(
         component, previous, commit, name=target["name"]
     )
 

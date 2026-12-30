@@ -1,8 +1,12 @@
 name: Consumer Analytics CD
 on:
-  push:
-    branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      revision:
+        description: Integration PR head
+        type: string
+        required: true
+  workflow_call:
 
 permissions:
   contents: read
@@ -15,8 +19,8 @@ jobs:
   analytics:
     if: >-
       github.repository == 'xiaoland/Xenix' &&
-      (github.ref == 'refs/heads/develop' ||
-       (github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.CONSUMER_PRODUCTION_READY == 'true'))
+      ((github.ref == 'refs/heads/develop' && inputs.revision == github.sha) ||
+       (github.ref == 'refs/heads/main' && github.event.pull_request.merged && github.event.pull_request.head.ref == 'automation/versions'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.CONSUMER_RELEASE_TARGET || vars.CONSUMER_REHEARSAL_TARGET).githubEnvironment }}
@@ -33,11 +37,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/prepare-service
-        id: prepare
         with:
           component: analytics
       - name: Obtain short-lived analytics credentials
-        if: steps.prepare.outputs.publish == 'true'
         uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
         id: sts
         with:
@@ -46,7 +48,6 @@ jobs:
           role-session-name: xenix-analytics-${{ github.run_id }}
           role-session-expiration: 1800
       - name: Publish and verify analytics
-        if: steps.prepare.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_ROLE: ${{ vars.ANALYTICS_DEPLOY_ROLE }}

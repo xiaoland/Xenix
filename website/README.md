@@ -15,7 +15,7 @@ The root path `/` is the public Xenix homepage.
 
 ## 消费版预演
 
-`develop` 上的官网变更先跑 Website CI。Website rehearsal CD 独立安装依赖并构建，按 `CONSUMER_REHEARSAL_TARGET` 指定的部署清单创建 Cloudflare 静态资源 Worker 和自定义域名。无需运行 API 或绑定 D1。PR 的临时预览和正式 Pages 仍有各自的流程。
+进入 develop 或 main 的 PR 会运行 Website CI。develop → main 候选完成服务与桌面交付后，Website rehearsal CD 独立安装依赖并构建，按 `CONSUMER_REHEARSAL_TARGET` 指定的部署清单创建 Cloudflare 静态资源 Worker 和自定义域名。无需运行 API 或绑定 D1。基于 main 的 Version PR 合并后，官网版本变化且正式发布开关开启时才发布 Pages。
 
 - 官网和桌面端按同一份环境清单分发。部署清单的 `website` 指定域名和 Worker，`previewDownloads` 指定三种消费版安装包的 OSS 位置。Consumer desktop preview CD 重新打包后更新这些固定地址，用户直接在对应环境的官网下载安装。正式站沿用 Native Release 发布的公开地址。
 - 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站使用正式拟定价格和条款审阅稿。正式商用下载由单独的生效日期开关控制。

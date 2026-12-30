@@ -111,7 +111,7 @@ if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
   fi
   readlink -f "$current" > "$backup/previous"
   trap 'trap - ERR; rollback; exit 1' ERR
-  bash "$PWD/install.sh" --ci "$PWD"
+  bash "$PWD/install.sh" "$PWD"
   sync_operations "$PWD"
   if [[ -e "$reader/jinshuju-reader.mjs" ]]; then
     # Replace the poller's code atomically. A running payment lookup finishes on its original revision.

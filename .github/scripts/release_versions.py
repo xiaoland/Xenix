@@ -1,9 +1,8 @@
-"""Report independent versions changed by a main branch push."""
+"""Report independent versions changed in the merged Version PR."""
 import json
 import os
 import subprocess
 import tomllib
-from pathlib import Path
 
 
 def version(ref, file):
@@ -19,8 +18,8 @@ def changed(base, head, file):
 
 
 def main():
-    before = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["before"]
     head = os.environ["GITHUB_SHA"]
+    before = head + "^1"
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         if changed(before, head, "backend/package.json"):
             print("backend=true", file=output)

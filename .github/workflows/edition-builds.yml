@@ -1,9 +1,6 @@
 name: Build Xenix editions
 
 on:
-  push:
-    branches: [develop]
-    paths: ['src/**', 'scripts/**', '.github/scripts/edition_matrix.py', '.github/scripts/build_candidate.sh', '.github/scripts/desktop_environment.py', 'pyproject.toml', 'pdm.lock', 'native/**', 'release.toml', 'infra/consumer/targets/**', '.github/workflows/edition-builds.yml']
   workflow_dispatch:
     inputs:
       edition:

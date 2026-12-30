@@ -42,6 +42,10 @@
   "website": {"host": "xenix.cn"},
   "mailWorker": {"name": "xenix-mail", "sender": "login@auth.xenix.cn"},
   "purchaseScope": "account",
+  "initialRegistration": {
+    "singleAccountPerDevice": true,
+    "emailDomains": ["qq.com", "foxmail.com", "163.com", "126.com", "yeah.net", "139.com", "outlook.com", "gmail.com"]
+  },
   "pricesFen": [
     1000,
     2899,

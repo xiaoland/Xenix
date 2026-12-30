@@ -10,7 +10,7 @@
 
 ### 桌面自动化
 
-[晋级检查](../../.github/workflows/native-ci.yml) 从 Version PR（automation/versions 到 main）按候选提交启动[桌面流程](../../.github/workflows/consumer-backend-ci.yml)。单独复跑可在 Consumer Backend CI 中选择 develop 并启用 `journey_only`。每次由同一个 Linux 任务编译并启动候选后端、网关和 Agentgateway，对空白 PostgreSQL 17 执行迁移，通过管理接口写入[测试商品](../../tests/fixtures/consumer/catalog.json)。签名、账务服务凭据和数据库随任务销毁。桌面使用 Qt 无屏模式，业务和网关请求只发至本机。任务结束前在临时库核对两次登录及订单的条款展示版本。
+[晋级检查](../../.github/workflows/native-ci.yml) 从 develop → main PR 按候选提交启动[桌面流程](../../.github/workflows/consumer-backend-ci.yml)。单独复跑可在 Consumer Backend CI 中选择 develop 并启用 `journey_only`。每次由同一个 Linux 任务编译并启动候选后端、网关和 Agentgateway，对空白 PostgreSQL 17 执行迁移，通过管理接口写入[测试商品](../../tests/fixtures/consumer/catalog.json)。签名、账务服务凭据和数据库随任务销毁。桌面使用 Qt 无屏模式，业务和网关请求只发至本机。任务结束前在临时库核对两次登录及订单的条款展示版本。
 
 - 仓库变量 `CONSUMER_JOURNEY_ENVIRONMENT` 指定存放凭据的 GitHub 环境，当前为 `consumer-e2e`。环境变量有 `CONSUMER_IMAP_ADDRESS`、`CONSUMER_IMAP_HOST`、`EMAIL_WORKER_URL`、`EMAIL_SENDER`、`BAILIAN_BASE_URL`。三个密钥分别是专用收件箱的 `CONSUMER_IMAP_PASSWORD`、测试发信服务的 `EMAIL_WORKER_SECRET` 和百炼的 `BAILIAN_API_KEY`。测试没有部署权限，也不读取预演业务配置。
 - [测试发信 Worker](automation/wrangler.json) 和预演共用已验证的发信域，发件人、Worker 和密钥各自独立。首次部署或更新时，从仓库根目录用官网锁定的 Wrangler 和 `--config infra/consumer/automation/wrangler.json` 发布。轮换时同步替换 Worker 的 `SERVICE_KEY` 和测试环境的 `EMAIL_WORKER_SECRET`。收件箱按每次运行的唯一地址和新邮件 UID 取码。日志不得包含邮件正文、验证码或密钥。
@@ -19,7 +19,7 @@
 
 ### 预演邮件与验证码
 
-[邮件流水线](../../.github/workflows/consumer-mail.yml) 在 develop 的邮件或目标配置变更后更新已存在的预演 Worker。先在目标清单配置 `mail` 与 `mailWorker`，核实发信域名，首次开通时从仓库外写入密钥。工作流从清单生成 Wrangler 配置，验证已存在的服务密钥名称，部署后验证匿名请求被拒绝，不发送真实验证码。生产发信域和发件人需要独立配置。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。
+[邮件流水线](../../.github/workflows/consumer-mail.yml) 由预演交付调度，更新已存在的预演 Worker。先在目标清单配置 `mail` 与 `mailWorker`，核实发信域名，首次开通时从仓库外写入密钥。工作流从清单生成 Wrangler 配置，验证已存在的服务密钥名称，部署后验证匿名请求被拒绝，不发送真实验证码。生产发信域和发件人需要独立配置。诊断投递时按账号在 Cloudflare 的 emailSendingAdaptive 日志核对发送域、时间和状态。delivered 表示收件服务器接收。
 
 验证码接口由 Nginx 覆写单值 `X-Forwarded-For`。Hono 仅在信任本机代理时取其合法地址并记录来源摘要。发送按收件目标加锁，邮箱间隔 30 秒，真实 PNVS 间隔 60 秒，15 分钟最多 5 次。Nginx 不按共享出口 IP 对整站限流。正式开放前要确认通道费用告警及异常发送处理。
 
@@ -29,7 +29,7 @@
 - 12 月 27 日已将 PostgreSQL 17 迁至系统盘并释放原 20 GiB 按量盘。根盘已用约 3.2 GiB，可用约 16 GiB。每 30 天省约 10.50 元，释放前实际使用的小时仍计费。无年付、RDS、负载均衡器或 NAT 网关。出网、函数、模型、短信和 OSS 另计。系统盘随实例释放，替换主机前先做异机备份和恢复演练。
 - 深圳按需 FC `xenix-staging-ai` 使用 custom.debian12、x86-64、Node 22.22.3、0.5 核、512 MB、单实例并发 5、函数并发配额 10、最少 0 实例。每个实例按需启动 [Agentgateway 1.8.1](https://github.com/agentgateway/agentgateway/releases/tag/v1.8.1) 官方二进制，部署前核对 SHA-256，仅监听本机。Agentgateway 执行文本模型和向量模型路由、协议转发与故障切换。Xenix 的 Hono 入口处理桌面协议、JWT、准入、计价和账本回执，语音单独适配百炼 WebSocket。
 - 两个交换机在 D、E 区。FC 经 VPC 和 TLS 访问 ECS 8789，经服务凭据校验后才能预扣、结算和查账。FC 不持有数据库或运营凭据。主机安全组不开放 SSH、数据库或管理端。业务端持有用于余额查询的 DeepSeek staging 密钥，以及用于筛选账单的百炼密钥 ID。业务与数据库同机，主机故障时不能批准新请求。
-- `host/seed.py` 经主机本地管理 API 发布商品和赠额。注册策略 v2 一次赠 100 积分，14 天有效。旧批次不变。初始种子只含未上架的基础包，后续通过管理 API 发布的三档报价见[预发布商城](jinshuju/README.md)。重新部署不会重新赠送积分。后台每 30 秒检查待恢复账务、过期认证记录和订单。同一后端进程定时采集模型成本与余额。
+- 仅在新环境执行[首次初始化](#首次初始化)。后续报价通过管理 API 发布，现有三档见[预演商城](jinshuju/README.md)。后台每 30 秒检查待恢复账务、过期认证记录和订单。同一后端进程定时采集模型成本与余额。
 
 ### 短信认证
 
@@ -158,7 +158,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 
 ## 消费版服务自动发布
 
-[消费后端 CI](../../.github/workflows/consumer-backend-ci.yml) 负责检查源代码、迁移历史、实际 PostgreSQL 权限、契约和交付脚本。三个 CD 工作流分别等待同一仓库、分支、提交的 push CI，由各自的检出目录构建和交付，CI 不提供发布包。
+[消费后端 CI](../../.github/workflows/consumer-backend-ci.yml) 负责检查源代码、迁移历史、实际 PostgreSQL 权限、契约和交付脚本。[预演交付](../../.github/workflows/staging.yml) 等待同一晋级 PR 提交的后端与官网 CI。各 CD 工作流，由各自的检出目录构建和交付，CI 不提供发布包。
 
 | 变更 | 入口及执行范围 | 失败时的恢复边界 |
 | --- | --- | --- |
@@ -166,9 +166,9 @@ pg_restore --list "$R/restore-test/xenix.dump"
 | 模型转发、实时语音、FC 规格与运行时层 | [网关 CD](../../.github/workflows/consumer-gateway-cd.yml) 用 [deploy_gateway.py](ops/deploy_gateway.py) 发布新版本，校验路由和别名后切换。 | 只恢复本次变更涉及的 FC 别名。 |
 | 聚合视图和 BI 授权 | [分析 CD](../../.github/workflows/consumer-analytics-cd.yml) 用 [deploy_analytics.py](ops/deploy_analytics.py) 核对 SQL 摘要，独立云助手命令与 API 安装共用主机文件锁。 | SQL 事务失败时不写确认摘要。通过新提交更正视图，不重启服务。 |
 
-三个工作流都接收目标分支的推送，按组件串行。API 和网关各自比较线上响应头 `X-Xenix-Revision` 指向的源码与目标提交，不要求两端构建号相同。变更范围见[发布输入](ops/service_inputs.py)和[运行时依赖清单](../../backend/services.json)。共用契约可能影响两端。CI 按打包后的实际依赖检测遗漏。分析视图单独使用 SQL 摘要。需要新列的视图先发布兼容的结构扩展，再更新视图。锁只解决并发写入，无法保证两个工作流的先后顺序。
+预演按候选提交调度，正式发布由版本 PR 合并触发。API 和网关各自比较线上响应头 `X-Xenix-Revision` 指向的源码与目标提交，不要求两端构建号相同。变更范围见[发布输入](ops/service_inputs.py)和[运行时依赖清单](../../backend/services.json)。共用契约可能影响两端。CI 按打包后的实际依赖检测遗漏。分析视图单独使用 SQL 摘要。需要新列的视图先发布兼容的结构扩展，再更新视图。锁只解决并发写入，无法保证两个工作流的先后顺序。
 
-仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。预演来自 `develop`。正式发布要求启用 `CONSUMER_PRODUCTION_READY` 并在 `main` 更新后端版本。只修改清单不会开启正式发布。
+仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。预演来自 develop → main PR。服务正式发布要求启用 `CONSUMER_PRODUCTION_READY` 并合并更新后端版本的 Version PR。只修改清单不会开启正式发布。
 
 GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 换取 30 分钟的临时凭据。三个角色共享该环境的信任条件，权限按职责拆分。只有 API 和分析流程使用实例 ID，分别指定自己的命令 ID。变更 [Terraform](cloud/deploy.tf) 后同步对应环境的角色、命令、身份提供方和交付桶变量。不要将长期密钥写入 GitHub 工作流。
 
@@ -306,3 +306,12 @@ JSON
 ```
 
 解绑只撤销该账号在该设备上的会话，保留其他设备、历史账务和首赠领取记录。下一次成功登录会重新绑定。
+
+## 首次初始化
+
+以下操作由运维人员在新环境单独执行。日常 CD 只运行迁移和应用更新，不运行这些脚本，也不改写运营策略。
+
+1. 核对 `XENIX_TARGET`，从仓库根目录加载 `. infra/consumer/ops/env.sh`。按主机准备流程配置证书、密钥与数据库运行环境。运行 `"$py" infra/consumer/ops/runtime_config.py` 下发路由、上游凭据和价格快照。
+2. 在构建后端后执行 `"$py" infra/consumer/ops/host.py`，用加密包首次安装角色、数据库与服务。主机健康后再初始化业务。
+3. 执行 `"$py" infra/consumer/ops/initialize.py` 预览域名名单、每设备单账号、首赠 100 积分与三档报价。价格来自目标清单的 `pricesFen`，有效期来自[每个商品](initial-products.json)。仅在首次开通时加 `--apply`。注册策略只插入缺失行。管理 API 按目标、项目、版本生成幂等键，相同输入可重试。调整存量策略和商品使用运行时管理流程。
+4. 对照输出的三个报价 ID，按 `quoteId` 与 `form` 逐一绑定私有配置 `private/jinshuju.json` 的 `offers`。核对表单金额、有效期和查看权限后再开启 `acceptNew` 并用主机配置流程下发。不要复制其他环境的报价 ID。
