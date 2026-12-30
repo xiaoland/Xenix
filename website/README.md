@@ -24,9 +24,10 @@ The root path `/` is the public Xenix homepage.
 
 ## 首页素材
 
-首页和独立的 [界面图库](gallery/index.html) 从 [同一份目录](scripts/gallery.ts) 选用图片和录屏。Windows 上先在仓库根目录执行 `pdm run prepare` 和 `pdm run ui-record website/public/gallery/desktop`。在其他机器预览可以将对应提交的 `gallery-<SHA>` 解压到同一路径。生成文件不入库。
+首页和独立的 [界面图库](gallery/index.html) 从 [同一份目录](scripts/gallery.ts) 选用图片和录屏。Windows 上先在仓库根目录执行 `pdm run prepare` 和 `pdm run ui-record website/public/gallery/desktop`。在其他机器预览可以将对应提交的 `gallery-<SHA>` 解压到同一路径。截图和 APNG 不入库。
 
-- [会话节选](../scripts/ui_lab/sessions) 取自开发版的客户分群、客户价值、客户流失预测三个案例。UI Lab 使用当前代码离屏渲染 Qt 主窗口。原分群图已不可用，按保留的聚合结果和 Vega-Lite 规格重新生成图表，再由客户端展示。录屏按操作设置帧间隔，不代表真实推理耗时。
+- [会话节选](../scripts/ui_lab/sessions) 取自开发版的客户分群和客户流失预测案例。UI Lab 使用当前代码离屏渲染 Qt 主窗口。原分群图已不可用，按保留的聚合结果和 Vega-Lite 规格重新生成图表，再由客户端展示。录屏按操作设置帧间隔，不代表真实推理耗时。
+- “客户价值分析”用 [开发版会话 598 的消息 1107 和原始附件](../scripts/ui_lab/sessions/value-input.json) 重新开一个对话。首轮只发原话和工作簿，第二轮是为演示添加的追问。录像只取第二轮最终答复的流式预览和最终呈现，跳过模型等待和工具执行。每个前缀记录发出时刻和长度，非前缀修订存原文。
 - 互动回答在真实的 AnswerPanel 上操作。预算和退款使用 [UI 示例](../tests/ui/fixtures/answers)，门店排名取自门店月报。窄版单独录制。每次采集输出 manifest.json，记录提交、平台、Qt、后端、案例、输入摘要、图片尺寸和文件摘要。
 - PR 和每次官网 CD 分别运行 Windows 采集，官网 CD 只接收本次运行的输出。构建后 `pnpm run verify:dist` 验证版本、输入、素材和 APNG。Website CI 额外用 Chrome 运行 `pnpm run capture`，也可以通过 CHROME_PATH 指定本地浏览器。
 - 应用以外的插图和指南仍在 `public/images/xenix/`。
@@ -95,3 +96,13 @@ pnpm run smoke:download
 ```
 
 `check` verifies types, the site output, and the Worker bundle. `smoke:download` uses an isolated temporary D1, applies the production migration definitions locally, calls the download handler, and verifies that one contact survives reopening the database. Website CI runs both with a fixture URL. The deployment workflows validate their own configured URL.
+
+## 何时重新调用模型
+
+[Website CI](../.github/workflows/website-ci.yml) 在 develop 进入 main 的 PR 上比较生成输入。计算范围见 [stream_case.py](../scripts/ui_lab/stream_case.py)，包含 Agent 和工具、LLM、系统提示、GenUI 协议、采集代码、默认模型 ID、消息和 Excel 内容。只改 Qt、官网或录制动作时，不为图库调用模型。普通分支的 PR 也用库中已核对的 fixture。
+
+生成输入变化时，CI 在 develop 的指定提交上用自动化专用百炼凭据运行桌面 Agent。需要主动更新供应商同名模型时可以手动运行 Website CI，选择 develop 并填写当前完整提交号。从 `model-review-<SHA>` 查看候选画面。读取 `model-stream-<SHA>` 中的 value-stream.json，核对原话、两轮回答、实际 Token 用量和工作簿计算结果。确认画面和交互后将这份 JSON 提交到 scripts/ui_lab/sessions。后续 PR 和 CD 用同一份已核对的输入各自录制。CD 不取 CI 的截图或候选回答。
+
+审阅时先看 manifest 的 revision 确认录制提交。模型回放的 origin 另列 generationRevision、run、model 和 generationKey。current 为 false 表示作为演示的历史输出尚未更新到当前生成逻辑，不能据此判断新模型的行为。图表、交互和数值还需看实际画面。
+
+[首次采集](https://github.com/xiaoland/Xenix/actions/runs/52804657033) 的追问产生了三条建议回复，未生成切换图表。工作簿中客户价值介于 1135 和 1508 的有 64 人，共 128 人，模型称为“大多数”不准确。图库展示原答，这段演示仅用于观察流式回答和追问的呈现。

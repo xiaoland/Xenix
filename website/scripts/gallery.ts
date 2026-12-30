@@ -7,8 +7,8 @@ const desktop = [
   ["steps", "展开工作过程", "查看三次数据汇总和查询详情"],
 ] as const;
 const conversations = [
+  ["value", "客户价值分析，模型原答", "逐步显示客户价值分析和三个建议追问"],
   ["churn", "流失预测", "用留出的 1,409 位客户对比三个模型"],
-  ["value", "客户价值分析", "查看客户价值数据的字段和分析方向"],
   ["query", "核对计算步骤", "查看分组汇总使用的 SQL 和参数"],
 ] as const;
 const answers = [
@@ -26,11 +26,11 @@ const groups = { desktop, conversations, answers, panels };
 type Group = keyof typeof groups;
 type Capture = { file: string; viewport: [number, number] };
 function render(group: Group, onHome: boolean, sizes: Map<string,string>) {
-  const clip = group === "desktop" || group === "answers";
   const answer = group === "answers";
   const panel = group === "panels";
   return groups[group].map(([key, title, alt], i) => {
     const base = `/gallery/desktop/${answer ? "answer-" : ""}${key}`;
+    const clip = sizes.has(base + "-motion.png");
     const href = clip ? base + "-motion.png" : base + ".png";
     const priority = onHome && group === "desktop" && !i ? 'fetchpriority="high"' : 'loading="lazy"';
     const image = `<img ${priority} src="${base}.png" ${sizes.get(base + ".png")} alt="${alt}" />`;

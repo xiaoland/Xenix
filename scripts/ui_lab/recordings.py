@@ -23,6 +23,8 @@ from .answer_recordings import SAMPLES, changes
 from .driver import configure_scenario_application, settle_scenario
 from .registry import get_scenario
 from .replay import INPUTS, Replay
+from .stream_case import RECORDING, current
+from .stream_recording import play_follow_up
 
 
 def digest(path: Path) -> str:
@@ -40,8 +42,8 @@ class Album:
         self.files: list[dict[str, object]] = []
         output.mkdir(exist_ok=True, parents=True)
 
-    def save(self, name: str, source: str, *frames: tuple[Image.Image, int]) -> None:
-        poster = frames[0][0]
+    def save(self, name: str, source: str, *frames: tuple[Image.Image, int], poster_index: int = 0) -> None:
+        poster = frames[poster_index][0]
         if any(image.size != poster.size for image, _ in frames):
             raise ValueError(f"Capture size changed in {name}: {[frame.size for frame, _ in frames]}")
         poster.save(self.output / f"{name}.png")
@@ -49,7 +51,7 @@ class Album:
         if len(frames) > 1:
             motion = f"{name}-motion"
             path = self.output / f"{motion}.png"
-            poster.save(
+            frames[0][0].save(
                 path,
                 save_all=True,
                 append_images=[image for image, _ in frames[1:]],
@@ -63,10 +65,27 @@ class Album:
 
     def describe(self, name: str, source: str, poster: Image.Image) -> None:
         file = self.output / f"{name}.png"
-        if source in SAMPLES:
+        if source == "value-stream":
+            sample = RECORDING
+            fixture = json.loads(sample.read_text(encoding="utf-8"))
+            title, thread = fixture["case"]["title"], fixture["case"]["thread"]
+            origin = dict(
+                kind="agent-stream-replay",
+                model=fixture["model"],
+                generationRevision=fixture["revision"],
+                run=fixture["run"],
+                generationKey=fixture["generationKey"],
+                current=current(),
+                attachmentSha256=fixture["attachmentSha256"],
+                message=fixture["case"]["message"],
+                excerpt="demoFollowUp",
+            )
+        elif source in SAMPLES:
+            origin = dict(kind="widget-fixture")
             title, sample, _ = SAMPLES[source]
             thread = None
         else:
+            origin = dict(kind="development-excerpt")
             sample = INPUTS / f"{source}.json"
             data = json.loads(sample.read_text(encoding="utf-8"))
             title, thread = data["title"], data["thread"]
@@ -76,6 +95,7 @@ class Album:
                 sha256=digest(file),
                 viewport=poster.size,
                 case=title,
+                origin=origin,
                 thread=thread,
                 input=sample.resolve().relative_to(Path.cwd()).as_posix(),
                 inputSha256=digest(sample),
@@ -171,9 +191,8 @@ def record(replay: Replay, album: Album) -> None:
     album.save("query", "segments", frames[-1])
     album.save("steps", "segments", *frames)
 
-    for tid, name in [(655, "churn"), (644, "value")]:
-        open_thread(tid)
-        album.save(name, name, (capture(window), 0))
+    open_thread(655)
+    album.save("churn", "churn", (capture(window), 0))
     window.close()
 
 
@@ -185,7 +204,10 @@ def main(output: Path) -> None:
         home = Path(temp)
         TranslationManager(app, get_app_paths(home=home)).set_locale("zh_CN", persist=False)
         os.environ["XENIX_APP_HOME"] = str(home)
-        record(Replay(home), album)
+        replay = Replay(home)
+        record(replay, album)
+        frames = [(capture(widget), duration) for widget, duration in play_follow_up(replay)]
+        album.save("value", "value-stream", *frames, poster_index=-1)
         for name in SAMPLES:
             for suffix, width, height in [
                 ("", 636, 700 if name == "budget" else 610),

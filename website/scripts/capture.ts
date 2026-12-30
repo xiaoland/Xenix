@@ -17,21 +17,36 @@ try {
     const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
+    let homeMedia: { poster: string; target: string }[] = [];
     for (const [name, path] of [["home", "/"], ["gallery", "/gallery/"]]) {
       if (path === "/") await page.goto(site.resolvedUrls!.local[0]);
       else {
         await page.getByRole("link", { name: "查看完整图库" }).click();
         await page.waitForURL("**/gallery/");
       }
-      await page.evaluate(async () => {
+      const media = await page.evaluate(async () => {
         await document.fonts.ready;
         const images = Array.from(document.images).filter(image => image.hasAttribute("src"));
         await Promise.all(images.map(image => { image.loading = "eager"; return image.decode(); }));
+        return Array.from(document.querySelectorAll<HTMLAnchorElement>(".shot"), link => {
+          const source = link.querySelector("source");
+          const target = source && matchMedia(source.media).matches ? source.dataset.motion! : link.href;
+          return {
+            poster: new URL(link.querySelector("img")!.currentSrc).pathname,
+            target: new URL(target, location.href).pathname,
+          };
+        });
       });
+      assert(media.length > 0, "Expected screenshots");
+      if (path === "/") homeMedia = media;
+      else for (const item of homeMedia) {
+        assert(media.some(entry => entry.poster === item.poster && entry.target === item.target),
+          "Homepage media missing from gallery: " + item.poster);
+      }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow");
       const file = name + "-" + viewport.width + ".png";
       await page.screenshot({ path: output + "/" + file, fullPage: true, animations: "disabled" });
-      captures.push({ file, path, viewport });
+      captures.push({ file, path, viewport, media });
     }
     for (const [name, kind] of [["截图", "still"], ["录屏", "motion"]]) {
       await page.getByRole("button", { name, exact: true }).click();
