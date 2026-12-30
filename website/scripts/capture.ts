@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { platform } from "node:os";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+const executablePath = process.env.CHROME_PATH;
+const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+const output = "ui-captures";
+mkdirSync(output, { recursive: true });
+const revision = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const captures = [];
+const site = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+try {
+  for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
+    const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    for (const [name, path] of [["home", "/"], ["gallery", "/gallery/"]]) {
+      if (path === "/") await page.goto(site.resolvedUrls!.local[0]);
+      else {
+        await page.getByRole("link", { name: "查看完整图库" }).click();
+        await page.waitForURL("**/gallery/");
+      }
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const images = Array.from(document.images).filter(image => image.hasAttribute("src"));
+        await Promise.all(images.map(image => { image.loading = "eager"; return image.decode(); }));
+      });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow");
+      const file = name + "-" + viewport.width + ".png";
+      await page.screenshot({ path: output + "/" + file, fullPage: true, animations: "disabled" });
+      captures.push({ file, path, viewport });
+    }
+    for (const [name, kind] of [["截图", "still"], ["录屏", "motion"]]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      const visible = page.locator("figure:visible");
+      assert((await visible.count()) > 0);
+      assert(await visible.evaluateAll((items, value) => items.every(item => item.dataset.kind === value), kind));
+      await visible.first().getByRole("link").click();
+      const dialog = page.getByRole("dialog");
+      if (kind === "motion") {
+        await dialog.getByRole("button", {name: "播放录屏"}).click();
+        await dialog.locator("canvas").waitFor({ state: "visible", timeout: 8000 });
+        const first = await dialog.locator("canvas").evaluate(node => (node as HTMLCanvasElement).toDataURL());
+        await page.waitForFunction(previous => {
+          const frame = document.querySelector<HTMLCanvasElement>("dialog canvas")!;
+          return frame.toDataURL() !== previous;
+        }, first, { polling: 200, timeout: 8000 });
+        await dialog.getByRole("button", {name: "暂停录屏"}).click();
+      }
+      await dialog.getByRole("button", {name: "放大图片"}).click();
+      assert(await dialog.locator(".magnify").getAttribute("aria-pressed") === "true");
+      await dialog.getByRole("button", {name: "查看全图"}).click();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  writeFileSync(output + "/manifest.json", JSON.stringify({
+    revision, platform: platform(), browser: browser.version(), captures,
+  }, null, 2));
+} finally {
+  await browser.close();
+  site.httpServer.close();
+}

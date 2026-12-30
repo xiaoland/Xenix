@@ -123,6 +123,7 @@ diagnostic-bundle = "python scripts/create_diagnostic_bundle.py"
 ui-lab = { cmd = "python -m scripts.ui_lab", env = { PYTHONPATH = "src" } }
 ui-capture = { cmd = "python -m scripts.ui_lab.capture_cli", env = { PYTHONPATH = "src" } }
 ui-capture-all = { cmd = "python -m scripts.ui_lab.capture_all", env = { PYTHONPATH = "src" } }
+ui-record = { cmd = "python -m scripts.ui_lab.recordings", env = { PYTHONPATH = "src", QT_QPA_PLATFORM = "offscreen" } }
 ui-native-smoke = { cmd = "python scripts/run_pytest.py --direct tests/ui_native/native_window_smoke.py -q", env = { QT_QPA_PLATFORM = "windows" } }
 ui-artifacts-index = "python -m scripts.ui_lab.artifact_index --root ui-artifacts"
 

@@ -131,8 +131,10 @@ def test_a_long_turn_is_never_cut(qtbot, timeline):
     assert shown(timeline)[0] in (1, 3)
 
 
-def test_outline_navigates_to_an_unloaded_question_and_its_reply(qtbot, timeline):
-    timeline.render_events(conversation(16))
+def test_outline_and_jump_switch_between_history_and_the_end_of_the_last_question(qtbot, timeline):
+    events = conversation(16)
+    events[-1].content_blocks[0]["text"] = "长回复分段。\n\n" * 60
+    timeline.render_events(events)
     settled(qtbot, timeline)
     assert 1 not in timeline.message_bubbles_by_id
     nav = timeline._navigation
@@ -144,8 +146,14 @@ def test_outline_navigates_to_an_unloaded_question_and_its_reply(qtbot, timeline
     settled(qtbot, timeline)
     bar = timeline._scroll.verticalScrollBar()
     assert abs(timeline.message_bubbles_by_id[1].y() - bar.value()) < 24
-    nav.start.click()
-    assert abs(timeline.message_bubbles_by_id[2].y() - bar.value()) < 24
+    assert nav.jump.accessibleName() == nav.tr("Scroll to bottom")
+    nav.jump.click()
+    qtbot.waitUntil(lambda: bar.value() == bar.maximum())
+    assert nav.jump.accessibleName() == nav.tr("Previous message end")
+    nav.jump.click()
+    assert abs(timeline.message_bubbles_by_id[31].geometry().bottom() - bar.value()) < 24
+    bar.setValue(bar.maximum() - 1)
+    assert nav.jump.accessibleName() == nav.tr("Scroll to bottom")
     timeline.clear_messages()
     assert not nav.isVisible()
 

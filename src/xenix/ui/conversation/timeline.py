@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QScrollArea,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -32,11 +31,9 @@ from ...services.agent import (
     ChatbotEventStatus,
     project_chatbot_events,
 )
-from ..design import apply_theme, style_button
-from ..icons import scroll_to_bottom_icon
+from ..design import apply_theme
 from .. import motion
 from ..motion import reveal, tween
-from ..semantic_identity import identify
 from .answer_panel import AnswerPanel
 from .navigation import ConversationNavigation
 from .work_process import WorkProcess
@@ -148,21 +145,10 @@ class ChatTimeline(QWidget):
         self._hold_timer.timeout.connect(self._release_position)
         scrollbar.sliderReleased.connect(self._want_earlier)
 
-        self._scroll_to_bottom_button = QToolButton(self)
-        self._scroll_to_bottom_button.setObjectName("scrollToBottomButton")
-        self._scroll_to_bottom_button.setFixedSize(36, 36)
-        self._scroll_to_bottom_button.setIcon(scroll_to_bottom_icon())
-        self._scroll_to_bottom_button.setIconSize(QSize(18, 18))
-        self._scroll_to_bottom_button.setAutoRaise(True)
-        style_button(self._scroll_to_bottom_button, compact=True)
-        self._scroll_to_bottom_button.clicked.connect(self._handle_scroll_to_bottom_clicked)
-        self._scroll_to_bottom_button.hide()
-        identify(self._scroll_to_bottom_button, "chat.timeline.scroll-to-bottom")
-
         self._navigation = ConversationNavigation(self)
         self._navigation.requested.connect(self._show_outline)
         self._navigation.selected.connect(self._go_to_question)
-        self._navigation.reply.connect(self._go_to_reply)
+        self._navigation.jump.clicked.connect(self._jump_between_ends)
         self._jump_timer = QTimer(self, singleShot=True)
         self._jump_timer.timeout.connect(self._reveal_destination)
 
@@ -173,13 +159,11 @@ class ChatTimeline(QWidget):
         root.addWidget(self._scroll, 1)
 
         self.retranslate_ui()
-        self._sync_scroll_to_bottom_button_geometry()
-        self._sync_scroll_to_bottom_button_visibility()
+        self._place_navigation()
+        self._sync_navigation()
 
     def retranslate_ui(self) -> None:
         self._navigation.retranslate_ui()
-        self._scroll_to_bottom_button.setToolTip(self.tr("Scroll to bottom"))
-        self._scroll_to_bottom_button.setAccessibleName(self.tr("Scroll to bottom"))
         for index in range(self._message_layout.count()):
             item = self._message_layout.itemAt(index)
             widget = item.widget() if item is not None else None
@@ -194,10 +178,6 @@ class ChatTimeline(QWidget):
 
     def set_artifact_resolver(self, resolver: ArtifactResolver | None) -> None:
         self._artifact_resolver = resolver
-
-    @property
-    def scroll_to_bottom_button(self) -> QToolButton:
-        return self._scroll_to_bottom_button
 
     @property
     def message_bubbles_by_id(self) -> dict[int | str, ChatMessageBubble]:
@@ -374,14 +354,6 @@ class ChatTimeline(QWidget):
         if widget := self._event_widgets_by_id.get(key):
             self._scroll.verticalScrollBar().setValue(widget.y() - 12)
 
-    def _go_to_reply(self) -> None:
-        question = self._event_widgets_by_id[self._current_request()]
-        index = self._message_layout.indexOf(question)
-        reply = self._message_layout.itemAt(index + 1).widget()
-        if reply is not None:
-            self._cancel_pending_scroll_to_latest()
-            self._scroll.verticalScrollBar().setValue(reply.y() - 12)
-
     def _insert_item(
         self,
         widget: ChatMessageBubble | ToolCallItem | ConnectionRetryItem | UsageOverviewItem,
@@ -456,8 +428,7 @@ class ChatTimeline(QWidget):
         )
         if _is_request(event):
             self._requests[event.id] = event
-            self._navigation.show()
-            self._navigation.raise_()
+            self._sync_navigation()
         self._attach_answer(event, bubble)
         return bubble
 
@@ -616,7 +587,7 @@ class ChatTimeline(QWidget):
             self._thinking_bubble = None
         if self._requests.pop(event_id, None):
             self._navigation.popup.hide()
-            self._navigation.setVisible(bool(self._requests))
+            self._sync_navigation()
         if isinstance(widget, ToolCallItem) and isinstance(group := widget.parentWidget(), WorkProcess):
             group.remove(widget)
             self._discard(widget)
@@ -661,7 +632,7 @@ class ChatTimeline(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._resize_user_messages()
-        self._sync_scroll_to_bottom_button_geometry()
+        self._place_navigation()
 
     def _event_author_label(self, author: ChatbotEventAuthor) -> str:
         if author is ChatbotEventAuthor.USER:
@@ -680,7 +651,7 @@ class ChatTimeline(QWidget):
 
     def _scroll_to_latest(self, *, settle_ticks: int = 4, force: bool = False) -> None:
         if not force and not self._auto_follow_latest:
-            self._sync_scroll_to_bottom_button_visibility()
+            self._sync_navigation()
             return
         self._auto_follow_latest = True
         self._scroll_to_latest_token += 1
@@ -699,14 +670,14 @@ class ChatTimeline(QWidget):
             finally:
                 self._scrollbar_adjusting = False
             self._auto_follow_latest = True
-            self._sync_scroll_to_bottom_button_visibility()
+            self._sync_navigation()
             self._want_earlier()
             return
         QTimer.singleShot(0, lambda: self._scroll_to_latest_after_layout(remaining_ticks - 1, token))
 
     def _handle_scroll_value_changed(self, value: int) -> None:
         if self._scrollbar_adjusting:
-            self._sync_scroll_to_bottom_button_visibility()
+            self._sync_navigation()
             return
         self._auto_follow_latest = self._is_scroll_at_bottom()
         if not self._auto_follow_latest:
@@ -714,7 +685,7 @@ class ChatTimeline(QWidget):
         if self._distance_from_end is not None:
             self._distance_from_end = self._scroll.verticalScrollBar().maximum() - value
         self._want_earlier()
-        self._sync_scroll_to_bottom_button_visibility()
+        self._sync_navigation()
 
     def _handle_scroll_range_changed(self, _minimum: int, maximum: int) -> None:
         if self._auto_follow_latest:
@@ -726,10 +697,16 @@ class ChatTimeline(QWidget):
                 self._scroll.verticalScrollBar().setValue(maximum - self._distance_from_end)
             finally:
                 self._scrollbar_adjusting = False
-        self._sync_scroll_to_bottom_button_visibility()
+        self._sync_navigation()
 
-    def _handle_scroll_to_bottom_clicked(self) -> None:
+    def _jump_between_ends(self) -> None:
         bar = self._scroll.verticalScrollBar()
+        if bar.value() == bar.maximum():
+            if self._requests:
+                question = self._event_widgets_by_id[self._current_request()]
+                self._cancel_pending_scroll_to_latest()
+                bar.setValue(question.geometry().bottom() - 12)
+            return
         ms = motion.duration(self, 175)
         # A long animated sweep makes distant content unreadable.
         if ms and bar.maximum() - bar.value() <= 2 * bar.pageStep():
@@ -755,31 +732,24 @@ class ChatTimeline(QWidget):
         scrollbar = self._scroll.verticalScrollBar()
         return scrollbar.value() >= scrollbar.maximum() - _SCROLL_FOLLOW_THRESHOLD
 
-    def _sync_scroll_to_bottom_button_visibility(self) -> None:
+    def _sync_navigation(self) -> None:
         if not self._is_scroll_target_alive():
             return
-        scrollbar = self._scroll.verticalScrollBar()
-        visible = scrollbar.maximum() > 0 and not self._is_scroll_at_bottom()
-        self._scroll_to_bottom_button.setVisible(visible)
-        self._sync_scroll_to_bottom_button_geometry()
-        if visible:
-            self._scroll_to_bottom_button.raise_()
+        bar = self._scroll.verticalScrollBar()
+        self._navigation.update_position(has_questions=bool(self._requests), at_bottom=bar.value() == bar.maximum())
+        self._place_navigation()
 
-    def _sync_scroll_to_bottom_button_geometry(self) -> None:
+    def _place_navigation(self) -> None:
         if not self._is_scroll_target_alive():
             return
-        button = self._scroll_to_bottom_button
-        scroll_geometry = self._scroll.geometry()
-        x = scroll_geometry.x() + max(0, (scroll_geometry.width() - button.width()) // 2)
-        y = scroll_geometry.y() + max(0, scroll_geometry.height() - button.height() - 14)
-        button.move(x, y)
         nav = self._navigation
+        nav.raise_()
         right = self.width() - (self._scroll.verticalScrollBar().sizeHint().width() if self._scroll.verticalScrollBar().isVisible() else 0)
         nav.move(right - nav.width() - 4, self.height() - nav.height())
 
     def _is_scroll_target_alive(self) -> bool:
         try:
-            return isValid(self) and isValid(self._scroll) and isValid(self._scroll_to_bottom_button)
+            return isValid(self) and isValid(self._scroll) and isValid(self._navigation)
         except RuntimeError:
             return False
 

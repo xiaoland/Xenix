@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -5,13 +6,28 @@ import path from "node:path";
 const { default: parseAPNG } = createRequire(import.meta.url)("apng-js") as typeof import("apng-js");
 
 const html = readFileSync("dist/index.html", "utf8");
-const assets = [...html.matchAll(/(?:src|srcset|href)="(\/(?:assets|images|examples)\/[^"]+)"/g)];
+const gallery = readFileSync("dist/gallery/index.html", "utf8");
+const pages = html + gallery;
+const root = "dist/gallery/desktop";
+const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
+if (process.env.GALLERY_REVISION && manifest.revision !== process.env.GALLERY_REVISION) {
+  throw new Error("Gallery and website were built from different commits");
+}
+for (const item of manifest.files) {
+  const url = "/gallery/desktop/" + item.file;
+  if (!gallery.includes(url)) throw new Error("Unlisted capture: " + url);
+  for (const [file, expected] of [[path.join(root, item.file), item.sha256], [path.join("..", item.input), item.inputSha256]]) {
+    if (createHash("sha256").update(readFileSync(file)).digest("hex") !== expected) throw new Error("Changed capture or input: " + file);
+  }
+}
+const assets = [...pages.matchAll(/(?:src|srcset|href)="(\/(?:assets|images|examples|gallery)\/[^"]+)"/g)];
 if (!html.includes("Xenix") || !assets.length) throw new Error("Missing homepage content or assets");
 for (const [, url] of assets) {
+  if (url.startsWith("/gallery/") && !gallery.includes(url)) throw new Error("Homepage media missing from gallery: " + url);
   const file = path.join("dist", url);
   if (!existsSync(file) || !statSync(file).size) throw new Error(`Missing or empty asset: ${url}`);
 }
-for (const [, url, content] of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+for (const [, url, content] of gallery.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
   if (!content.includes("<canvas")) continue;
   const sources = [url, ...Array.from(content.matchAll(/data-motion="([^"]+)"/g), match => match[1])];
   for (const source of sources) {

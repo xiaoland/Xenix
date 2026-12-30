@@ -16,7 +16,6 @@ from ..semantic_identity import identify
 class ConversationNavigation(QFrame):
     requested = Signal()
     selected = Signal(str)
-    reply = Signal()
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -30,18 +29,18 @@ class ConversationNavigation(QFrame):
         row.setContentsMargins(3, 2, 3, 2)
         row.setSpacing(1)
         self.outline = identify(QToolButton(self), "chat.timeline.outline")
-        self.start = identify(QToolButton(self), "chat.timeline.reply-start")
-        divider = QFrame(self)
+        self.jump = identify(QToolButton(self), "chat.timeline.jump")
+        self._divider = divider = QFrame(self)
         divider.setFixedSize(1, 13)
         divider.setStyleSheet(f"background:{COLORS.control_stroke}")
-        for button, glyph in ((self.outline, "mdi6.sort-variant"), (self.start, "ph.arrow-line-up")):
+        for button, glyph in ((self.outline, "mdi6.sort-variant"), (self.jump, "ph.arrow-line-up")):
             button.setFixedSize(26, 26)
             button.setIcon(icon(glyph, color=COLORS.ink))
             button.setIconSize(QSize(16, 16))
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         row.addWidget(self.outline)
         row.addWidget(divider)
-        row.addWidget(self.start)
+        row.addWidget(self.jump)
         self.setFixedSize(row.sizeHint())
         self.popup = QListWidget(self)
         self.popup.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
@@ -55,13 +54,26 @@ class ConversationNavigation(QFrame):
         self.popup.itemClicked.connect(self._select)
         self.popup.itemActivated.connect(self._select)
         self.outline.clicked.connect(self.requested)
-        self.start.clicked.connect(self.reply)
+        self._at_bottom = True
         self.hide()
 
     def retranslate_ui(self) -> None:
-        for button, label in ((self.outline, self.tr("Conversation outline")), (self.start, self.tr("Jump to start of reply"))):
-            button.setAccessibleName(label)
-            button.setToolTip(label)
+        label = self.tr("Conversation outline")
+        self.outline.setAccessibleName(label)
+        self.outline.setToolTip(label)
+        label = self.tr("Previous message end") if self._at_bottom else self.tr("Scroll to bottom")
+        self.jump.setAccessibleName(label)
+        self.jump.setToolTip(label)
+
+    def update_position(self, *, has_questions: bool, at_bottom: bool) -> None:
+        self.outline.setVisible(has_questions)
+        self._divider.setVisible(has_questions)
+        self.setVisible(has_questions or not at_bottom)
+        self.setFixedSize(self.layout().sizeHint())
+        if self._at_bottom != at_bottom:
+            self._at_bottom = at_bottom
+            self.jump.setIcon(icon("ph.arrow-line-up" if at_bottom else "ph.arrow-line-down", color=COLORS.ink))
+            self.retranslate_ui()
 
     def _age(self, created: datetime | None) -> str:
         if created is None:

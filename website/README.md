@@ -24,18 +24,18 @@ The root path `/` is the public Xenix homepage.
 
 ## 首页素材
 
-`public/images/xenix/` 下的图像按以下来源分类，方便替换时保持一致。
+首页和独立的 [界面图库](gallery/index.html) 从 [同一份目录](scripts/gallery.ts) 选用图片和录屏。Windows 上先在仓库根目录执行 `pdm run prepare` 和 `pdm run ui-record website/public/gallery/desktop`。在其他机器预览可以将对应提交的 `gallery-<SHA>` 解压到同一路径。生成文件不入库。
 
-- 轮播的界面截图来自 2026 年 12 月 29 日的 Windows 消费版。示例月报和咖啡店订单均为演示数据，实际分析由预演环境完成。
-- 四段 `hero-*.png` 和 `monthly-report.png` 均为实录 APNG，保留完整应用窗口，缩短等候时间。首屏按片段切换，点图可放大查看。进入视口才加载当前动图，启用减少动态效果时默认显示静帧，可手动播放。
-- `answer-*.png` 是 Windows 原生 `ChatTimeline` 和 `AnswerPanel` 的截图。带 `-motion` 的 APNG 记录了预算滑块、排名切换和退款选行。演示使用示例问题及回答，预算与退款基于 `tests/ui/fixtures/answers/`，销售排名使用门店月报数据。窄版在更窄的会话中另行录制，保留主要指标。
-- `inspector*.png` 来自 Windows 原生 `WorkbenchInspector`。用三个案例的示例解读和来源展示成果详情。宽屏并排使用三个窄面板，平板和手机按可用宽度选择对应截图。
+- [会话节选](../scripts/ui_lab/sessions) 取自开发版的客户分群、客户价值、客户流失预测三个案例。UI Lab 使用当前代码离屏渲染 Qt 主窗口。原分群图已不可用，按保留的聚合结果和 Vega-Lite 规格重新生成图表，再由客户端展示。录屏按操作设置帧间隔，不代表真实推理耗时。
+- 互动回答在真实的 AnswerPanel 上操作。预算和退款使用 [UI 示例](../tests/ui/fixtures/answers)，门店排名取自门店月报。窄版单独录制。每次采集输出 manifest.json，记录提交、平台、Qt、后端、案例、输入摘要、图片尺寸和文件摘要。
+- PR 和每次官网 CD 分别运行 Windows 采集，官网 CD 只接收本次运行的输出。构建后 `pnpm run verify:dist` 验证版本、输入、素材和 APNG。Website CI 额外用 Chrome 运行 `pnpm run capture`，也可以通过 CHROME_PATH 指定本地浏览器。
+- 应用以外的插图和指南仍在 `public/images/xenix/`。
 - `macos-first-open.png` 是官网和未公证 DMG 共用的 Mac 首次打开图解。真机截图和制作说明见 [Mac 分发](../docs/40-deployment/macos-distribution.md#未公证的-mac-消费版)。
 - `discover.avif`、`product.avif` 和 `business.avif` 为本页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。应用图标来自桌面端 `src/xenix/resources/app-icon.svg`。
 
 ## 独立版本
 
-官网的版本来源是 `website/package.json`。提交 `website` 变更片段后，Knope 在 Version PR 中计算官网版本并更新 `website/CHANGELOG.md`。日常推送先经官网 CI，再由独立的预演 CD 从源码部署。正式站仅在 main 上官网版本变化且官网 CI 通过时由自己的 CD 构建和发布。单独调整依赖、桌面端或消费后端发版均不会连带发版官网。
+官网的版本来源是 `website/package.json`。提交 `website` 变更片段后，Knope 在 Version PR 中计算官网版本并更新 `website/CHANGELOG.md`。进入 develop 和 main 的 PR 运行官网 CI，develop 到 main 的 PR 触发独立预演 CD。正式站仅在 main 上官网版本变化且官网 CI 通过时由自己的 CD 构建和发布。单独调整依赖、桌面端或消费后端发版均不会连带发版官网。
 
 ## Required Runtime Configuration
 

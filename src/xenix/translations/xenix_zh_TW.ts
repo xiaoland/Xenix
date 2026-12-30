@@ -600,10 +600,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="181"/>
-        <location filename="../ui/conversation/timeline.py" line="182"/>
         <source>Scroll to bottom</source>
-        <translation>捲動到底部</translation>
+        <translation type="vanished">捲動到底部</translation>
     </message>
 </context>
 <context>
@@ -1602,32 +1600,41 @@
 <context>
     <name>ConversationNavigation</name>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="62"/>
+        <location filename="../ui/conversation/navigation.py" line="61"/>
         <source>Conversation outline</source>
         <translation>訊息大綱</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="62"/>
         <source>Jump to start of reply</source>
-        <translation>跳至回覆開頭</translation>
+        <translation type="vanished">跳至回覆開頭</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="73"/>
+        <location filename="../ui/conversation/navigation.py" line="64"/>
+        <source>Previous message end</source>
+        <translation>前往上一則訊息末尾</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="64"/>
+        <source>Scroll to bottom</source>
+        <translation>回到底部</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="85"/>
         <source>Just now</source>
         <translation>剛剛</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="75"/>
+        <location filename="../ui/conversation/navigation.py" line="87"/>
         <source>{count}m ago</source>
         <translation>{count} 分鐘前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="77"/>
+        <location filename="../ui/conversation/navigation.py" line="89"/>
         <source>{count}h ago</source>
         <translation>{count} 小時前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="78"/>
+        <location filename="../ui/conversation/navigation.py" line="90"/>
         <source>{count}d ago</source>
         <translation>{count} 天前</translation>
     </message>
