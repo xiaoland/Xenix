@@ -17,11 +17,9 @@ def result_explanation(detail: AuditDetail) -> str:
     body = ""
     if detail.explanations:
         interpretation = detail.explanations[0]
-        label = QCoreApplication.translate("ResultsView", "Agent interpretation")
-        body += _section(QCoreApplication.translate("ResultsView", "What the result means"), _paragraph(interpretation.text))
-        body += f"<p style='margin:0; color:{COLORS.muted}'><small>{label}&emsp;{interpretation.created_at.astimezone():%Y-%m-%d %H:%M}</small></p>"
+        body += _paragraph(interpretation.text)
     if summary.rationale:
-        body += _section(QCoreApplication.translate("ResultsView", "Why this approach"), _paragraph(summary.rationale))
+        body += _section(QCoreApplication.translate("ResultsView", "Method"), _paragraph(summary.rationale))
     evidence = detail.evidence
     graph = evidence.get("analysis_graph", {})
     if graph.get("truncated") or graph.get("warnings"):
@@ -35,14 +33,8 @@ def result_explanation(detail: AuditDetail) -> str:
     return body
 
 
-def result_evidence(detail: AuditDetail) -> str:
+def result_sources(detail: AuditDetail) -> str:
     evidence = detail.evidence
-    evaluation = evidence.get("evaluation", evidence)
-    facts = {
-        key: evaluation[key]
-        for key in ("evaluation", "baseline_evaluation", "comparison", "split_facts", "error")
-        if key in evaluation
-    }
     inputs = ""
     roles = {
         "training input": QCoreApplication.translate("ResultsView", "Training input"),
@@ -55,12 +47,11 @@ def result_evidence(detail: AuditDetail) -> str:
     for item in detail.inputs:
         role = _text(roles.get(item.role, item.role)) + "&emsp;" if item.role else ""
         inputs += f"{_P}{role}{_evidence_link(item.reference, item.title)}</p>"
-    if not detail.inputs:
-        inputs += _P + QCoreApplication.translate("ResultsView", "No upstream inputs recorded.") + "</p>"
     source = {key: value for key, value in evidence.items() if key in {"source_file", "sheet", "operation"}}
     if source:
         inputs += _record_fields(source)
-    inputs = _section(QCoreApplication.translate("ResultsView", "Inputs and source"), inputs)
+    if inputs:
+        inputs = _section(QCoreApplication.translate("ResultsView", "Source data"), inputs)
     if detail.explanations:
         titles = {item.reference: item.title for item in detail.inputs}
         citations = [ref for ref in detail.explanations[0].evidence if ref not in titles]
@@ -69,6 +60,21 @@ def result_evidence(detail: AuditDetail) -> str:
                 QCoreApplication.translate("ResultsView", "Evidence cited in the interpretation"),
                 "".join(f"{_P}{_evidence_link(ref, ref.key)}</p>" for ref in citations),
             )
+    return inputs
+
+
+def result_evidence(detail: AuditDetail) -> str:
+    evidence = detail.evidence
+    evaluation = evidence.get("evaluation", evidence)
+    facts = {
+        key: evaluation[key]
+        for key in ("evaluation", "baseline_evaluation", "comparison", "split_facts", "error")
+        if key in evaluation
+    }
+    inputs = ""
+    if detail.explanations:
+        label = QCoreApplication.translate("ResultsView", "Agent interpretation")
+        inputs += f"{_P}{label}&emsp;{detail.explanations[0].created_at.astimezone():%Y-%m-%d %H:%M}</p>"
     if facts:
         inputs += _section(QCoreApplication.translate("ResultsView", "Recorded evidence"), _record_fields(facts))
     for title, values in (

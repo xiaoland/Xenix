@@ -129,3 +129,45 @@ def test_a_long_turn_is_never_cut(qtbot, timeline):
     ]
     timeline.render_events(events)
     assert shown(timeline)[0] in (1, 3)
+
+
+def test_outline_navigates_to_an_unloaded_question_and_its_reply(qtbot, timeline):
+    timeline.render_events(conversation(16))
+    settled(qtbot, timeline)
+    assert 1 not in timeline.message_bubbles_by_id
+    nav = timeline._navigation
+    nav.outline.click()
+    menu = nav.popup
+    assert menu.isVisible() and menu.count() == 16 and menu.currentRow() == 15
+    menu.itemClicked.emit(menu.item(0))
+    qtbot.waitUntil(lambda: 1 in timeline.message_bubbles_by_id)
+    settled(qtbot, timeline)
+    bar = timeline._scroll.verticalScrollBar()
+    assert abs(timeline.message_bubbles_by_id[1].y() - bar.value()) < 24
+    nav.start.click()
+    assert abs(timeline.message_bubbles_by_id[2].y() - bar.value()) < 24
+    timeline.clear_messages()
+    assert not nav.isVisible()
+
+
+def test_fold_keeps_live_results_and_failures_accessible(qtbot, timeline):
+    from xenix.ui.conversation.work_process import WorkProcess
+
+    def step(key, status):
+        return ChatbotEvent(id=key, author="tool", kind="tool", status=status, summary="Query",
+                            detail_blocks=[{"type": "text", "text": "16 rows"}])
+
+    timeline.render_events([step("a", "completed"), step("b", "in_progress")])
+    group = timeline.findChild(WorkProcess)
+    first, second = group.steps
+    assert not second.isHidden()
+    timeline.apply_chatbot_event(step("b", "completed"))
+    assert first.isHidden() and second.isHidden()
+    group._toggle.click()
+    first._chevron_button.click()
+    assert not first._detail_browser.isHidden()
+    group._toggle.click()
+    group._toggle.click()
+    assert not first._detail_browser.isHidden()
+    timeline.render_events([step("c", "failed"), step("d", "completed")])
+    assert not timeline._event_widgets_by_id["c"].isHidden()

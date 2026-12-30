@@ -20,7 +20,7 @@ from ..services.audit_contracts import AuditReader, AuditReference, CatalogScope
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
 from .motion import PageStack
-from .design import COLORS, GEOMETRY, apply_theme, style_button, style_table, style_text
+from .design import COLORS, GEOMETRY, apply_theme, style_button, style_tab_bar, style_table, style_text
 from .icons import icon
 from .job_center import JobCenterView
 from .results_view import ResultsView
@@ -90,7 +90,7 @@ class WorkbenchInspector(QWidget):
         self._tabs = QTabBar(self)
         for _ in range(3):
             self._tabs.addTab("")
-        self._tabs.setDrawBase(False)
+        style_tab_bar(self._tabs)
         self._tabs.setUsesScrollButtons(False)
         self._tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self._tabs.setExpanding(False)
@@ -154,7 +154,7 @@ class WorkbenchInspector(QWidget):
     def retranslate_ui(self) -> None:
         self._tabs.setTabText(RESULTS_TAB, self.tr("Results"))
         self._tabs.setTabText(DATA_TAB, self.tr("Data"))
-        self._tabs.setTabText(TASKS_TAB, self.tr("Tasks"))
+        self._tabs.setTabText(TASKS_TAB, self.tr("Background tasks"))
         self._tabs.setTabToolTip(TASKS_TAB, self.tr("Background tasks"))
         self._retranslate_mode()
         self.refresh(force=True)

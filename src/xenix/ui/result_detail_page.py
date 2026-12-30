@@ -37,7 +37,7 @@ from .design import (
     separator,
 )
 from .icons import chevron_icon, icon
-from .result_detail_text import result_evidence, result_explanation, result_record
+from .result_detail_text import result_evidence, result_explanation, result_record, result_sources
 from .semantic_identity import identify
 
 
@@ -100,6 +100,7 @@ class ResultDetailPage(QScrollArea):
         style_text(self._state, "caption")
         style_status(self._state, "neutral")
         self._explanation = identify(self._detail_text(), "results.explanation")
+        self._sources = identify(self._detail_text(), "results.sources")
         self._evidence_toggle = identify(QPushButton(self), "results.evidence.toggle")
         self._evidence_toggle.setCheckable(True)
         self._evidence_toggle.toggled.connect(self._toggle_evidence)
@@ -156,6 +157,7 @@ class ResultDetailPage(QScrollArea):
         detail.addLayout(files)
         detail.addWidget(self._state)
         detail.addWidget(self._explanation)
+        detail.addWidget(self._sources)
         self._divider = separator()
         detail.addSpacing(GEOMETRY.micro_gap)
         detail.addWidget(self._divider)
@@ -192,7 +194,7 @@ class ResultDetailPage(QScrollArea):
 
     def retranslate_ui(self) -> None:
         for button, label in (
-            (self._evidence_toggle, QCoreApplication.translate("ResultsView", "Sources and evidence")),
+            (self._evidence_toggle, QCoreApplication.translate("ResultsView", "Execution details")),
             (self._raw, QCoreApplication.translate("ResultsView", "Original records and history")),
             (self._data, QCoreApplication.translate("ResultsView", "View in Data")),
             (self._job, QCoreApplication.translate("ResultsView", "View background task")),
@@ -210,6 +212,8 @@ class ResultDetailPage(QScrollArea):
         self._state.hide()
         self._explanation.setText("")
         self._explanation.hide()
+        self._sources.clear()
+        self._sources.hide()
         self._set_files([])
         self._evidence_toggle.setChecked(False)
         self._raw.setChecked(False)
@@ -266,6 +270,8 @@ class ResultDetailPage(QScrollArea):
         explanation = result_explanation(detail)
         self._explanation.setText(explanation)
         self._explanation.setVisible(bool(explanation))
+        self._sources.setText(result_sources(detail))
+        self._sources.setVisible(bool(self._sources.text()))
         self._evidence.setText(result_evidence(detail))
         self._sync_actions()
         self._toggle_evidence(self._evidence_toggle.isChecked())

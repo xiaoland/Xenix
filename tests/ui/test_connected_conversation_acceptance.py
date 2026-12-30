@@ -377,8 +377,8 @@ def _follow_weekly_result(
     assert "Add sales by region." in results._detail_page._explanation.text()
     assert not results._detail_page._evidence.isVisible()
     results._detail_page._evidence_toggle.click()
-    assert results._detail_page._evidence.isVisible() and f"audit:dataset:{dataset_id}" in results._detail_page._evidence.text()
-    results._detail_page._evidence.linkActivated.emit(f"audit:dataset:{dataset_id}")
+    assert results._detail_page._sources.isVisible() and f"audit:dataset:{dataset_id}" in results._detail_page._sources.text()
+    results._detail_page._sources.linkActivated.emit(f"audit:dataset:{dataset_id}")
     qtbot.waitUntil(lambda: isinstance(results._detail_page._preview, QTableWidget) and results._detail_page._preview.isVisible())
     dataset_preview = results._detail_page._preview
     assert isinstance(dataset_preview, QTableWidget)

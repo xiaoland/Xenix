@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -52,6 +53,7 @@ class ChatbotEvent(SQLModel):
     id: str
     kind: ChatbotEventKind
     sequence_index: int = 0
+    created_at: datetime | None = Field(default=None, exclude=True)
     author: ChatbotEventAuthor
     status: ChatbotEventStatus = ChatbotEventStatus.COMPLETED
     content_blocks: list[dict[str, Any]] = Field(default_factory=list)
@@ -193,7 +195,7 @@ def project_text_message_event(
     blocks = _message_blocks(message)
     return ChatbotEvent(
         id=str(message.id), kind=ChatbotEventKind.TEXT,
-        sequence_index=message.sequence_index, author=author,
+        sequence_index=message.sequence_index, author=author, created_at=message.created_at,
         content_blocks=blocks,
         text=_optional_text(message.text) if kind == "assistant" else None,
         reasoning=_optional_text(message.reasoning) if kind == "assistant" else None,

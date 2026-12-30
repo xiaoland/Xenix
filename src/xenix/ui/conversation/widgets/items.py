@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ....services.agent import ChatbotEvent
+from ....services.agent import ChatbotEvent, ChatbotEventStatus
 from ...design import COLORS, rich_text_style_sheet, style_button, style_text
 from ...icons import tool_icon
 from ...markdown_renderer import render_chat_markdown
@@ -72,7 +72,8 @@ class ToolCallItem(QFrame):
         layout.setContentsMargins(10, 7, 10, 7)
         layout.setSpacing(6)
 
-        header = QWidget(self)
+        header = self._header = QWidget(self)
+        header.installEventFilter(self)
         header_layout = QHBoxLayout(header)
         header_layout.setObjectName("chatToolCallHeaderLayout")
         header_layout.setContentsMargins(0, 0, 0, 0)
@@ -121,6 +122,7 @@ class ToolCallItem(QFrame):
         self._icon_label.setPixmap(tool_icon(event.icon_key).pixmap(QSize(16, 16), self.devicePixelRatioF()))
         self._summary_label.setText(self._summary_text(event))
         has_detail = bool(event.detail_blocks)
+        self._header.setCursor(Qt.CursorShape.PointingHandCursor if has_detail else Qt.CursorShape.ArrowCursor)
         self._chevron_button.setVisible(has_detail)
         self._chevron_button.setEnabled(has_detail)
         if not has_detail:
@@ -140,6 +142,20 @@ class ToolCallItem(QFrame):
 
     def set_available_width(self, width: int) -> None:
         self.setMaximumWidth(UNBOUNDED_WIDGET_WIDTH)
+
+    @property
+    def status(self) -> ChatbotEventStatus:
+        return self._event.status
+
+    @property
+    def summary(self) -> str:
+        return self._summary_label.text()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self._header and event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            self._toggle_detail()
+            return True
+        return super().eventFilter(watched, event)
 
     def _toggle_detail(self) -> None:
         if not self._event.detail_blocks:

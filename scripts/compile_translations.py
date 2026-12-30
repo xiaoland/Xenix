@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from PySide6.QtCore import QLibraryInfo
 
@@ -63,7 +63,15 @@ def compile_translations(project_root: Path) -> None:
         for output in outputs:
             target = translations_root / output.name
             if not target.is_file() or target.read_bytes() != output.read_bytes():
-                output.replace(target)
+                # On Windows a rename preserves the temporary directory's private ACL.
+                # Create the replacement next to the catalog so desktop users inherit access.
+                with NamedTemporaryFile(dir=translations_root, delete=False) as sibling:
+                    sibling.write(output.read_bytes())
+                replacement = Path(sibling.name)
+                try:
+                    replacement.replace(target)
+                finally:
+                    replacement.unlink(missing_ok=True)
                 print(f"Updated {target.name}")
 
 

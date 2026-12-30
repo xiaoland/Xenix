@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QStyledItemDelegate,
     QStyleOptionComboBox,
     QStylePainter,
+    QTabBar,
     QTabWidget,
     QTableWidget,
     QToolButton,
@@ -483,9 +484,16 @@ def style_tabs(tabs: QTabWidget) -> None:
     tabs.setDocumentMode(True)
     tabs.tabBar().setExpanding(False)
     tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
+    style_tab_bar(tabs.tabBar())
+    tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
     tabs.setStyleSheet(f"""
         QTabWidget::pane {{ border: 0; background: {COLORS.canvas}; }}
         QTabWidget::tab-bar {{ alignment: left; }}
+    """)
+
+
+def style_tab_bar(bar: QTabBar) -> None:
+    bar.setStyleSheet(f"""
         QTabBar {{ qproperty-drawBase: 0; }}
         QTabBar::tab {{
             color: {COLORS.muted};
@@ -497,7 +505,6 @@ def style_tabs(tabs: QTabWidget) -> None:
         QTabBar::tab:hover {{ background: {COLORS.subtle}; }}
         QTabBar::tab:selected {{ color: {COLORS.ink}; border-bottom-color: {COLORS.action}; }}
     """)
-    tabs.currentChanged.connect(lambda: reveal(tabs.currentWidget()))
 
 
 def style_input(

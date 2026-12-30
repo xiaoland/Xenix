@@ -670,8 +670,8 @@
 <context>
     <name>ChatTimeline</name>
     <message>
-        <location filename="../ui/conversation/timeline.py" line="169"/>
-        <location filename="../ui/conversation/timeline.py" line="170"/>
+        <location filename="../ui/conversation/timeline.py" line="181"/>
+        <location filename="../ui/conversation/timeline.py" line="182"/>
         <source>Scroll to bottom</source>
         <translation>滚动到底部</translation>
     </message>
@@ -784,37 +784,37 @@ This route will stay available after model selection is connected.</source>
 <context>
     <name>ConnectionRetryItem</name>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="229"/>
+        <location filename="../ui/conversation/widgets/items.py" line="245"/>
         <source>Connecting ({attempt}/{max})</source>
         <translation>正在连接（{attempt}/{max}）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="240"/>
+        <location filename="../ui/conversation/widgets/items.py" line="256"/>
         <source>Hide details</source>
         <translation>隐藏详情</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="240"/>
+        <location filename="../ui/conversation/widgets/items.py" line="256"/>
         <source>Show details</source>
         <translation>显示详情</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="269"/>
+        <location filename="../ui/conversation/widgets/items.py" line="285"/>
         <source>LLM connection retry</source>
         <translation>LLM 连接重试</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="276"/>
+        <location filename="../ui/conversation/widgets/items.py" line="292"/>
         <source>Attempt {attempt}/{max}</source>
         <translation>第 {attempt}/{max} 次尝试</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="282"/>
+        <location filename="../ui/conversation/widgets/items.py" line="298"/>
         <source>Attempt</source>
         <translation>尝试</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="286"/>
+        <location filename="../ui/conversation/widgets/items.py" line="302"/>
         <source>Error code: `{code}`</source>
         <translation>错误代码：`{code}`</translation>
     </message>
@@ -1957,6 +1957,39 @@ This route will stay available after model selection is connected.</source>
     <message>
         <source>To claim an older account, enter its original password and a valid code.</source>
         <translation type="vanished">如需认领旧账号，请输入原密码和有效的验证码。</translation>
+    </message>
+</context>
+<context>
+    <name>ConversationNavigation</name>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="60"/>
+        <source>Conversation outline</source>
+        <translation>消息大纲</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="60"/>
+        <source>Jump to start of reply</source>
+        <translation>跳到回复开头</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="71"/>
+        <source>Just now</source>
+        <translation>刚刚</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="73"/>
+        <source>{count}m ago</source>
+        <translation>{count} 分钟前</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="75"/>
+        <source>{count}h ago</source>
+        <translation>{count} 小时前</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/navigation.py" line="76"/>
+        <source>{count}d ago</source>
+        <translation>{count} 天前</translation>
     </message>
 </context>
 <context>
@@ -4267,95 +4300,93 @@ Trigger: %2</source>
         <translation>无法加载证据，请点击“刷新”重试。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="51"/>
-        <location filename="../ui/result_detail_text.py" line="105"/>
+        <location filename="../ui/result_detail_text.py" line="43"/>
+        <location filename="../ui/result_detail_text.py" line="111"/>
         <source>Evaluation</source>
         <translation>评估结果</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="106"/>
+        <location filename="../ui/result_detail_text.py" line="112"/>
         <source>Baseline evaluation</source>
         <translation>基线评估</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="107"/>
+        <location filename="../ui/result_detail_text.py" line="113"/>
         <source>Data split</source>
         <translation>数据划分</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="108"/>
+        <location filename="../ui/result_detail_text.py" line="114"/>
         <source>Test rows</source>
         <translation>测试记录数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="109"/>
+        <location filename="../ui/result_detail_text.py" line="115"/>
         <source>Training rows</source>
         <translation>训练记录数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="110"/>
+        <location filename="../ui/result_detail_text.py" line="116"/>
         <source>Total rows</source>
         <translation>总记录数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="111"/>
+        <location filename="../ui/result_detail_text.py" line="117"/>
         <source>Rendered rows</source>
         <translation>实际绘制记录数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="112"/>
+        <location filename="../ui/result_detail_text.py" line="118"/>
         <source>Partial data</source>
         <translation>仅展示部分数据</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="28"/>
-        <location filename="../ui/result_detail_text.py" line="113"/>
+        <location filename="../ui/result_detail_text.py" line="26"/>
+        <location filename="../ui/result_detail_text.py" line="119"/>
         <source>Limitations</source>
         <translation>适用范围与限制</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="114"/>
+        <location filename="../ui/result_detail_text.py" line="120"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="115"/>
+        <location filename="../ui/result_detail_text.py" line="121"/>
         <source>Source file</source>
         <translation>来源文件</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="116"/>
+        <location filename="../ui/result_detail_text.py" line="122"/>
         <source>Worksheet</source>
         <translation>工作表</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="117"/>
+        <location filename="../ui/result_detail_text.py" line="123"/>
         <source>Operation</source>
         <translation>处理操作</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="131"/>
+        <location filename="../ui/result_detail_text.py" line="137"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="131"/>
+        <location filename="../ui/result_detail_text.py" line="137"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="24"/>
         <source>Why this approach</source>
-        <translation>为什么采用这个方法</translation>
+        <translation type="vanished">为什么采用这个方法</translation>
     </message>
     <message>
         <source>Not recorded</source>
         <translation type="vanished">未记录</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="21"/>
         <source>What the result means</source>
-        <translation>结果意味着什么</translation>
+        <translation type="vanished">结果意味着什么</translation>
     </message>
     <message>
         <source>Agent-authored interpretation; inspect the recorded evidence.</source>
@@ -4366,19 +4397,18 @@ Trigger: %2</source>
         <translation type="vanished">查看证据</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="92"/>
+        <location filename="../ui/result_detail_text.py" line="98"/>
         <source>Earlier and other-conversation interpretations</source>
         <translation>历史版本与其他会话的解读</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="73"/>
+        <location filename="../ui/result_detail_text.py" line="79"/>
         <source>Recorded evidence</source>
         <translation>已记录的证据</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="59"/>
         <source>No upstream inputs recorded.</source>
-        <translation>没有记录上游输入。</translation>
+        <translation type="vanished">没有记录上游输入。</translation>
     </message>
     <message>
         <source>Not recorded / not applicable</source>
@@ -4393,7 +4423,7 @@ Trigger: %2</source>
         <translation type="vanished">当前会话</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="344"/>
+        <location filename="../ui/result_detail_page.py" line="350"/>
         <source>Source conversation unavailable</source>
         <translation>来源会话不可用</translation>
     </message>
@@ -4474,7 +4504,7 @@ Trigger: %2</source>
         <translation>此成果暂无可追溯的记录。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="238"/>
+        <location filename="../ui/result_detail_page.py" line="242"/>
         <source>Waiting for task results; no interpretation yet.</source>
         <translation>正在等待任务结果，尚无结果解读。</translation>
     </message>
@@ -4487,27 +4517,32 @@ Trigger: %2</source>
         <translation type="vanished">此产出没有保存 Agent 解释。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="243"/>
+        <location filename="../ui/result_detail_page.py" line="197"/>
+        <source>Execution details</source>
+        <translation>执行详情</translation>
+    </message>
+    <message>
+        <location filename="../ui/result_detail_page.py" line="247"/>
         <source>Queued</source>
         <translation>排队中</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="244"/>
+        <location filename="../ui/result_detail_page.py" line="248"/>
         <source>Running</source>
         <translation>运行中</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="245"/>
+        <location filename="../ui/result_detail_page.py" line="249"/>
         <source>Succeeded</source>
         <translation>已成功</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="246"/>
+        <location filename="../ui/result_detail_page.py" line="250"/>
         <source>Failed</source>
         <translation>已失败</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="247"/>
+        <location filename="../ui/result_detail_page.py" line="251"/>
         <source>Cancelled</source>
         <translation>已取消</translation>
     </message>
@@ -4516,63 +4551,73 @@ Trigger: %2</source>
         <translation type="vanished">任务：{status}</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="20"/>
+        <location filename="../ui/result_detail_text.py" line="76"/>
         <source>Agent interpretation</source>
         <translation>Agent 解读</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="48"/>
+        <location filename="../ui/result_detail_text.py" line="40"/>
         <source>Training input</source>
         <translation>训练数据</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="49"/>
+        <location filename="../ui/result_detail_text.py" line="22"/>
+        <source>Method</source>
+        <translation>计算方法</translation>
+    </message>
+    <message>
+        <location filename="../ui/result_detail_text.py" line="41"/>
         <source>Application input</source>
         <translation>应用输入</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="52"/>
+        <location filename="../ui/result_detail_text.py" line="44"/>
         <source>Upstream dataset</source>
         <translation>上游数据集</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="53"/>
+        <location filename="../ui/result_detail_text.py" line="45"/>
         <source>Input</source>
         <translation>输入</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="69"/>
+        <location filename="../ui/result_detail_text.py" line="54"/>
+        <source>Source data</source>
+        <translation>来源数据</translation>
+    </message>
+    <message>
+        <location filename="../ui/result_detail_text.py" line="60"/>
         <source>Evidence cited in the interpretation</source>
         <translation>解读引用的依据</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="75"/>
+        <location filename="../ui/result_detail_text.py" line="81"/>
         <source>Submitted parameters</source>
         <translation>提交的参数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="76"/>
+        <location filename="../ui/result_detail_text.py" line="82"/>
         <source>Effective parameters</source>
         <translation>实际执行参数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="77"/>
+        <location filename="../ui/result_detail_text.py" line="83"/>
         <source>Selected tuning parameters</source>
         <translation>调参选中的参数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="81"/>
-        <location filename="../ui/result_detail_text.py" line="133"/>
+        <location filename="../ui/result_detail_text.py" line="87"/>
+        <location filename="../ui/result_detail_text.py" line="139"/>
         <source>None</source>
         <translation>无</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="329"/>
+        <location filename="../ui/result_detail_page.py" line="335"/>
         <source>File unavailable</source>
         <translation>文件不可用</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="330"/>
+        <location filename="../ui/result_detail_page.py" line="336"/>
         <source>Open original</source>
         <translation>打开原件</translation>
     </message>
@@ -4582,7 +4627,7 @@ Trigger: %2</source>
         <translation>数据集</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="50"/>
+        <location filename="../ui/result_detail_text.py" line="42"/>
         <location filename="../ui/results_view.py" line="405"/>
         <source>Model</source>
         <translation>模型</translation>
@@ -4623,9 +4668,8 @@ Trigger: %2</source>
         <translation>搜索成果</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="195"/>
         <source>Sources and evidence</source>
-        <translation>来源与依据</translation>
+        <translation type="vanished">来源与依据</translation>
     </message>
     <message>
         <source>Audit Center</source>
@@ -4688,26 +4732,25 @@ Trigger: %2</source>
         <translation type="vanished">解释与证据</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="63"/>
         <source>Inputs and source</source>
-        <translation>输入与来源</translation>
+        <translation type="vanished">输入与来源</translation>
     </message>
     <message>
         <source>Open a conversation to see its audit records.</source>
         <translation type="vanished">打开会话后可查看它的审计记录。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="196"/>
+        <location filename="../ui/result_detail_page.py" line="198"/>
         <source>Original records and history</source>
         <translation>原始记录与解读历史</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="197"/>
+        <location filename="../ui/result_detail_page.py" line="199"/>
         <source>View in Data</source>
         <translation>在数据中查看</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="198"/>
+        <location filename="../ui/result_detail_page.py" line="200"/>
         <source>View background task</source>
         <translation>查看后台任务</translation>
     </message>
@@ -6128,12 +6171,12 @@ Text vectors: %2</source>
         <translation type="vanished">预测运行已取消</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="129"/>
+        <location filename="../ui/conversation/widgets/items.py" line="131"/>
         <source>Hide result</source>
         <translation>隐藏结果</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="129"/>
+        <location filename="../ui/conversation/widgets/items.py" line="131"/>
         <source>Show result</source>
         <translation>显示结果</translation>
     </message>
@@ -6319,6 +6362,19 @@ Text vectors: %2</source>
     </message>
 </context>
 <context>
+    <name>WorkProcess</name>
+    <message>
+        <location filename="../ui/conversation/work_process.py" line="47"/>
+        <source>Work process, {count} steps</source>
+        <translation>工作过程，{count} 步</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/work_process.py" line="49"/>
+        <source>Work process, {count} steps, {failed} failed</source>
+        <translation>工作过程，{count} 步，其中 {failed} 步失败</translation>
+    </message>
+</context>
+<context>
     <name>WorkbenchInspector</name>
     <message>
         <location filename="../ui/workbench_inspector.py" line="155"/>
@@ -6336,12 +6392,12 @@ Text vectors: %2</source>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="574"/>
-        <location filename="../ui/workbench_inspector.py" line="157"/>
         <source>Tasks</source>
         <translation>后台任务</translation>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="575"/>
+        <location filename="../ui/workbench_inspector.py" line="157"/>
         <location filename="../ui/workbench_inspector.py" line="158"/>
         <location filename="../ui/workbench_inspector.py" line="166"/>
         <source>Background tasks</source>
