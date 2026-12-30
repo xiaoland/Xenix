@@ -8,12 +8,12 @@ systemctl is-active --quiet xenix-jsj.timer || warn '查单定时器未运行'
 systemctl is-active --quiet xenix-jsj-viewer.socket || warn '浏览器本地连接未就绪'
 [[ ! -e /var/lib/xenix-jsj-view/login-required ]] || warn '查单已暂停，检查授权或访问限制'
 if compgen -G '/run/xenix-jsj-retry-*' >/dev/null;then warn '有表单正在退避重试';fi
-last=$(systemctl show xenix-jsj@settle -p ExecMainExitTimestamp --value)
+last=$(systemctl show xenix-jsj@settle -p InactiveEnterTimestamp --value)
 result=$(systemctl show xenix-jsj@settle -p Result --value)
 echo "查单最近结束时间 $last  结果 $result"
 if [[ -z $last || $result != success ]];then
   warn '最近一次查单未成功或尚无记录'
-elif (( EPOCHSECONDS - $(date -d "$last" +%s) > 360 ));then
+elif (( EPOCHSECONDS - $(date -d "$last" +%s) >= 360 ));then
   warn '超过 6 分钟没有完成新一轮本地订单检查'
 fi
 systemctl show xenix-jsj-viewer -p MainPID -p ActiveState -p NRestarts -p MemoryCurrent -p MemoryHigh -p MemoryMax -p TasksCurrent -p TasksMax

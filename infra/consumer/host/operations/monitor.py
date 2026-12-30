@@ -5,12 +5,6 @@ from pathlib import Path
 import subprocess
 import time
 
-from cloud import cfg, credentials
-from aliyun.log import LogClient, LogItem, PutLogsRequest
-from aliyunsdkcore.auth.credentials import StsTokenCredential
-from aliyunsdkcore.client import AcsClient
-from aliyunsdkcore.request import CommonRequest
-
 STATE = Path('/var/lib/xenix-monitor')
 SPOOL = Path('/var/lib/xenix-otel')
 
@@ -25,15 +19,28 @@ def query(sql):
 
 
 def healthy(unit, seconds):
-    details = read(['systemctl', 'show', unit, '-p', 'ExecMainExitTimestampMonotonic', '-p', 'Result'])
+    # A oneshot clears ExecMainExitTimestamp when its next process starts.
+    # InactiveEnterTimestamp retains the last completion throughout that run.
+    details = read(['systemctl', 'show', unit, '-p', 'InactiveEnterTimestampMonotonic', '-p', 'Result', '-p', 'ActiveState'])
     state = dict(line.split('=', 1) for line in details.splitlines())
-    last = int(state['ExecMainExitTimestampMonotonic']) / 1e6
-    return state['Result'] == 'success' and last > 0 and time.monotonic() - last < seconds
+    last = int(state['InactiveEnterTimestampMonotonic']) / 1e6
+    age = time.monotonic() - last if last else None
+    if state['Result'] == 'success' and age is not None and age < seconds:
+        return True
+    print('Unhealthy oneshot', unit, state, 'ageSeconds', age, 'limitSeconds', seconds)
+    return False
 
 
 def status():
-    reader = (not healthy('xenix-jsj@settle', 360) or Path('/var/lib/xenix-jsj-view/login-required').exists()
-              or any(Path('/run').glob('xenix-jsj-retry-*')))
+    from cloud import cfg
+
+    reader = not healthy('xenix-jsj@settle', 360)
+    if Path('/var/lib/xenix-jsj-view/login-required').exists():
+        print('Reader paused: login required')
+        reader = True
+    for retry in Path('/run').glob('xenix-jsj-retry-*'):
+        print('Reader retry:', retry.name)
+        reader = True
     # The latest base backup remains valid across host restarts.
     latest = read(['systemctl', 'show', 'xenix-basebackup.timer', '-p', 'LastTriggerUSec', '--value'])
     backup_ok = healthy('xenix-basebackup', 26 * 3600) or (
@@ -60,6 +67,8 @@ def status():
 
 
 def events(record):
+    from aliyun.log import LogItem
+
     for resource in record['resourceSpans']:
         for scope in resource['scopeSpans']:
             for span in scope['spans']:
@@ -77,6 +86,9 @@ def events(record):
 
 
 def publish(auth):
+    from cloud import cfg
+    from aliyun.log import LogClient, PutLogsRequest
+
     api = LogClient('https://' + cfg['region'] + '-intranet.log.aliyuncs.com', *auth)
     cursor = STATE / 'offsets.json'
     old = json.loads(cursor.read_text()) if cursor.exists() else {}
@@ -109,6 +121,11 @@ def publish(auth):
 
 
 def report(auth, values):
+    from cloud import cfg
+    from aliyunsdkcore.auth.credentials import StsTokenCredential
+    from aliyunsdkcore.client import AcsClient
+    from aliyunsdkcore.request import CommonRequest
+
     client = AcsClient(region_id=cfg['region'], credential=StsTokenCredential(*auth))
     request = CommonRequest()
     request.set_protocol_type('https')
@@ -128,6 +145,8 @@ def report(auth, values):
 
 
 def run():
+    from cloud import credentials
+
     auth = credentials()
     try:
         values = status()
