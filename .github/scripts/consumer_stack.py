@@ -151,10 +151,13 @@ def run(tmp):
     scope = catalog["purchaseScope"]
     revision = notice_revision([pack["amount"] for pack in catalog["packs"]], scope)
     client.update(XENIX_CONSUMER_NOTICE=revision, XENIX_CONSUMER_PURCHASE_SCOPE=scope)
+    # On hosted runners an overseas connection can need a TCP retransmit
+    # before Node tries the next address. Keep the service's handshake deadline.
+    edge_command = ["node", "--network-family-autoselection-attempt-timeout=2000", SERVICES / "edge.mjs"]
     with (
         running(api, backend, origin + "/healthz"),
         running(["nginx", "-p", tmp, "-c", tmp / "nginx.conf"], shared, "https://localhost:8789/gateway-config", tmp / "ledger.crt"),
-        running(["node", SERVICES / "edge.mjs"], edge, gateway + "/healthz"),
+        running(edge_command, edge, gateway + "/healthz"),
     ):
         subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "--tb=long", "--log-cli-level=WARNING", "-p", "no:randomly",
                         "tests/runtime/consumer_live.py"], env=client, check=True)
