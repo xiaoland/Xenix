@@ -99,6 +99,13 @@
       "when": 1798558716389,
       "tag": "0013_account_rights",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798622884536,
+      "tag": "0014_registration_policy",
+      "breakpoints": true
     }
   ]
 }

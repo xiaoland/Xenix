@@ -142,6 +142,10 @@ def run(tmp):
     api = ["node", SERVICES / "server.mjs"]
     with running(api, backend, origin + "/healthz"):
         offers = seed(origin, backend["ADMIN_TOKEN"], catalog)
+        domain = os.environ["CONSUMER_IMAP_ADDRESS"].rsplit("@", 1)[1].lower()
+        subprocess.run(["psql", "-X", backend["DATABASE_URL"], "-v", "ON_ERROR_STOP=1", "-v", "domain=" + domain],
+                       input="""insert into registration_policy ("singleAccountPerDevice", "emailDomains")
+                                values (true, array[:'domain']);""", text=True, check=True)
     backend.update(JINSHUJU_MERCHANT="journey", JINSHUJU_OFFERS=offers, JINSHUJU_POLLING="true", JINSHUJU_ACCEPT_NEW="true")
     client = {k: v for k, v in os.environ.items() if k not in {"EMAIL_WORKER_SECRET", "BAILIAN_API_KEY", "JOURNEY_DATABASE_URL"}}
     scope = catalog["purchaseScope"]

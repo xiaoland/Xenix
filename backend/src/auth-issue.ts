@@ -1,3 +1,4 @@
+import { beforeLogin } from './registration'
 import { allowsIdentity } from './auth-access'
 import { randomInt, randomUUID } from 'node:crypto'
 import { and, eq, gt } from 'drizzle-orm'
@@ -124,7 +125,7 @@ async function completeDelivery({ db, clock }: AuthContext, challenge: Challenge
   })
 }
 
-export async function issueChallenge(auth: AuthContext, input: ChallengeInput, account: Account | undefined, source: string, requestKey?: string) {
+export async function issueChallenge(auth: AuthContext, input: ChallengeInput, account: Account | undefined, source: string, requestKey?: string, device?: string) {
   const { db, providers, sign } = auth
   const target = await challengeTarget(db, providers, input, account)
   if (!target) return rejected('not_found')
@@ -132,6 +133,10 @@ export async function issueChallenge(auth: AuthContext, input: ChallengeInput, a
   const { kind, subject } = target
   if (!providerAvailable(providers, target)) return rejected('delivery_unavailable')
 
+  if (input.purpose === 'login') {
+    const refusal = await beforeLogin(db, target, device)
+    if (refusal) return refusal
+  }
   const draft = challengeDraft(sign, input, target, account, source)
   const { state, claimToken, code } = draft
   const challenge = await reserveChallenge(auth, input, draft)

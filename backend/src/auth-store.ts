@@ -7,7 +7,7 @@ import { type Challenge, type Target } from './auth-context'
 
 export const challengeWindowMs = 15 * 60_000
 
-export function findIdentity(tx: Transaction, target: Target) {
+export function findIdentity(tx: Database | Transaction, target: Target) {
   return tx.select().from(identities).where(and(
     eq(identities.kind, target.kind), eq(identities.namespace, target.namespace),
     eq(identities.subject, target.subject!), isNull(identities.removedAt),

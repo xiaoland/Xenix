@@ -19,7 +19,7 @@ type Event = (
   | { stage: 'gateway.upstream'; gateway: z.output<typeof gatewayTiming>; model: string; result: string }
   | { stage: 'ledger.settle'; result: string; charged: number }
   | { stage: 'commerce.order' | 'commerce.receipt'; result: string }
-  | { stage: 'auth.challenge' | 'http.request' | 'ledger.http' | 'recovery.job' | 'billing.collect' | 'commerce.reader'; result: string }
+  | { stage: 'auth.challenge' | 'auth.signup' | 'http.request' | 'ledger.http' | 'recovery.job' | 'billing.collect' | 'commerce.reader'; result: string }
 ) & { detail?: Record<string, unknown> }
 
 export type TraceConfig = Pick<Config, 'XENIX_OTLP_TRACES_ENDPOINT' | 'XENIX_ENVIRONMENT' | 'XENIX_REVISION'>

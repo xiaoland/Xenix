@@ -10,8 +10,8 @@ export function authService({ db, config, providers, clock }: Omit<AuthContext, 
   const sign = signer(config)
   const auth = { db, config, providers, clock, sign }
   return {
-    async identify(authorization?: string): Promise<Identity> {
-      const identity = await sessionAccount(db, clock(), authorization)
+    async identify(authorization?: string, device?: string): Promise<Identity> {
+      const identity = await sessionAccount(db, clock(), authorization, device)
       if (identity.account && !await allowsAccount(db, config.AUTH_ALLOWLIST, identity.account.id)) return { reason: 'account_not_listed' }
       return identity
     },

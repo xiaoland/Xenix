@@ -15,7 +15,7 @@ try {
   const clock = () => new Date()
   const mbd = mbdProvider(config, () => takeCall(db, 'mbd', config.MBD_DAILY_LIMIT, clock()))
   const input = JSON.parse(readFileSync(0, 'utf8'))
-  const review = input?.action?.endsWith('-account') ? reviewAccount : reviewStore
+  const review = input?.action?.endsWith('-account') || input?.action === 'unbind-device' ? reviewAccount : reviewStore
   const result = await review(new Commerce(db, clock, { mbd }, jinshujuStore(config)), config, input)
   console.log(JSON.stringify(result))
 } catch (error) {

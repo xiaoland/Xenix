@@ -6,7 +6,7 @@ import { signer } from './auth-context'
 import type { Config } from './config'
 import type { Transaction } from './db'
 import { BusinessError } from './errors'
-import { accounts, aiRequests, authChallenges, creditLots, identities, orders, sessions, subscriptions, wallets } from './schema'
+import { accounts, aiRequests, authChallenges, creditLots, identities, loginDevices, orders, sessions, subscriptions, wallets } from './schema'
 import type { Clock } from './clock'
 import { moveCredits } from './wallet'
 
@@ -41,6 +41,7 @@ export async function merge(tx: Transaction, config: Config, input: Merge, audit
   await tx.update(authChallenges).set({ proofUsedAt: now }).where(inArray(authChallenges.proofDigest, proofs))
   const moved = await tx.update(identities).set({ accountId: targetId }).where(activeIdentities(sourceId))
     .returning({ id: identities.id })
+  await tx.update(loginDevices).set({ accountId: targetId }).where(eq(loginDevices.accountId, sourceId))
   await tx.update(accounts).set({ status: 'merged', mergedInto: targetId }).where(eq(accounts.id, sourceId))
   const revoked = await tx.update(sessions).set({ revokedAt: now }).where(and(
     inArray(sessions.accountId, parties), isNull(sessions.revokedAt), gt(sessions.expiresAt, now),

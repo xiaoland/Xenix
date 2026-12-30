@@ -11,7 +11,7 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { lockAccount, lockActiveSession } from './accounts'
 import type { Clock } from './clock'
 import type { Database, Transaction } from './db'
-import { aiRequests, aiReservationAllocations, creditLots, ledger, walletCommands, wallets } from './schema'
+import { aiRequests, aiReservationAllocations, creditLots, ledger, signupClaims, walletCommands, wallets } from './schema'
 
 type Lot = typeof creditLots.$inferSelect
 export type AIRequest = typeof aiRequests.$inferSelect
@@ -66,14 +66,17 @@ export async function grantCredits(tx: Transaction, grant: Grant, now: Date) {
   return lot.id
 }
 
-export async function grantSignupCredits(tx: Transaction, accountId: string, now: Date) {
+export async function grantSignupCredits(tx: Transaction, accountId: string, now: Date, identityKey: string, device?: string) {
   const policy = await signupPolicy(tx, now)
-  if (policy) {
-    await grantCredits(tx, {
-      accountId, credits: policy.credits, bucket: 'free', sourceType: 'signup', sourceRef: accountId,
-      expiresAt: policy.expiresAfterSeconds ? new Date(now.getTime() + policy.expiresAfterSeconds * 1000) : undefined,
-    }, now)
-  }
+  if (!policy?.credits) return 'disabled'
+  const [claim] = await tx.insert(signupClaims).values({ accountId, identityKey, device, createdAt: now })
+    .onConflictDoNothing().returning({ accountId: signupClaims.accountId })
+  if (!claim) return 'already_claimed'
+  await grantCredits(tx, {
+    accountId, credits: policy.credits, bucket: 'free', sourceType: 'signup', sourceRef: accountId,
+    expiresAt: policy.expiresAfterSeconds ? new Date(now.getTime() + policy.expiresAfterSeconds * 1000) : undefined,
+  }, now)
+  return 'granted'
 }
 
 // The original settlement already posted the uncovered amount. Repayment assigns funds

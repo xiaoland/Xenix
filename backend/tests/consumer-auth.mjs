@@ -260,3 +260,64 @@ export async function accountLifecycle({ application, env, call, challenge, veri
   assert.ok(old.rows.every(id => id.removedAt && !id.subject.includes('@')))
   assert.equal((await sql('select * from credit_ledger where "accountId"=$1', [accountId])).rowCount, 1)
 }
+
+export async function registrationRisk({ challenge, verify, outbox, call, fetchApi, sql, advance, application, env }) {
+  const device = 'a'.repeat(64)
+  const headers = { 'x-xenix-device': device }
+  const other = { 'x-xenix-device': 'b'.repeat(64) }
+  const blocked = code => ({ status: 403, code, headers })
+  const issue = async (address, head = headers) => {
+    const { challengeId } = await challenge(emailInput(address), { headers: head })
+    return { id: challengeId, body: { code: (await outbox(challengeId)).code } }
+  }
+  const login = async (address, head = headers) => {
+    const { id, body } = await issue(address, head)
+    return verify(id, body, { headers: head })
+  }
+  await sql('insert into registration_policy ("singleAccountPerDevice", "emailDomains") values (true, $1)', [['gmail.com']])
+  try {
+    await challenge(emailInput('new@gmail.com'), { status: 403, code: 'device_required' })
+    for (const address of ['x@sub.gmail.com', 'x@gmail.com.other', 'x@hotmail.com']) {
+      await challenge(emailInput(address), blocked('registration_domain'))
+    }
+    const inFlight = await issue('late@gmail.com')
+    await sql('update registration_policy set "emailDomains"=$1', [['example.org']])
+    await verify(inFlight.id, inFlight.body, blocked('registration_domain'))
+    const addresses = ['first@example.org', 'second@example.org']
+    const pending = await Promise.all(addresses.map(address => issue(address)))
+    await verify(pending[0].id, pending[0].body, { status: 403, code: 'device_required' })
+    const results = await Promise.all(pending.map(({ id, body }) =>
+      fetchApi('/v1/auth/challenges/' + id + '/verify', { method: 'POST', headers, body }).then(r => r.json())))
+    const winner = results.findIndex(result => result.token)
+    assert.notEqual(winner, -1)
+    assert.equal(results[1 - winner].error.code, 'device_conflict')
+    const { accountId, token } = results[winner]
+    assert.equal((await sql('select 1 from identities where subject = any($1)', [addresses])).rowCount, 1)
+    assert.ok((await call('/v1/me', { headers, token })).credits > 0)
+    await call('/v1/me', { headers: other, token, status: 401, code: 'session_invalid' })
+    advance(61_000)
+    const second = await login(addresses[1 - winner], other)
+    const wrong = await issue(addresses[winner], other)
+    await verify(wrong.id, wrong.body, { ...blocked('device_conflict'), headers: other })
+    await sql('update registration_policy set "emailDomains"=$1', [['gmail.com']])
+    advance(61_000)
+    const third = { 'x-xenix-device': 'c'.repeat(64) }
+    const moved = await login(addresses[winner], third)
+    assert.equal(moved.accountId, accountId)
+    const unbind = { action: 'unbind-device', device, accountId, key: randomUUID(), ticket: 'move-1', reason: '更换账号' }
+    const review = input => reviewAccount(application.commerce, loadConfig(env), input)
+    await assert.rejects(review({ ...unbind, accountId: second.accountId }), /state_conflict/)
+    assert.deepEqual(await review(unbind), await review(unbind))
+    await call('/v1/me', { headers, token, status: 401, code: 'session_invalid' })
+    await call('/v1/me', { headers: third, token: moved.token })
+    const next = await login('after@gmail.com')
+    assert.equal((await call('/v1/me', { headers, token: next.token })).credits, 0)
+    const fresh = { 'x-xenix-device': 'd'.repeat(64) }
+    const alias = { 'x-xenix-device': 'e'.repeat(64) }
+    const [a, b] = await Promise.all([login('risk.user@gmail.com', fresh), login('riskuser+tag@gmail.com', alias)])
+    assert.notEqual(a.accountId, b.accountId)
+    assert.equal((await sql('select 1 from signup_claims where "accountId" = any($1)', [[a.accountId, b.accountId]])).rowCount, 1)
+  } finally {
+    await sql('delete from registration_policy')
+  }
+}

@@ -18,6 +18,8 @@ def call(path, body=None, *, token=None, rid=None, gateway=False, method=None, e
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
+    if token and not gateway and (device := os.environ.get("XENIX_SESSION_DEVICE")):
+        headers["X-Xenix-Device"] = device
     if rid:
         headers["X-Request-ID"] = rid
     req = Request(

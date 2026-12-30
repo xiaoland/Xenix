@@ -24,6 +24,9 @@ export type ConnectionInfo = typeof getConnInfo
 
 const messages: Record<ErrorCode, string> = {
   forbidden: '当前账号无权访问',
+  device_conflict: '这台设备已绑定其他账号，如需解绑请联系客服',
+  device_required: '无法识别设备，请更新择析或联系客服',
+  registration_domain: '此邮箱域名暂不支持注册，请使用手机号或其他邮箱',
   quote_changed: '报价已变更，请重新选择',
   idempotency_conflict: '请求标识已用于其他操作',
   order_state_conflict: '当前状态无法关闭订单',

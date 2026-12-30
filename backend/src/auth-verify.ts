@@ -1,6 +1,8 @@
+import { acceptsSignup, legacyOwner, lockDevice, loginDevice, registrationRules, signupIdentity } from './registration'
+import { trace } from './traces'
 import { recordNotice } from './notice'
 import { allowsIdentity } from './auth-access'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { callbackQuery, verifyRequest } from '../contract'
 import { identitySummary, issueSession, lockAccount, lockActiveSession, matchesSecret, opaqueToken, verifyLegacyPassword, type Account } from './accounts'
@@ -16,12 +18,17 @@ const maxAttempts = 5
 
 export async function verifyProof(auth: AuthContext, proof: Verification) {
   if (!auth.config.AUTH_SECRET) return rejected('invalid_proof')
-  return auth.db.transaction(tx => verifyChallenge(tx, auth, proof))
+  const started = Date.now()
+  const result = await auth.db.transaction(tx => verifyChallenge(tx, auth, proof))
+  if (!('signup' in result)) return result
+  const { signup, ...session } = result
+  trace(auth.config, proof.id, started, { stage: 'auth.signup', result: 'ok', detail: { signup } })
+  return session
 }
 
 type VerifyInput = z.infer<typeof verifyRequest>
-type Verification = { id: string; notice?: string; input: VerifyInput; account?: Account }
-type VerifiedChallenge = { challenge: Challenge; input: VerifyInput; account?: Account; now: Date }
+type Verification = { id: string; device?: string; notice?: string; input: VerifyInput; account?: Account }
+type VerifiedChallenge = { device?: string; challenge: Challenge; input: VerifyInput; account?: Account; now: Date }
 type Identity = typeof identities.$inferSelect
 
 const attemptRetryAfter = (challenge: Challenge, now: Date) => Math.ceil((challenge.expiresAt.getTime() - now.getTime()) / 1000)
@@ -45,7 +52,7 @@ function matchesCredential(challenge: Challenge, input: VerifyInput, sign: Sign)
     : 'code' in input && matchesSecret(codeDigest!, sign(challenge.id, input.code))
 }
 
-async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, account, notice }: Verification) {
+async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, account, notice, device }: Verification) {
   const { clock, sign } = auth
   const challenge = await lockedChallenge(tx, id)
   if (!challenge) return rejected('invalid_proof')
@@ -61,7 +68,7 @@ async function verifyChallenge(tx: Transaction, auth: AuthContext, { id, input, 
   if (!matchesCredential(challenge, input, sign)) return rejectAttempt(tx, challenge, now)
   if (challenge.kind === 'wechat' && !challenge.wechatResult) return { pending: true } as const
 
-  const result = await finalizeChallenge(tx, auth, { challenge, input, account, now })
+  const result = await finalizeChallenge(tx, auth, { challenge, input, account, now, device })
   if ('accountId' in result && result.status === 'signed_in') {
     await recordNotice(tx, 'login', id, result.accountId, now, notice)
   }
@@ -103,42 +110,46 @@ async function issueReauthProof(tx: Transaction, { challenge, accountId, existin
 
 async function bindIdentity(tx: Transaction, { challenge, accountId, existing, now }: IdentityChange) {
   if (existing && existing.accountId !== accountId) return rejected('identity_conflict')
-  if (challenge.kind === 'email') {
-    const [legacy] = await tx.select({ id: accounts.id }).from(accounts).where(and(
-      eq(accounts.email, challenge.subject!), eq(accounts.status, 'legacy_pending'),
-    ))
-    if (legacy) return rejected('identity_conflict')
-  }
+  if (await legacyOwner(tx, challenge)) return rejected('identity_conflict')
   const identity = existing ?? await insertIdentity(tx, accountId, challenge, now)
   await consumeChallenge(tx, challenge, now)
   return { status: 'bound' as const, identity: identitySummary(identity) }
 }
 
-async function loginWithIdentity(tx: Transaction, { clock }: AuthContext,
-  { challenge, input, now }: VerifiedChallenge, existing?: Identity,
+async function loginWithIdentity(tx: Transaction, { clock, sign }: AuthContext,
+  { challenge, input, now, device: presented }: VerifiedChallenge, existing?: Identity,
 ) {
+  const policy = await registrationRules(tx)
+  const check = loginDevice(policy, presented)
+  if ('error' in check) return check
+  const { device } = check
+  const legacy = existing ? undefined : await legacyOwner(tx, challenge)
+  if (!existing && !legacy && !acceptsSignup(policy, challenge)) return rejected('registration_domain')
+  if (device) {
+    const owner = await lockDevice(tx, device)
+    if (owner && owner !== (existing?.accountId ?? legacy?.id)) return rejected('device_conflict')
+    if (challenge.expiresAt <= clock()) return rejected('challenge_expired')
+  }
   if (existing) {
     const owner = await lockAccount(tx, existing.accountId)
     const [current] = await findIdentity(tx, challenge)
     if (owner?.status !== 'active' || current?.id !== existing.id) return rejected('invalid_proof')
     if (challenge.expiresAt <= clock()) return rejected('challenge_expired')
     await consumeChallenge(tx, challenge, now)
-    return issueSession(tx, owner.id, clock())
+    return issueSession(tx, owner.id, clock(), device)
   }
-  const [legacy] = challenge.kind === 'email' ? await tx.select().from(accounts).where(and(
-    eq(accounts.email, challenge.subject!), eq(accounts.status, 'legacy_pending'),
-  )) : []
-  if (legacy) return claimLegacyAccount(tx, legacy, { challenge, input, now, clock })
+  if (legacy) return claimLegacyAccount(tx, legacy, { challenge, input, now, clock, device })
   const [created] = await tx.insert(accounts).values({ createdAt: now }).returning({ id: accounts.id })
   await createWallet(tx, created!.id)
   await insertIdentity(tx, created!.id, challenge, now)
-  await grantSignupCredits(tx, created!.id, now)
+  const grant = await grantSignupCredits(tx, created!.id, now, signupIdentity(sign, challenge), device)
   await consumeChallenge(tx, challenge, now)
-  return issueSession(tx, created!.id, now)
+  const session = await issueSession(tx, created!.id, now, device)
+  return { ...session, signup: { grant, kind: challenge.kind, device: device?.slice(0, 16) } }
 }
 
 async function claimLegacyAccount(tx: Transaction, legacy: typeof accounts.$inferSelect,
-  { challenge, input, now, clock }: Pick<VerifiedChallenge, 'challenge' | 'input' | 'now'> & { clock: Clock },
+  { challenge, input, now, clock, device }: Pick<VerifiedChallenge, 'challenge' | 'input' | 'now' | 'device'> & { clock: Clock },
 ) {
   const password = 'code' in input ? input.legacyPassword : undefined
   if (!password) return rejected('identity_conflict')
@@ -149,7 +160,7 @@ async function claimLegacyAccount(tx: Transaction, legacy: typeof accounts.$infe
   await tx.update(accounts).set({ status: 'active', email: null, passwordHash: null }).where(eq(accounts.id, legacy.id))
   await insertIdentity(tx, legacy.id, challenge, now)
   await consumeChallenge(tx, challenge, now)
-  return issueSession(tx, legacy.id, clock())
+  return issueSession(tx, legacy.id, clock(), device)
 }
 
 export async function wechatCallback({ db, providers, clock, sign }: AuthContext, input: z.infer<typeof callbackQuery>) {

@@ -32,11 +32,11 @@ function challengeIssueRoute(publicRoutes: Hono<Env>, auth: AuthService, trustPr
     const parsed = await body(c, challengeRequest)
     if (!parsed.success) return fail(c, 'invalid_request')
     const input = parsed.data
-    const identity = input.purpose === 'login' ? undefined : await auth.identify(c.req.header('Authorization'))
+    const identity = input.purpose === 'login' ? undefined : await auth.identify(c.req.header('Authorization'), c.req.header('X-Xenix-Device'))
     if (identity && !identity.account) return fail(c, 'session_invalid', { reason: identity.reason })
 
     const source = challengeSource(connInfo?.(c).remote.address ?? 'local', c.req.header('X-Forwarded-For'), trustProxy)
-    const response = await auth.issue(input, identity?.account, source, c.req.header('X-Request-ID'))
+    const response = await auth.issue(input, identity?.account, source, c.req.header('X-Request-ID'), c.req.header('X-Xenix-Device'))
     if ('error' in response) return fail(c, response.error, { retryAfter: response.retryAfter })
     return c.json(response, 201)
   })
@@ -47,8 +47,9 @@ function challengeVerifyRoute(publicRoutes: Hono<Env>, auth: AuthService) {
     const id = validate(c, uuid, c.req.param('id'))
     const input = await body(c, verifyRequest)
     if (!id.success || !input.success) return fail(c, 'invalid_request')
-    const { account } = await auth.identify(c.req.header('Authorization'))
-    const result = await auth.verify({ id: id.data, input: input.data, account, notice: c.req.header('X-Xenix-Notice') })
+    const { account } = await auth.identify(c.req.header('Authorization'), c.req.header('X-Xenix-Device'))
+    const result = await auth.verify({ id: id.data, input: input.data, account,
+      device: c.req.header('X-Xenix-Device'), notice: c.req.header('X-Xenix-Notice') })
     if ('error' in result) return fail(c, result.error, { retryAfter: result.retryAfter })
     if ('pending' in result) return c.json({ status: 'pending' } satisfies z.output<typeof pendingResponse>, 202)
     return c.json(result satisfies z.output<typeof verifyResponse>)

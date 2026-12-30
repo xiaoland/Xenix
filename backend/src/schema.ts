@@ -49,9 +49,29 @@ export const identities = pgTable('identities', {
   index('identities_account_idx').on(t.accountId),
 ])
 
+export const registrationPolicy = pgTable('registration_policy', {
+  id: boolean().default(true).primaryKey(),
+  emailDomains: text().array(),
+  singleAccountPerDevice: boolean().default(false).notNull(),
+}, t => [check('registration_policy_singleton', sql`${t.id}`)])
+
+export const loginDevices = pgTable('login_devices', {
+  device: text().primaryKey(),
+  accountId: uuid().notNull().references(() => accounts.id),
+  boundAt: time().notNull(),
+}, t => [index('login_devices_owner_idx').on(t.accountId)])
+
+export const signupClaims = pgTable('signup_claims', {
+  identityKey: text().primaryKey(),
+  device: text().unique(),
+  accountId: uuid().notNull().references(() => accounts.id),
+  createdAt: time().notNull(),
+})
+
 export const sessions = pgTable('sessions', {
   id: uuid().defaultRandom().notNull().unique(),
   digest: text().primaryKey(),
+  device: text(),
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   createdAt: time().defaultNow().notNull(),
   expiresAt: time().notNull(),
