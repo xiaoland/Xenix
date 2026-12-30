@@ -69,6 +69,11 @@ def measurements(log, ledger):
         stage = event.get("stage")
         if stage == "http.server":
             stage = event["surface"] + ".http"
+        elif stage == "voice" and event.get("speech"):
+            step = event["speech"]["step"]
+            if step == "finished" and event["speech"].get("error"):
+                step = "failed"
+            stage = f"voice.{step}"
         elif event.get("step") == "first_output":
             stage = "first_output"
         elif stage not in ("auth.challenge", "ledger.reserve", "ledger.settle", "gateway.upstream"):

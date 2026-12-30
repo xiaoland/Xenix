@@ -12,6 +12,17 @@ import { productionContracts, runtimeRecovery } from './consumer-runtime.mjs'
 import { hostedPrecharge, hostedEstimates } from './precharge.mjs'
 import { splitLedger } from './split-ledger.mjs'
 
+test('多地址连接失败时保留每次尝试的目标、原因和系统错误码', async () => {
+  const { errorInfo } = await import('../dist/test-support.js')
+  const attempts = ['ETIMEDOUT', 'ECONNREFUSED'].map((code, i) =>
+    Object.assign(new Error(code), { code, syscall: 'connect', address: '192.0.2.' + (i + 1), port: 443 }))
+  const failure = new AggregateError(attempts, '')
+  const saved = JSON.parse(JSON.stringify(errorInfo(failure)))
+  assert.deepEqual(saved.errors.map(e => [e.syscall, e.code, e.address, e.port]), [
+    ['connect', 'ETIMEDOUT', '192.0.2.1', 443], ['connect', 'ECONNREFUSED', '192.0.2.2', 443],
+  ])
+})
+
 test('语音客户端失败可区分二进制帧、解析失败和时序错误', async () => {
   const { EventEmitter } = await import('node:events')
   const { speechSession } = await import('../dist/test-support.js')

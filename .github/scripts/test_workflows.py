@@ -22,6 +22,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("| 积分消耗 | 0.125 | 0.5 |", rows)
         self.assertIn("| first_output 次数 | 1 | — |", rows)
 
+    def test_failed_voice_reports_the_failure_without_a_ready_sample(self):
+        samples = measurements('{"event":"xenix.gateway","stage":"voice","durationMs":591,'
+                               '"speech":{"step":"finished","error":"model_failed"}}', '{"charged":0}')
+        self.assertEqual(samples["voice.failed 均值 (ms)"], 591)
+        self.assertNotIn("voice.ready 次数", samples)
+
     def test_ci_run_must_belong_to_the_right_repository_branch_event_and_revision(self):
         target = dict(repository="example/project", path=".github/workflows/gate.yml",
                       event="push", branch="next", sha="1" * 40)

@@ -33,12 +33,14 @@ export function errorInfo(error: unknown, seen = new Set<Error>()): Record<strin
   const { name, cause } = error
   const message = error.message.split('\nparams: ')[0]
   const stack = error.stack?.split('\n').filter(line => /^\s+at /.test(line)).join('\n')
-  const fields = Object.fromEntries(['code', 'status', 'statusCode', 'requestId', 'request_id', 'syscall', 'hostname',
+  const fields = Object.fromEntries(['code', 'status', 'statusCode', 'requestId', 'request_id', 'syscall', 'hostname', 'address', 'port', 'errno',
     'constraint', 'table', 'column', 'detail', 'hint', 'position'].flatMap(key => {
     const value: unknown = Reflect.get(error, key)
     return typeof value === 'string' || typeof value === 'number' ? [[key, value]] : []
   }))
-  return { name, message, ...fields, stack, ...(cause !== undefined && { cause: errorInfo(cause, seen) }) }
+  // Node may report a failed connection to multiple addresses with an empty outer message.
+  const errors = error instanceof AggregateError ? error.errors.map(item => errorInfo(item, seen)) : undefined
+  return { name, message, ...fields, stack, ...(errors && { errors }), ...(cause !== undefined && { cause: errorInfo(cause, seen) }) }
 }
 
 export function backgroundFailure(config: TraceConfig, stage: 'recovery.job' | 'billing.collect' | 'commerce.reader',

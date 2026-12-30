@@ -129,7 +129,7 @@ export function speechSession(client: WebSocket, runtime: RuntimeConfig, account
     })
     ws.on('error', (error: NodeJS.ErrnoException) => {
       if (phase === 'closed') return
-      if (!rejected) detail('connection_error', { code: error.code, syscall: error.syscall, message: error.message })
+      if (!rejected) detail('connection_error', errorInfo(error))
       void end('model_failed')
     })
     ws.on('close', (code, reason) => {
