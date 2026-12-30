@@ -9,7 +9,9 @@ runs="repos/$GITHUB_REPOSITORY/actions"
 id=$(gh api -X POST -H 'X-GitHub-Api-Version: 2026-03-10' \
   "$runs/workflows/$workflow.yml/dispatches" "${inputs[@]}" --jq .workflow_run_id)
 [[ "$id" =~ ^[0-9]+$ ]]
-echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+echo "$url"
+echo "[$workflow 运行记录及附件]($url)" >> "$GITHUB_STEP_SUMMARY"
 
 # The dispatch response can precede visibility of the run. Retry reads only.
 for delay in 0 1 2 4 8; do

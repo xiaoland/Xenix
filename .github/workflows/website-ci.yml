@@ -1,6 +1,12 @@
 name: Website CI
 
 on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 用指定的 develop 提交重新生成图库回答
+        required: true
+        type: string
   pull_request:
     branches: [develop, main]
 
@@ -8,7 +14,62 @@ permissions:
   contents: read
 
 jobs:
+  model-review:
+    if: github.base_ref == 'main' && github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    env:
+      CANDIDATE: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - id: source
+        run: python3 -m scripts.ui_lab.stream_case >> "$GITHUB_OUTPUT"
+      - name: 生成新的回答供审阅
+        if: steps.source.outputs.mode == 'generate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/dispatch_candidate.sh website-ci
+      - name: 沿用已核对的模型输出
+        if: steps.source.outputs.mode == 'replay'
+        run: echo "生成输入未变，本次只重新录制当前客户端。" >> "$GITHUB_STEP_SUMMARY"
+
+  generate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && inputs.revision == github.sha
+    runs-on: windows-2022
+    timeout-minutes: 20
+    environment: ${{ vars.CONSUMER_JOURNEY_ENVIRONMENT }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-native
+      - run: pdm run prepare
+      - name: 使用原始附件和开发版消息运行 Agent
+        env:
+          BAILIAN_API_KEY: ${{ secrets.BAILIAN_API_KEY }}
+          BAILIAN_BASE_URL: ${{ vars.BAILIAN_BASE_URL }}
+          PYTHONPATH: src
+          PYTHONUTF8: "1"
+        run: pdm run python -m scripts.ui_lab.generate_stream "$env:RUNNER_TEMP/value-stream.json"
+      - id: stream
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: model-stream-${{ github.sha }}
+          path: ${{ runner.temp }}/value-stream.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 提供本次真实调用的材料
+        run: '"[下载候选流式回答](${{ steps.stream.outputs.artifact-url }})，核对结果后将 value-stream.json 提交到 scripts/ui_lab/sessions。" >> $env:GITHUB_STEP_SUMMARY'
+
   gallery:
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/desktop-gallery.yml
     with:
       revision: ${{ github.event.pull_request.head.sha }}
