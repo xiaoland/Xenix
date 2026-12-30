@@ -194,6 +194,7 @@ enableTracing('xenix-gateway', process.env.XENIX_REVISION ?? '00000000', new Inv
 const app = new Hono<Env>()
 app.use('*', observeHttp('gateway'))
 app.onError((_, c) => fail(c, 'service_unavailable'))
+app.notFound(c => fail(c, 'not_found'))
 app.use('*', async (c, next) => {
   const start = Date.now()
   await next()

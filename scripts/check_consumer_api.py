@@ -31,8 +31,10 @@ def check_sample(method, path, operation, sample):
     if "Retry-After" in response_headers or "retryAfter" in sample:
         assert "Retry-After" in response_headers and sample["retryAfter"] >= 1
     if status >= 400:
-        error = models.ErrorResponse.model_validate_json(body, strict=True).error
-        assert error.code in response["x-error-codes"]
+        problem = models.ErrorResponse.model_validate_json(body, strict=True)
+        assert sample["contentType"] == "application/problem+json" and sample["contentType"] in response["content"]
+        assert problem.status == status
+        assert problem.type in response["x-problem-types"]
         return
 
     fixture = sample["request"]

@@ -3,13 +3,12 @@
     "unavailable": {
       "request": {},
       "status": 503,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "service_unavailable",
-          "message": "服务暂不可用",
-          "requestId": "f5d0ea2f-b80b-4a45-b713-91bab47ea417"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/service_unavailable",
+        "status": 503,
+        "title": "服务暂不可用",
+        "requestId": "f5d0ea2f-b80b-4a45-b713-91bab47ea417"
       }
     },
     "ok": {
@@ -25,13 +24,12 @@
     "unavailable": {
       "request": {},
       "status": 503,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "service_unavailable",
-          "message": "服务暂不可用",
-          "requestId": "1bb706d6-421a-4ece-b654-669144e92206"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/service_unavailable",
+        "status": 503,
+        "title": "服务暂不可用",
+        "requestId": "1bb706d6-421a-4ece-b654-669144e92206"
       }
     },
     "available": {
@@ -78,13 +76,12 @@
         }
       },
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "d75b0c73-ba08-4961-a98b-3df972057118"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "d75b0c73-ba08-4961-a98b-3df972057118"
       }
     },
     "ok": {
@@ -160,13 +157,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "identity_conflict",
-          "message": "该身份需要认领或已绑定其他账号",
-          "requestId": "7b669316-8059-43fc-84b8-d5903999d353"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/identity_conflict",
+        "status": 409,
+        "title": "该身份需要认领或已绑定其他账号",
+        "requestId": "7b669316-8059-43fc-84b8-d5903999d353"
       }
     },
     "wrong_code": {
@@ -179,13 +175,12 @@
         }
       },
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_proof",
-          "message": "身份证明无效",
-          "requestId": "0a0d55b4-cb98-4036-a587-2c6af4909ec5"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_proof",
+        "status": 401,
+        "title": "身份证明无效",
+        "requestId": "0a0d55b4-cb98-4036-a587-2c6af4909ec5"
       }
     },
     "expired": {
@@ -198,13 +193,12 @@
         }
       },
       "status": 410,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "challenge_expired",
-          "message": "验证挑战已到期或已失效",
-          "requestId": "1dbd7902-a175-4731-8bb6-95ef12d45124"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/challenge_expired",
+        "status": 410,
+        "title": "验证挑战已到期或已失效",
+        "requestId": "1dbd7902-a175-4731-8bb6-95ef12d45124"
       }
     },
     "signed_in": {
@@ -277,13 +271,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "identity_conflict",
-          "message": "该身份需要认领或已绑定其他账号",
-          "requestId": "b17cad0b-02a5-43b2-b778-2ba53740c914"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/identity_conflict",
+        "status": 409,
+        "title": "该身份需要认领或已绑定其他账号",
+        "requestId": "b17cad0b-02a5-43b2-b778-2ba53740c914"
       }
     },
     "proof": {
@@ -313,13 +306,12 @@
         "body": {}
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_request",
-          "message": "请求格式无效",
-          "requestId": "c392b0e0-23d7-4d65-91f4-a13fdbb4c5a4"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_request",
+        "status": 400,
+        "title": "请求格式无效",
+        "requestId": "c392b0e0-23d7-4d65-91f4-a13fdbb4c5a4"
       }
     },
     "email": {
@@ -351,13 +343,12 @@
         }
       },
       "status": 429,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "rate_limited",
-          "message": "操作过于频繁，请稍后再试",
-          "requestId": "cd9894d1-089e-4ee6-ac70-1b337d4d2934"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/rate_limited",
+        "status": 429,
+        "title": "操作过于频繁，请稍后再试",
+        "requestId": "cd9894d1-089e-4ee6-ac70-1b337d4d2934"
       },
       "retryAfter": 30
     },
@@ -372,13 +363,12 @@
         }
       },
       "status": 503,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "delivery_unavailable",
-          "message": "暂时无法发送验证码或发起授权",
-          "requestId": "613c5533-281f-4296-8347-cb2176dc1c8d"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/delivery_unavailable",
+        "status": 503,
+        "title": "暂时无法发送验证码或发起授权",
+        "requestId": "613c5533-281f-4296-8347-cb2176dc1c8d"
       }
     },
     "sms": {
@@ -483,13 +473,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "f88227a1-55d1-4896-b94a-54c3a8904984"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "f88227a1-55d1-4896-b94a-54c3a8904984"
       }
     }
   },
@@ -517,13 +506,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_request",
-          "message": "请求格式无效",
-          "requestId": "0d7200b5-aaad-407d-9d4b-f4e02ea0043d"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_request",
+        "status": 400,
+        "title": "请求格式无效",
+        "requestId": "0d7200b5-aaad-407d-9d4b-f4e02ea0043d"
       }
     }
   },
@@ -547,13 +535,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "61830053-c266-4c29-a0b4-6171ee68b030"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "61830053-c266-4c29-a0b4-6171ee68b030"
       }
     }
   },
@@ -566,13 +553,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "c5f71ba3-2621-42b8-8c16-e23826e138b9"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "c5f71ba3-2621-42b8-8c16-e23826e138b9"
       }
     },
     "approved": {
@@ -599,13 +585,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_callback",
-          "message": "微信授权回调无效",
-          "requestId": "02099e04-d424-440e-a66d-07d1646a6cff"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_callback",
+        "status": 400,
+        "title": "微信授权回调无效",
+        "requestId": "02099e04-d424-440e-a66d-07d1646a6cff"
       }
     },
     "unavailable": {
@@ -616,13 +601,12 @@
         }
       },
       "status": 503,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "identity_provider_unavailable",
-          "message": "身份服务暂不可用，请稍后重试",
-          "requestId": "8e7a078e-f427-4033-8dc5-5c166598a523"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/identity_provider_unavailable",
+        "status": 503,
+        "title": "身份服务暂不可用，请稍后重试",
+        "requestId": "8e7a078e-f427-4033-8dc5-5c166598a523"
       }
     },
     "approved": {
@@ -660,13 +644,12 @@
     "unauthorized": {
       "request": {},
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "90ea1f08-4c8c-482e-a833-02b66cbaf7ba"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "90ea1f08-4c8c-482e-a833-02b66cbaf7ba"
       }
     }
   },
@@ -699,13 +682,12 @@
     "unauthorized": {
       "request": {},
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "0c431c51-27af-4edb-aec0-f9887dc81c81"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "0c431c51-27af-4edb-aec0-f9887dc81c81"
       }
     }
   },
@@ -720,13 +702,12 @@
         }
       },
       "status": 403,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "reauth_required",
-          "message": "请重新验证身份",
-          "requestId": "ac670f9b-7f34-4ba9-a985-ac6e1a1a4dcd"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/reauth_required",
+        "status": 403,
+        "title": "请重新验证身份",
+        "requestId": "ac670f9b-7f34-4ba9-a985-ac6e1a1a4dcd"
       }
     },
     "revoked": {
@@ -756,13 +737,12 @@
         }
       },
       "status": 403,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "reauth_required",
-          "message": "请重新验证身份",
-          "requestId": "4fce0bbe-efb9-4a5d-992a-c7990bbe08e2"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/reauth_required",
+        "status": 403,
+        "title": "请重新验证身份",
+        "requestId": "4fce0bbe-efb9-4a5d-992a-c7990bbe08e2"
       }
     },
     "unlinked": {
@@ -790,13 +770,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "last_identity",
-          "message": "账号至少需要保留一个登录身份",
-          "requestId": "e8212857-0cc1-49e0-932e-149ae806bff0"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/last_identity",
+        "status": 409,
+        "title": "账号至少需要保留一个登录身份",
+        "requestId": "e8212857-0cc1-49e0-932e-149ae806bff0"
       }
     }
   },
@@ -819,13 +798,12 @@
         }
       },
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "dccd4699-bd75-4fe0-85bf-b77f5f868d81"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "dccd4699-bd75-4fe0-85bf-b77f5f868d81"
       },
       "echoedRequestId": "dccd4699-bd75-4fe0-85bf-b77f5f868d81"
     },
@@ -960,14 +938,13 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "request_already_accepted",
-          "message": "该请求已被接收",
-          "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914",
-          "statusUrl": "/v1/ai/requests/76d81827-0d68-446b-8bdb-f880b73c7914"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/request_already_accepted",
+        "status": 409,
+        "title": "该请求已被接收",
+        "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914",
+        "statusUrl": "/v1/ai/requests/76d81827-0d68-446b-8bdb-f880b73c7914"
       },
       "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
     },
@@ -1032,13 +1009,12 @@
         }
       },
       "status": 413,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "request_too_large",
-          "message": "请求超过大小或用量上限",
-          "requestId": "0fd3e4f8-8fc2-4d8c-b4a5-86e6f1d517b5"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/request_too_large",
+        "status": 413,
+        "title": "请求超过大小或用量上限",
+        "requestId": "0fd3e4f8-8fc2-4d8c-b4a5-86e6f1d517b5"
       },
       "echoedRequestId": "0fd3e4f8-8fc2-4d8c-b4a5-86e6f1d517b5"
     },
@@ -1108,11 +1084,10 @@
         {
           "event": "error",
           "data": {
-            "error": {
-              "code": "model_failed",
-              "message": "模型调用未完成",
-              "requestId": "2a9b68d1-1e5f-41e6-9a80-0596c34a9cbd"
-            }
+            "type": "tag:xenix.cn,2026-12-30:problem/model_failed",
+            "status": 502,
+            "title": "模型调用未完成",
+            "requestId": "2a9b68d1-1e5f-41e6-9a80-0596c34a9cbd"
           }
         }
       ],
@@ -1137,13 +1112,12 @@
         }
       },
       "status": 502,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "model_failed",
-          "message": "模型调用未完成",
-          "requestId": "05e10565-493c-4384-98ae-903e35f30437"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/model_failed",
+        "status": 502,
+        "title": "模型调用未完成",
+        "requestId": "05e10565-493c-4384-98ae-903e35f30437"
       },
       "echoedRequestId": "05e10565-493c-4384-98ae-903e35f30437"
     },
@@ -1165,13 +1139,12 @@
         }
       },
       "status": 402,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "insufficient_credits",
-          "message": "可用积分不足",
-          "requestId": "ea36be76-4040-4a75-96b5-0f74fb70c373"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/insufficient_credits",
+        "status": 402,
+        "title": "可用积分不足",
+        "requestId": "ea36be76-4040-4a75-96b5-0f74fb70c373"
       },
       "echoedRequestId": "ea36be76-4040-4a75-96b5-0f74fb70c373"
     }
@@ -1194,13 +1167,12 @@
         }
       },
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "a3548c9b-c6f8-477b-b2e2-4561b7e6f1ea"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "a3548c9b-c6f8-477b-b2e2-4561b7e6f1ea"
       }
     }
   },
@@ -1212,13 +1184,12 @@
         }
       },
       "status": 403,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "reauth_required",
-          "message": "请重新验证身份",
-          "requestId": "d6f97b24-75f9-4b1d-ad6a-49baf4ab6a6d"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/reauth_required",
+        "status": 403,
+        "title": "请重新验证身份",
+        "requestId": "d6f97b24-75f9-4b1d-ad6a-49baf4ab6a6d"
       }
     },
     "revoked": {
@@ -1268,13 +1239,12 @@
     "unauthorized": {
       "request": {},
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "130a250c-246f-460b-816c-92c9b4a88899"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "130a250c-246f-460b-816c-92c9b4a88899"
       }
     }
   },
@@ -1314,13 +1284,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
       },
       "echoedRequestId": "76d81827-0d68-446b-8bdb-f880b73c7914"
     },
@@ -1421,14 +1390,13 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "request_already_accepted",
-          "message": "该请求已被接收",
-          "requestId": "12c22c10-114b-4e96-bc37-9d7117f8adb5",
-          "statusUrl": "/v1/ai/requests/12c22c10-114b-4e96-bc37-9d7117f8adb5"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/request_already_accepted",
+        "status": 409,
+        "title": "该请求已被接收",
+        "requestId": "12c22c10-114b-4e96-bc37-9d7117f8adb5",
+        "statusUrl": "/v1/ai/requests/12c22c10-114b-4e96-bc37-9d7117f8adb5"
       },
       "echoedRequestId": "12c22c10-114b-4e96-bc37-9d7117f8adb5"
     },
@@ -1444,13 +1412,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_request",
-          "message": "请求格式无效",
-          "requestId": "81df0913-a030-4ce2-b1a3-98d2e40ca789"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_request",
+        "status": 400,
+        "title": "请求格式无效",
+        "requestId": "81df0913-a030-4ce2-b1a3-98d2e40ca789"
       },
       "echoedRequestId": "81df0913-a030-4ce2-b1a3-98d2e40ca789"
     },
@@ -1466,13 +1433,12 @@
         }
       },
       "status": 502,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "model_failed",
-          "message": "模型调用未完成",
-          "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/model_failed",
+        "status": 502,
+        "title": "模型调用未完成",
+        "requestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
       },
       "echoedRequestId": "50812416-f7f6-4ed9-90b3-d5e0ac0c0a92"
     },
@@ -1488,13 +1454,12 @@
         }
       },
       "status": 402,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "insufficient_credits",
-          "message": "可用积分不足",
-          "requestId": "f0373d40-fb66-4e3d-9ab5-0fabe07ee579"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/insufficient_credits",
+        "status": 402,
+        "title": "可用积分不足",
+        "requestId": "f0373d40-fb66-4e3d-9ab5-0fabe07ee579"
       },
       "echoedRequestId": "f0373d40-fb66-4e3d-9ab5-0fabe07ee579"
     }
@@ -1539,13 +1504,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_cursor",
-          "message": "分页参数无效",
-          "requestId": "9b98e651-a701-44a0-8221-26136870dbd7"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_cursor",
+        "status": 400,
+        "title": "分页参数无效",
+        "requestId": "9b98e651-a701-44a0-8221-26136870dbd7"
       }
     }
   },
@@ -1592,13 +1556,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_cursor",
-          "message": "分页参数无效",
-          "requestId": "4f71b7d2-590e-4004-8ae4-ac09449c3d44"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_cursor",
+        "status": 400,
+        "title": "分页参数无效",
+        "requestId": "4f71b7d2-590e-4004-8ae4-ac09449c3d44"
       }
     }
   },
@@ -1628,13 +1591,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_request",
-          "message": "请求格式无效",
-          "requestId": "30877ca4-e00c-4b52-a72e-7b51be73338b"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_request",
+        "status": 400,
+        "title": "请求格式无效",
+        "requestId": "30877ca4-e00c-4b52-a72e-7b51be73338b"
       }
     }
   },
@@ -1658,13 +1620,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "b014b4ad-27d0-4115-a077-3d03b754fab2"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "b014b4ad-27d0-4115-a077-3d03b754fab2"
       }
     }
   },
@@ -1677,13 +1638,12 @@
         "body": "{}"
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_signature",
-          "message": "回调签名无效",
-          "requestId": "7ce05067-2e7a-4262-a33a-5543eb563c6a"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_signature",
+        "status": 400,
+        "title": "回调签名无效",
+        "requestId": "7ce05067-2e7a-4262-a33a-5543eb563c6a"
       }
     },
     "accepted": {
@@ -1709,13 +1669,12 @@
         "body": "{}"
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_signature",
-          "message": "回调签名无效",
-          "requestId": "f14d95d2-9e8e-4b35-b5fc-14a0cf589e49"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_signature",
+        "status": 400,
+        "title": "回调签名无效",
+        "requestId": "f14d95d2-9e8e-4b35-b5fc-14a0cf589e49"
       }
     },
     "legacy": {
@@ -1750,13 +1709,12 @@
         }
       },
       "status": 403,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "forbidden",
-          "message": "当前账号无权访问",
-          "requestId": "2530bdb4-cd90-4826-b933-788dc22c73a6"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/forbidden",
+        "status": 403,
+        "title": "当前账号无权访问",
+        "requestId": "2530bdb4-cd90-4826-b933-788dc22c73a6"
       }
     },
     "pack": {
@@ -1854,13 +1812,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "version_conflict",
-          "message": "该版本或生效时间已存在",
-          "requestId": "be690a8a-2fc7-45f9-9cc3-8887398a2c13"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/version_conflict",
+        "status": 409,
+        "title": "该版本或生效时间已存在",
+        "requestId": "be690a8a-2fc7-45f9-9cc3-8887398a2c13"
       }
     },
     "plan": {
@@ -1929,13 +1886,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "version_conflict",
-          "message": "该版本或生效时间已存在",
-          "requestId": "4872bc03-9df6-4468-a457-789ecd13fce2"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/version_conflict",
+        "status": 409,
+        "title": "该版本或生效时间已存在",
+        "requestId": "4872bc03-9df6-4468-a457-789ecd13fce2"
       }
     }
   },
@@ -1980,13 +1936,12 @@
         }
       },
       "status": 422,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_policy",
-          "message": "配置与商品或模型不匹配",
-          "requestId": "2143e985-9e08-4191-b3b3-c7a4896c5949"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_policy",
+        "status": 422,
+        "title": "配置与商品或模型不匹配",
+        "requestId": "2143e985-9e08-4191-b3b3-c7a4896c5949"
       }
     }
   },
@@ -2033,13 +1988,12 @@
         }
       },
       "status": 403,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "forbidden",
-          "message": "当前账号无权访问",
-          "requestId": "1142069c-cc87-4112-ab37-91e41fc352e3"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/forbidden",
+        "status": 403,
+        "title": "当前账号无权访问",
+        "requestId": "1142069c-cc87-4112-ab37-91e41fc352e3"
       }
     }
   },
@@ -2093,13 +2047,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "idempotency_conflict",
-          "message": "请求标识已用于其他操作",
-          "requestId": "dc1fcd6c-66c4-4a8e-8702-3f5f921804d9"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/idempotency_conflict",
+        "status": 409,
+        "title": "请求标识已用于其他操作",
+        "requestId": "dc1fcd6c-66c4-4a8e-8702-3f5f921804d9"
       }
     },
     "quote_changed": {
@@ -2114,13 +2067,12 @@
         }
       },
       "status": 409,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "quote_changed",
-          "message": "报价已变更，请重新选择",
-          "requestId": "c569cc3e-1221-4788-803b-736bf775c6e1"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/quote_changed",
+        "status": 409,
+        "title": "报价已变更，请重新选择",
+        "requestId": "c569cc3e-1221-4788-803b-736bf775c6e1"
       }
     },
     "creating": {
@@ -2169,13 +2121,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "b7dfd9c0-6804-4986-90c1-2a1894aac317"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "b7dfd9c0-6804-4986-90c1-2a1894aac317"
       }
     },
     "fulfilled": {
@@ -2350,13 +2301,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "20ddef8f-c26b-4ab3-9fa2-93144a05af54"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "20ddef8f-c26b-4ab3-9fa2-93144a05af54"
       }
     },
     "paid_first": {
@@ -2435,13 +2385,12 @@
         }
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_cursor",
-          "message": "分页参数无效",
-          "requestId": "baf53581-b1c8-4c90-8c83-6470f9cdf808"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_cursor",
+        "status": 400,
+        "title": "分页参数无效",
+        "requestId": "baf53581-b1c8-4c90-8c83-6470f9cdf808"
       }
     },
     "mine": {
@@ -2513,13 +2462,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "4afd3e09-8aab-46b6-888b-999e63148c05"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "4afd3e09-8aab-46b6-888b-999e63148c05"
       }
     }
   },
@@ -2535,13 +2483,12 @@
         "body": "{\"id\":\"c6bdb382-fff1-424e-8a3e-fd4cca993973\",\"create_time\":\"2026-12-12T14:06:06.416Z\",\"event_type\":\"TRANSACTION.SUCCESS\",\"resource_type\":\"encrypt-resource\",\"resource\":{\"original_type\":\"transaction\",\"algorithm\":\"AEAD_AES_256_GCM\",\"associated_data\":\"transaction\",\"nonce\":\"KW-ZLzS-sXR4\",\"ciphertext\":\"3q4b5p7SK3i0ghg74tGYZV1tTfvdZbdoxtrWAReCXk+sJdrQINRloIqUdrKs2eTdMb0WWecCYL4Y0hST/nKiYRCwtnEgPAUy1LLnnn6SfitiwcDchi6IhsRTMvK/+lxz67a/YXVQkjh5eyUlsCyDsgNhd27rHe164UHQUxWmoLCfsio4O3cWM+Glh4YG/0F8bbFArbog0KXZM38oA3M6Vwm153wa6H647A7sjqQ5YqO8f5NBhfT+yD6CLtCjgRoRcQ8IpK0KjmqFW1hRw8j50joB8CzSfE2MIuhry41Ju9Sgg8KHPKx0QNFnJY+oqXh53fU2OvljX7wfjYDscNT2\"}} "
       },
       "status": 400,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_signature",
-          "message": "回调签名无效",
-          "requestId": "b533a3cf-5484-40d1-b8bd-9f823d0d6c53"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_signature",
+        "status": 400,
+        "title": "回调签名无效",
+        "requestId": "b533a3cf-5484-40d1-b8bd-9f823d0d6c53"
       }
     },
     "accepted": {
@@ -2574,13 +2521,12 @@
         }
       },
       "status": 422,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "refund_ineligible",
-          "message": "该订单无法完整撤回，请人工核对",
-          "requestId": "26542f32-5a8d-4e93-8015-6b66f8e900a2"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/refund_ineligible",
+        "status": 422,
+        "title": "该订单无法完整撤回，请人工核对",
+        "requestId": "26542f32-5a8d-4e93-8015-6b66f8e900a2"
       }
     },
     "frozen": {
@@ -2622,13 +2568,12 @@
         }
       },
       "status": 503,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "service_unavailable",
-          "message": "服务暂不可用",
-          "requestId": "81e042ad-5103-4c6a-a144-ff1dfe78d6b7"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/service_unavailable",
+        "status": 503,
+        "title": "服务暂不可用",
+        "requestId": "81e042ad-5103-4c6a-a144-ff1dfe78d6b7"
       }
     },
     "daily": {
@@ -2659,13 +2604,12 @@
         }
       },
       "status": 403,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "forbidden",
-          "message": "当前账号无权访问",
-          "requestId": "434a8290-4dfb-4450-adba-f1b23e2d08de"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/forbidden",
+        "status": 403,
+        "title": "当前账号无权访问",
+        "requestId": "434a8290-4dfb-4450-adba-f1b23e2d08de"
       }
     },
     "unfulfilled": {
@@ -2709,13 +2653,12 @@
         }
       },
       "status": 404,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "not_found",
-          "message": "找不到该记录",
-          "requestId": "5412da94-7e9a-44aa-a3de-2388c403b304"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/not_found",
+        "status": 404,
+        "title": "找不到该记录",
+        "requestId": "5412da94-7e9a-44aa-a3de-2388c403b304"
       }
     },
     "recovered": {
@@ -2760,13 +2703,12 @@
         }
       },
       "status": 422,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "invalid_merge_proof",
-          "message": "合并证明无效或已过期",
-          "requestId": "bd5eb98c-3cd4-4828-9a21-d1a29fa573a8"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/invalid_merge_proof",
+        "status": 422,
+        "title": "合并证明无效或已过期",
+        "requestId": "bd5eb98c-3cd4-4828-9a21-d1a29fa573a8"
       }
     },
     "approved": {
@@ -2818,13 +2760,12 @@
         }
       },
       "status": 401,
-      "contentType": "application/json",
+      "contentType": "application/problem+json",
       "body": {
-        "error": {
-          "code": "session_invalid",
-          "message": "请重新登录",
-          "requestId": "83df66ad-6521-4f9b-937e-fe9b92532cd5"
-        }
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "83df66ad-6521-4f9b-937e-fe9b92532cd5"
       }
     }
   }

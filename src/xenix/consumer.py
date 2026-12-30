@@ -83,7 +83,7 @@ def response_error(exc: ValueError) -> object:
 
 def error_code(status: int, data: bytes) -> str:
     try:
-        return models.ErrorResponse.model_validate_json(data).error.code
+        return models.ErrorResponse.model_validate_json(data).type.rsplit("/", 1)[-1]
     except InvalidResponse:
         return "session_invalid" if status == 401 else "service_unavailable"
 

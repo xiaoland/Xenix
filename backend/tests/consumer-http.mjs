@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { endpoints, errorResponse, errorStatuses, streamEvent } from '../dist/contract.js'
+import { endpoints, errorResponse, problems, problemType, streamEvent } from '../dist/contract.js'
 
 export const examplePath = new URL('../contract/examples.json', import.meta.url)
 export const recordExamples = process.env.XENIX_RECORD_CONTRACT_EXAMPLES === '1'
@@ -72,8 +72,10 @@ function comparableCallback(value, key) {
 function validateExample(endpoint, example) {
   if (example.status >= 400) {
     assert.deepEqual(errorResponse.parse(example.body), example.body)
-    assert.ok(endpoint.errors.includes(example.body.error.code), example.body.error.code)
-    assert.equal(example.status, errorStatuses[example.body.error.code])
+    const code = endpoint.errors.find(code => problemType(code) === example.body.type)
+    assert.ok(code, example.body.type)
+    assert.equal(example.status, problems[code].status)
+    assert.equal(example.body.title, problems[code].title)
     return
   }
   const schema = endpoint.responses[example.status]
@@ -100,7 +102,7 @@ function verifyExample(name, label, actual) {
   assert.equal(actual.echoedRequestId !== undefined, expected.echoedRequestId !== undefined)
   if (actual.echoedRequestId) {
     assert.equal(actual.echoedRequestId, actual.request.headers?.['x-request-id'] ?? actual.request.params?.requestId)
-    if (actual.status >= 400) assert.equal(actual.body.error.requestId, actual.echoedRequestId)
+    if (actual.status >= 400) assert.equal(actual.body.requestId, actual.echoedRequestId)
   }
   if (!checked.has(name)) checked.set(name, new Set())
   checked.get(name).add(label)
@@ -120,7 +122,7 @@ function parseEvents(text) {
 async function readResponse(res) {
   const type = res.headers.get('content-type')?.split(';')[0] ?? null
   const body = res.status === 204 ? null : type === 'text/event-stream'
-    ? parseEvents(await res.text()) : type === 'application/json' ? await res.json() : await res.text()
+    ? parseEvents(await res.text()) : ['application/json', 'application/problem+json'].includes(type) ? await res.json() : await res.text()
   return { type, body }
 }
 
@@ -176,8 +178,12 @@ export function consumerHttp(origin) {
     const { type, body } = await readResponse(res)
     assert.equal(res.status, status, path + ' ' + JSON.stringify(body))
     assert.equal(res.headers.get('cache-control'), 'no-store')
-    if (code) assert.equal(body.error.code, code, path)
-    if (res.status >= 400) assert.deepEqual(errorResponse.parse(body), body)
+    if (code) assert.equal(body.type, problemType(code), path)
+    if (res.status >= 400) {
+      assert.equal(type, 'application/problem+json')
+      assert.equal(body.status, res.status)
+      assert.deepEqual(errorResponse.parse(body), body)
+    }
     const retry = res.headers.get('retry-after')
     if (res.status === 429) assert.ok(/^\d+$/.test(retry))
     validateExchange(path, { origin, options, sample, status, type, body, retry, res })

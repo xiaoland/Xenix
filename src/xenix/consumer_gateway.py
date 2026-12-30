@@ -427,7 +427,8 @@ def _event_data(response: HTTPResponse) -> Iterator[bytes]:
             data.append(line[5:].lstrip())
         elif not line and data:
             if event == b"error":
-                raise ValueError("Interrupted stream: " + b"\n".join(data).decode(errors="replace"))
+                problem = models.ErrorResponse.model_validate_json(b"\n".join(data))
+                raise ValueError(f"Interrupted stream: {problem.type} ({problem.status}) {problem.title}")
             yield b"\n".join(data)
             data.clear()
             event = b""

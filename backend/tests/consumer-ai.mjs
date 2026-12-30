@@ -31,7 +31,7 @@ export async function modelRequests({ call, fake, advance, sql, logins }) {
   const before = fake.upstreamTraffic.length
   const duplicate = await call(chatPath, { method: 'POST', token, id, body: compatibility, status: 409, code: 'request_already_accepted',
     ...sample('chat', 'duplicate') })
-  assert.equal(duplicate.error.statusUrl, aiPath + id)
+  assert.equal(duplicate.statusUrl, aiPath + id)
   assert.equal(fake.upstreamTraffic.length, before)
   const settled = await call(aiPath + id, { token, ...sample('request', 'settled') })
   assert.equal(settled.state, 'settled')

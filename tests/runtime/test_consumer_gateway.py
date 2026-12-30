@@ -313,7 +313,7 @@ def test_embedding_task_failure_reports_only_a_safe_action_and_request_id():
 
     with loopback() as backend:
         failure = sample("POST " + EMBED, "insufficient_credits")
-        failure["error"]["message"] = "private-provider-response"
+        failure["title"] = "private-provider-response"
         backend.respond("POST", EMBED, failure, status=402)
         service = ConsumerEmbeddingService(ConsumerEmbeddingSettings(logged_in(backend.url)))
         with pytest.raises(ManagedEmbeddingError) as error:

@@ -28,5 +28,5 @@ for item in inventory["seeds"]:
         with urllib.request.urlopen(req, timeout=6) as r:
             print(key, r.status, bool(json.load(r).get("auditId")))
     except urllib.error.HTTPError as e:
-        print(key, e.code, json.load(e).get("error", {}).get("code"))
+        print(key, e.code, json.load(e).get("type"))
         raise SystemExit(1)

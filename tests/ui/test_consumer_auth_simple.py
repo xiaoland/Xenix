@@ -31,7 +31,7 @@ def login(qtbot):
 
 def test_delivery_failure_matches_desktop_request_to_service_log(login, qtbot, caplog):
     backend, auth, _ = login
-    backend.respond("POST", CHALLENGE, {"error": {"code": "delivery_unavailable"}}, status=503)
+    backend.respond("POST", CHALLENGE, sample("POST /v1/auth/challenges", "delivery_unavailable"), status=503)
     auth.address.setText("alice@example.net")
     auth.send.click()
     qtbot.waitUntil(lambda: "delivery_unavailable" in caplog.text)

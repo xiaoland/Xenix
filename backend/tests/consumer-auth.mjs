@@ -1,3 +1,4 @@
+import { problemType } from '../dist/contract.js'
 import { checkPrivileges } from './privileges.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -210,7 +211,7 @@ export async function revocationDuringAdmission({ login, sql, fetchApi, clock })
   }
   const result = await response
   assert.equal(result.status, 401)
-  assert.equal((await result.json()).error.code, 'session_invalid')
+  assert.equal((await result.json()).type, problemType('session_invalid'))
   assert.equal((await sql('select 1 from ai_requests where "requestId" = $1', [id])).rowCount, 0)
 }
 
@@ -290,7 +291,7 @@ export async function registrationRisk({ challenge, verify, outbox, call, fetchA
       fetchApi('/v1/auth/challenges/' + id + '/verify', { method: 'POST', headers, body }).then(r => r.json())))
     const winner = results.findIndex(result => result.token)
     assert.notEqual(winner, -1)
-    assert.equal(results[1 - winner].error.code, 'device_conflict')
+    assert.equal(results[1 - winner].type, problemType('device_conflict'))
     const { accountId, token } = results[winner]
     assert.equal((await sql('select 1 from identities where subject = any($1)', [addresses])).rowCount, 1)
     assert.ok((await call('/v1/me', { headers, token })).credits > 0)

@@ -15,25 +15,51 @@ const opaqueCursor = z.string().max(200)
 export const requestId = z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/)
 export const bearerHeader = z.string().regex(/^Bearer [A-Za-z0-9_-]{43}$/)
 
-export const errorStatuses = {
-  invalid_request: 400, invalid_callback: 400, invalid_cursor: 400, invalid_signature: 400,
-  session_invalid: 401, invalid_proof: 401,
-  insufficient_credits: 402,
-  reauth_required: 403, forbidden: 403, registration_domain: 403, device_required: 403, device_conflict: 403,
-  not_found: 404,
-  identity_conflict: 409, last_identity: 409, request_already_accepted: 409,
-  quote_changed: 409, idempotency_conflict: 409, order_state_conflict: 409,
-  state_conflict: 409, version_conflict: 409, merge_ineligible: 409,
-  challenge_expired: 410, request_too_large: 413, rate_limited: 429,
-  channel_unavailable: 422, refund_ineligible: 422, invalid_policy: 422, invalid_merge_proof: 422,
-  model_failed: 502, billing_unavailable: 502,
-  model_unavailable: 503, delivery_unavailable: 503,
-  identity_provider_unavailable: 503, service_unavailable: 503,
+export const problems = {
+  invalid_request: { status: 400, title: '请求格式无效' },
+  invalid_callback: { status: 400, title: '微信授权回调无效' },
+  invalid_cursor: { status: 400, title: '分页参数无效' },
+  invalid_signature: { status: 400, title: '回调签名无效' },
+  session_invalid: { status: 401, title: '请重新登录' },
+  invalid_proof: { status: 401, title: '身份证明无效' },
+  insufficient_credits: { status: 402, title: '可用积分不足' },
+  reauth_required: { status: 403, title: '请重新验证身份' },
+  forbidden: { status: 403, title: '当前账号无权访问' },
+  registration_domain: { status: 403, title: '此邮箱域名暂不支持注册，请使用手机号或其他邮箱' },
+  device_required: { status: 403, title: '无法识别设备，请更新择析或联系客服' },
+  device_conflict: { status: 403, title: '这台设备已绑定其他账号，如需解绑请联系客服' },
+  not_found: { status: 404, title: '找不到该记录' },
+  identity_conflict: { status: 409, title: '该身份需要认领或已绑定其他账号' },
+  last_identity: { status: 409, title: '账号至少需要保留一个登录身份' },
+  request_already_accepted: { status: 409, title: '该请求已被接收' },
+  quote_changed: { status: 409, title: '报价已变更，请重新选择' },
+  idempotency_conflict: { status: 409, title: '请求标识已用于其他操作' },
+  order_state_conflict: { status: 409, title: '当前状态无法关闭订单' },
+  state_conflict: { status: 409, title: '操作与当前状态冲突' },
+  version_conflict: { status: 409, title: '该版本或生效时间已存在' },
+  merge_ineligible: { status: 409, title: '该账号不符合合并条件' },
+  challenge_expired: { status: 410, title: '验证挑战已到期或已失效' },
+  request_too_large: { status: 413, title: '请求超过大小或用量上限' },
+  rate_limited: { status: 429, title: '操作过于频繁，请稍后再试' },
+  channel_unavailable: { status: 422, title: '支付渠道暂不可用' },
+  refund_ineligible: { status: 422, title: '该订单无法完整撤回，请人工核对' },
+  invalid_policy: { status: 422, title: '配置与商品或模型不匹配' },
+  invalid_merge_proof: { status: 422, title: '合并证明无效或已过期' },
+  model_failed: { status: 502, title: '模型调用未完成' },
+  billing_unavailable: { status: 502, title: 'Stripe 服务暂不可用' },
+  model_unavailable: { status: 503, title: '模型暂不可用' },
+  delivery_unavailable: { status: 503, title: '暂时无法发送验证码或发起授权' },
+  identity_provider_unavailable: { status: 503, title: '身份服务暂不可用，请稍后重试' },
+  service_unavailable: { status: 503, title: '服务暂不可用' },
 } as const
-export type ErrorCode = keyof typeof errorStatuses
-export const errorCode = z.enum(Object.keys(errorStatuses) as [ErrorCode, ...ErrorCode[]])
+export type ErrorCode = keyof typeof problems
+export const problemType = (code: ErrorCode) => `tag:xenix.cn,2026-12-30:problem/${code}` as const
 export const errorResponse = z.object({
-  error: z.object({ code: errorCode, message: z.string(), requestId: requestId, statusUrl: z.string().optional() }),
+  type: z.enum((Object.keys(problems) as ErrorCode[]).map(problemType)),
+  title: z.string(),
+  status: z.int().min(400).max(599),
+  requestId,
+  statusUrl: z.string().optional(),
 })
 
 const loginIdentity = z.discriminatedUnion('kind', [

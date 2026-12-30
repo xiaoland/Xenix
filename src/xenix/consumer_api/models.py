@@ -6,59 +6,53 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class Error(BaseModel):
-    model_config = ConfigDict(
-        extra='ignore',
-    )
-    code: Literal[
-        'invalid_request',
-        'invalid_callback',
-        'invalid_cursor',
-        'invalid_signature',
-        'session_invalid',
-        'invalid_proof',
-        'insufficient_credits',
-        'reauth_required',
-        'forbidden',
-        'registration_domain',
-        'device_required',
-        'device_conflict',
-        'not_found',
-        'identity_conflict',
-        'last_identity',
-        'request_already_accepted',
-        'quote_changed',
-        'idempotency_conflict',
-        'order_state_conflict',
-        'state_conflict',
-        'version_conflict',
-        'merge_ineligible',
-        'challenge_expired',
-        'request_too_large',
-        'rate_limited',
-        'channel_unavailable',
-        'refund_ineligible',
-        'invalid_policy',
-        'invalid_merge_proof',
-        'model_failed',
-        'billing_unavailable',
-        'model_unavailable',
-        'delivery_unavailable',
-        'identity_provider_unavailable',
-        'service_unavailable',
-    ]
-    message: str
-    requestId: Annotated[
-        str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
-    ]
-    statusUrl: str | None = None
-
-
 class ErrorResponse(BaseModel):
     model_config = ConfigDict(
         extra='ignore',
     )
-    error: Error
+    type: Literal[
+        'tag:xenix.cn,2026-12-30:problem/invalid_request',
+        'tag:xenix.cn,2026-12-30:problem/invalid_callback',
+        'tag:xenix.cn,2026-12-30:problem/invalid_cursor',
+        'tag:xenix.cn,2026-12-30:problem/invalid_signature',
+        'tag:xenix.cn,2026-12-30:problem/session_invalid',
+        'tag:xenix.cn,2026-12-30:problem/invalid_proof',
+        'tag:xenix.cn,2026-12-30:problem/insufficient_credits',
+        'tag:xenix.cn,2026-12-30:problem/reauth_required',
+        'tag:xenix.cn,2026-12-30:problem/forbidden',
+        'tag:xenix.cn,2026-12-30:problem/registration_domain',
+        'tag:xenix.cn,2026-12-30:problem/device_required',
+        'tag:xenix.cn,2026-12-30:problem/device_conflict',
+        'tag:xenix.cn,2026-12-30:problem/not_found',
+        'tag:xenix.cn,2026-12-30:problem/identity_conflict',
+        'tag:xenix.cn,2026-12-30:problem/last_identity',
+        'tag:xenix.cn,2026-12-30:problem/request_already_accepted',
+        'tag:xenix.cn,2026-12-30:problem/quote_changed',
+        'tag:xenix.cn,2026-12-30:problem/idempotency_conflict',
+        'tag:xenix.cn,2026-12-30:problem/order_state_conflict',
+        'tag:xenix.cn,2026-12-30:problem/state_conflict',
+        'tag:xenix.cn,2026-12-30:problem/version_conflict',
+        'tag:xenix.cn,2026-12-30:problem/merge_ineligible',
+        'tag:xenix.cn,2026-12-30:problem/challenge_expired',
+        'tag:xenix.cn,2026-12-30:problem/request_too_large',
+        'tag:xenix.cn,2026-12-30:problem/rate_limited',
+        'tag:xenix.cn,2026-12-30:problem/channel_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/refund_ineligible',
+        'tag:xenix.cn,2026-12-30:problem/invalid_policy',
+        'tag:xenix.cn,2026-12-30:problem/invalid_merge_proof',
+        'tag:xenix.cn,2026-12-30:problem/model_failed',
+        'tag:xenix.cn,2026-12-30:problem/billing_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/model_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/delivery_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/identity_provider_unavailable',
+        'tag:xenix.cn,2026-12-30:problem/service_unavailable',
+    ]
+    title: str
+    status: Annotated[int, Field(ge=400, le=599)]
+    requestId: Annotated[
+        str, Field(max_length=128, min_length=16, pattern='^[A-Za-z0-9_-]+$')
+    ]
+    statusUrl: str | None = None
 
 
 class VerifyResponseDenied(BaseModel):
