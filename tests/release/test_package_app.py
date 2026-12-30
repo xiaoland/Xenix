@@ -167,7 +167,11 @@ def test_windows_consumer_public_config_has_own_feed_and_no_trial(monkeypatch, r
     assert package_app.main() == 0
     config, = configs
     assert config["releases_oss_public_url"] == "https://release.invalid/published/consumer"
-    assert config["otel_environment"] == {}
+    assert config["otel_environment"] == {
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "https://api.example.invalid/telemetry",
+        "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+        "XENIX_OTEL_EXPORT_LOGS": "true", "XENIX_OTEL_LOGGER": "xenix.telemetry",
+    }
     assert config["trial_lock_days"] == 0
     assert not config["trial_lock_state_secret"]
     assert not config["trial_purchase_url"]

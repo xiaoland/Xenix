@@ -13,6 +13,14 @@ unit=/etc/systemd/system/xenix.service
 nginx=/etc/nginx/sites-available/xenix
 sync_operations() {
   local file dest
+  local config=/opt/xenix/otelcol.yaml
+  if [[ -f "$1/otelcol.yaml" && -f "$config" ]] && ! cmp -s "$1/otelcol.yaml" "$config"; then
+    /opt/xenix/otelcol validate --config="file:$1/otelcol.yaml"
+    install -m644 "$1/otelcol.yaml" "$config.next"
+    mv -f "$config.next" "$config"
+    systemctl restart xenix-otel
+    curl --retry 5 --retry-connrefused --max-time 5 -fsS -o /dev/null -H "Content-Type: application/json" --data "{}" http://127.0.0.1:4318/v1/traces
+  fi
   for file in monitor.py archive.py; do
     dest=/opt/xenix/ops/$file
     if [[ -f "$1/$file" && -f "$dest" ]]; then
@@ -88,7 +96,7 @@ fi
 /opt/xenix/node/bin/node --check app/dist/jinshuju-reader.mjs
 if [[ $(readlink -f "$current") != "/opt/xenix/releases/$candidate" ]]; then
   mkdir -p "$backup"
-  for file in /opt/xenix/ops/{monitor,archive}.py; do
+  for file in /opt/xenix/otelcol.yaml /opt/xenix/ops/{monitor,archive}.py; do
     if [[ -f "$file" ]]; then cp "$file" "$backup/"; fi
   done
   cp "$unit" "$backup/xenix.service"

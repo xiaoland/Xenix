@@ -167,21 +167,64 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
   await t.test('构建入口启动后自动恢复超期预占并清理过期会话', () => runtimeRecovery(fixture, restart))
 })
 
-test('遥测只上报阶段白名单字段，请求编号和分析轮次只保留摘要', async () => {
-  const { tracePayload, gatewayEvent } = await import('../dist/test-support.js')
-  const cfg = loadConfig({ DATABASE_URL: 'postgres://localhost/db', XENIX_ENVIRONMENT: 'staging', XENIX_REVISION: 'a1234567' })
+test('OTel 业务 Span 保留请求关联和失败状态，不序列化整个请求', async () => {
+  const { recordEvent, gatewayEvent } = await import('../dist/test-support.js')
+  const { TracerProvider, SimpleSpanProcessor, InMemorySpanExporter } = await import('@opentelemetry/sdk-trace')
+  const exporter = new InMemorySpanExporter()
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] })
   const key = 'private-user-controlled-id'
   const turn = 'private-opaque-turn'
-  const payload = tracePayload(cfg, key, 100, 142, { stage: 'ledger.reserve', result: 'insufficient_credits',
+  recordEvent(provider.getTracer("test"), key, 100, 142, { stage: 'ledger.reserve', result: 'insufficient_credits',
     prompt: 'secret-prompt', headers: { authorization: 'Bearer secret-token' } }, turn)
-  assert.doesNotMatch(JSON.stringify(payload), /private-|secret-|Bearer|prompt/)
-  const span = payload.resourceSpans[0].scopeSpans[0].spans[0]
-  assert.match(span.traceId, /^[0-9a-f]{32}$/)
+  await provider.forceFlush()
+  const [span] = exporter.getFinishedSpans()
+  assert.doesNotMatch(JSON.stringify(span.attributes), /private-|secret-|Bearer|prompt/)
+  assert.match(span.attributes['xenix.request'], /^[0-9a-f]{32}$/)
   const event = gatewayEvent(key, 'settle', 503, 18)
-  assert.equal(event.traceId, span.traceId)
+  assert.equal(event.traceId, span.attributes['xenix.request'])
   assert.deepEqual(Object.keys(event).sort(), ['durationMs', 'event', 'revision', 'stage', 'status', 'traceId'])
   assert.doesNotMatch(JSON.stringify(event), /private-|secret-|Bearer|prompt/)
   assert.equal(span.status.code, 2)
-  assert.equal(span.endTimeUnixNano, '142000000')
+  assert.deepEqual(span.duration, [0, 42000000])
+  await provider.shutdown()
   assert.throws(() => loadConfig({ DATABASE_URL: 'postgres://localhost/db', XENIX_OTLP_TRACES_ENDPOINT: 'https://legacy.invalid' }))
+})
+
+test('Hono 的成功和拒绝请求共享路由模板，保留 W3C 父链并记录耗时', async () => {
+  const { Hono } = await import('hono')
+  const { trace, context, propagation } = await import('@opentelemetry/api')
+  const { AsyncLocalStorageContextManager } = await import('@opentelemetry/context-async-hooks')
+  const { W3CTraceContextPropagator } = await import('@opentelemetry/core')
+  const { TracerProvider, SimpleSpanProcessor, InMemorySpanExporter } = await import('@opentelemetry/sdk-trace')
+  const { observeHttp } = await import('../dist/test-support.js')
+  const exporter = new InMemorySpanExporter()
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] })
+  trace.setGlobalTracerProvider(provider)
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
+  propagation.setGlobalPropagator(new W3CTraceContextPropagator())
+  try {
+    const app = new Hono()
+    app.use('*', observeHttp('api'))
+    app.get('/orders/:id', c => c.body(null, Number(c.req.param('id'))))
+    for (const code of [200, 401]) {
+      const headers = { traceparent: '00-' + 'a'.repeat(32) + '-' + 'b'.repeat(16) + '-01', 'x-request-id': String(code) }
+      const res = await app.request('/orders/' + code + '?secret=hidden', { headers })
+      assert.equal(res.status, code)
+    }
+    await provider.forceFlush()
+    const spans = exporter.getFinishedSpans()
+    assert.deepEqual(spans.map(s => s.attributes['http.response.status_code']), [200, 401])
+    for (const s of spans) {
+      assert.equal(s.attributes['http.route'], '/orders/:id')
+      assert.equal(s.spanContext().traceId, 'a'.repeat(32))
+      assert.equal(s.parentSpanContext.spanId, 'b'.repeat(16))
+      assert.ok(s.duration[0] || s.duration[1])
+      assert.doesNotMatch(JSON.stringify(s.attributes), /hidden/)
+    }
+  } finally {
+    propagation.disable()
+    context.disable()
+    trace.disable()
+    await provider.shutdown()
+  }
 })

@@ -53,4 +53,4 @@ class DiagnosticTests(unittest.TestCase):
                      revision="d" * 16, credits="0.00123", durationMs="120", body="private")
         with patch.object(diagnose, "search", return_value=[event, event, dict(event, traceId="other")]):
             self.assertEqual(diagnose.backend_events(key, 2),
-                             [dict(stage="ledger.settle", result="completed", revision="d" * 16, credits="0.00123", durationMs="120")])
+                             [dict(spanId="b" * 16, stage="ledger.settle", result="completed", revision="d" * 16, credits="0.00123", durationMs="120")])

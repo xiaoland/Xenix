@@ -35,7 +35,7 @@ def host_package(commit, files, operation):
             for path in sorted((ROOT / "backend/drizzle").rglob("*")):
                 if path.suffix in (".json", ".sql") and path.is_file():
                     add("app/" + str(path.relative_to(ROOT / "backend")), path.read_bytes())
-            for name in ("xenix.service", "nginx.conf", "install.sh", "privileges.sql"):
+            for name in ("xenix.service", "otelcol.yaml", "nginx.conf", "install.sh", "privileges.sql"):
                 add(name, render(HOST / name))
     return buf.getvalue()
 

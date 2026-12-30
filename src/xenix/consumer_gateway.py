@@ -25,6 +25,7 @@ from .consumer import ConsumerSession, error_code, response_error
 from .consumer_api import inputs, models
 from .consumer_api import operations as api
 from .exceptions import ValidationError
+from .observability import inject_context
 from .services.ai_providers import AIModelOption, AIProviderConfig
 from .services.llm.conversation_models import current_conversation_id
 from .services.embedding_protocol import parse_embeddings_response
@@ -221,6 +222,7 @@ class _Gateway:
                 operation.body,
                 {
                     **operation.headers,
+                    **inject_context({}),
                     **({
                         "X-Xenix-Turn-ID": turn.trace_id,
                         "X-Xenix-Version": APP_VERSION,

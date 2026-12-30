@@ -12,6 +12,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from opentelemetry import propagate, trace
 from pydantic import ValidationError as InvalidResponse
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
@@ -128,6 +129,12 @@ class ConsumerSession(QObject):
         started = monotonic()
         request_id = operation.headers.get("x-request-id") or uuid4().hex
         request.setRawHeader(b"X-Request-ID", request_id.encode())
+        span = trace.get_tracer("xenix").start_span("desktop.http", kind=trace.SpanKind.CLIENT)
+        span.set_attribute("http.request.method", operation.method)
+        carrier: dict[str, str] = {}
+        propagate.inject(carrier, context=trace.set_span_in_context(span))
+        for name, value in carrier.items():
+            request.setRawHeader(name.encode(), value.encode())
         request.setTransferTimeout(timeout_ms)
         if CONSUMER_NOTICE and (operation.path.endswith("/verify") or operation.path == "/v1/orders"):
             request.setRawHeader(b"X-Xenix-Notice", CONSUMER_NOTICE.encode("ascii"))
@@ -149,15 +156,27 @@ class ConsumerSession(QObject):
         def finished() -> None:
             self._pending.discard(reply)
             reply.deleteLater()
-            if generation != self._generation or reply.error() == QNetworkReply.NetworkError.OperationCanceledError:
-                return
             status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+            cancelled = generation != self._generation or reply.error() == QNetworkReply.NetworkError.OperationCanceledError
+            if status:
+                span.set_attribute("http.response.status_code", int(status))
+            if cancelled:
+                span.set_attribute("xenix.result", "cancelled")
+            elif not status or status >= 400:
+                span.set_status(trace.StatusCode.ERROR)
+            span.end()
+            if cancelled:
+                return
             def failed(code: str, reason: object) -> None:
                 LOGGER.warning(
                     "Consumer HTTP %s %s status=%s request=%s elapsed_ms=%d code=%s reason=%s",
                     operation.method, request.url().path(), status, request_id,
                     round((monotonic() - started) * 1000), code, reason,
                 )
+                logging.getLogger("xenix.telemetry").warning("desktop.http.failed", extra={
+                    "request_id": request_id, "code": code, "http_status": status or 0,
+                    "duration_ms": round((monotonic() - started) * 1000),
+                })
                 failure(code)
 
             if not status:

@@ -1,4 +1,5 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { trace as otel, SpanStatusCode, type Tracer } from '@opentelemetry/api'
 import { z } from 'zod'
 import type { Config } from './config'
 
@@ -56,58 +57,30 @@ export function gatewayEvent(key: string, stage: 'reserve' | 'upstream' | 'settl
     revision: process.env.XENIX_REVISION,
   }
 }
-const attr = (key: string, stringValue: string) => ({ key, value: { stringValue } })
-const nanos = (ms: number) => String(BigInt(Math.trunc(ms)) * 1000000n)
 
-// Keep the same structured diagnostic context in OTLP, journald and CI.
-export function tracePayload(config: Pick<Config, 'XENIX_ENVIRONMENT' | 'XENIX_REVISION'>, key: string, start: number, end: number, event: Event, turn?: string | null) {
-  const attrs = turn ? [attr('xenix.turn', hash(turn).slice(0, 32))] : []
-  if (event.detail) attrs.push(attr('xenix.detail', JSON.stringify(event.detail)))
-  const service = event.stage.split('.')[0]!
-  let revision = config.XENIX_REVISION
-  let failed = false
+export function recordEvent(tracer: Tracer, key: string, start: number, end: number, event: Event, turn?: string | null) {
+  const span = tracer.startSpan(event.stage, { startTime: start, attributes: { 'xenix.request': traceIdFor(key) } })
+  if (turn) span.setAttribute('xenix.turn', traceIdFor(turn))
+  if (event.detail) span.setAttribute('xenix.detail', JSON.stringify(event.detail))
   if ('result' in event) {
-    attrs.push(attr('xenix.result', event.result))
-    failed = !['ok', 'completed', 'fulfilled', 'pending_payment', 'refunded'].includes(event.result)
+    span.setAttribute('xenix.result', event.result)
+    if (!['ok', 'completed', 'fulfilled', 'verified', 'pending_payment', 'refunded', 'replay'].includes(event.result))
+      span.setStatus({ code: SpanStatusCode.ERROR })
   }
-  if ('charged' in event) attrs.push(attr('xenix.charged', String(event.charged)))
-  if ('desktop' in event) revision = event.desktop.version
-  if ('gateway' in event) {
-    revision = event.gateway.revision
-    attrs.push(attr('http.response.status_code', String(event.gateway.status)), attr('gen_ai.request.model', event.model))
-  }
-  const traceId = traceIdFor(key)
-  const span = {
-    traceId, spanId: randomBytes(8).toString('hex'), name: event.stage, kind: 1,
-    startTimeUnixNano: nanos(start), endTimeUnixNano: nanos(end),
-    attributes: attrs, status: { code: failed ? 2 : 1 },
-  }
-  const resource = { attributes: [
-    attr('service.name', 'xenix-' + (['gateway','desktop'].includes(service) ? service : 'backend')),
-    attr('service.version', revision), attr('deployment.environment.name', config.XENIX_ENVIRONMENT),
-  ] }
-  return { resourceSpans: [{ resource, scopeSpans: [{ scope: { name: 'xenix.consumer' }, spans: [span] }] }] }
+  if ('charged' in event) span.setAttribute('xenix.charged', event.charged)
+  if ('desktop' in event) span.setAttribute('xenix.revision', event.desktop.version)
+  if ('gateway' in event) span.setAttributes({
+    'xenix.revision': event.gateway.revision, 'http.response.status_code': event.gateway.status,
+    'gen_ai.request.model': event.model,
+  })
+  span.end(end)
 }
 
-let pending = 0
 export function trace(config: TraceConfig, key: string, start: number, event: Event, turn?: string | null, end = Date.now()) {
-  const url = config.XENIX_OTLP_TRACES_ENDPOINT
   const context = { event: 'xenix.backend', traceId: traceIdFor(key), revision: config.XENIX_REVISION,
     at: new Date(start).toISOString(), durationMs: end - start, ...event }
-  if (event.detail && 'result' in event && event.result !== 'ok') console.error(JSON.stringify(context))
+  if (event.detail && 'result' in event && event.result !== 'ok' && event.result !== 'completed' && event.result !== 'fulfilled' && event.result !== 'verified')
+    console.error(JSON.stringify(context))
   else if (process.env.XENIX_TRACE_STDOUT === 'true') console.log(JSON.stringify(context))
-  if (!url) return
-  if (pending >= 64) {
-    console.error(JSON.stringify({ ...context, exportError: 'OTLP queue full', pending }))
-    return
-  }
-  const payload = tracePayload(config, key, start, end, event, turn)
-  pending++
-  void fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, redirect: 'error',
-    body: JSON.stringify(payload), signal: AbortSignal.timeout(1500) })
-    .then(async res => {
-      if (!res.ok) throw new Error('OTLP HTTP ' + res.status + ' ' + await res.text())
-      await res.body?.cancel()
-    }).catch(error => console.error(JSON.stringify({ ...context, exportError: errorInfo(error) })))
-    .finally(() => { pending-- })
+  if (config.XENIX_OTLP_TRACES_ENDPOINT) recordEvent(otel.getTracer('xenix.consumer'), key, start, end, event, turn)
 }

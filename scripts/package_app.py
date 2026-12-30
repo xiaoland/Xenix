@@ -329,6 +329,12 @@ def main() -> int:
                 del release_environment[name]
         if os.environ.get("XENIX_PUBLIC_RELEASE_BUILD") == "1":
             public_url(consumer_url)
+            release_environment.update(
+                OTEL_EXPORTER_OTLP_ENDPOINT=consumer_url + "/telemetry",
+                OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf",
+                XENIX_OTEL_EXPORT_LOGS="true",
+                XENIX_OTEL_LOGGER="xenix.telemetry",
+            )
             public_url(gateway_url)
             if consumer_url == gateway_url:
                 raise ValueError("Set a separate XENIX_CONSUMER_GATEWAY_URL for the consumer distribution")

@@ -1,3 +1,4 @@
+import { observeHttp } from './instrumentation'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { checkoutRequest, conversationId, pageQuery } from '../contract'
@@ -18,6 +19,7 @@ import type { Services } from './app'
 export function publicRoutes(api: Services, connectionInfo?: ConnectionInfo) {
   const { config, clock, billing, wechat, commerce } = api
   const app = new Hono<Env>()
+  app.use('*', observeHttp('api'))
   const auth = createAuthRoutes(api.auth, config.TRUST_LOCAL_PROXY, connectionInfo)
   app.use('*', requestFailures(config, 'http.request'))
   app.use('*', async (c, next) => {

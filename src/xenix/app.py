@@ -517,12 +517,19 @@ def build_main_window(
 
             LOGGER.info("Xenix native shell started")
             record_counter("xenix.app.startup.count", attributes={"status": "succeeded"})
+            logging.getLogger("xenix.telemetry").info("desktop.startup", extra={
+                "duration_ms": round((time.perf_counter() - build_start) * 1000), "result": "succeeded",
+            })
         if flush_startup_observability:
             flush_observability()
         _emit_startup_timing("build_main_window.total", build_start)
         return app, window
     except Exception:
         record_counter("xenix.app.startup.count", attributes={"status": "failed"})
+        logging.getLogger("xenix.telemetry").error("desktop.startup", extra={
+            "duration_ms": round((time.perf_counter() - build_start) * 1000), "result": "failed",
+            "error_type": type(sys.exception()).__name__,
+        })
         lifetime.close()
         startup.close()
         raise

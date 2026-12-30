@@ -1,6 +1,6 @@
 export { reviewAccount } from '../src/account-review'
 export { reviewStore } from '../src/store-review'
-export { tracePayload, gatewayEvent } from '../src/traces'
+export { recordEvent, gatewayEvent } from '../src/traces'
 export { takeCall } from '../src/budget'
 export { challengeSource } from '../src/auth'
 export { planUpstream, relayChat, estimatePrompt, proxy } from '../src/gateway'
@@ -19,3 +19,5 @@ export { finish, grantCredits, recordUsage, recoverWallets, reserve } from '../s
 export { allocateHold } from '../src/credits'
 export { recoveryJobs } from '../src/recovery'
 export { testDatabase } from '../scripts/test-database'
+
+export { observeHttp } from '../src/instrumentation'

@@ -39,7 +39,7 @@ def extract(row, key):
             event, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
         except ValueError:
             continue
-        if not isinstance(event, dict) or event.get("event") != "xenix.gateway" or event.get("traceId") != key:
+        if not isinstance(event, dict) or event.get("event") != "xenix.gateway" or key not in (event.get("traceId"), event.get("otelTraceId")):
             continue
         yield {name: value for name, value in event.items() if name not in ("event", "traceId")}
 
@@ -49,10 +49,10 @@ def backend_events(key, hours):
     # Retry after a partial batch can send the same span twice.
     spans = {}
     for row in sorted(rows, key=lambda r: int(r.get("__time__", 0))):
-        if row.get("traceId") != key:
+        if key not in (row.get("traceId"), row.get("otelTraceId")) or not row.get("spanId"):
             continue
         summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits", "durationMs")}
-        summary.update({field: row[field] for field in ("model", "httpStatus", "turn") if field in row})
+        summary.update({field: row[field] for field in ("model", "httpStatus", "turn", "method", "route", "surface", "origin", "otelTraceId", "parentSpanId", "spanId") if field in row})
         if "detail" in row:
             try:
                 summary["detail"] = json.loads(row["detail"])

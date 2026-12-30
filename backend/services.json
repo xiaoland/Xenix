@@ -4,5 +4,5 @@
     "gateway": ["edge"]
   },
   "gatewayOnly": ["agentgateway.ts", "edge.ts", "gateway-pricing.ts", "voice.ts"],
-  "shared": ["config.ts", "gateway.ts", "gateway-identity.ts", "http.ts", "traces.ts", "usage.ts"]
+  "shared": ["config.ts", "gateway.ts", "gateway-identity.ts", "http.ts", "instrumentation.ts", "traces.ts", "usage.ts"]
 }

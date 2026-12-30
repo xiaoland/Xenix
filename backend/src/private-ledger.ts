@@ -1,3 +1,4 @@
+import { observeHttp } from './instrumentation'
 import { admission, settlement, type LedgerService } from './ledger-service'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -11,6 +12,7 @@ import { matchesSecret } from './accounts'
 // guard against a revoked session racing the debit. No user bearer crosses this boundary.
 export function privateLedgerRoutes(ledger: LedgerService, secret: string, config: TraceConfig) {
   const app = new Hono<Env>()
+  app.use('*', observeHttp('ledger'))
   app.use('*', requestFailures(config, 'ledger.http'))
   app.onError((_, c) => c.json({ error: 'service_unavailable' }, 503))
   app.use('*', bodyLimit({ maxSize: 4096 }))

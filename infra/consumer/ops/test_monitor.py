@@ -25,3 +25,30 @@ class MonitorTests(unittest.TestCase):
         self.check_sample(False, state="failed", result="exit-code")
         self.check_sample(False, last=0)
         self.check_sample(False, last=700)
+
+
+class SignalTests(unittest.TestCase):
+    def test_sdk_http_success_links_request_and_parent(self):
+        span = dict(name="GET /v1/orders/:id", traceId="a"*32, spanId="b"*16, parentSpanId="c"*16,
+                    startTimeUnixNano="1000000", endTimeUnixNano="3500000", attributes=[
+                        dict(key="http.route", value=dict(stringValue="/v1/orders/:id")),
+                        dict(key="http.response.status_code", value=dict(intValue="200")),
+                        dict(key="xenix.request", value=dict(stringValue="d"*32))])
+        message = dict(resourceSpans=[dict(scopeSpans=[dict(spans=[span])])])
+        _, fields = next(monitor["measurements"](message))
+        self.assertEqual(fields["traceId"], "d"*32)
+        self.assertEqual(fields["otelTraceId"], "a"*32)
+        self.assertEqual(fields["parentSpanId"], "c"*16)
+        self.assertEqual(fields["durationMs"], 2.5)
+        self.assertEqual(fields["httpStatus"], "200")
+        self.assertEqual(fields["route"], "/v1/orders/:id")
+        self.assertEqual(fields["stage"], "http.server")
+
+    def test_desktop_measurements_keep_histogram_buckets_and_source(self):
+        import json
+        histogram = dict(name="duration", histogram=dict(dataPoints=[
+            dict(timeUnixNano="2000000", count="4", bucketCounts=["1","3"], explicitBounds=[10])]))
+        message = dict(resourceMetrics=[dict(scopeMetrics=[dict(metrics=[histogram])])])
+        _, fields = next(monitor["measurements"](message, True))
+        self.assertEqual(fields["origin"], "desktop")
+        self.assertEqual(json.loads(fields["detail"])["bucketCounts"], ["1","3"])

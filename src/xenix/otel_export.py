@@ -92,7 +92,7 @@ def setup_otlp_log_export(resource: Resource) -> None:
     logger_provider = LoggerProvider(resource=resource)
     logger_provider.add_log_record_processor(processor)
     set_logger_provider(logger_provider)
-    logging.getLogger().addHandler(LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider))
+    logging.getLogger(os.getenv("XENIX_OTEL_LOGGER")).addHandler(LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider))
 
 
 def _env_truthy(name: str, *, default: bool) -> bool:

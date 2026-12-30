@@ -1,3 +1,4 @@
+import { startTelemetry } from './telemetry'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { createApp, createPrivateLedger } from './app'
@@ -6,6 +7,7 @@ import { openDatabase } from './db'
 import { startRecovery } from './recovery'
 
 const config = loadConfig()
+const stopTelemetry = startTelemetry(config)
 const { db, close } = openDatabase(config.DATABASE_URL)
 const clock = () => new Date()
 const app = createApp(db, config, { clock, connectionInfo: getConnInfo })
@@ -31,6 +33,7 @@ async function stop() {
   // Both HTTP listeners and background jobs share the pool.
   await Promise.all([drain(server), internal && drain(internal), stopRecovery()])
   await close()
+  await stopTelemetry?.()
 }
 process.once('SIGINT', stop)
 process.once('SIGTERM', stop)

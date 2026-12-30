@@ -10,6 +10,22 @@ resource "alicloud_log_store" "backend" {
 resource "alicloud_log_store_index" "backend" {
   project  = alicloud_log_project.gateway.project_name
   logstore = alicloud_log_store.backend.logstore_name
+  dynamic "field_search" {
+    for_each = toset(["stage", "surface", "result", "route", "method", "traceId", "revision", "model", "signal", "origin", "operation", "provider", "metric", "platform"])
+    content {
+      name             = field_search.value
+      type             = "text"
+      enable_analytics = true
+    }
+  }
+  dynamic "field_search" {
+    for_each = toset(["durationMs", "httpStatus", "fulfillmentMs", "credits", "value", "cost", "inputTokens", "outputTokens", "audioSeconds"])
+    content {
+      name             = field_search.value
+      type             = "double"
+      enable_analytics = true
+    }
+  }
   full_text {
     case_sensitive = false
     token          = " ,:'\"{}[]\n\r\t"

@@ -400,6 +400,7 @@ export async function relayChat(
       if (frame.choice) progress.finishedChoice = frame.choice.finish_reason !== null
       const sent = await send(`data: ${JSON.stringify(outgoing)}\n\n`)
       if (frame.choice && usableOutput(frame.choice.delta)) {
+        if (sent && !progress.forwarded) report?.('first_output', { eventIndex })
         if (sent) progress.forwarded = true
         if (estimate !== undefined) {
           last = outgoing

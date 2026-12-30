@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { and, eq, inArray, lte, or } from 'drizzle-orm'
 import { z } from 'zod'
+import { startTelemetry } from './telemetry'
 import { openDatabase } from './db'
 import { Commerce } from './commerce'
 import { creditLots, orders, paymentEvents } from './schema'
@@ -46,8 +47,8 @@ async function run(mode: string) {
     let checked = 0
     for (const order of work) {
       const started = Date.now()
-      const observed = (result: string, error?: unknown) => trace(timing, order.id, started, {
-        stage: 'commerce.receipt', result, detail: error ? { form, mode, error: errorInfo(error) } : undefined,
+      const observed = (result: string, error?: unknown, elapsedMs?: number) => trace(timing, order.id, started, {
+        stage: 'commerce.receipt', result, detail: error ? { form, mode, error: errorInfo(error) } : { form, mode, elapsedMs },
       })
       let event
       try {
@@ -71,14 +72,16 @@ async function run(mode: string) {
       const trade = event.fact.transactionId
       if (mode === 'verify' && order.transactionId !== trade) throw new Error('trade')
       if (mode === 'settle') await service.accept(scope, event)
-      const recorded = await db.select({ id: creditLots.id }).from(orders)
+      const recorded = await db.select({ id: creditLots.id, paid: orders.paidAt, fulfilled: orders.fulfilledAt }).from(orders)
         .innerJoin(creditLots, and(eq(creditLots.accountId, orders.accountId),
           eq(creditLots.sourceType, 'order'), eq(creditLots.sourceRef, order.id), eq(creditLots.bucket, 'purchase')))
         .innerJoin(paymentEvents, and(eq(paymentEvents.channel, scope.channel),
           eq(paymentEvents.merchant, scope.merchant), eq(paymentEvents.eventId, event.eventId)))
         .where(and(eq(orders.id, order.id), eq(orders.status, 'fulfilled'), eq(orders.transactionId, trade)))
       if (recorded.length !== 1) throw new Error('mismatch')
-      observed('fulfilled')
+      const { paid, fulfilled } = recorded[0]!
+      observed(mode === 'verify' ? 'verified' : 'fulfilled', undefined,
+        paid && fulfilled ? fulfilled.getTime() - paid.getTime() : undefined)
       checked++
     }
     for (const [at, ids] of unpaidClosed) {
@@ -92,7 +95,8 @@ async function run(mode: string) {
   }
 }
 
+const shutdown = startTelemetry(timing)
 run(process.argv[2] ?? '').catch(error => {
   backgroundFailure(timing, 'commerce.reader', [process.argv[2], process.env.JSJ_FORM, process.argv[3]].filter(Boolean).join(' '), error)
   process.exitCode = 1
-})
+}).finally(shutdown)

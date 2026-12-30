@@ -1,3 +1,5 @@
+import { context, propagation } from '@opentelemetry/api'
+import { enableTracing, InvocationLog, observeHttp } from './instrumentation'
 import { WebSocketServer } from 'ws'
 import { speechSession } from './voice'
 import { providerCost, speechTariff } from './gateway-pricing'
@@ -30,10 +32,12 @@ const configKey = Buffer.from(secrets.GATEWAY_CONFIG_KEY, 'base64')
 
 async function internal(path: 'reserve' | 'provider-receipt' | 'settle' | 'status' | 'gateway-config', payload?: object, requestKey?: string) {
   return new Promise<{ status: number; value: unknown }>((resolve, reject) => {
+    const carrier = {}
+    propagation.inject(context.active(), carrier)
     const req = request({
       host: secrets.LEDGER_HOST, port: 8789, servername: secrets.LEDGER_TLS_NAME,
       path: '/' + path, method: payload ? 'POST' : 'GET', signal: AbortSignal.timeout(5000),
-      headers: payload ? { 'Content-Type': 'application/json', 'X-Xenix-Service': secrets.LEDGER_SERVICE_SECRET,
+      headers: payload ? { ...carrier, 'Content-Type': 'application/json', 'X-Xenix-Service': secrets.LEDGER_SERVICE_SECRET,
         ...(requestKey && { 'X-Request-ID': requestKey }) } : {},
     }, response => {
       let text = ''
@@ -186,7 +190,9 @@ function edge(runtime: RuntimeConfig, operation: 'chat' | 'embedding', account: 
   }
 }
 
+enableTracing('xenix-gateway', process.env.XENIX_REVISION ?? '00000000', new InvocationLog('gateway'))
 const app = new Hono<Env>()
+app.use('*', observeHttp('gateway'))
 app.onError((_, c) => fail(c, 'service_unavailable'))
 app.use('*', async (c, next) => {
   const start = Date.now()
