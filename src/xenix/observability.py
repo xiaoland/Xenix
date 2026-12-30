@@ -371,7 +371,8 @@ def setup_observability(paths: AppPaths) -> ObservabilityContext:
         _configure_providers(Resource.create(_resource_attributes(paths, install_id)), context)
         _configured = True
     if not _logging_instrumented:
-        LoggingInstrumentor().instrument(set_logging_format=True)
+        # setup_otlp_log_export owns the handler. Only inject trace context here.
+        LoggingInstrumentor().instrument(set_logging_format=True, enable_log_auto_instrumentation=False)
         _logging_instrumented = True
     return context
 
