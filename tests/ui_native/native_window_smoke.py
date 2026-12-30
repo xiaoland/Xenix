@@ -16,6 +16,7 @@ from tests.ui.pytest_plugin import UiArtifactRegistry
 from tests.ui.scenario_adapter import attach_scenario
 from xenix.ui.chatbot import ThreadDetailView
 from xenix.ui.conversation.widgets import ChatMessageBubble, UserMessageCard
+from xenix.ui.conversation.work_process import WorkProcess
 from xenix.ui.design import COLORS, WINDOWS_CJK_FAMILY
 
 
@@ -85,9 +86,14 @@ def test_native_chat_window_expose_focus_dialog_and_user_bubble(
     check_at_width(min(760, wide * 4 // 5))
     check_at_width(wide)
 
-    disclosure = view.findChild(QToolButton, "chatToolCallChevron")
-    result = view.findChild(QTextBrowser, "chatToolCallDetail")
-    assert disclosure is not None and result is not None and not result.isVisible()
+    group = view.findChild(WorkProcess)
+    assert group is not None and group._toggle.isVisible() and not group._toggle.isChecked()
+    QTest.mouseClick(group._toggle, Qt.MouseButton.LeftButton)
+    disclosure = group.findChild(QToolButton, "chatToolCallChevron")
+    result = group.findChild(QTextBrowser, "chatToolCallDetail")
+    assert disclosure is not None and disclosure.isVisible() and result is not None and not result.isVisible()
+    view.timeline._scroll.ensureWidgetVisible(disclosure)
+    qapp.processEvents()
     QTest.mouseClick(disclosure, Qt.MouseButton.LeftButton)
     assert result.isVisible()
     QTest.mouseClick(disclosure, Qt.MouseButton.LeftButton)
