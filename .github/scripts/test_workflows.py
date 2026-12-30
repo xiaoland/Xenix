@@ -6,13 +6,22 @@ from unittest.mock import patch
 import yaml
 
 from await_workflow import select
-from journey_report import timeline
+from journey_report import comparison, measurements, timeline
 from release_versions import changed
 
 FOLDER = Path(__file__).resolve().parents[1] / "workflows"
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_report_compares_real_samples_without_inventing_missing_measurements(self):
+        samples = measurements('{"event":"xenix.gateway","stage":"model","step":"first_output","durationMs":97}',
+                               '{"charged":"0.125"}')
+        self.assertEqual(samples["积分消耗"], 0.125)
+        self.assertEqual(samples["first_output 均值 (ms)"], 97)
+        rows = list(comparison(samples, {"revision": "previous", "values": {"积分消耗": 0.5}}))
+        self.assertIn("| 积分消耗 | 0.125 | 0.5 |", rows)
+        self.assertIn("| first_output 次数 | 1 | — |", rows)
+
     def test_ci_run_must_belong_to_the_right_repository_branch_event_and_revision(self):
         target = dict(repository="example/project", path=".github/workflows/gate.yml",
                       event="push", branch="next", sha="1" * 40)

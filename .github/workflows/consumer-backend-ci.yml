@@ -79,6 +79,9 @@ jobs:
         run: bash .github/scripts/check_delivery.sh
 
   journey:
+    permissions:
+      contents: read
+      actions: read
     if: >-
       github.repository == 'xiaoland/Xenix' && github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/develop' && inputs.journey_only
@@ -135,4 +138,14 @@ jobs:
         run: pdm run python -B .github/scripts/consumer_stack.py 2>&1 | tee "$RUNNER_TEMP/journey.log"
       - name: Report gateway events and actual charges before the database is removed
         if: always() && steps.journey.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOURNEY_OUTCOME: ${{ steps.journey.outcome }}
         run: python3 .github/scripts/journey_report.py
+      - name: Retain measurements for cross-revision comparisons
+        if: always() && steps.journey.outcome != 'skipped'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: journey-metrics
+          path: ${{ runner.temp }}/journey-metrics.json
+          overwrite: true
