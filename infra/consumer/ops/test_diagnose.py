@@ -54,3 +54,11 @@ class DiagnosticTests(unittest.TestCase):
         with patch.object(diagnose, "search", return_value=[event, event, dict(event, traceId="other")]):
             self.assertEqual(diagnose.backend_events(key, 2),
                              [dict(spanId="b" * 16, stage="ledger.settle", result="completed", revision="d" * 16, credits="0.00123", durationMs="120")])
+
+    def test_logs_survive_missing_or_shared_span_ids(self):
+        key = 'c' * 32
+        row = dict(traceId=key, signal="log", origin="desktop", stage="desktop.http.failed", result="offline")
+        linked = dict(row, spanId="b"*16)
+        span = dict(linked, signal="trace", stage="desktop.http")
+        with patch.object(diagnose, "search", return_value=[row, linked, span, span]):
+            self.assertEqual([e["signal"] for e in diagnose.backend_events(key, 1)], ["log", "log", "trace"])

@@ -47,12 +47,19 @@ def extract(row, key):
 def backend_events(key, hours):
     rows = search(key, hours, target["operations"]["logStore"])
     # Retry after a partial batch can send the same span twice.
-    spans = {}
+    events = {}
     for row in sorted(rows, key=lambda r: int(r.get("__time__", 0))):
-        if key not in (row.get("traceId"), row.get("otelTraceId")) or not row.get("spanId"):
+        if key not in (row.get("traceId"), row.get("otelTraceId")):
+            continue
+        if row.get("signal") == "log":
+            # An offline failure may never have reached a server or had a parent span.
+            identity = ("log", len(events))
+        elif row.get("spanId"):
+            identity = (row.get("origin"), row.get("otelTraceId"), row["spanId"])
+        else:
             continue
         summary = {name: row.get(name, "-") for name in ("stage", "revision", "result", "credits", "durationMs")}
-        summary.update({field: row[field] for field in ("model", "httpStatus", "turn", "method", "route", "surface", "origin", "otelTraceId", "parentSpanId", "spanId") if field in row})
+        summary.update({field: row[field] for field in ("signal", "severity", "platform", "build", "model", "httpStatus", "turn", "method", "route", "surface", "origin", "otelTraceId", "parentSpanId", "spanId") if field in row})
         if "detail" in row:
             try:
                 summary["detail"] = json.loads(row["detail"])
@@ -60,8 +67,8 @@ def backend_events(key, hours):
                 summary["detail"] = row["detail"]
         if "__time__" in row:
             summary["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(row["__time__"])))
-        spans[row["spanId"]] = summary
-    return list(spans.values())
+        events[identity] = summary
+    return list(events.values())
 
 
 def main():

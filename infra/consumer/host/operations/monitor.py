@@ -70,7 +70,7 @@ def attributes(item):
     return {a['key']: next(iter(a['value'].values()), '') for a in item.get('attributes', [])}
 
 
-def span_fields(span):
+def span_fields(span, desktop):
     a = attributes(span)
     status = a.get('http.response.status_code')
     route = a.get('http.route')
@@ -85,12 +85,12 @@ def span_fields(span):
         data['revision'] = a['xenix.revision']
     if 'xenix.detail' in a:
         data['detail'] = a['xenix.detail']
-        if name == 'gateway.upstream':
+        if not desktop and name == 'gateway.upstream':
             d = json.loads(data['detail'])
             for field in ('operation', 'provider', 'cost'):
                 data[field] = d.get(field)
             data.update(d.get('usage', {}))
-        if name == 'commerce.receipt':
+        if not desktop and name == 'commerce.receipt':
             data['fulfillmentMs'] = json.loads(data['detail']).get('elapsedMs')
     elif span.get('events') or a:
         data['detail'] = json.dumps(dict(attributes=a, events=span.get('events', [])), ensure_ascii=False)
@@ -108,12 +108,13 @@ def measurements(record, desktop=False):
                         platform=r.get('os.type'), build=r.get('xenix.build.commit'))
             for scope in resource.get(signal.replace('resource', 'scope'), []):
                 for span in scope.get('spans', []):
-                    yield span['startTimeUnixNano'], dict(meta, signal='trace') | span_fields(span)
+                    yield span['startTimeUnixNano'], dict(meta, signal='trace') | span_fields(span, desktop)
                 for log in scope.get('logRecords', []):
                     a = attributes(log)
                     yield log.get('timeUnixNano'), dict(meta, signal='log', stage=log.get('body', {}).get('stringValue'),
                         result=a.get('result', a.get('code')), durationMs=a.get('duration_ms'), httpStatus=a.get('http_status'),
-                        severity=log.get('severityText'), traceId=log.get('traceId'), detail=json.dumps(a, ensure_ascii=False))
+                        severity=log.get('severityText'), traceId=a.get('xenix.request', log.get('traceId')),
+                        otelTraceId=log.get('traceId'), spanId=log.get('spanId'), detail=json.dumps(a, ensure_ascii=False))
                 for metric in scope.get('metrics', []):
                     for kind in ('sum', 'gauge', 'histogram', 'exponentialHistogram', 'summary'):
                         series = metric.get(kind, {})

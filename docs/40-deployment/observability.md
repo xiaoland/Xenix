@@ -74,7 +74,9 @@ not copy a local image into source and silently make it blocking.
 
 ## OTLP Enablement
 
-Standard OpenTelemetry endpoint, protocol, and header variables configure transport. Signal-specific values take precedence over global values. Source runs read them from the developer process. Formal packaging reads them once and embeds them in the frozen release configuration; an installed client ignores ambient `XENIX_OTEL_*`, `OTEL_SDK_DISABLED`, and `OTEL_EXPORTER_*` values.
+Consumer distribution builds use the selected API origin plus `/telemetry` for OTLP/HTTP protobuf. Packaging discards ambient exporter settings and credentials. Only the `xenix.telemetry` logger exports application events, alongside traces and metrics. The Windows consumer launcher uses the same defaults unless an endpoint is set. See the [consumer runbook](../../infra/consumer/README.md#排障与运营) for dashboards, trace lookup, and monitoring health.
+
+For other builds, standard OpenTelemetry endpoint, protocol, and header variables configure transport. Signal-specific values take precedence over global values. Source runs read them from the developer process. Formal packaging reads them once and embeds them in the frozen release configuration; an installed client ignores ambient `XENIX_OTEL_*`, `OTEL_SDK_DISABLED`, and `OTEL_EXPORTER_*` values.
 
 - Traces and metrics enable when their signal endpoint is set, or when the global OTLP endpoint is set, unless their `XENIX_OTEL_EXPORT_*` override disables them.
 - Remote log export is off by default. It requires both `XENIX_OTEL_EXPORT_LOGS=true` and a log or global endpoint.

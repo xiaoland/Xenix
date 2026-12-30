@@ -6,7 +6,7 @@
 | --- | --- |
 | [业务健康检查](https://xenix-stg.hadream.ltd/healthz) | ECS 上的 Nginx、Hono、PostgreSQL 17。登录、账户、商品及用量 |
 | [网关健康检查](https://xenix-stg-ai.hadream.ltd/healthz) | 深圳 FC 的独立 HTTPS 域名。桌面直接发送对话、工具请求、命名、实时语音与向量输入 |
-| `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\<目标名>`，禁用遥测导出 |
+| `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\<目标名>`，默认经目标 API 的 `/telemetry` 导出运行信号 |
 
 ### 桌面自动化
 
@@ -152,6 +152,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 每分钟将本地 OTLP 摘要送往同项目的后端 SLS 库，检查查单授权、异常扣费、归档、日志投递、费用和余额。短信按北京时间累计发送尝试，独立于验证码过期清理及是否配置发送上限。余额只统计最近三小时的账户采样。监控脚本随 API CD 更新和回退。
 `Reader` 告警表示最近一次查单失败、没有完成记录、已满 6 分钟没有完成新一轮检查、需要重新登录或有表单处于退避。先看 `journalctl -u xenix-monitor` 中的任务状态、距上次结束的秒数、登录或重试原因，再用 `ops/jsj_health.sh` 对照订单。查单和备份都是 systemd 单次任务，用 `InactiveEnterTimestampMonotonic` 判断最近完成时间。任务启动时 `ExecMainExitTimestampMonotonic` 会清零。
 
+`Delivery` 检查 SLS 投递、本机 Collector 指标端口、API 健康和服务端追踪文件。每分钟探测 API，因此空闲时也应有追踪，文件五分钟没有更新即告警。若监控进程本身停报，云监控按五分钟周期检查 `XenixHeartbeat`，缺数据策略为 `INSUFFICIENT_DATA`。先检查 `xenix-monitor.timer`、任务日志和云监控写入情况，再查看 `xenix-otel` 与应用。
 用 `monitor_rules.py` 更新已有联系人组的规则，云监控收录首批指标后才可建规则。
 首次恢复演练从 12 月 29 日 23:18 基础备份回放至 23:24 指定恢复点，包含备份后创建的真实邮件账号和未付款订单，46 个账号、19 笔订单、50 个积分批次、1118 条流水、453 次 AI 请求整表摘要一致，4 笔已付订单均关联正确。
 
@@ -198,7 +199,18 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 
 ## 排障与运营
 
-`ops/collector.py` 接受校验和匹配的 Linux AMD64 OpenTelemetry Collector 0.167.0 核心版压缩包，安装到同一 staging 主机。只接收回环地址 4318 端口的 OTLP/HTTP，日志按 8 MiB 轮转，最多 3 份历史文件，保留已轮转文件最长 7 天。当前活动文件不会自动按日期删除。主机上的 OTLP 文件仍保存在本机。
+[SLS 仪表盘](cloud/dashboards.tf)随目标 Terraform 管理。在目标日志项目按环境名查找，默认看最近 24 小时。新字段从索引生效后开始统计，历史没有样本时先核对时间范围与版本。
+
+| 仪表盘 | 先看 | 继续定位 |
+| --- | --- | --- |
+| 服务运行 | API 和私网账本请求、4xx 与 5xx、各路由 P95 和 P99，FC 状态和耗时 | 趋势排除健康探测。HTTP 一次请求只数 `http.server`，流式响应另看首段和上游结束。 |
+| 推理与语音 | 上游模型、结果、用量、成本、网关首段、语音阶段 | 首段从上游调用起算，包括推理和工具输出。语音从连接升级起算。未送达账本的请求先查 FC。 |
+| 登录、支付与积分 | 验证码投递、订单、预占、结算和付款至到账耗时 | 到账耗时取订单的履约时间减支付时间，排除历史复核。计费和金额汇总以 PostgreSQL 为准。 |
+| 桌面体验 | 平台、版本、启动、各操作耗时、失败与最后一次指标到达时间 | 客户端按接收时间入库，原时间见 `observedAt`。指标保留累积方式和直方图区间，不能把多次累计值直接相加。 |
+
+Hono 路由使用 `@hono/otel`，OpenTelemetry SDK 传播 W3C 上下文。API 的追踪与增量 HTTP 直方图写入主机 Collector。FC 在请求结束时直接输出结构化事件。用 `traceId` 关联同一请求的跨进程阶段，用 `otelTraceId` 和父子 span 还原调用关系。订单号、登录挑战号和请求编号各自计算摘要。
+
+消费版分发包按目标 API 地址配置 OTLP/HTTP protobuf。Windows 源码启动脚本允许显式指定导出目标。桌面发送追踪、指标和 `xenix.telemetry` 的运行事件，通用日志保留在本机。客户端经 Nginx 的 `/telemetry/v1/{traces,metrics,logs}` 写入回环端口 4319，服务端使用 4318。Collector 在本机分别写入 `desktop.jsonl` 和 `traces.jsonl`，每个文件按 8 MiB 轮转，最多保留 3 份历史文件，已轮转文件最长保留 7 天。上传时按入口标记 `origin`，统计业务数据只用 `backend`。每分钟发送至后端 SLS 库，出现部分重试时按来源与 span 去重。桌面离线期间未送达的事件仍需检查本机日志。
 
 [FC 日志库](cloud/gateway.tf)按写入量计费，保留期由目标清单的 `retentionDays` 决定。网关按追踪编号关联请求阶段、构建号、状态和耗时。语音的 `upstream` 记录 WebSocket 握手。101 表示已升级协议，其他 HTTP 状态可用来定位拒绝原因。状态 0 表示没有收到 HTTP 状态，不能据此推断账本失败。FC 的平台请求指标另含客户端 IP、请求 URI、函数版本及延迟等字段，禁止在 URL 里传密钥、验证码、正文和音频。LLM 指标关闭。函数角色仅获目标日志库的写权限。
 
@@ -208,7 +220,7 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 
 语音故障先按同一追踪编号查看 `voice` 事件的 `speech.step`。握手返回 101 后，`ready` 表明上游已接受任务。若未进入此阶段，查看 `http_rejected` 的 HTTP 状态、请求编号和响应原文（保留前 16,384 个字符并标记截断），或 `connection_error` 的系统错误码。`task_failed` 保留供应商错误包。对照任务号、模型、接收帧数、字节数、转写句数和服务端计费秒数，最后检查 `settlement` 中网关报送的用量、金额及账本回执。中途没有收到回执时按请求号查账。
 
-自动化作业的 Summary 汇总桌面操作、测试输入和实际回答、合成音频转写、后端与网关事件、私网账本代理状态、Agentgateway 警告及临时账本扣款。可按请求编号比对客户端的余额变化、服务端计费明细和上游回执。作业开启 `XENIX_TRACE_STDOUT=true`，临时库读取异常时仍保留作业日志里的服务事件。未进入账本的失败请求也会列出。语音样本在 `tests/fixtures/consumer/sales.wav`。复现时先比对提交、模型、供应商请求编号和错误原文。只有合成样本测试为网关启用 `NODE_DEBUG=xenix-voice` 输出识别文本。
+独立桌面流程从同一分支上次成功的 `journey-metrics` 报告读取基线，比较接口、验证码、首段、预占及结算耗时和账本消耗。首次运行或历史报告过期时只列当次测量。报告由 CI 读取，CD 从源码独立构建。模型输出会变化，单次均值不作为性能判定。自动化作业的 Summary 汇总桌面操作、测试输入和实际回答、合成音频转写、后端与网关事件、私网账本代理状态、Agentgateway 警告及临时账本扣款。可按请求编号比对客户端的余额变化、服务端计费明细和上游回执。作业开启 `XENIX_TRACE_STDOUT=true`，临时库读取异常时仍保留作业日志里的服务事件。未进入账本的失败请求也会列出。语音样本在 `tests/fixtures/consumer/sales.wav`。复现时先比对提交、模型、供应商请求编号和错误原文。只有合成样本测试为网关启用 `NODE_DEBUG=xenix-voice` 输出识别文本。
 
 桌面上报应用版本、连接耗时及随机轮次号，网关通过现有私网请求传递状态、版本与耗时。桌面日志 `xenix.log` 的 `request=` 对应服务端的请求编号。查找单次故障时先看客户端所在阶段、版本、网络原因与校验失败字段，再按编号查询。采集器不可用或积压时，服务把事件和导出失败原因写入本机 journal。按请求编号的 SHA-256 前 32 个十六进制字符查 traceId，可对照主机 `/var/lib/xenix-otel/traces*.jsonl`。最终扣款以账本为准。
 

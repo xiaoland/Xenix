@@ -52,3 +52,26 @@ class SignalTests(unittest.TestCase):
         _, fields = next(monitor["measurements"](message, True))
         self.assertEqual(fields["origin"], "desktop")
         self.assertEqual(json.loads(fields["detail"])["bucketCounts"], ["1","3"])
+
+    def test_desktop_log_keeps_request_key_without_active_span(self):
+        logged = dict(body=dict(stringValue="desktop.http.failed"), attributes=[
+            dict(key="xenix.request", value=dict(stringValue="d"*32)),
+            dict(key="code", value=dict(stringValue="offline"))])
+        message = dict(resourceLogs=[dict(scopeLogs=[dict(logRecords=[logged])])])
+        _, fields = next(monitor["measurements"](message, True))
+        self.assertEqual(fields["traceId"], "d"*32)
+        self.assertEqual(fields["result"], "offline")
+        self.assertEqual(fields["signal"], "log")
+
+    def test_only_backend_decodes_billing_fields(self):
+        import json
+        span = dict(name="gateway.upstream", traceId="a"*32, spanId="b"*16,
+                    startTimeUnixNano="0", endTimeUnixNano="1", attributes=[
+                        dict(key="xenix.detail", value=dict(stringValue=json.dumps({
+                            "operation": "voice", "cost": "0.02", "usage": {"audioSeconds": 3}})))])
+        message = dict(resourceSpans=[dict(scopeSpans=[dict(spans=[span])])])
+        _, fields = next(monitor["measurements"](message))
+        self.assertEqual((fields["operation"], fields["cost"], fields["audioSeconds"]), ("voice", "0.02", 3))
+        _, desktop = next(monitor["measurements"](message, True))
+        self.assertNotIn("cost", desktop)
+        self.assertEqual(desktop["origin"], "desktop")
