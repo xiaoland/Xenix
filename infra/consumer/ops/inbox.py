@@ -16,19 +16,21 @@ def tagged_address(mailbox: str) -> str:
     return f"{name}+{uuid4().hex}@{domain}"
 
 
-def matching_code(raw: bytes, sender: str, recipient: str) -> str | None:
+def login_mail(raw: bytes, sender: str, recipient: str) -> tuple[str | None, str]:
     message = BytesParser(policy=policy.default).parsebytes(raw)
-    if not message["From"] or not message["To"] or message["Subject"] != "Xenix 登录验证码":
-        return None
-    if [address.addr_spec for address in message["From"].addresses] != [sender]:
-        return None
-    if [address.addr_spec for address in message["To"].addresses] != [recipient]:
-        return None
+    receipt = f"Message-ID={message.get('Message-ID', '-')}"
+    if message["Subject"] != "Xenix 登录验证码":
+        return None, receipt + " unexpected_subject"
+    for header, expected in (("From", sender), ("To", recipient)):
+        if not message[header] or [a.addr_spec for a in message[header].addresses] != [expected]:
+            return None, receipt + " unexpected_" + header.lower()
     body = message.get_body(preferencelist=("plain",))
     if body is None:
-        return None
+        return None, receipt + " missing_plain_text"
     match = re.search(r"验证码是\s*([0-9]{6})(?!\d)", body.get_content())
-    return match[1] if match else None
+    if not match:
+        return None, receipt + " unrecognized_template"
+    return match[1], receipt
 
 
 class LoginInbox:
@@ -39,6 +41,7 @@ class LoginInbox:
         self.sender = sender
         self.account = os.environ["CONSUMER_IMAP_ADDRESS"]
         self.host = os.environ["CONSUMER_IMAP_HOST"]
+        self.candidates: dict[str, str] = {}
         self.previous = self._messages()
 
     def _messages(self, *, read_new: bool = False):
@@ -57,9 +60,12 @@ class LoginInbox:
                     continue
                 status, parts = client.uid("fetch", uid, "(BODY.PEEK[])")
                 if status == "OK" and parts and isinstance(parts[0], tuple):
-                    code = matching_code(parts[0][1], self.sender, self.address)
+                    code, receipt = login_mail(parts[0][1], self.sender, self.address)
+                    self.candidates[uid.decode()] = receipt
                     if code:
                         return code
+                else:
+                    self.candidates[uid.decode()] = f"fetch {status}: {parts[0] if parts else 'empty'}"
         return None
 
     def receive(self) -> str:
@@ -69,4 +75,4 @@ class LoginInbox:
             if isinstance(code, str):
                 return code
             time.sleep(4)
-        raise TimeoutError("No matching new login email was received")
+        raise TimeoutError(f"No matching login email. Previous UIDs: {len(self.previous)}, new mail: {self.candidates}")

@@ -206,7 +206,7 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 
 语音故障先按同一追踪编号查看 `voice` 事件的 `speech.step`。握手返回 101 后，`ready` 表明上游已接受任务。若未进入此阶段，查看 `http_rejected` 的 HTTP 状态、请求编号和响应原文（保留前 16,384 个字符并标记截断），或 `connection_error` 的系统错误码。`task_failed` 保留供应商错误包。对照任务号、模型、接收帧数、字节数、转写句数和服务端计费秒数，最后检查 `settlement` 中网关报送的用量、金额及账本回执。中途没有收到回执时按请求号查账。
 
-自动化作业的 Summary 汇总桌面步骤、合成音频转写、后端与网关事件、Agentgateway 警告和临时库中的实际扣款。作业开启 `XENIX_TRACE_STDOUT=true`，临时库读取异常时仍保留作业日志里的服务事件。未进入账本的失败请求也会列出。语音样本在 `tests/fixtures/consumer/sales.wav`。复现时先比对提交、模型、供应商请求编号和错误原文。只有合成样本测试为网关启用 `NODE_DEBUG=xenix-voice` 输出识别文本。
+自动化作业的 Summary 汇总桌面操作、测试输入和实际回答、合成音频转写、后端与网关事件、私网账本代理状态、Agentgateway 警告及临时账本扣款。可按请求编号比对客户端的余额变化、服务端计费明细和上游回执。作业开启 `XENIX_TRACE_STDOUT=true`，临时库读取异常时仍保留作业日志里的服务事件。未进入账本的失败请求也会列出。语音样本在 `tests/fixtures/consumer/sales.wav`。复现时先比对提交、模型、供应商请求编号和错误原文。只有合成样本测试为网关启用 `NODE_DEBUG=xenix-voice` 输出识别文本。
 
 桌面上报应用版本、连接耗时及随机轮次号，网关通过现有私网请求传递状态、版本与耗时。桌面日志 `xenix.log` 的 `request=` 对应服务端的请求编号。查找单次故障时先看客户端所在阶段、版本、网络原因与校验失败字段，再按编号查询。采集器不可用或积压时，服务把事件和导出失败原因写入本机 journal。按请求编号的 SHA-256 前 32 个十六进制字符查 traceId，可对照主机 `/var/lib/xenix-otel/traces*.jsonl`。最终扣款以账本为准。
 

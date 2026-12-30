@@ -132,8 +132,6 @@ def run(tmp):
     shared = dict(PATH=os.environ["PATH"], HOME=str(tmp), TMPDIR=str(tmp),
                   LEDGER_SERVICE_SECRET=secrets.token_urlsafe(48), EMBEDDING_DIMENSIONS="1024",
                   EMBEDDING_PROFILE="aliyun-text-embedding-v4-1024", AI_TIMEOUT_MS="600000")
-    if revision := os.environ.get("GITHUB_SHA"):
-        shared["XENIX_REVISION"] = revision[:16]
     backend = dict(shared, XENIX_TRACE_STDOUT="true", DATABASE_URL=os.environ["JOURNEY_DATABASE_URL"], AUTH_PUBLIC_ORIGIN="https://localhost",
                    AUTH_SECRET=secrets.token_urlsafe(48), ADMIN_TOKEN=secrets.token_urlsafe(48),
                    ADMIN_ACTOR="journey", EMAIL_PROVIDER="worker", EMAIL_WORKER_URL=os.environ["EMAIL_WORKER_URL"],
