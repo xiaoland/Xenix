@@ -36,22 +36,32 @@ class WorkProcess(QWidget):
         self._body.removeWidget(step)
         self.refresh()
 
+    @property
+    def expansion_choice(self) -> bool | None:
+        return self._expanded
+
+    def restore_choice(self, expanded: bool | None) -> None:
+        self._expanded = expanded
+        self.refresh()
+
     def _choose(self, expanded: bool) -> None:
         if expanded:
             self.opened.emit()
-        self._expanded = expanded
-        self.refresh()
+        self.restore_choice(expanded)
 
     def refresh(self) -> None:
         count = len(self.steps)
         self._toggle.setVisible(count > 1)
         failed = sum(step.status == ChatbotEventStatus.FAILED for step in self.steps)
         attention = next((step for step in reversed(self.steps) if step.status != ChatbotEventStatus.COMPLETED), None)
-        expanded = count < 2 or (self._expanded if self._expanded is not None else attention is not None)
+        automatic = attention is not None or any(step.details_expanded for step in self.steps)
+        expanded = count < 2 or (self._expanded if self._expanded is not None else automatic)
         text = self.tr("Work process, {count} steps").format(count=count)
         if failed:
             text = self.tr("Work process, {count} steps, {failed} failed").format(count=count, failed=failed)
-        if not expanded and attention and attention.status != ChatbotEventStatus.FAILED:
+        elif attention and attention.status == ChatbotEventStatus.CANCELLED:
+            text = self.tr("Work process cancelled")
+        elif not expanded and attention:
             text = attention.summary
         self._toggle.setText(text)
         self._toggle.setIcon(chevron_icon(expanded=expanded))

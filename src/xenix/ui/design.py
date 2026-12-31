@@ -447,10 +447,29 @@ def style_list(view: QListWidget, *, focus_item: bool = False) -> None:
 
 def inspector_page_layout(widget: QWidget, *, inset: bool = False) -> QVBoxLayout:
     layout = QVBoxLayout(widget)
-    padding = GEOMETRY.content_gap if inset else 0
-    layout.setContentsMargins(padding, 0, padding, padding)
+    padding = GEOMETRY.panel_padding if inset else 0
+    layout.setContentsMargins(padding, GEOMETRY.control_gap if inset else 0, padding, padding)
     layout.setSpacing(GEOMETRY.control_gap)
     return layout
+
+
+def style_inspector_list(table: QTableWidget) -> None:
+    table.setShowGrid(False)
+    table.setStyleSheet(f"""
+        QTableWidget {{
+            background: transparent;
+            color: {COLORS.ink};
+            border: 0;
+            selection-background-color: {COLORS.selected};
+            selection-color: {COLORS.ink};
+        }}
+        QTableWidget::item {{
+            padding: 0 {GEOMETRY.micro_gap}px;
+            border-bottom: 1px solid {COLORS.line};
+        }}
+        QTableWidget::item:hover {{ background: {COLORS.button_neutral}; }}
+        QTableWidget::item:focus {{ border-bottom-color: {COLORS.focus}; }}
+    """)
 
 
 def style_table(table: QTableWidget) -> None:

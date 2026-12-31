@@ -3,13 +3,15 @@
 from dataclasses import dataclass
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtWidgets import QAbstractItemView, QTableWidget, QTableWidgetItem, QWidget
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QTableWidgetItem, QWidget
 
 from ..services.job_service import JobItem
-from .design import GEOMETRY, style_table
+from .design import COLORS
+from .icons import icon
+from .inspector_catalog import InspectorList
 from .job_presentation import job_kind, job_status
 from .ocr_deployment_tasks import ocr_phase_text
-from .semantic_identity import identify
 
 
 @dataclass(frozen=True)
@@ -18,18 +20,9 @@ class JobRowsUpdate:
     changed_rows: set[int]
 
 
-class JobCatalogTable(QTableWidget):
+class JobCatalogTable(InspectorList):
     def __init__(self, parent: QWidget) -> None:
-        super().__init__(0, 1, parent)
-        identify(self, "jobs.list")
-        style_table(self)
-        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(GEOMETRY.inspector_record_height)
-        self.horizontalHeader().hide()
-        self.horizontalHeader().setStretchLastSection(True)
+        super().__init__(parent, "jobs.list")
 
     def replace_jobs(self, jobs: list[JobItem], selected: str | None, *, filtering: bool) -> JobRowsUpdate:
         changed: set[int] = set()
@@ -45,10 +38,18 @@ class JobCatalogTable(QTableWidget):
                     changed.add(row)
                 kind = job_kind(job.kind)
                 progress = ocr_phase_text(job.phase) if job.active else None
-                item = QTableWidgetItem(f"{job.target}\n{kind}  {progress or job_status(job.status)}")
-                item.setData(Qt.ItemDataRole.UserRole, job)
-                item.setToolTip(job.target)
-                self.setItem(row, 0, item)
+                status = progress or job_status(job.status)
+                glyph = {"fit": "ph.cube", "evaluate": "ph.chart-line", "import": "ph.file-arrow-up"}.get(
+                    job.kind, "ph.list-bullets",
+                )
+                title = QTableWidgetItem(icon(glyph), f"{job.target}\n{kind}  {job.updated_at.astimezone():%H:%M:%S}")
+                title.setData(Qt.ItemDataRole.UserRole, job)
+                title.setToolTip(f"{job.target}\n{kind}  {status}  {job.updated_at.astimezone():%m-%d %H:%M:%S}")
+                self.setItem(row, 0, title)
+                state = QTableWidgetItem(job_status(job.status))
+                state.setForeground(QColor(COLORS.muted))
+                state.setToolTip(status)
+                self.setItem(row, 1, state)
                 if job.reference == selected:
                     selected_row = row
             if jobs:

@@ -54,7 +54,7 @@ The desktop opens to the new-analysis page; while there are no analyses yet, tha
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the
    registered data.
 3. When useful, define data roles and train, tune, or apply a reusable analyzer.
-4. 从会话打开成果，在可收起的「数据与成果」栏查看支持的预览、Agent 解读和打开原件的入口。展开成果的「来源与依据」可追溯输入数据、执行参数、原始记录及历史解读。成果列表默认显示本会话生成的成果，也可以筛选本会话引用的历史成果。
+4. 从会话打开成果，在可收起的「数据与成果」栏查看支持的预览、Agent 解读和打开原件的入口。来源数据直接显示，展开「执行记录与历史解读」可查执行参数、原始记录及历史解读。成果列表默认显示本会话生成的成果，打开搜索和筛选可查看本会话引用的历史成果。
 5. In the self-deployed edition, configure a supported LLM provider with your own credentials before using chat. Choose the model for the next assistant response without changing sampling already in progress. 在消费版中，登录即可在服务与额度可用时使用 Xenix AI。
 6. Open the Knowledge Workspace, select or drop TXT, DOC/DOCX, PPT/PPTX, RTF, EPUB, ODT/ODP, PDF,
    JPEG, or PNG material, and let the Agent apply relevant saved knowledge through

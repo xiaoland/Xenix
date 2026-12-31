@@ -194,6 +194,14 @@ class ChatTimeline(QWidget):
         shown = next((index for index, event in enumerate(events) if event.id in self._event_widgets_by_id), start)
         start = min(start, shown)
         self._earlier, events = list(events[:start]), events[start:]
+        # A final snapshot replaces widgets, including steps the reader may be inspecting.
+        last_request = next((event.id for event in reversed(events) if _is_request(event)), None)
+        keep_position = not self._auto_follow_latest and last_request in self._requests
+        disclosures = {
+            key: (widget.details_expanded, group.expansion_choice)
+            for key, widget in self._event_widgets_by_id.items()
+            if isinstance(widget, ToolCallItem) and isinstance(group := widget.parentWidget(), WorkProcess)
+        }
         retained = {event.id: event.interactive_answer for event in events if event.interactive_answer}
         for key, panel in list(self._answers.items()):
             if retained.get(key) != panel.answer:
@@ -208,13 +216,20 @@ class ChatTimeline(QWidget):
         self._clear_widgets(keep=list(kept.values()))
         for event in events:
             if (bubble := kept.get(event.id)) is None:
-                self.add_event(event, auto_scroll=False)
+                step = self.add_event(event, auto_scroll=False)
+                if event.id in disclosures and isinstance(step, ToolCallItem) and isinstance(group := step.parentWidget(), WorkProcess):
+                    expanded, choice = disclosures[event.id]
+                    step.set_details_expanded(expanded)
+                    group.restore_choice(choice)
                 continue
             if event.source_message_ids:
                 self._message_bubbles_by_id[event.source_message_ids[0]] = bubble
             self._insert_item(bubble, event.id, False)
-        self._auto_follow_latest = True
-        self._scroll_to_latest(force=True)
+        if keep_position:
+            self._cancel_pending_scroll_to_latest()
+            self._auto_follow_latest = False
+        else:
+            self._scroll_to_latest(force=True)
 
     def reveal_submission(self) -> None:
         # One acknowledgement, even when the harness replaces the complete timeline.
@@ -374,6 +389,8 @@ class ChatTimeline(QWidget):
 
     def _insert_row(self, widget: QWidget) -> None:
         self._message_layout.insertWidget(self._message_insert_index(), widget)
+        # Deferred show would briefly leave an empty scroll range during snapshot replacement.
+        widget.show()
         if self._insert_at is not None:
             self._insert_at += 1
 
@@ -705,9 +722,19 @@ class ChatTimeline(QWidget):
                 self._scrollbar_adjusting = False
         self._sync_navigation()
 
+    def set_running(self, running: bool) -> None:
+        self._navigation.set_running(running)
+        self._sync_navigation()
+
     def _jump_between_ends(self) -> None:
+        self._destination = None
+        self._jump_timer.stop()
+        self._release_position()
         bar = self._scroll.verticalScrollBar()
         if bar.value() == bar.maximum():
+            if self._navigation.running:
+                self._finish_jump()
+                return
             if self._requests:
                 question = self._event_widgets_by_id[self._current_request()]
                 self._cancel_pending_scroll_to_latest()

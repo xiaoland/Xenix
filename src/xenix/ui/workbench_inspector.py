@@ -20,7 +20,7 @@ from ..services.audit_contracts import AuditReader, AuditReference, CatalogScope
 from ..services.dataset_contracts import DatasetBrowser, RegisteredDatasetSummary
 from .conversation.widgets.artifacts import load_artifact_preview_pixmap
 from .motion import PageStack
-from .design import COLORS, GEOMETRY, apply_theme, style_button, style_tab_bar, style_table, style_text
+from .design import COLORS, GEOMETRY, apply_theme, separator, style_button, style_tab_bar, style_table, style_text
 from .icons import icon
 from .job_center import JobCenterView
 from .results_view import ResultsView
@@ -114,7 +114,7 @@ class WorkbenchInspector(QWidget):
         header.addWidget(self._mode_heading, 1)
         header.addWidget(self._close)
         self._header = QWidget(self)
-        self._header.setMinimumHeight(56)
+        self._header.setMinimumHeight(46)
         self._header.setLayout(header)
 
         self._scroll = QScrollArea(self)
@@ -138,6 +138,7 @@ class WorkbenchInspector(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._header)
+        layout.addWidget(separator())
         layout.addWidget(self._content, 1)
         self._tabs.currentChanged.connect(self._select_tab)
         self.retranslate_ui()
@@ -281,7 +282,7 @@ class WorkbenchInspector(QWidget):
         body = QWidget()
         apply_theme(body, background=COLORS.subtle)
         self._body = QVBoxLayout(body)
-        self._body.setContentsMargins(15, 4, 15, 18)
+        self._body.setContentsMargins(GEOMETRY.panel_padding, 12, GEOMETRY.panel_padding, 18)
         self._body.setSpacing(8)
         self._body.addStretch(1)
         self._scroll.setWidget(body)
@@ -352,12 +353,17 @@ class WorkbenchInspector(QWidget):
         self._data = {dataset.id: dataset for dataset in datasets}
 
     def _data_list(self) -> None:
+        if self.mode == "workspace":
+            if self._thread_id is not None:
+                self._heading(self.tr("This analysis"))
+            elif self._project_id is not None:
+                self._heading(self.tr("This project"))
         if not self._data:
             self._note(self.tr("No data yet. Attach a CSV or Excel file to an analysis."))
         for dataset in self._data.values():
             self._button(
                 dataset.name, lambda _checked, key=dataset.id: self.open_dataset(key),
-                glyph="ph.table", key="workbench.inspector.dataset", reference=str(dataset.id),
+                glyph="ph.table", key="workbench.inspector.dataset", reference=str(dataset.id), quiet=True,
             )
 
     def open_dataset(self, dataset_id: int, *, from_result: bool = False) -> None:
@@ -403,7 +409,7 @@ class WorkbenchInspector(QWidget):
         except (OSError, XenixError, pl.exceptions.PolarsError):
             self._note(self.tr("This data is unavailable."))
         else:
-            table = self._preview_table(frame, self._scroll.viewport().width() - 30)
+            table = self._preview_table(frame, self._scroll.viewport().width() - 2 * GEOMETRY.panel_padding)
             self._body.insertWidget(self._body.count() - 1, table)
             self._note(self.tr("Preview of up to 25 rows"))
             if dataset_id in self._data:

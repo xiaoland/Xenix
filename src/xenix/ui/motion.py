@@ -187,6 +187,7 @@ class CatalogRows(FilteredRows):
 
     def _show_wait(self) -> None:
         self._status.setText(self.tr("Filtering…"))
+        self._status.show()
 
     def begin_filter(self, *, reset: bool) -> None:
         if reset:

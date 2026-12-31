@@ -264,6 +264,7 @@ class ThreadDetailView(QWidget):
 
     def set_running(self, running: bool) -> None:
         self.composer.set_running(running)
+        self.timeline.set_running(running)
 
     def begin_composer_submission(self, attachment_paths: list[str]) -> None:
         self.composer.begin_composer_submission(attachment_paths)

@@ -497,24 +497,22 @@ def _tool_summary_from_payload(tool_name: str, payload: dict[str, Any]) -> str |
 
 
 def _tool_detail_blocks(tool_call: ConversationMessageRow, result_value: Any, result_status: str | None) -> list[dict[str, Any]]:
-    tool_name = _tool_name(tool_call)
-    lines = [f"### {tool_name}", "", f"Status: `{result_status or 'pending'}`"]
     content = tool_call.content_payload or {}
     arguments = content.get("raw_arguments")
     if arguments is None:
         arguments = _json_dump(tool_call.arguments_payload or {})
     elif len(arguments) > 12000:
         arguments = arguments[:12000] + f"\n... <truncated {len(arguments) - 12000} chars>"
-    lines.extend(["", "#### Arguments", "```json", arguments, "```"])
-    if result_value is not None:
-        lines.extend(["", "#### Result"])
-        if isinstance(result_value, str):
-            # XTT is already the canonical Tool Result text.  Render it
-            # directly rather than re-serializing a hidden JSON payload.
-            lines.append(result_value)
-        else:
-            lines.extend(["```json", _json_dump(result_value), "```"])
-    return [{"type": "markdown", "text": "\n".join(lines)}]
+    # Preserve canonical XTT verbatim. The desktop supplies localized section headings.
+    result = ""
+    if isinstance(result_value, str):
+        result = result_value
+    elif result_value is not None:
+        result = f"```json\n{_json_dump(result_value)}\n```"
+    return [{
+        "type": "tool_execution", "tool_name": _tool_name(tool_call), "status": result_status or "pending",
+        "arguments_text": arguments, "text": result,
+    }]
 
 
 def _json_dump(value: Any) -> str:

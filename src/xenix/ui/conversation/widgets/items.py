@@ -157,12 +157,17 @@ class ToolCallItem(QFrame):
             return True
         return super().eventFilter(watched, event)
 
+    @property
+    def details_expanded(self) -> bool:
+        return self._expanded
+
+    def set_details_expanded(self, expanded: bool) -> None:
+        if self._event.detail_blocks and self._expanded != expanded:
+            self._expanded = expanded
+            self.set_event(self._event)
+
     def _toggle_detail(self) -> None:
-        if not self._event.detail_blocks:
-            return
-        self._expanded = not self._expanded
-        self._chevron_button.set_expanded(self._expanded)
-        self.set_event(self._event)
+        self.set_details_expanded(not self._expanded)
 
     def _handle_link_activated(self, url) -> None:
         self.link_activated.emit(url.toString())

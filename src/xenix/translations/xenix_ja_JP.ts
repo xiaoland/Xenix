@@ -445,7 +445,7 @@
     </message>
     <message>
         <location filename="../ui/conversation/composer.py" line="250"/>
-        <location filename="../ui/workbench_inspector.py" line="164"/>
+        <location filename="../ui/workbench_inspector.py" line="165"/>
         <source>Select registered data</source>
         <translation>登録済みデータを選択</translation>
     </message>
@@ -666,37 +666,37 @@
 <context>
     <name>ConnectionRetryItem</name>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="245"/>
+        <location filename="../ui/conversation/widgets/items.py" line="250"/>
         <source>Connecting ({attempt}/{max})</source>
         <translation>接続中（{attempt}/{max}）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="256"/>
+        <location filename="../ui/conversation/widgets/items.py" line="261"/>
         <source>Hide details</source>
         <translation>詳細を隠す</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="256"/>
+        <location filename="../ui/conversation/widgets/items.py" line="261"/>
         <source>Show details</source>
         <translation>詳細を表示</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="285"/>
+        <location filename="../ui/conversation/widgets/items.py" line="290"/>
         <source>LLM connection retry</source>
         <translation>LLM への再接続</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="292"/>
+        <location filename="../ui/conversation/widgets/items.py" line="297"/>
         <source>Attempt {attempt}/{max}</source>
         <translation>試行 {attempt}/{max}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="298"/>
+        <location filename="../ui/conversation/widgets/items.py" line="303"/>
         <source>Attempt</source>
         <translation>試行</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/widgets/items.py" line="302"/>
+        <location filename="../ui/conversation/widgets/items.py" line="307"/>
         <source>Error code: `{code}`</source>
         <translation>エラーコード：`{code}`</translation>
     </message>
@@ -1600,7 +1600,7 @@
 <context>
     <name>ConversationNavigation</name>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="61"/>
+        <location filename="../ui/conversation/navigation.py" line="97"/>
         <source>Conversation outline</source>
         <translation>会話の目次</translation>
     </message>
@@ -1609,32 +1609,32 @@
         <translation type="vanished">返信の先頭へ</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="64"/>
+        <location filename="../ui/conversation/navigation.py" line="100"/>
         <source>Previous message end</source>
         <translation>前のメッセージの末尾へ</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="64"/>
+        <location filename="../ui/conversation/navigation.py" line="100"/>
         <source>Scroll to bottom</source>
         <translation>一番下へ</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="85"/>
+        <location filename="../ui/conversation/navigation.py" line="126"/>
         <source>Just now</source>
         <translation>たった今</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="87"/>
+        <location filename="../ui/conversation/navigation.py" line="128"/>
         <source>{count}m ago</source>
         <translation>{count} 分前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="89"/>
+        <location filename="../ui/conversation/navigation.py" line="130"/>
         <source>{count}h ago</source>
         <translation>{count} 時間前</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/navigation.py" line="90"/>
+        <location filename="../ui/conversation/navigation.py" line="131"/>
         <source>{count}d ago</source>
         <translation>{count} 日前</translation>
     </message>
@@ -1650,32 +1650,32 @@
 <context>
     <name>DatasetAudit</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="200"/>
+        <location filename="../ui/conversation/presentation.py" line="211"/>
         <source>Dataset: `{name}` (`{dataset_id}`)</source>
         <translation>データセット：`{name}`（`{dataset_id}`）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="203"/>
+        <location filename="../ui/conversation/presentation.py" line="214"/>
         <source>Generation: {generation}</source>
         <translation>世代：{generation}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="206"/>
+        <location filename="../ui/conversation/presentation.py" line="217"/>
         <source>Recorded operation: `{operation}`</source>
         <translation>記録された操作：`{operation}`</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="209"/>
+        <location filename="../ui/conversation/presentation.py" line="220"/>
         <source>Recorded at: {created_at}</source>
         <translation>記録日時：{created_at}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="217"/>
+        <location filename="../ui/conversation/presentation.py" line="228"/>
         <source>Input {position}: `{name}` (`{dataset_id}`)</source>
         <translation>入力 {position}：`{name}`（`{dataset_id}`）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="226"/>
+        <location filename="../ui/conversation/presentation.py" line="237"/>
         <source>alias `{alias}`</source>
         <translation>別名 `{alias}`</translation>
     </message>
@@ -1890,50 +1890,62 @@
     </message>
 </context>
 <context>
+    <name>Inspector</name>
+    <message>
+        <location filename="../ui/inspector_catalog.py" line="52"/>
+        <source>Filtered</source>
+        <translation>絞り込み中</translation>
+    </message>
+    <message>
+        <location filename="../ui/inspector_catalog.py" line="58"/>
+        <source>Search and filter</source>
+        <translation>検索と絞り込み</translation>
+    </message>
+</context>
+<context>
     <name>JobCenterView</name>
     <message>
-        <location filename="../ui/job_center.py" line="238"/>
+        <location filename="../ui/job_center.py" line="258"/>
         <source>Jobs could not be loaded.</source>
         <translation>ジョブを読み込めませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="270"/>
+        <location filename="../ui/job_center.py" line="295"/>
         <source>%1 jobs, %2 active, %3 failed</source>
         <translation>ジョブ %1 件、進行中 %2 件、失敗 %3 件</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="277"/>
+        <location filename="../ui/job_center.py" line="301"/>
         <source>No matching tasks.</source>
         <translation>条件に一致するタスクはありません。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="277"/>
+        <location filename="../ui/job_center.py" line="301"/>
         <source>No background tasks yet.</source>
         <translation>バックグラウンドタスクはまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="303"/>
+        <location filename="../ui/job_center.py" line="327"/>
         <source>Retry OCR preparation</source>
         <translation>OCR の準備を再試行</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="303"/>
+        <location filename="../ui/job_center.py" line="327"/>
         <source>Retry</source>
         <translation>再試行</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="306"/>
+        <location filename="../ui/job_center.py" line="330"/>
         <source>Cancel OCR preparation</source>
         <translation>OCR の準備をキャンセル</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="306"/>
-        <location filename="../ui/job_center.py" line="461"/>
+        <location filename="../ui/job_center.py" line="330"/>
+        <location filename="../ui/job_center.py" line="512"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="70"/>
         <source>Reference: %1
 Domain: %2
 Type: %3
@@ -1941,7 +1953,7 @@ Target: %4
 Status: %5
 Phase: %6
 Updated: %7</source>
-        <translation>参照：%1
+        <translation type="vanished">参照：%1
 ドメイン：%2
 種類：%3
 対象：%4
@@ -1950,147 +1962,175 @@ Updated: %7</source>
 更新日時：%7</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="84"/>
         <source>
 Error: %1</source>
-        <translation>
+        <translation type="vanished">
 エラー：%1</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="86"/>
         <source>
 Started: {time}</source>
-        <translation>
+        <translation type="vanished">
 開始日時：{time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="88"/>
         <source>
 Finished: {time}</source>
-        <translation>
+        <translation type="vanished">
 終了日時：{time}</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="417"/>
+        <location filename="../ui/job_center.py" line="465"/>
         <source>Task logs could not be loaded.</source>
         <translation>タスクのログを読み込めませんでした。</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="449"/>
-        <location filename="../ui/job_presentation.py" line="41"/>
+        <location filename="../ui/job_center.py" line="500"/>
+        <location filename="../ui/job_presentation.py" line="11"/>
         <source>Knowledge</source>
         <translation>ナレッジベース</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="450"/>
-        <location filename="../ui/job_presentation.py" line="42"/>
+        <location filename="../ui/job_center.py" line="501"/>
+        <location filename="../ui/job_presentation.py" line="12"/>
         <source>Machine learning</source>
         <translation>機械学習</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="48"/>
+        <location filename="../ui/job_presentation.py" line="18"/>
         <source>Queued</source>
         <translation>順番待ち</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="49"/>
+        <location filename="../ui/job_presentation.py" line="19"/>
         <source>Running</source>
         <translation>実行中</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="50"/>
+        <location filename="../ui/job_presentation.py" line="20"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="51"/>
+        <location filename="../ui/job_presentation.py" line="21"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="52"/>
+        <location filename="../ui/job_presentation.py" line="22"/>
         <source>Cancelled</source>
         <translation>キャンセル済み</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="58"/>
+        <location filename="../ui/job_presentation.py" line="28"/>
         <source>Import</source>
         <translation>インポート</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="59"/>
+        <location filename="../ui/job_presentation.py" line="29"/>
         <source>Prepare OCR</source>
         <translation>OCR の準備</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="60"/>
+        <location filename="../ui/job_presentation.py" line="30"/>
         <source>Content preparation</source>
         <translation>コンテンツの準備</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="61"/>
+        <location filename="../ui/job_presentation.py" line="31"/>
         <source>Index build</source>
         <translation>インデックスの構築</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="62"/>
+        <location filename="../ui/job_presentation.py" line="32"/>
         <source>Model training</source>
         <translation>モデルの学習</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="63"/>
+        <location filename="../ui/job_presentation.py" line="33"/>
         <source>Parameter tuning</source>
         <translation>パラメーター調整</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="64"/>
+        <location filename="../ui/job_presentation.py" line="34"/>
         <source>Evaluation</source>
         <translation>評価</translation>
     </message>
     <message>
-        <location filename="../ui/job_presentation.py" line="65"/>
+        <location filename="../ui/job_presentation.py" line="35"/>
         <source>Apply model</source>
         <translation>モデルを適用</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="448"/>
+        <location filename="../ui/job_presentation.py" line="48"/>
+        <source>Started: {time}</source>
+        <translation>開始 {time}</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_presentation.py" line="52"/>
+        <source>Finished: {time}</source>
+        <translation>終了 {time}</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_presentation.py" line="59"/>
+        <source>Updated: {time}
+Service: {service}
+Phase: {phase}
+Reference: {reference}</source>
+        <translation>更新&#x3000;{time}
+サービス&#x3000;{service}
+段階&#x3000;{phase}
+参照&#x3000;{reference}</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="499"/>
         <source>All services</source>
         <translation>すべてのサービス</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="452"/>
+        <location filename="../ui/job_center.py" line="503"/>
         <source>All statuses</source>
         <translation>すべての状態</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="459"/>
+        <location filename="../ui/job_center.py" line="510"/>
         <source>Search background tasks</source>
         <translation>バックグラウンドタスクを検索</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="460"/>
+        <location filename="../ui/job_center.py" line="511"/>
         <source>View results</source>
         <translation>結果を表示</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="462"/>
+        <location filename="../ui/job_center.py" line="513"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="463"/>
+        <location filename="../ui/job_center.py" line="514"/>
+        <source>Execution details</source>
+        <translation>実行の詳細</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="515"/>
         <source>Task list</source>
         <translation>タスク一覧に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="464"/>
+        <location filename="../ui/job_center.py" line="516"/>
         <source>Load more</source>
         <translation>さらに読み込む</translation>
     </message>
     <message>
-        <location filename="../ui/job_center.py" line="469"/>
+        <location filename="../ui/job_center.py" line="521"/>
         <source>Application tasks</source>
         <translation>アプリのバックグラウンドタスク</translation>
+    </message>
+    <message>
+        <location filename="../ui/job_center.py" line="521"/>
+        <source>This analysis</source>
+        <translation>今回の分析</translation>
     </message>
 </context>
 <context>
@@ -3128,126 +3168,135 @@ Trigger: %2</source>
 <context>
     <name>ResultsView</name>
     <message>
-        <location filename="../ui/results_view.py" line="196"/>
+        <location filename="../ui/results_view.py" line="176"/>
         <source>This result is unavailable.</source>
         <translation>この結果は現在利用できません。</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="227"/>
+        <location filename="../ui/results_view.py" line="207"/>
         <source>Back to result</source>
         <translation>結果に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="229"/>
+        <location filename="../ui/results_view.py" line="209"/>
         <source>Task results</source>
         <translation>タスクの結果</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="231"/>
+        <location filename="../ui/results_view.py" line="211"/>
         <source>All results</source>
         <translation>すべての結果</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="273"/>
+        <location filename="../ui/results_view.py" line="213"/>
+        <source>This analysis</source>
+        <translation>今回の分析</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="213"/>
+        <source>This project</source>
+        <translation>このプロジェクト</translation>
+    </message>
+    <message>
+        <location filename="../ui/results_view.py" line="258"/>
         <source>Open a conversation to see its results.</source>
         <translation>会話を開くと、その会話の結果を確認できます。</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="281"/>
+        <location filename="../ui/results_view.py" line="266"/>
         <source>Loading results…</source>
         <translation>結果を読み込み中…</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="290"/>
+        <location filename="../ui/results_view.py" line="276"/>
         <source>Results could not be loaded. Retry with Refresh.</source>
         <translation>結果を読み込めませんでした。「更新」をクリックしてもう一度お試しください。</translation>
     </message>
     <message numerus="yes">
-        <location filename="../ui/results_view.py" line="303"/>
+        <location filename="../ui/results_view.py" line="290"/>
         <source>Showing %n result(s)</source>
         <translation>
             <numerusform>結果を %n 件表示中</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="305"/>
+        <location filename="../ui/results_view.py" line="292"/>
         <source>No matching results</source>
         <translation>条件に一致する結果がありません</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="307"/>
+        <location filename="../ui/results_view.py" line="294"/>
         <source>No referenced results in this conversation.</source>
         <translation>この会話で参照されている結果はありません。</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="309"/>
+        <location filename="../ui/results_view.py" line="296"/>
         <source>No results yet.</source>
         <translation>結果はまだありません。</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="357"/>
+        <location filename="../ui/results_view.py" line="351"/>
         <source>Loading recorded evidence…</source>
         <translation>記録された根拠を読み込み中…</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="365"/>
+        <location filename="../ui/results_view.py" line="359"/>
         <source>Evidence could not be loaded. Retry with Refresh.</source>
         <translation>根拠を読み込めませんでした。「更新」をクリックしてもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="371"/>
+        <location filename="../ui/results_view.py" line="365"/>
         <source>No recorded evidence is available for this result.</source>
         <translation>この結果の根拠は記録されていません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="43"/>
-        <location filename="../ui/result_detail_text.py" line="111"/>
+        <location filename="../ui/result_detail_text.py" line="39"/>
+        <location filename="../ui/result_detail_text.py" line="108"/>
         <source>Evaluation</source>
         <translation>評価結果</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="54"/>
+        <location filename="../ui/result_detail_text.py" line="51"/>
         <source>Source data</source>
         <translation>元データ</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="112"/>
+        <location filename="../ui/result_detail_text.py" line="109"/>
         <source>Baseline evaluation</source>
         <translation>ベースライン評価</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="113"/>
+        <location filename="../ui/result_detail_text.py" line="110"/>
         <source>Data split</source>
         <translation>データの分割</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="114"/>
+        <location filename="../ui/result_detail_text.py" line="111"/>
         <source>Test rows</source>
         <translation>テストデータの行数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="115"/>
+        <location filename="../ui/result_detail_text.py" line="112"/>
         <source>Training rows</source>
         <translation>学習データの行数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="116"/>
+        <location filename="../ui/result_detail_text.py" line="113"/>
         <source>Total rows</source>
         <translation>総行数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="117"/>
+        <location filename="../ui/result_detail_text.py" line="114"/>
         <source>Rendered rows</source>
         <translation>描画した行数</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="118"/>
+        <location filename="../ui/result_detail_text.py" line="115"/>
         <source>Partial data</source>
         <translation>一部のデータのみ表示</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="26"/>
-        <location filename="../ui/result_detail_text.py" line="119"/>
+        <location filename="../ui/result_detail_text.py" line="28"/>
         <source>Limitations</source>
         <translation>適用範囲と制限</translation>
     </message>
@@ -3257,43 +3306,43 @@ Trigger: %2</source>
         <translation>計算方法</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="120"/>
+        <location filename="../ui/result_detail_text.py" line="116"/>
         <source>Error</source>
         <translation>エラー</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="121"/>
+        <location filename="../ui/result_detail_text.py" line="117"/>
         <source>Source file</source>
         <translation>元ファイル</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="122"/>
+        <location filename="../ui/result_detail_text.py" line="118"/>
         <source>Worksheet</source>
         <translation>ワークシート</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="123"/>
+        <location filename="../ui/result_detail_text.py" line="119"/>
         <source>Operation</source>
         <translation>処理内容</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="137"/>
+        <location filename="../ui/result_detail_text.py" line="133"/>
         <source>Yes</source>
         <translation>はい</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="137"/>
+        <location filename="../ui/result_detail_text.py" line="133"/>
         <source>No</source>
         <translation>いいえ</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="87"/>
-        <location filename="../ui/result_detail_text.py" line="139"/>
+        <location filename="../ui/result_detail_text.py" line="84"/>
+        <location filename="../ui/result_detail_text.py" line="135"/>
         <source>None</source>
         <translation>なし</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="242"/>
+        <location filename="../ui/result_detail_page.py" line="236"/>
         <source>Waiting for task results; no interpretation yet.</source>
         <translation>タスクの結果を待っています。解釈はまだありません。</translation>
     </message>
@@ -3306,32 +3355,36 @@ Trigger: %2</source>
         <translation type="vanished">この出力に対するエージェントの説明は保存されていません。</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="197"/>
         <source>Execution details</source>
-        <translation>実行の詳細</translation>
+        <translation type="vanished">実行の詳細</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="247"/>
+        <location filename="../ui/result_detail_page.py" line="191"/>
+        <source>Execution and history</source>
+        <translation>実行記録と過去の解釈</translation>
+    </message>
+    <message>
+        <location filename="../ui/result_detail_page.py" line="241"/>
         <source>Queued</source>
         <translation>順番待ち</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="248"/>
+        <location filename="../ui/result_detail_page.py" line="242"/>
         <source>Running</source>
         <translation>実行中</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="249"/>
+        <location filename="../ui/result_detail_page.py" line="243"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="250"/>
+        <location filename="../ui/result_detail_page.py" line="244"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="251"/>
+        <location filename="../ui/result_detail_page.py" line="245"/>
         <source>Cancelled</source>
         <translation>キャンセル済み</translation>
     </message>
@@ -3340,7 +3393,7 @@ Trigger: %2</source>
         <translation type="vanished">タスク：{status}</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="76"/>
+        <location filename="../ui/result_detail_text.py" line="73"/>
         <source>Agent interpretation</source>
         <translation>エージェントによる解釈</translation>
     </message>
@@ -3353,28 +3406,28 @@ Trigger: %2</source>
         <translation type="vanished">この方法を選んだ理由</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="40"/>
+        <location filename="../ui/result_detail_text.py" line="36"/>
         <source>Training input</source>
         <translation>学習データ</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="41"/>
+        <location filename="../ui/result_detail_text.py" line="37"/>
         <source>Application input</source>
         <translation>モデル適用時の入力</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="42"/>
-        <location filename="../ui/results_view.py" line="405"/>
+        <location filename="../ui/result_detail_text.py" line="38"/>
+        <location filename="../ui/results_view.py" line="399"/>
         <source>Model</source>
         <translation>モデル</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="44"/>
+        <location filename="../ui/result_detail_text.py" line="40"/>
         <source>Upstream dataset</source>
         <translation>入力元のデータセット</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="45"/>
+        <location filename="../ui/result_detail_text.py" line="41"/>
         <source>Input</source>
         <translation>入力</translation>
     </message>
@@ -3387,107 +3440,107 @@ Trigger: %2</source>
         <translation type="vanished">入力とデータソース</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="60"/>
+        <location filename="../ui/result_detail_text.py" line="57"/>
         <source>Evidence cited in the interpretation</source>
         <translation>解釈で引用した根拠</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="79"/>
+        <location filename="../ui/result_detail_text.py" line="76"/>
         <source>Recorded evidence</source>
         <translation>記録された根拠</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="81"/>
+        <location filename="../ui/result_detail_text.py" line="78"/>
         <source>Submitted parameters</source>
         <translation>指定したパラメーター</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="82"/>
+        <location filename="../ui/result_detail_text.py" line="79"/>
         <source>Effective parameters</source>
         <translation>実際に使用したパラメーター</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="83"/>
+        <location filename="../ui/result_detail_text.py" line="80"/>
         <source>Selected tuning parameters</source>
         <translation>調整で選ばれたパラメーター</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_text.py" line="98"/>
+        <location filename="../ui/result_detail_text.py" line="95"/>
         <source>Earlier and other-conversation interpretations</source>
         <translation>過去の解釈と他の会話での解釈</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="335"/>
+        <location filename="../ui/result_detail_page.py" line="329"/>
         <source>File unavailable</source>
         <translation>ファイルを利用できません</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="336"/>
+        <location filename="../ui/result_detail_page.py" line="330"/>
         <source>Open original</source>
         <translation>元のファイルを開く</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="350"/>
+        <location filename="../ui/result_detail_page.py" line="345"/>
         <source>Source conversation unavailable</source>
         <translation>元の会話を開けません</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="404"/>
+        <location filename="../ui/results_view.py" line="398"/>
         <source>Dataset</source>
         <translation>データセット</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="406"/>
+        <location filename="../ui/results_view.py" line="400"/>
         <source>Chart</source>
         <translation>グラフ</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="407"/>
+        <location filename="../ui/results_view.py" line="401"/>
         <source>Report</source>
         <translation>レポート</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="408"/>
+        <location filename="../ui/results_view.py" line="402"/>
         <source>Application result</source>
         <translation>モデルの適用結果</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="409"/>
+        <location filename="../ui/results_view.py" line="403"/>
         <source>Other output</source>
         <translation>その他の出力</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="416"/>
+        <location filename="../ui/results_view.py" line="410"/>
         <source>All types</source>
         <translation>すべての種類</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="423"/>
+        <location filename="../ui/results_view.py" line="417"/>
         <source>Generated here</source>
         <translation>この会話で生成</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="424"/>
+        <location filename="../ui/results_view.py" line="418"/>
         <source>Referenced</source>
         <translation>この会話で参照</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="426"/>
+        <location filename="../ui/results_view.py" line="420"/>
         <source>Search results</source>
         <translation>結果を検索</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="428"/>
+        <location filename="../ui/results_view.py" line="421"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="429"/>
+        <location filename="../ui/results_view.py" line="423"/>
         <source>Load more</source>
         <translation>さらに読み込む</translation>
     </message>
     <message>
-        <location filename="../ui/results_view.py" line="430"/>
+        <location filename="../ui/results_view.py" line="424"/>
         <source>Clear task filter</source>
         <translation>タスクの絞り込みを解除</translation>
     </message>
@@ -3496,17 +3549,17 @@ Trigger: %2</source>
         <translation type="vanished">出典と根拠</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="198"/>
+        <location filename="../ui/result_detail_page.py" line="192"/>
         <source>Original records and history</source>
         <translation>元の記録と解釈の履歴</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="199"/>
+        <location filename="../ui/result_detail_page.py" line="193"/>
         <source>View in Data</source>
         <translation>「データ」で表示</translation>
     </message>
     <message>
-        <location filename="../ui/result_detail_page.py" line="200"/>
+        <location filename="../ui/result_detail_page.py" line="194"/>
         <source>View background task</source>
         <translation>バックグラウンドタスクを表示</translation>
     </message>
@@ -4323,53 +4376,58 @@ Text vectors: %2</source>
 <context>
     <name>ThreadDetailView</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="131"/>
+        <location filename="../ui/conversation/presentation.py" line="132"/>
         <source>Error: {message}</source>
         <translation>エラー：{message}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="154"/>
+        <location filename="../ui/conversation/presentation.py" line="155"/>
         <source>Thinking...</source>
         <translation>思考中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="158"/>
-        <location filename="../ui/conversation/presentation.py" line="165"/>
+        <location filename="../ui/conversation/presentation.py" line="169"/>
+        <location filename="../ui/conversation/presentation.py" line="176"/>
         <source>tool</source>
         <translation>ツール</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="160"/>
+        <location filename="../ui/conversation/presentation.py" line="171"/>
         <source>Calling `{tool_name}`...</source>
         <translation>`{tool_name}` を呼び出し中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="168"/>
+        <location filename="../ui/conversation/presentation.py" line="179"/>
         <source>`{tool_name}` {status}.</source>
         <translation>`{tool_name}`：{status}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="342"/>
+        <location filename="../ui/conversation/presentation.py" line="353"/>
+        <source>pending</source>
+        <translation>待機中</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="355"/>
         <source>completed</source>
         <translation>完了</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="344"/>
+        <location filename="../ui/conversation/presentation.py" line="357"/>
         <source>failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="346"/>
+        <location filename="../ui/conversation/presentation.py" line="359"/>
         <source>cancelled</source>
         <translation>キャンセル済み</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="348"/>
+        <location filename="../ui/conversation/presentation.py" line="361"/>
         <source>running</source>
         <translation>実行中</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="350"/>
+        <location filename="../ui/conversation/presentation.py" line="363"/>
         <source>requested</source>
         <translation>リクエスト済み</translation>
     </message>
@@ -4377,267 +4435,282 @@ Text vectors: %2</source>
 <context>
     <name>ToolCallItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="355"/>
+        <location filename="../ui/conversation/presentation.py" line="158"/>
+        <source>Arguments</source>
+        <translation>引数</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="162"/>
+        <source>Error</source>
+        <translation>エラー</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="163"/>
+        <source>Result</source>
+        <translation>結果</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/presentation.py" line="368"/>
         <source>Running tool...</source>
         <translation>ツールを実行中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="356"/>
+        <location filename="../ui/conversation/presentation.py" line="369"/>
         <source>Ran tool</source>
         <translation>ツールを実行しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="357"/>
+        <location filename="../ui/conversation/presentation.py" line="370"/>
         <source>Earlier messages were summarized to keep this analysis going</source>
         <translation>これまでのやり取りを要約しました。このまま分析を続けられます</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="360"/>
+        <location filename="../ui/conversation/presentation.py" line="373"/>
         <source>Cancelled tool run</source>
         <translation>ツールの実行をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="361"/>
+        <location filename="../ui/conversation/presentation.py" line="374"/>
         <source>Searching knowledge...</source>
         <translation>ナレッジベースを検索中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="362"/>
+        <location filename="../ui/conversation/presentation.py" line="375"/>
         <source>Searched knowledge</source>
         <translation>ナレッジベースを検索しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="363"/>
+        <location filename="../ui/conversation/presentation.py" line="376"/>
         <source>Failed to search knowledge</source>
         <translation>ナレッジベースの検索に失敗しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="364"/>
+        <location filename="../ui/conversation/presentation.py" line="377"/>
         <source>Cancelled knowledge search</source>
         <translation>ナレッジベースの検索をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="365"/>
+        <location filename="../ui/conversation/presentation.py" line="378"/>
         <source>Inspecting dataset...</source>
         <translation>データセットを確認中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="366"/>
+        <location filename="../ui/conversation/presentation.py" line="379"/>
         <source>Inspected dataset</source>
         <translation>データセットを確認しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="367"/>
+        <location filename="../ui/conversation/presentation.py" line="380"/>
         <source>Cancelled dataset inspection</source>
         <translation>データセットの確認をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="368"/>
+        <location filename="../ui/conversation/presentation.py" line="381"/>
         <source>Integrating data...</source>
         <translation>データを統合中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="369"/>
+        <location filename="../ui/conversation/presentation.py" line="382"/>
         <source>Integrated data</source>
         <translation>データを統合しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="370"/>
+        <location filename="../ui/conversation/presentation.py" line="383"/>
         <source>Cancelled data integration</source>
         <translation>データの統合をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="371"/>
+        <location filename="../ui/conversation/presentation.py" line="384"/>
         <source>Profiling dataset...</source>
         <translation>データセットの特性を分析中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="372"/>
+        <location filename="../ui/conversation/presentation.py" line="385"/>
         <source>Profiled dataset</source>
         <translation>データセットの特性を分析しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="373"/>
+        <location filename="../ui/conversation/presentation.py" line="386"/>
         <source>Cancelled dataset profile</source>
         <translation>データセットの特性分析をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="374"/>
+        <location filename="../ui/conversation/presentation.py" line="387"/>
         <source>Drawing graph...</source>
         <translation>グラフを作成中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="375"/>
+        <location filename="../ui/conversation/presentation.py" line="388"/>
         <source>Drew graph</source>
         <translation>グラフを作成しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="376"/>
+        <location filename="../ui/conversation/presentation.py" line="389"/>
         <source>Cancelled graph drawing</source>
         <translation>グラフの作成をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="377"/>
+        <location filename="../ui/conversation/presentation.py" line="390"/>
         <source>Cleaning dataset...</source>
         <translation>データセットをクリーニング中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="378"/>
+        <location filename="../ui/conversation/presentation.py" line="391"/>
         <source>Cleaned dataset</source>
         <translation>データセットをクリーニングしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="379"/>
+        <location filename="../ui/conversation/presentation.py" line="392"/>
         <source>Cancelled dataset cleaning</source>
         <translation>データセットのクリーニングをキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="380"/>
+        <location filename="../ui/conversation/presentation.py" line="393"/>
         <source>Querying dataset...</source>
         <translation>データセットにクエリを実行中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="381"/>
+        <location filename="../ui/conversation/presentation.py" line="394"/>
         <source>Queried dataset</source>
         <translation>データセットにクエリを実行しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="382"/>
+        <location filename="../ui/conversation/presentation.py" line="395"/>
         <source>Cancelled dataset query</source>
         <translation>データセットへのクエリをキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="383"/>
+        <location filename="../ui/conversation/presentation.py" line="396"/>
         <source>Transforming dataset...</source>
         <translation>データセットを変換中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="384"/>
+        <location filename="../ui/conversation/presentation.py" line="397"/>
         <source>Transformed dataset</source>
         <translation>データセットを変換しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="385"/>
+        <location filename="../ui/conversation/presentation.py" line="398"/>
         <source>Cancelled dataset transformation</source>
         <translation>データセットの変換をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="386"/>
+        <location filename="../ui/conversation/presentation.py" line="399"/>
         <source>Generating sample data...</source>
         <translation>サンプルデータを作成しています...</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="387"/>
+        <location filename="../ui/conversation/presentation.py" line="400"/>
         <source>Generated sample data</source>
         <translation>サンプルデータを作成しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="388"/>
+        <location filename="../ui/conversation/presentation.py" line="401"/>
         <source>Cancelled sample data generation</source>
         <translation>サンプルデータの作成を取消しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="391"/>
+        <location filename="../ui/conversation/presentation.py" line="404"/>
         <source>Selecting features...</source>
         <translation>特徴量を選択中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="392"/>
+        <location filename="../ui/conversation/presentation.py" line="405"/>
         <source>Selected features</source>
         <translation>特徴量を選択しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="393"/>
+        <location filename="../ui/conversation/presentation.py" line="406"/>
         <source>Cancelled feature selection</source>
         <translation>特徴量の選択をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="394"/>
+        <location filename="../ui/conversation/presentation.py" line="407"/>
         <source>Loading model metadata...</source>
         <translation>モデルのメタデータを読み込み中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="395"/>
+        <location filename="../ui/conversation/presentation.py" line="408"/>
         <source>Loaded model metadata</source>
         <translation>モデルのメタデータを読み込みました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="396"/>
+        <location filename="../ui/conversation/presentation.py" line="409"/>
         <source>Cancelled model metadata lookup</source>
         <translation>モデルのメタデータの取得をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="397"/>
+        <location filename="../ui/conversation/presentation.py" line="410"/>
         <source>Training model...</source>
         <translation>モデルの学習中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="398"/>
+        <location filename="../ui/conversation/presentation.py" line="411"/>
         <source>Trained model</source>
         <translation>モデルの学習が完了しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="399"/>
+        <location filename="../ui/conversation/presentation.py" line="412"/>
         <source>Cancelled model training</source>
         <translation>モデルの学習をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="400"/>
+        <location filename="../ui/conversation/presentation.py" line="413"/>
         <source>Tuning model...</source>
         <translation>モデルを調整中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="401"/>
+        <location filename="../ui/conversation/presentation.py" line="414"/>
         <source>Tuned model</source>
         <translation>モデルを調整しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="402"/>
+        <location filename="../ui/conversation/presentation.py" line="415"/>
         <source>Model tuning running in background</source>
         <translation>バックグラウンドでモデルを調整中</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="403"/>
+        <location filename="../ui/conversation/presentation.py" line="416"/>
         <source>Cancelled model tuning</source>
         <translation>モデルの調整をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="404"/>
+        <location filename="../ui/conversation/presentation.py" line="417"/>
         <source>Applying model...</source>
         <translation>モデルを適用中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="405"/>
+        <location filename="../ui/conversation/presentation.py" line="418"/>
         <source>Applied model</source>
         <translation>モデルを適用しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="406"/>
+        <location filename="../ui/conversation/presentation.py" line="419"/>
         <source>Model training running in background</source>
         <translation>バックグラウンドでモデルの学習中</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="407"/>
+        <location filename="../ui/conversation/presentation.py" line="420"/>
         <source>Model apply running in background</source>
         <translation>バックグラウンドでモデルを適用中</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="408"/>
+        <location filename="../ui/conversation/presentation.py" line="421"/>
         <source>Checking model task...</source>
         <translation>モデルのタスクを確認中…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="409"/>
+        <location filename="../ui/conversation/presentation.py" line="422"/>
         <source>Checked model task</source>
         <translation>モデルのタスクを確認しました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="410"/>
+        <location filename="../ui/conversation/presentation.py" line="423"/>
         <source>Cancelled model task check</source>
         <translation>モデルのタスクの確認をキャンセルしました</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="411"/>
+        <location filename="../ui/conversation/presentation.py" line="424"/>
         <source>Cancelled model apply</source>
         <translation>モデルの適用をキャンセルしました</translation>
     </message>
@@ -4655,12 +4728,12 @@ Text vectors: %2</source>
 <context>
     <name>UsageOverviewItem</name>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="431"/>
+        <location filename="../ui/conversation/presentation.py" line="444"/>
         <source> ({cached} cached)</source>
         <translation> （キャッシュ済み {cached}）</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/presentation.py" line="435"/>
+        <location filename="../ui/conversation/presentation.py" line="448"/>
         <source>↑ {input}    ↓ {output}</source>
         <translation>↑ {input}    ↓ {output}</translation>
     </message>
@@ -4835,84 +4908,99 @@ Text vectors: %2</source>
 <context>
     <name>WorkProcess</name>
     <message>
-        <location filename="../ui/conversation/work_process.py" line="51"/>
+        <location filename="../ui/conversation/work_process.py" line="59"/>
         <source>Work process, {count} steps</source>
         <translation>作業過程、{count} ステップ</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/work_process.py" line="53"/>
+        <location filename="../ui/conversation/work_process.py" line="61"/>
         <source>Work process, {count} steps, {failed} failed</source>
         <translation>作業過程、{count} ステップ中 {failed} 件失敗</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/work_process.py" line="63"/>
+        <source>Work process cancelled</source>
+        <translation>作業をキャンセルしました</translation>
     </message>
 </context>
 <context>
     <name>WorkbenchInspector</name>
     <message>
         <location filename="../ui/main_window.py" line="581"/>
-        <location filename="../ui/workbench_inspector.py" line="157"/>
+        <location filename="../ui/workbench_inspector.py" line="158"/>
         <source>Tasks</source>
         <translation>タスク</translation>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="582"/>
-        <location filename="../ui/workbench_inspector.py" line="158"/>
-        <location filename="../ui/workbench_inspector.py" line="166"/>
+        <location filename="../ui/workbench_inspector.py" line="159"/>
+        <location filename="../ui/workbench_inspector.py" line="167"/>
         <source>Background tasks</source>
         <translation>バックグラウンドタスク</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="155"/>
+        <location filename="../ui/workbench_inspector.py" line="156"/>
         <source>Results</source>
         <translation>結果</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="156"/>
+        <location filename="../ui/workbench_inspector.py" line="157"/>
         <source>Data</source>
         <translation>データ</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="167"/>
+        <location filename="../ui/workbench_inspector.py" line="168"/>
         <source>Close panel</source>
         <translation>パネルを閉じる</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="344"/>
+        <location filename="../ui/workbench_inspector.py" line="345"/>
         <source>Preview unavailable. Open the original to view it.</source>
         <translation>プレビューを表示できません。元のファイルを開いてご確認ください。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="356"/>
+        <location filename="../ui/workbench_inspector.py" line="358"/>
+        <source>This analysis</source>
+        <translation>今回の分析</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="360"/>
+        <source>This project</source>
+        <translation>このプロジェクト</translation>
+    </message>
+    <message>
+        <location filename="../ui/workbench_inspector.py" line="362"/>
         <source>No data yet. Attach a CSV or Excel file to an analysis.</source>
         <translation>まだデータがありません。分析に CSV または Excel ファイルを添付してください。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="372"/>
+        <location filename="../ui/workbench_inspector.py" line="378"/>
         <source>Back to result</source>
         <translation>結果に戻る</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="376"/>
+        <location filename="../ui/workbench_inspector.py" line="382"/>
         <source>All data</source>
         <translation>すべてのデータ</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="380"/>
-        <location filename="../ui/workbench_inspector.py" line="404"/>
+        <location filename="../ui/workbench_inspector.py" line="386"/>
+        <location filename="../ui/workbench_inspector.py" line="410"/>
         <source>This data is unavailable.</source>
         <translation>このデータは利用できません。</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="408"/>
+        <location filename="../ui/workbench_inspector.py" line="414"/>
         <source>Preview of up to 25 rows</source>
         <translation>最大 25 行をプレビュー</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="411"/>
+        <location filename="../ui/workbench_inspector.py" line="417"/>
         <source>Use for this analysis</source>
         <translation>今回の分析に使用</translation>
     </message>
     <message>
-        <location filename="../ui/workbench_inspector.py" line="417"/>
+        <location filename="../ui/workbench_inspector.py" line="423"/>
         <source>Open source file</source>
         <translation>元のファイルを開く</translation>
     </message>
@@ -4920,22 +5008,22 @@ Text vectors: %2</source>
 <context>
     <name>XenixStartup</name>
     <message>
-        <location filename="../app.py" line="184"/>
+        <location filename="../app.py" line="188"/>
         <source>Local database recovery</source>
         <translation>ローカルデータベースの復旧</translation>
     </message>
     <message>
-        <location filename="../app.py" line="186"/>
+        <location filename="../app.py" line="190"/>
         <source>Xenix could not initialize the local database.</source>
         <translation>Xenix はローカルデータベースを初期化できませんでした。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="192"/>
+        <location filename="../app.py" line="196"/>
         <source>The database may belong to an unsupported development build or may be damaged. You can back it up and rebuild a fresh database now.</source>
         <translation>このデータベースは、サポート対象外の開発版で作成されたか、破損している可能性があります。今すぐバックアップを取って、新しいデータベースを作成できます。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="199"/>
+        <location filename="../app.py" line="203"/>
         <source>Database: {path}
 
 Reason: {reason}</source>
@@ -4944,38 +5032,38 @@ Reason: {reason}</source>
 理由：{reason}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="205"/>
+        <location filename="../app.py" line="209"/>
         <source>Back up and rebuild</source>
         <translation>バックアップして再構築</translation>
     </message>
     <message>
-        <location filename="../app.py" line="209"/>
+        <location filename="../app.py" line="213"/>
         <source>Open data folder</source>
         <translation>データフォルダーを開く</translation>
     </message>
     <message>
-        <location filename="../app.py" line="213"/>
-        <location filename="../app.py" line="263"/>
+        <location filename="../app.py" line="217"/>
+        <location filename="../app.py" line="267"/>
         <source>Exit</source>
         <translation>終了</translation>
     </message>
     <message>
-        <location filename="../app.py" line="234"/>
+        <location filename="../app.py" line="238"/>
         <source>Xenix test build locked</source>
         <translation>Xenix テスト版はロックされています</translation>
     </message>
     <message>
-        <location filename="../app.py" line="236"/>
+        <location filename="../app.py" line="240"/>
         <source>This Xenix test build is locked.</source>
         <translation>この Xenix テスト版はロックされています。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="242"/>
+        <location filename="../app.py" line="246"/>
         <source>Please purchase a license or download a licensed Xenix build from {url}.</source>
         <translation>{url} でライセンスを購入するか、ライセンス付きの Xenix をダウンロードしてください。</translation>
     </message>
     <message>
-        <location filename="../app.py" line="249"/>
+        <location filename="../app.py" line="253"/>
         <source>Reason: {reason}
 Trial expired at: {expires_at}
 State file: {state_path}</source>
@@ -4984,17 +5072,17 @@ State file: {state_path}</source>
 状態ファイル：{state_path}</translation>
     </message>
     <message>
-        <location filename="../app.py" line="259"/>
+        <location filename="../app.py" line="263"/>
         <source>Buy license</source>
         <translation>ライセンスを購入</translation>
     </message>
     <message>
-        <location filename="../app.py" line="569"/>
+        <location filename="../app.py" line="573"/>
         <source>Unable to start Xenix</source>
         <translation>Xenix を起動できません</translation>
     </message>
     <message>
-        <location filename="../app.py" line="570"/>
+        <location filename="../app.py" line="574"/>
         <source>Xenix could not finish startup.
 
 {error}</source>
