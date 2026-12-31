@@ -8,17 +8,19 @@ from PySide6.QtWidgets import QLineEdit, QPushButton, QWidget
 
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from xenix.consumer import ConsumerSession
+from xenix.consumer_study import ResponseStudy
 from xenix.consumer_credentials import CredentialStore
 from xenix.ui.consumer_auth import ConsumerAuth
 
 
 @pytest.fixture
-def login(qtbot):
+def login(qtbot, tmp_path):
     owner = QWidget()
     qtbot.addWidget(owner)
     with loopback() as backend:
         store = Mock(spec=CredentialStore)
         session = ConsumerSession(backend.url, store)
+        session.study = ResponseStudy(session, tmp_path)
         auth = ConsumerAuth(session, lambda: None, owner)
         auth.start()
         owner.show()
@@ -45,7 +47,7 @@ def test_delivery_failure_matches_desktop_request_to_service_log(login, qtbot, c
 def test_simple_login_starts_with_one_input_and_two_actions(login):
     _, auth, _ = login
     assert auth.notice.isVisible() and auth.notice.openExternalLinks()
-    assert "/legal/#terms" in auth.notice.text() and "/legal/#privacy" in auth.notice.text()
+    assert "/legal/terms/" in auth.notice.text() and "/legal/privacy/" in auth.notice.text()
     assert [w for w in auth.findChildren(QLineEdit) if w.isVisible()] == [auth.address]
     assert {w for w in auth.findChildren(QPushButton) if w.isVisible()} == {auth.send, auth.wechat}
     assert not any(w.isVisible() for w in (auth.method, auth.remember, auth.info, auth.feedback))
@@ -80,12 +82,15 @@ def test_login_completes_after_one_challenge(login, qtbot, monkeypatch, kind):
         assert "1***@example.com" in auth.info.text() and "123@example.com" not in auth.info.text()
         assert auth.remember.isVisible()
         auth.remember.setChecked(False)
+        assert auth.share.isVisible() and auth.share.isChecked()
+        auth.share.click()
         auth.code.setText("123456")
     assert set(data) == {"purpose", "identity"}
     backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
     backend.get("/v1/me")
     auth.submit.click()
     qtbot.waitUntil(lambda: auth.session.active is not None)
+    assert auth.session.study.choice == (kind == "wechat")
     assert len(opened) == (1 if kind == "wechat" else 0)
     store.write.assert_not_called()
     store.clear.assert_called_once()

@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [consumer-backend-cd, consumer-gateway-cd, consumer-analytics-cd, consumer-mail, desktop-preview-cd]
+        component: [consumer-backend-cd, consumer-gateway-cd, consumer-mail, desktop-preview-cd]
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     permissions:
@@ -51,6 +51,10 @@ jobs:
           ref: ${{ env.CANDIDATE }}
           persist-credentials: false
       - run: bash .github/scripts/dispatch_candidate.sh "${{ matrix.component }}"
+
+      - name: Publish views after schema migration
+        if: matrix.component == 'consumer-backend-cd'
+        run: bash .github/scripts/dispatch_candidate.sh consumer-analytics-cd
 
   website:
     name: Staging delivery

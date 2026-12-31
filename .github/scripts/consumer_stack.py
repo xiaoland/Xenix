@@ -149,7 +149,7 @@ def run(tmp):
     backend.update(JINSHUJU_MERCHANT="journey", JINSHUJU_OFFERS=offers, JINSHUJU_POLLING="true", JINSHUJU_ACCEPT_NEW="true")
     client = {k: v for k, v in os.environ.items() if k not in {"EMAIL_WORKER_SECRET", "BAILIAN_API_KEY", "JOURNEY_DATABASE_URL"}}
     scope = catalog["purchaseScope"]
-    revision = notice_revision([pack["amount"] for pack in catalog["packs"]], scope)
+    revision = notice_revision(scope)
     client.update(XENIX_CONSUMER_NOTICE=revision, XENIX_CONSUMER_PURCHASE_SCOPE=scope)
     # On hosted runners an overseas connection can need a TCP retransmit
     # before Node tries the next address. Keep the service's handshake deadline.
@@ -167,7 +167,15 @@ def run(tmp):
     receipts = subprocess.check_output(["psql", "-XAt", backend["DATABASE_URL"], "-c", query], text=True)
     if receipts.splitlines() != [f"login|{revision}", f"login|{revision}", f"order|{revision}"]:
         raise RuntimeError(f"Expected notice revision {revision} twice for login and once for order, received {receipts!r}")
-    print("JOURNEY 两次登录和一笔订单均记录了本次商品与条款对应的展示版本")
+    print("JOURNEY 两次登录和一笔订单均记录了本次条款展示版本")
+    feedback = """SELECT count(*) FROM response_events e WHERE e.action = 'completed'
+        AND length(e.response->>'prompt') > 0 AND length(e.response->>'answer') > 0
+        AND EXISTS (SELECT FROM ai_requests a WHERE a."turnId" = e."turnId"
+                    AND a."accountId" = e."accountId" AND a.operation = 'chat' AND a.state = 'settled')"""
+    linked = subprocess.check_output(["psql", "-XAt", backend["DATABASE_URL"], "-c", feedback], text=True)
+    if int(linked) != 3:
+        raise RuntimeError(f"三次分析中有 {linked.strip()} 次能关联到已结算请求和回答正文")
+    print("JOURNEY 三次分析的回答正文均可关联到各自的已结算请求")
 
 
 if __name__ == "__main__":

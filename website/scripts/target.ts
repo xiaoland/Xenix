@@ -13,7 +13,6 @@ type Rehearsal = {
 };
 
 type Target = (Rehearsal | { rehearsal: false }) & {
-  pricesFen?: number[];
   purchaseScope?: "environment" | "account";
 };
 

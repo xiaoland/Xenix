@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEd
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from tests.support.ui_queries import find_control, find_controls
 from xenix.consumer import AccountSession, ConsumerSession
+from xenix.consumer_study import ResponseStudy
 from xenix.consumer_api import models
 from xenix.consumer_credentials import Credential
 from xenix.consumer_gateway import LocalWorkers
@@ -57,6 +58,7 @@ def desktop(qapp, qtbot, app_paths):
     with loopback() as backend:
         store = MemoryCredentials()
         session = ConsumerSession(backend.url, store)
+        session.study = ResponseStudy(session, app_paths.config)
         dialog = ConsumerAccountDialog(session, owner)
         dialog.show()
         try:
@@ -85,6 +87,7 @@ def sign_in(qtbot, backend, dialog):
     path = challenge(backend)
     auth.send.click()
     qtbot.waitUntil(auth.code.isVisible)
+    capture(dialog, "sharing")
     assert backend.calls[0].data == {"purpose": "login", "identity": {"kind": "email", "email": "alice@example.com"}}
     assert "authorization" not in backend.calls[0].headers
     backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
@@ -231,7 +234,7 @@ def test_cashier_creates_only_the_selected_channel_after_confirmation(qtbot, des
         "createdAt": instant(-10), "expiresAt": instant(600),
     })
     labels = [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()]
-    assert any("/legal/#credits" in text and "/legal/#refund" in text for text in labels)
+    assert any("/legal/credits/" in text and "/legal/refund/" in text for text in labels)
     notice = QApplication.translate(
         "Account", "Real payment. Credits stay here and do not transfer automatically to your public account.",
     )
@@ -587,6 +590,7 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     for path in (ai.settings_path, workers.settings_path):
         path.write_text("invalid settings")
     assert [worker.id for worker in workers.load().workers] == ["local"]
+    study = ResponseStudy(ConsumerSession("http://127.0.0.1:8788", None), app_paths.config)
     dialog = SettingsDialog(
         SettingsEnvironment(
             app_paths,
@@ -596,10 +600,14 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
         ),
         ai,
         workers,
-        SettingsCapabilities(managed_models=True),
+        SettingsCapabilities(managed_models=True, study=study),
     )
     qtbot.addWidget(dialog)
     dialog.show()
+    assert "/#enterprise" in dialog._enterprise.text()
+    assert dialog._share.isChecked()
+    dialog._share.click()
+    assert study.choice is False and ResponseStudy(study.session, app_paths.config).choice is False
     assert dialog._tabs.count() == 3
     for tab in (SettingsTab.CONVERSATION, SettingsTab.ML_WORKERS, SettingsTab.AI):
         dialog.show_tab(tab)
@@ -857,3 +865,52 @@ def test_back_from_legacy_claim_clears_password_and_allows_one_time_sms_login(qt
     qtbot.waitUntil(lambda: dialog.loaded == WALLET)
     assert backend.calls[3].data == {"code": "654321"}
     assert session.active and store.read() is None
+
+
+def test_answer_review_links_actions_and_stops_immediately_on_opt_out(qtbot, desktop):
+    from uuid import uuid4
+
+    from xenix.services.agent.chatbot_events import ChatbotEvent
+    from xenix.services.agent.contracts import SubmitUserTurnInput
+
+    backend, session, dialog, _ = desktop
+    sign_in(qtbot, backend, dialog)
+    study = session.study
+    assert study.choice is True
+    for _ in range(5):
+        backend.respond("POST", "/v1/response-events", status=204)
+    request = SubmitUserTurnInput(thread_id=1, text="上个月怎么样", fq_model_key="xenix-cloud/flash")
+    events = [
+        ChatbotEvent(id="old", kind="text", author="assistant", text="earlier", source_message_ids=[1]),
+        ChatbotEvent(id="new", kind="text", author="user", source_message_ids=[2]),
+        ChatbotEvent(id="step", kind="tool", author="tool", tool_result_value="private"),
+        ChatbotEvent(id="answer", kind="text", author="assistant", text="增长了", source_message_ids=[3]),
+    ]
+    turn = str(uuid4())
+    study.begin("a", turn, 1, None, queued=False)
+    study.activity("a")
+    study.finish("a", request, events, visible=True)
+    study.action(1, 1, "copied")
+    study.action(1, 2, "copied")
+    study.action(1, 3, "copied")
+    study.action(1, "step", "opened_work")
+    study.begin("b", str(uuid4()), 1, 2, queued=False)
+    study.finish("b", request, [], visible=False, stopped=True)
+    study.begin("c", str(uuid4()), 1, None, queued=False)
+    study.select(False)
+    study.finish("c", request, events, visible=True)
+    study.select(True)
+    study.action(1, 3, "copied")
+    qtbot.waitUntil(lambda: not session._pending)
+    calls = [c for c in backend.calls if c.path == "/v1/response-events"]
+    assert len(calls) == 5
+    assert all(c.headers["authorization"].startswith("Bearer ") for c in calls)
+    by_action = {c.data["action"]: c.data for c in calls}
+    assert {name for name, event in by_action.items() if event["turnId"] == turn} == {
+        "completed", "copied", "opened_work", "revised",
+    }
+    assert by_action["stopped"]["response"]["previousTurnId"] == turn
+    response = by_action["completed"]["response"]
+    assert response["tools"] == 1 and response["firstActivityMs"] is not None
+    assert response["answer"] == "增长了" and response["prompt"] == request.text
+    assert "private" not in str(calls) and "earlier" not in str(calls)

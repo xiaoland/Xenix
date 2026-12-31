@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { requireEnv } from "./env";
 import { readTarget } from "./target";
@@ -28,7 +28,8 @@ async function build() {
 async function verify() {
   for (let attempt = 0; attempt < 15; attempt++) {
     try {
-      for (const path of ["/", "/gallery/", "/legal/"]) {
+      const policies = readdirSync("dist/legal", { withFileTypes: true }).filter(f => f.isDirectory());
+      for (const path of ["/", "/gallery/", "/legal/", ...policies.map(f => "/legal/" + f.name + "/")]) {
         const response = await fetch(origin + path, { signal: AbortSignal.timeout(10000) });
         if (!response.ok || !response.headers.get("x-robots-tag")?.includes("noindex") ||
             await response.text() !== readFileSync(`dist${path}index.html`, "utf8")) {

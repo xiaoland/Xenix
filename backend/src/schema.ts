@@ -1,3 +1,5 @@
+import type { z } from 'zod'
+import type { responseEventRequest } from '../contract'
 import { sql } from 'drizzle-orm'
 import type { Tariff } from './gateway-pricing'
 import type { Action, Channel, Fact, OrderView, Quote, RefundFact } from './payments'
@@ -25,6 +27,22 @@ export const accounts = pgTable('accounts', {
 }, (t) => [
   check('accounts_status_check', sql`${t.status} in ('active', 'legacy_pending', 'merged', 'suspended', 'closed')`),
   check('accounts_merge_destination_check', sql`(${t.status} = 'merged') = (${t.mergedInto} is not null)`),
+])
+
+type ResponseEvent = z.infer<typeof responseEventRequest>
+export const responseEvents = pgTable('response_events', {
+  accountId: uuid().notNull().references(() => accounts.id),
+  eventId: uuid().notNull(),
+  turnId: uuid().notNull(),
+  createdAt: time().notNull(),
+  elapsedMs: numeric({ mode: 'number' }).notNull(),
+  notice: text().notNull(),
+  action: text().$type<ResponseEvent['action']>().notNull(),
+  response: jsonb().$type<ResponseEvent['response']>(),
+}, t => [
+  primaryKey({ columns: [t.accountId, t.eventId] }),
+  index('response_events_expiry').on(t.createdAt),
+  index('response_events_turn').on(t.accountId, t.turnId),
 ])
 
 // Client-reported notice revision at successful sign-in or order creation. Older clients omit it.

@@ -58,6 +58,7 @@ jobs:
       - name: Run high-value acceptance portfolio
         env:
           XENIX_UI_ARTIFACT_DIR: ui-artifacts
+          XENIX_CONSUMER_SCREENSHOTS: ui-artifacts/consumer
         run: pdm run python scripts/run_pytest.py --check-feedback-routes -vv --junitxml pytest.xml
       - name: Smoke-test isolated desktop startup
         run: pdm run python scripts/run_dev.py --smoke-test --isolated

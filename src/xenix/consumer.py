@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import logging
 import os
 from collections.abc import Callable
@@ -22,6 +24,9 @@ from .build_info import CONSUMER_NOTICE
 from .consumer_api import models
 from .consumer_api import operations as api
 from .consumer_credentials import Credential, CredentialStore
+
+if TYPE_CHECKING:
+    from .consumer_study import ResponseStudy
 
 
 LOGGER = logging.getLogger(__name__)
@@ -100,6 +105,7 @@ class ConsumerSession(QObject):
         self, api_url: str, credentials: CredentialStore | None = None, *, gateway_url: str | None = None
     ) -> None:
         super().__init__()
+        self.study: ResponseStudy | None = None
         self.api_url = normalize_consumer_url(api_url)
         # The only implemented WeChat login provider is the loopback development double.
         self.wechat_login = urlsplit(self.api_url).hostname in {"localhost", "127.0.0.1", "::1"}

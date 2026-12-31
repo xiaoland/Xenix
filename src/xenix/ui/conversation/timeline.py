@@ -7,6 +7,8 @@ and re-emits link activations; it never reaches into the composer.
 
 from __future__ import annotations
 
+from functools import partial
+
 from collections.abc import Callable, Sequence
 from types import SimpleNamespace
 
@@ -86,6 +88,8 @@ class ChatTimeline(QWidget):
     source_file_activated = Signal(str)
     message_edit_requested = Signal(object)
     message_copy_requested = Signal(object)
+    answer_interacted = Signal(str)
+    work_opened = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -392,6 +396,7 @@ class ChatTimeline(QWidget):
             group = before.widget() if before is not None else None
             if not isinstance(group, WorkProcess):
                 group = WorkProcess(self)
+                group.opened.connect(partial(self.work_opened.emit, event.id))
                 self._insert_row(group)
             group.append(tool)
             self._event_widgets_by_id[event.id] = tool
@@ -448,6 +453,7 @@ class ChatTimeline(QWidget):
         if panel is None:
             panel = AnswerPanel(answer, bubble, markdown=bubble.markdown_view)
             self._answers[event.id] = panel
+            panel.interacted.connect(partial(self.answer_interacted.emit, event.id))
             panel.draft_requested.connect(self.draft_requested.emit)
             panel.reply_requested.connect(self.reply_requested.emit)
         bubble.attach_answer(panel)

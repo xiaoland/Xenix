@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +40,9 @@ from .settings.contracts import SettingsTab
 from .windows.auxiliary import AuxiliaryWindowCoordinator
 from .workbench_inspector import WorkbenchInspector
 
+if TYPE_CHECKING:
+    from ..consumer_study import ResponseStudy
+
 
 @dataclass(frozen=True, kw_only=True)
 class WorkbenchWindows:
@@ -51,6 +56,7 @@ class WorkbenchAccount:
     admit_chat: Callable[[QWidget], bool]
     turn_finished: Callable[[], None] | None = None
     usage_tooltip: Callable[[str, QLabel], None] | None = None
+    study: ResponseStudy | None = None
 
 
 class MainWindow(QMainWindow):
@@ -110,6 +116,7 @@ class MainWindow(QMainWindow):
             history_panel=self._history_panel,
             thread_detail_view=self._thread_detail_view,
             conversation_executor=conversation_executor,
+            study=account.study if account else None,
             admit_chat=(lambda: account.admit_chat(self)) if account else None,
             voice=voice,
             parent=self,

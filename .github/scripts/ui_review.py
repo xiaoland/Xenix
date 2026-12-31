@@ -23,9 +23,9 @@ SITE = (
     "website/vite.config.ts",
 )
 PATTERNS = {
-    "website": r"(?:home|gallery)-[0-9]+\.png",
+    "website": r"(?:home|gallery|legal-[a-z]+)-[0-9]+\.png",
     "gallery": r"[a-z0-9-]+\.png",
-    "ui-artifacts": r"scenarios/[^/]+/([\w.-]+)/actual\.png",
+    "ui-artifacts": r"(?:scenarios/[^/]+/([\w.-]+)/actual|consumer/([\w.-]+))\.png",
 }
 
 
@@ -45,7 +45,7 @@ def screenshots(artifact, kind):
                 continue
             data = bundle.read(entry)
             if data.startswith(b"\x89PNG\r\n\x1a\n"):
-                name = match[1] + ".png" if match.groups() else entry.filename
+                name = match[match.lastindex] + ".png" if match.lastindex else entry.filename
                 yield name, data
 
 
@@ -104,9 +104,10 @@ def section(run, native):
         if native
         else {
             "首页与图库": sorted(f for f in files if f.startswith(("home-", "gallery-"))),
+            "条款与隐私": sorted(f for f in files if f.startswith("legal-")),
             "客户端录屏": sorted(f for f in files if f.endswith("-motion.png")),
             "客户端截图": sorted(
-                f for f in files if not f.startswith(("home-", "gallery-")) and not f.endswith("-motion.png")
+                f for f in files if not f.startswith(("home-", "gallery-", "legal-")) and not f.endswith("-motion.png")
             ),
         }
     )

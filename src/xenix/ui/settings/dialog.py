@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...build_info import WEBSITE_URL
 from ...config import AppPaths
 from ...edition import AUTOMATIC_TITLES_OFF_FILE
 from ...exceptions import report_exception
@@ -51,6 +54,9 @@ from .shortcuts import ShortcutSettingsEditor
 from .voice import VoiceSettingsEditor
 from ..voice.microphones import MICROPHONE_FILE
 
+if TYPE_CHECKING:
+    from ...consumer_study import ResponseStudy
+
 
 @dataclass(frozen=True)
 class SettingsEnvironment:
@@ -63,6 +69,7 @@ class SettingsEnvironment:
 @dataclass(frozen=True, kw_only=True)
 class SettingsCapabilities:
     managed_models: bool = False
+    study: ResponseStudy | None = None
     ocr_deployment: PaddleOcrDeploymentPort | None = None
     knowledge_index: KnowledgeIndexRequests | None = None
 
@@ -92,6 +99,7 @@ class SettingsDialog(QDialog):
         managed_models = capabilities.managed_models
         self._ai_settings_service = ai_settings_service
         self._managed_models = managed_models
+        self._study = capabilities.study
         self._update_operation_active = False
         self._knowledge_index_service = capabilities.knowledge_index
         self._about_dialog: AboutDialog | None = None
@@ -190,6 +198,21 @@ class SettingsDialog(QDialog):
             # The enterprise edition chooses a title model on the Conversation page instead.
             preferences.addWidget(self._automatic_titles)
             preferences.addWidget(self._titles_hint)
+            self._enterprise = QLabel()
+            self._enterprise.setOpenExternalLinks(True)
+            self._enterprise.setWordWrap(True)
+            style_text(self._enterprise, "caption")
+            preferences.addWidget(self._enterprise)
+            if self._study is not None:
+                self._share = identify(QCheckBox(), "settings.general.share-responses")
+                self._share.setChecked(self._study.choice is not False)
+                self._share.clicked.connect(self._change_sharing)
+                self._share_hint = QLabel()
+                self._share_hint.setWordWrap(True)
+                self._share_hint.setOpenExternalLinks(True)
+                style_text(self._share_hint, "caption")
+                preferences.addWidget(self._share)
+                preferences.addWidget(self._share_hint)
         preferences.addWidget(separator())
         preferences.addWidget(self._shortcut_settings)
 
@@ -284,6 +307,18 @@ class SettingsDialog(QDialog):
         self._titles_hint.setText(self.tr(
             "Xenix AI gives each new conversation a short name. Turn off to name it after your first message."
         ))
+        if self._managed_models:
+            site = WEBSITE_URL.rstrip("/")
+            enterprise = self.tr("Enterprise edition")
+            self._enterprise.setText(self.tr("Use your own model provider and keys with the {link}.").format(
+                link=f'<a style="color:{COLORS.link}" href="{site}/#enterprise">{enterprise}</a>'
+            ))
+            if self._study is not None:
+                privacy = self.tr("Privacy notice")
+                self._share.setText(self.tr("Share questions, answers and interactions"))
+                self._share_hint.setText(self.tr(
+                    "New exchanges on this device can be reviewed by people to improve replies. Stored for 30 days. Turning this off does not affect analysis."
+                ) + f' <a style="color:{COLORS.link}" href="{site}/legal/privacy/">{privacy}</a>')
         self._answer_hint.setText(self.tr(
             "Run AI-generated controls locally to compare options and try different values. "
             "Figures may be inaccurate. Turn off to show text only."
@@ -372,6 +407,12 @@ class SettingsDialog(QDialog):
         if index >= 0:
             self._language_selector.setCurrentIndex(index)
         self._language_selector.blockSignals(False)
+
+    def _change_sharing(self, checked: bool) -> None:
+        from ..consumer_auth import save_sharing
+
+        if self._study is not None:
+            save_sharing(self, self._study, checked)
 
     def _change_automatic_titles(self, checked: bool) -> None:
         try:

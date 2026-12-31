@@ -1,6 +1,6 @@
 """A run of adjacent tools. Each tool keeps its own live result and disclosure."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QToolButton, QVBoxLayout, QWidget
 
 from ...services.agent import ChatbotEventStatus
@@ -10,6 +10,8 @@ from .widgets import ToolCallItem
 
 
 class WorkProcess(QWidget):
+    opened = Signal()
+
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.steps: list[ToolCallItem] = []
@@ -35,6 +37,8 @@ class WorkProcess(QWidget):
         self.refresh()
 
     def _choose(self, expanded: bool) -> None:
+        if expanded:
+            self.opened.emit()
         self._expanded = expanded
         self.refresh()
 

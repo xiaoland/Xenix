@@ -1,4 +1,5 @@
 @import "./variables.css";
+@import "./notice.css";
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -222,4 +223,14 @@ details[open] summary::after { transform: rotate(180deg); }
   .gallery .subjects button { font-size: clamp(.8rem, 3.6vw, .94rem); }
   .gallery .playback { margin-left: .3rem; }
   .inspector .subjects button { font-size: clamp(.82rem, 3.75vw, 1rem); }
+}
+
+.deployment dl { margin: 0 0 1.75rem; }
+.deployment dl div { display: grid; grid-template-columns: 5.5em 1fr; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.deployment dl div:first-child { padding-top: 0; }
+.deployment dt { font-weight: 600; }
+.deployment dd { margin: 0; color: var(--body); }
+@media (min-width: 681px) and (max-width: 880px) {
+  .mast nav { gap: .9rem; }
+  .mast .primary { display: none; }
 }
