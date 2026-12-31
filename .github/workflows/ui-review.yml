@@ -24,7 +24,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           sparse-checkout: .github/scripts
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --only-binary=":all:" Pillow==12.3.0
       - name: 更新 PR 的界面审阅图
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ui_review.py
+        run: python .github/scripts/ui_review.py
