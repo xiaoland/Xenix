@@ -7,14 +7,10 @@ from collections.abc import Callable
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView,
-    QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
-    QSizePolicy,
-    QTableWidget,
     QTableWidgetItem,
     QWidget,
 )
@@ -29,16 +25,14 @@ from .async_read import AsyncRead
 from .motion import CatalogRows, PageStack, reveal
 from .design import (
     COLORS,
-    GEOMETRY,
     apply_theme,
     inspector_page_layout,
     style_button,
-    style_input,
-    style_table,
     style_text,
     new_combo,
 )
-from .icons import icon
+from .icons import chevron_icon, icon
+from .inspector_catalog import CatalogFilters, InspectorList, refresh_action
 from .result_detail_page import ResultDetailPage
 from .semantic_identity import identify
 
@@ -77,11 +71,8 @@ class ResultsView(QWidget):
         self._back = identify(QPushButton(self), "results.back")
         self._back.setIcon(icon("ph.arrow-left"))
         self._back.clicked.connect(self._go_back)
-        for combo in (self._membership, self._category):
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        for button in (self._refresh, self._more, self._back, self._clear_task):
-            style_button(button, "quiet")
+        for button in (self._more, self._clear_task):
+            style_button(button, "quiet", compact=True)
         style_button(self._back, "quiet", compact=True)
         self._detail_page = ResultDetailPage(preview, thread_id=thread_id, parent=self)
         self._detail_page.task_requested.connect(self.task_requested)
@@ -94,9 +85,11 @@ class ResultsView(QWidget):
         self._view.addWidget(self._detail_page)
         self._view.currentChanged.connect(self._sync_view)
         top = QHBoxLayout()
+        top.addWidget(self._filters.heading)
         top.addWidget(self._back)
         top.addWidget(self._clear_task)
         top.addStretch(1)
+        top.addWidget(self._filters.toggle)
         top.addWidget(self._refresh)
         layout = inspector_page_layout(self, inset=True)
         layout.addLayout(top)
@@ -117,8 +110,7 @@ class ResultsView(QWidget):
         self._category = new_combo(self)
         self._membership = identify(new_combo(self), "results.membership")
         self._search = QLineEdit(self)
-        style_input(self._search)
-        self._search.setClearButtonEnabled(True)
+        self._filters = CatalogFilters(self, self._search, self._membership, self._category)
         self._catalog_state = QLabel(self)
         self._catalog_state.setWordWrap(True)
         style_text(self._catalog_state, "caption")
@@ -127,28 +119,15 @@ class ResultsView(QWidget):
         self._category.currentIndexChanged.connect(self._filter_changed)
         self._membership.currentIndexChanged.connect(self._filter_changed)
         self._search.textChanged.connect(self._filter_changed)
-        self._list = identify(QTableWidget(0, 1, self), "results.list")
-        style_table(self._list)
+        self._list = InspectorList(self, "results.list")
         self._rows = CatalogRows(self._list, self._catalog_state)
-        self._list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._list.horizontalHeader().hide()
-        self._list.horizontalHeader().setStretchLastSection(True)
-        self._list.verticalHeader().hide()
-        self._list.verticalHeader().setDefaultSectionSize(GEOMETRY.inspector_record_height)
         self._list.itemClicked.connect(self._select)
         self._list.itemActivated.connect(self._select)
         self._more = QPushButton(self)
         self._more.clicked.connect(self._load_more)
         self._catalog = QWidget(self)
         catalog = inspector_page_layout(self._catalog)
-        filters = QHBoxLayout()
-        filters.setSpacing(GEOMETRY.control_gap)
-        filters.addWidget(self._membership, 1)
-        filters.addWidget(self._category, 1)
-        catalog.addLayout(filters)
-        catalog.addWidget(self._search)
+        catalog.addWidget(self._filters)
         catalog.addWidget(self._catalog_state)
         self._clear_task = QPushButton(self)
         self._clear_task.clicked.connect(self._clear_task_filter)
@@ -168,6 +147,7 @@ class ResultsView(QWidget):
         self._scope = scope
         self._detail_page.thread_id = self._thread_id
         self._task_id = None
+        self._filters.toggle.setChecked(False)
         with QSignalBlocker(self._membership), QSignalBlocker(self._category), QSignalBlocker(self._search):
             self._membership.setCurrentIndex(0)
             self._category.setCurrentIndex(0)
@@ -230,6 +210,10 @@ class ResultsView(QWidget):
         else:
             self._back.setText(self.tr("All results"))
         self._clear_task.setVisible(browsing and self._task_id is not None)
+        title = self.tr("This analysis") if self._thread_id is not None else self.tr("This project")
+        self._filters.set_context(
+            title if self._task_id is None else "", browsing=browsing and self._scope is not CatalogScope.EMPTY,
+        )
         self._membership.setVisible(self._thread_id is not None and self._task_id is None)
 
     def _sync_catalog_controls(self) -> None:
@@ -270,6 +254,7 @@ class ResultsView(QWidget):
         category, search, limit = self._category.currentData() or "", self._search.text(), self._limit + 1
         scope, task_id = self._scope, self._task_id
         if scope is CatalogScope.EMPTY:
+            self._catalog_state.show()
             self._catalog_state.setText(self.tr("Open a conversation to see its results."))
             return
         membership: AuditMembership | None = None
@@ -287,6 +272,7 @@ class ResultsView(QWidget):
         if isinstance(result, Exception):
             if filtering:
                 self._items = []
+            self._catalog_state.show()
             self._catalog_state.setText(self.tr("Results could not be loaded. Retry with Refresh."))
             self._list.setVisible(self._list.rowCount() > 0)
             self._timer.stop()
@@ -299,6 +285,7 @@ class ResultsView(QWidget):
         self._more.setVisible(len(result) > self._limit)
         self._render_catalog_rows(filtering=filtering)
         filtered = bool(self._category.currentData() or self._search.text().strip() or self._task_id is not None)
+        self._catalog_state.setVisible(filtered or not self._items)
         if self._items:
             self._catalog_state.setText(self.tr("Showing %n result(s)", "", len(self._items)))
         elif filtered:
@@ -321,7 +308,7 @@ class ResultsView(QWidget):
                 self.focus_reference(self._items[0].reference)
 
     def _render_catalog_rows(self, *, filtering: bool) -> None:
-        active = self._list.currentItem()
+        active = self._list.item(self._list.currentRow(), 0)
         selected_reference = self._detail_page.reference if self._view.currentWidget() is self._detail_page else (
             active.data(Qt.ItemDataRole.UserRole) if active is not None else self._detail_page.reference
         )
@@ -330,17 +317,24 @@ class ResultsView(QWidget):
         blocker = QSignalBlocker(self._list)
         self._list.setRowCount(len(self._items))
         self._list.setVisible(bool(self._items))
-        selected = 0
+        selected = -1
         for index, item in enumerate(self._items):
-            text = f"{item.title}\n{self._category_label(item.category)}  {item.created_at.astimezone():%m-%d %H:%M}"
-            row = QTableWidgetItem(text)
+            glyph = {
+                "dataset": "ph.table", "chart": "ph.chart-bar", "model": "ph.cube",
+                "report": "ph.file-text", "application": "ph.trend-up",
+            }.get(item.category, "ph.file")
+            row = QTableWidgetItem(icon(glyph), item.title)
             row.setData(Qt.ItemDataRole.UserRole, item.reference)
-            row.setToolTip(item.title)
+            metadata = f"{self._category_label(item.category)}  {item.created_at.astimezone():%m-%d %H:%M}"
+            row.setToolTip(f"{item.title}\n{metadata}")
+            row.setData(Qt.ItemDataRole.AccessibleDescriptionRole, metadata)
             self._list.setItem(index, 0, row)
+            self._list.setItem(index, 1, QTableWidgetItem(chevron_icon(expanded=False), ""))
             if item.reference == selected_reference:
                 selected = index
         if self._items:
-            self._list.selectRow(selected)
+            if selected >= 0:
+                self._list.selectRow(selected)
             if not filtering:
                 scrollbar.setValue(scroll_position)
         blocker.unblock()
@@ -424,8 +418,8 @@ class ResultsView(QWidget):
             self._membership.addItem(self.tr("Referenced"), "referenced")
             self._membership.setCurrentIndex(max(0, self._membership.findData(membership)))
         self._search.setPlaceholderText(self.tr("Search results"))
+        refresh_action(self._refresh, self.tr("Refresh"))
         for button, label in (
-            (self._refresh, self.tr("Refresh")),
             (self._more, self.tr("Load more")),
             (self._clear_task, self.tr("Clear task filter")),
         ):

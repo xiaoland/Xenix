@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint, QRect, QUrl, Qt
 from PySide6.QtWidgets import QWidget
 
 from scripts.ui_lab.audit_scenarios import SyntheticAudit, SyntheticJobs
-from tests.ui.scenario_adapter import attach_scenario
+from tests.ui.scenario_adapter import attach_scenario, capture
 from xenix.services.audit_contracts import AuditReference, CatalogScope, ThreadScope
 from xenix.ui.async_read import AsyncRead
 from xenix.ui.job_center import JobCenterView
@@ -178,6 +178,7 @@ def test_explanation_evidence_back_and_missing_file(qtbot):
 def test_single_task_result_opens_directly_and_can_return_to_tasks(qapp, qtbot):
     _spec, handle = attach_scenario(qapp, qtbot, "centers.navigation")
     inspector = handle.root
+    inspector.resize(_spec.viewport_width, _spec.viewport_height)
     inspector.show()
     jobs = inspector._jobs_view
     results = inspector._results_view
@@ -189,20 +190,28 @@ def test_single_task_result_opens_directly_and_can_return_to_tasks(qapp, qtbot):
     assert results._detail_page.detail.summary.reference == AuditReference(kind="model", id=105)
     opened = []
     results.artifact_requested.connect(opened.append)
+    capture(inspector, "result-overview")
     results._detail_page._open.click()
     assert opened == ["artifact://111"]
     results._detail_page._job.click()
     assert jobs.isVisible() and jobs.window() is inspector
-    assert jobs._search.text() == "ml:103"
     qtbot.waitUntil(jobs._back.isVisible)
+    assert jobs._selected_reference() == "ml:103"
+    assert not jobs._diagnostics.isVisible()
+    capture(inspector, "task-overview")
+    jobs._disclosure.click()
+    assert jobs._diagnostics.isVisible() and "ml:103" in jobs._diagnostics.text()
     jobs._back.click()
+    qtbot.waitUntil(lambda: jobs._table.isVisible() and jobs._table.rowCount() == 3)
+    assert jobs._search.text() == "" and not jobs._search.isVisible()
+    capture(inspector, "task-list")
+    jobs._filters.toggle.click()
+    qtbot.waitUntil(jobs._search.isVisible)
 
     def bounds(widget):
         return QRect(widget.mapTo(inspector, QPoint()), widget.size())
 
-    job_bounds = (
-        bounds(jobs._search), bounds(jobs._summary), bounds(jobs._table), bounds(jobs._refresh_button),
-    )
+    job_bounds = bounds(jobs._search), bounds(jobs._refresh_button)
     job_filter_start = bounds(jobs._domain_filter).topLeft()
     job_row_height = jobs._table.rowHeight(0)
     inspector._tabs.setCurrentIndex(0)
@@ -210,24 +219,25 @@ def test_single_task_result_opens_directly_and_can_return_to_tasks(qapp, qtbot):
     results._back.click()
     qtbot.waitUntil(lambda: results._list.isVisible() and results._list.rowCount() == 1)
     assert results._clear_task.isVisible()
+    assert not results._search.isVisible()
+    results._filters.toggle.click()
+    qtbot.waitUntil(results._search.isVisible)
     assert bounds(results._category).topLeft() == job_filter_start
-    assert (
-        bounds(results._search), bounds(results._catalog_state), bounds(results._list), bounds(results._refresh),
-    ) == job_bounds
+    assert (bounds(results._search), bounds(results._refresh)) == job_bounds
     assert results._list.rowHeight(0) == job_row_height
 
     results._search.setText("no matching record")
     qtbot.waitUntil(lambda: results._catalog_state.text() == results.tr("No matching results"))
     assert not results._list.isVisible()
     assert bounds(results._search) == job_bounds[0]
-    assert bounds(results._catalog_state) == job_bounds[1]
+    empty_state = bounds(results._catalog_state)
 
     inspector._tabs.setCurrentIndex(2)
     jobs._search.setText("no matching task")
     qtbot.waitUntil(lambda: jobs._summary.text() == jobs.tr("No matching tasks."))
     assert not jobs._table.isVisible()
     assert bounds(jobs._search) == job_bounds[0]
-    assert bounds(jobs._summary) == job_bounds[1]
+    assert bounds(jobs._summary) == empty_state
     inspector.hide()
     assert not results._timer.isActive() and not jobs._refresh_timer.isActive()
     handle.cleanup()

@@ -165,6 +165,26 @@ def test_dataset_audit_block_is_rendered_in_tool_detail(explanation, qtbot) -> N
     assert any("101" in browser.toPlainText() for browser in view.findChildren(QTextBrowser))
 
 
+def test_tool_step_shows_arguments_and_preserves_the_returned_error(qtbot: QtBot) -> None:
+    from xenix.services.agent import ChatbotEvent
+    from xenix.ui.conversation.widgets import ToolCallItem
+
+    tool = ToolCallItem(ChatbotEvent(
+        id="lookup", kind="tool", author="tool", status="failed", summary="Failed to query dataset",
+        detail_blocks=[{
+            "type": "tool_execution", "tool_name": "data.query", "status": "failed",
+            "arguments_text": '{"column": "地区"}', "text": "未找到列“地区”。",
+        }],
+    ))
+    qtbot.addWidget(tool)
+    tool.show()
+    tool._chevron_button.click()
+    assert tool._detail_browser.isVisible()
+    body = tool._detail_browser.toPlainText()
+    assert "data.query" in body and '"column": "地区"' in body and "未找到列“地区”。" in body
+    assert tool.tr("Error") in body and tool.tr("Result") not in body
+
+
 def test_send_action_accessible_name_tracks_visual_state(qtbot: QtBot, tmp_path) -> None:
     view = ThreadDetailView()
     qtbot.addWidget(view)

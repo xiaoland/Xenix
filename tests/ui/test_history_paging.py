@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QTextBrowser
+from PySide6.QtCore import QEvent, QPointF
+from PySide6.QtGui import QEnterEvent
+from PySide6.QtWidgets import QApplication, QTextBrowser
 import pytest
 
+from tests.ui.scenario_adapter import capture
 from xenix.services.agent.chatbot_events import ChatbotEvent
 from xenix.ui.conversation.timeline import ChatTimeline
 
@@ -158,6 +161,53 @@ def test_outline_and_jump_switch_between_history_and_the_end_of_the_last_questio
     assert not nav.isVisible()
 
 
+@pytest.mark.ui_capture
+def test_running_jump_animates_and_returns_to_latest_even_after_scrolling(qtbot, timeline):
+    timeline.render_events(conversation(3))
+    settled(qtbot, timeline)
+    nav = timeline._navigation
+    bar = timeline._scroll.verticalScrollBar()
+    bar.setValue(bar.maximum() // 2)
+    down = nav.jump.icon().cacheKey()
+    timeline.set_running(True)
+    QApplication.sendEvent(nav.jump, QEvent(QEvent.Type.Leave))
+    before = nav.jump.grab().toImage()
+    qtbot.waitUntil(lambda: nav.jump.grab().toImage() != before)
+    capture(nav, "conversation-running")
+    QApplication.sendEvent(nav.outline, QEnterEvent(QPointF(), QPointF(), QPointF()))
+    capture(nav, "conversation-outline-hover")
+    QApplication.sendEvent(nav.outline, QEvent(QEvent.Type.Leave))
+    QApplication.sendEvent(nav.jump, QEnterEvent(QPointF(), QPointF(), QPointF()))
+    capture(nav, "conversation-jump-hover")
+    assert nav.jump.icon().cacheKey() == down
+    nav.jump.click()
+    qtbot.waitUntil(lambda: bar.value() == bar.maximum())
+    nav.jump.click()
+    assert bar.value() == bar.maximum()
+    assert nav.jump.accessibleName() == nav.tr("Scroll to bottom")
+    QApplication.sendEvent(nav.jump, QEvent(QEvent.Type.Leave))
+    assert nav.jump.icon().cacheKey() != down
+    timeline.set_running(False)
+    assert nav.jump.accessibleName() == nav.tr("Previous message end")
+
+
+def test_final_snapshot_respects_reading_position_until_user_jumps_back(qtbot, timeline):
+    events = conversation(5)
+    timeline.render_events(events)
+    settled(qtbot, timeline)
+    timeline.set_running(True)
+    bar = timeline._scroll.verticalScrollBar()
+    position = bar.maximum() // 2
+    bar.setValue(position)
+    events[-1].content_blocks[0]["text"] += "新的分析结果。\n" * 40
+    timeline.render_events(events)
+    timeline.set_running(False)
+    settled(qtbot, timeline)
+    assert bar.value() == position < bar.maximum()
+    timeline._navigation.jump.click()
+    qtbot.waitUntil(lambda: bar.value() == bar.maximum())
+
+
 def test_fold_keeps_live_results_and_failures_accessible(qtbot, timeline):
     from xenix.ui.conversation.work_process import WorkProcess
 
@@ -177,5 +227,16 @@ def test_fold_keeps_live_results_and_failures_accessible(qtbot, timeline):
     group._toggle.click()
     group._toggle.click()
     assert not first._detail_browser.isHidden()
+    timeline.render_events([step("a", "completed"), step("b", "completed")])
+    restored = timeline._event_widgets_by_id["a"]
+    assert restored.isVisible() and restored._detail_browser.isVisible()
+    timeline.render_events([step("g", "completed"), step("h", "in_progress")])
+    timeline._event_widgets_by_id["h"]._chevron_button.click()
+    timeline.render_events([step("g", "completed"), step("h", "completed")])
+    assert timeline._event_widgets_by_id["h"]._detail_browser.isVisible()
     timeline.render_events([step("c", "failed"), step("d", "completed")])
     assert not timeline._event_widgets_by_id["c"].isHidden()
+    timeline.render_events([step("e", "completed"), step("f", "cancelled")])
+    group = timeline._event_widgets_by_id["f"].parentWidget()
+    assert group._toggle.text() == group.tr("Work process cancelled")
+    assert not group.steps[-1].isHidden()

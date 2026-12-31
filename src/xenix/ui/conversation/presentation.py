@@ -99,6 +99,7 @@ class ChatbotBlock(BaseModel):
     chatbot_visible: bool | None = None
     visible: bool | None = None
     tool_name: str = ""
+    arguments_text: str = ""
     status: str = ""
     error_summary: str = ""
     source_group_id: int | None = None
@@ -152,6 +153,16 @@ def render_content_blocks(
                 parts.append(text)
             else:
                 parts.append(QCoreApplication.translate("ThreadDetailView", "Thinking..."))
+        elif block_type == "tool_execution":
+            parts.append(f"### {_markdown_code(block.tool_name)}　{translate_tool_status(block.status)}")
+            parts.append(QCoreApplication.translate("ToolCallItem", "Arguments"))
+            parts.append(f"```json\n{block.arguments_text}\n```")
+            if block.text:
+                label = (
+                    QCoreApplication.translate("ToolCallItem", "Error") if block.status == "failed"
+                    else QCoreApplication.translate("ToolCallItem", "Result")
+                )
+                parts.extend((label, block.text))
         elif block_type == "tool_event_summary":
             parts.append(translate_tool_summary(block.text))
         elif block_type == "tool_call":
@@ -338,7 +349,9 @@ def safe_ui_open_target(value: Any) -> str | None:
 
 def translate_tool_status(status: str) -> str:
     normalized = status.strip().lower()
-    if normalized == "completed":
+    if normalized == "pending":
+        return QCoreApplication.translate("ThreadDetailView", "pending")
+    if normalized in {"completed", "succeeded"}:
         return QCoreApplication.translate("ThreadDetailView", "completed")
     if normalized == "failed":
         return QCoreApplication.translate("ThreadDetailView", "failed")

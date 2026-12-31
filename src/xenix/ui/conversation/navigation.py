@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QToolButton, QWidget
+
+import qtawesome as qta
 
 from ..design import COLORS
 from ..icons import icon
@@ -22,26 +24,32 @@ class ConversationNavigation(QFrame):
         self.setObjectName("conversationNavigation")
         self.setStyleSheet(f"""
             #conversationNavigation {{ background:{COLORS.surface}; border:1px solid {COLORS.control_stroke}; border-radius:15px; }}
-            QToolButton {{ border:0; border-radius:12px; background:transparent; }}
-            QToolButton:hover, QToolButton:focus {{ background:{COLORS.button_neutral_hover}; }}
+            QToolButton {{ border:0; border-radius:0; background:transparent; }}
+            #outline, #solo {{ border-top-left-radius:14px; border-bottom-left-radius:14px; }}
+            #jump, #solo {{ border-top-right-radius:14px; border-bottom-right-radius:14px; }}
+            QToolButton:hover, QToolButton:pressed {{ background:{COLORS.button_neutral_hover}; }}
+            QToolButton:focus {{ background:{COLORS.button_neutral}; }}
         """)
         row = QHBoxLayout(self)
-        row.setContentsMargins(3, 2, 3, 2)
-        row.setSpacing(1)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
         self.outline = identify(QToolButton(self), "chat.timeline.outline")
         self.jump = identify(QToolButton(self), "chat.timeline.jump")
+        self.outline.setObjectName("outline")
+        self.jump.setObjectName("jump")
         self._divider = divider = QFrame(self)
         divider.setFixedSize(1, 13)
         divider.setStyleSheet(f"background:{COLORS.control_stroke}")
         for button, glyph in ((self.outline, "mdi6.sort-variant"), (self.jump, "ph.arrow-line-up")):
-            button.setFixedSize(26, 26)
+            button.setFixedSize(30, 28)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             button.setIcon(icon(glyph, color=COLORS.ink))
             button.setIconSize(QSize(16, 16))
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         row.addWidget(self.outline)
-        row.addWidget(divider)
+        row.addWidget(divider, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addWidget(self.jump)
-        self.setFixedSize(row.sizeHint())
+        self.setFixedSize(self.sizeHint())
         self.popup = QListWidget(self)
         self.popup.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         self.popup.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -55,24 +63,57 @@ class ConversationNavigation(QFrame):
         self.popup.itemActivated.connect(self._select)
         self.outline.clicked.connect(self.requested)
         self._at_bottom = True
+        self.running = False
+        self._hovered = False
+        self._spin = qta.Spin(self.jump, interval=40, step=15)
+        self._loading = qta.icon("ri.loader-4-line", color=COLORS.ink, scale_factor=1.1, animation=self._spin)
+        self.jump.installEventFilter(self)
         self.hide()
+
+    def set_running(self, running: bool) -> None:
+        if self.running != running:
+            self.running = running
+            self._sync_jump()
+            self.retranslate_ui()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.jump:
+            kind = event.type()
+            if kind in (QEvent.Type.Enter, QEvent.Type.Leave, QEvent.Type.Hide, QEvent.Type.Show):
+                self._hovered = kind == QEvent.Type.Enter
+                self._sync_jump()
+        return super().eventFilter(watched, event)
+
+    def _sync_jump(self) -> None:
+        if self.running and not self._hovered and self.jump.isVisible():
+            self.jump.setIcon(self._loading)
+            self._spin.start()
+        else:
+            self._spin.stop()
+            up = self._at_bottom and not self.running
+            self.jump.setIcon(icon("ph.arrow-line-up" if up else "ph.arrow-line-down", color=COLORS.ink))
 
     def retranslate_ui(self) -> None:
         label = self.tr("Conversation outline")
         self.outline.setAccessibleName(label)
         self.outline.setToolTip(label)
-        label = self.tr("Previous message end") if self._at_bottom else self.tr("Scroll to bottom")
+        label = self.tr("Previous message end") if self._at_bottom and not self.running else self.tr("Scroll to bottom")
         self.jump.setAccessibleName(label)
         self.jump.setToolTip(label)
 
     def update_position(self, *, has_questions: bool, at_bottom: bool) -> None:
         self.outline.setVisible(has_questions)
         self._divider.setVisible(has_questions)
-        self.setVisible(has_questions or not at_bottom)
-        self.setFixedSize(self.layout().sizeHint())
+        name = "jump" if has_questions else "solo"
+        if self.jump.objectName() != name:
+            self.jump.setObjectName(name)
+            self.jump.style().unpolish(self.jump)
+            self.jump.style().polish(self.jump)
+        self.setVisible(has_questions or not at_bottom or self.running)
+        self.setFixedSize(self.sizeHint())
         if self._at_bottom != at_bottom:
             self._at_bottom = at_bottom
-            self.jump.setIcon(icon("ph.arrow-line-up" if at_bottom else "ph.arrow-line-down", color=COLORS.ink))
+            self._sync_jump()
             self.retranslate_ui()
 
     def _age(self, created: datetime | None) -> str:

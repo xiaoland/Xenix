@@ -122,9 +122,7 @@ class ResultDetailPage(QScrollArea):
         for combo in (self._files,):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        # Opening the file is one route among several, not the page's commit action.
-        style_button(self._open, "secondary")
-        for button in (self._evidence_toggle, self._raw, self._job, self._data):
+        for button in (self._open, self._evidence_toggle, self._raw, self._job, self._data):
             style_button(button, "quiet", compact=True, align_left=True)
             button.setMinimumHeight(GEOMETRY.control_height - 4)
         self._job.setIcon(icon("ph.list-bullets"))
@@ -136,30 +134,25 @@ class ResultDetailPage(QScrollArea):
         apply_theme(detail_body, background=COLORS.subtle)
         detail = inspector_page_layout(detail_body)
         self.setWidget(detail_body)
-        heading = QVBoxLayout()
-        heading.setSpacing(GEOMETRY.micro_gap)
-        heading.addWidget(self._title)
-        meta = QHBoxLayout()
-        meta.setSpacing(GEOMETRY.control_gap)
-        meta.addWidget(self._status)
-        meta.addWidget(self._context)
-        meta.addStretch(1)
-        heading.addLayout(meta)
+        detail.setSpacing(14)
+        detail.setContentsMargins(0, GEOMETRY.control_gap, 0, 0)
+        heading = QHBoxLayout()
+        heading.addWidget(self._title, 1)
+        heading.addWidget(self._status, 0, Qt.AlignmentFlag.AlignTop)
         detail.addLayout(heading)
+        detail.addWidget(self._context)
+        detail.addWidget(self._state)
+        detail.addWidget(self._explanation)
         self._preview_layout = QVBoxLayout()
         self._preview: QWidget | None = None
         self._preview_key: tuple[AuditReference, int | None] | None = None
         detail.addLayout(self._preview_layout)
+        detail.addWidget(self._sources)
         files = QHBoxLayout()
         files.addWidget(self._files, 1)
         files.addWidget(self._open, 0, Qt.AlignmentFlag.AlignLeft)
-        files.addStretch()
         detail.addLayout(files)
-        detail.addWidget(self._state)
-        detail.addWidget(self._explanation)
-        detail.addWidget(self._sources)
         self._divider = separator()
-        detail.addSpacing(GEOMETRY.micro_gap)
         detail.addWidget(self._divider)
         links = QVBoxLayout()
         links.setSpacing(0)
@@ -167,6 +160,7 @@ class ResultDetailPage(QScrollArea):
             links.addWidget(widget)
         detail.addLayout(links)
         detail.addStretch()
+
     def show_state(self, text: str) -> None:
         self._state.setText(text)
         self._state.show()
@@ -194,7 +188,7 @@ class ResultDetailPage(QScrollArea):
 
     def retranslate_ui(self) -> None:
         for button, label in (
-            (self._evidence_toggle, QCoreApplication.translate("ResultsView", "Execution details")),
+            (self._evidence_toggle, QCoreApplication.translate("ResultsView", "Execution and history")),
             (self._raw, QCoreApplication.translate("ResultsView", "Original records and history")),
             (self._data, QCoreApplication.translate("ResultsView", "View in Data")),
             (self._job, QCoreApplication.translate("ResultsView", "View background task")),
@@ -255,7 +249,7 @@ class ResultDetailPage(QScrollArea):
         }
         self._status.setText(statuses.get(summary.status, summary.status) if summary.status else "")
         style_status(self._status, tones.get(summary.status or "", "neutral"))
-        self._status.setVisible(bool(self._status.text()))
+        self._status.setVisible(bool(self._status.text()) and summary.status != "succeeded")
         self._state.setText(state)
         self._state.setVisible(bool(state))
 
@@ -338,8 +332,9 @@ class ResultDetailPage(QScrollArea):
         self._open.setToolTip(selected_file.title if selected_file is not None else "")
         self._job.setVisible(bool(detail and detail.summary.task_id and detail.summary.thread_available))
         self._data.setVisible(detail is not None and detail.summary.reference.kind == "dataset")
-        self._evidence_toggle.setVisible(detail is not None)
-        self._divider.setVisible(detail is not None)
+        has_details = bool(detail and (self._evidence.text() or detail.evidence or len(detail.explanations) > 1))
+        self._evidence_toggle.setVisible(has_details)
+        self._divider.setVisible(has_details or not self._data.isHidden() or not self._job.isHidden())
         summary = detail.summary if detail is not None else None
         source = ""
         if summary is not None and summary.thread_id is not None and summary.thread_id != self.thread_id:

@@ -23,13 +23,9 @@ def result_explanation(detail: AuditDetail) -> str:
     evidence = detail.evidence
     graph = evidence.get("analysis_graph", {})
     if graph.get("truncated") or graph.get("warnings"):
-        body += _section(QCoreApplication.translate("ResultsView", "Limitations"), _record_fields(
-            {
-                key: graph[key]
-                for key in ("row_count", "rendered_row_count", "truncated", "warnings")
-                if key in graph
-            }
-        ))
+        counts = {key: graph[key] for key in ("row_count", "rendered_row_count", "truncated") if key in graph}
+        warnings = "".join(_paragraph(message) for message in graph.get("warnings", []))
+        body += _section(QCoreApplication.translate("ResultsView", "Limitations"), warnings + _record_fields(counts))
     return body
 
 
@@ -45,9 +41,10 @@ def result_sources(detail: AuditDetail) -> str:
         "input": QCoreApplication.translate("ResultsView", "Input"),
     }
     for item in detail.inputs:
-        role = _text(roles.get(item.role, item.role)) + "&emsp;" if item.role else ""
-        inputs += f"{_P}{role}{_evidence_link(item.reference, item.title)}</p>"
-    source = {key: value for key, value in evidence.items() if key in {"source_file", "sheet", "operation"}}
+        role = roles.get(item.role, item.role)
+        caption = f"&emsp;<span style='color:{COLORS.muted}'>{_text(role)}</span>" if role else ""
+        inputs += f"{_P}{_evidence_link(item.reference, item.title)}{caption}</p>"
+    source = {key: value for key, value in evidence.items() if key in {"source_file", "sheet"} and value}
     if source:
         inputs += _record_fields(source)
     if inputs:
@@ -71,7 +68,7 @@ def result_evidence(detail: AuditDetail) -> str:
         for key in ("evaluation", "baseline_evaluation", "comparison", "split_facts", "error")
         if key in evaluation
     }
-    inputs = ""
+    inputs = _record_fields({"operation": evidence["operation"]}) if evidence.get("operation") else ""
     if detail.explanations:
         label = QCoreApplication.translate("ResultsView", "Agent interpretation")
         inputs += f"{_P}{label}&emsp;{detail.explanations[0].created_at.astimezone():%Y-%m-%d %H:%M}</p>"
@@ -116,7 +113,6 @@ def _record_fields(values: dict[str, object], *, indent: int = 0) -> str:
         "row_count": QCoreApplication.translate("ResultsView", "Total rows"),
         "rendered_row_count": QCoreApplication.translate("ResultsView", "Rendered rows"),
         "truncated": QCoreApplication.translate("ResultsView", "Partial data"),
-        "warnings": QCoreApplication.translate("ResultsView", "Limitations"),
         "error": QCoreApplication.translate("ResultsView", "Error"),
         "source_file": QCoreApplication.translate("ResultsView", "Source file"),
         "sheet": QCoreApplication.translate("ResultsView", "Worksheet"),
@@ -147,7 +143,7 @@ def _record_fields(values: dict[str, object], *, indent: int = 0) -> str:
 def _evidence_link(reference: AuditReference, title: str) -> str:
     return f"<a style='color:{COLORS.link}' href='audit:{reference.kind}:{reference.id}'>{_text(title)}</a>"
 
-_P = "<p style='margin-top:0; margin-bottom:6px'>"
+_P = "<p style='margin-top:0; margin-bottom:8px; line-height:145%'>"
 
 
 def _paragraph(value: object) -> str:
@@ -155,8 +151,7 @@ def _paragraph(value: object) -> str:
 
 
 def _section(title: str, content: str) -> str:
-    # Section labels sit below the page title in size, weight and color so the result keeps the lead.
     return (
-        f"<p style='margin-top:12px; margin-bottom:4px; font-size:12px; font-weight:600; color:{COLORS.muted}'>"
+        f"<p style='margin-top:20px; margin-bottom:8px; font-weight:600; color:{COLORS.ink}'>"
         f"{title}</p>{content}"
     )

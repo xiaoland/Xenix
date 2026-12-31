@@ -7,14 +7,12 @@ import logging
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
-    QComboBox,
+    QComboBox, QFrame, QScrollArea,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
-    QSizePolicy,
     QWidget,
-    QTextBrowser,
 )
 
 from ..exceptions import report_exception
@@ -27,16 +25,16 @@ from .design import (
     apply_theme,
     inspector_page_layout,
     style_button,
-    style_input,
-    style_panel,
+    separator,
     style_text,
     new_combo,
 )
-from .icons import icon
+from .icons import chevron_icon, icon
+from .inspector_catalog import CatalogFilters, refresh_action
 from .semantic_identity import identify
 from .job_catalog_read import JobCatalogReader, JobCatalogRequest
 from .job_catalog_table import JobCatalogTable
-from .job_presentation import job_description_html, job_status
+from .job_presentation import job_diagnostics, job_kind, job_outcome, job_status, job_timing
 from .widgets.task_log_view import TaskLogView
 from ..services.job_scheduler import JobActions
 from ..services.job_service import JobDomain, JobItem, JobStatus
@@ -102,11 +100,29 @@ class JobCenterView(QWidget):
         self._refresh_timer.timeout.connect(self.refresh)
 
     def _build_pages(self) -> None:
-        self._detail = QTextBrowser(self)
-        self._default_detail_height = self._detail.maximumHeight()
-        style_panel(self._detail)
-        self._detail.setMaximumHeight(240)
+        self._title = QLabel(self)
+        self._kind = QLabel(self)
+        self._detail = QLabel(self)
+        self._timing = QLabel(self)
+        self._diagnostics = QLabel(self)
+        for label in (self._title, self._kind, self._detail, self._timing, self._diagnostics):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            label.setWordWrap(True)
+            style_text(label, "caption")
+        style_text(self._title, "heading")
+        style_text(self._detail, "body")
+        self._disclosure = identify(QPushButton(self), "jobs.execution")
+        self._disclosure.setCheckable(True)
+        style_button(self._disclosure, "quiet", compact=True, align_left=True)
+        self._disclosure.setMinimumHeight(GEOMETRY.control_height)
+        self._disclosure.toggled.connect(self._show_execution)
         self._logs = TaskLogView(self)
+        self._logs.setMinimumHeight(150)
+        self._log_error = QLabel(self)
+        self._log_error.setWordWrap(True)
+        self._log_error.hide()
+        self._show_execution(False)
         self._source = QLabel(self)
         self._source.setTextFormat(Qt.TextFormat.RichText)
         self._source.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -118,44 +134,50 @@ class JobCenterView(QWidget):
         style_button(self._cancel_button, "destructive")
         style_button(self._retry_button, "primary")
         style_button(self._outputs_button, "secondary")
-        for button in (self._load_more_button, self._refresh_button, self._back):
-            style_button(button, "quiet")
+        style_button(self._load_more_button, "quiet")
         style_button(self._back, "quiet", compact=True)
 
         self._catalog = QWidget(self)
         catalog = inspector_page_layout(self._catalog)
-        filters = QHBoxLayout()
-        filters.setSpacing(GEOMETRY.control_gap)
-        filters.addWidget(self._domain_filter, 1)
-        filters.addWidget(self._status_filter, 1)
-        catalog.addLayout(filters)
-        catalog.addWidget(self._search)
+        catalog.addWidget(self._filters)
         catalog.addWidget(self._summary)
         catalog.addWidget(self._table, 1)
         catalog.addWidget(self._load_more_button)
         catalog.addStretch()
-        self._detail_page = QWidget(self)
-        detail = inspector_page_layout(self._detail_page)
-        detail.addWidget(self._source)
-        detail.addWidget(self._detail, 1)
-        detail.addWidget(self._logs, 2)
+        self._detail_page = QScrollArea(self)
+        self._detail_page.setWidgetResizable(True)
+        self._detail_page.setFrameShape(QFrame.Shape.NoFrame)
+        self._detail_page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        apply_theme(body, background=COLORS.subtle)
+        self._detail_page.setWidget(body)
+        detail = inspector_page_layout(body)
+        detail.setSpacing(GEOMETRY.content_gap)
+        detail.setContentsMargins(0, GEOMETRY.control_gap, 0, 0)
+        for label in (self._title, self._kind, self._source, self._detail, self._timing):
+            detail.addWidget(label)
         actions = QHBoxLayout()
         actions.setSpacing(GEOMETRY.control_gap)
-        actions.addStretch(1)
         for button in (self._cancel_button, self._retry_button, self._outputs_button):
             actions.addWidget(button)
+        actions.addStretch(1)
         detail.addLayout(actions)
+        detail.addWidget(separator())
+        detail.addWidget(self._disclosure)
+        detail.addWidget(self._diagnostics)
+        detail.addWidget(self._log_error)
+        detail.addWidget(self._logs, 1)
+        detail.addStretch()
         self._view = PageStack(self)
         self._view.addWidget(self._catalog)
         self._view.addWidget(self._detail_page)
         self._view.currentChanged.connect(self._sync_view)
         self._back.hide()
         top = QHBoxLayout()
-        self._context = QLabel(self)
-        style_text(self._context, "caption")
-        top.addWidget(self._context)
+        top.addWidget(self._filters.heading)
         top.addWidget(self._back)
         top.addStretch(1)
+        top.addWidget(self._filters.toggle)
         top.addWidget(self._refresh_button)
         layout = inspector_page_layout(self, inset=True)
         layout.addLayout(top)
@@ -167,12 +189,8 @@ class JobCenterView(QWidget):
         self._domain_filter.currentIndexChanged.connect(self._filters_changed)
         self._status_filter = new_combo(self)
         self._status_filter.currentIndexChanged.connect(self._filters_changed)
-        for combo in (self._domain_filter, self._status_filter):
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._search = QLineEdit(self)
-        style_input(self._search)
-        self._search.setClearButtonEnabled(True)
+        self._filters = CatalogFilters(self, self._search, self._domain_filter, self._status_filter)
         self._search.textChanged.connect(self._filters_changed)
 
         self._table = JobCatalogTable(self)
@@ -210,7 +228,7 @@ class JobCenterView(QWidget):
         request = JobCatalogRequest(
             domain=self._domain_filter.currentData(),
             status=self._status_filter.currentData(),
-            search=self._search.text(),
+            search=self._focus_reference or self._search.text(),
             limit=self._limit + 1,
             scope=CatalogScope.ALL if self._thread_id is None else ThreadScope(self._thread_id),
         )
@@ -222,8 +240,10 @@ class JobCenterView(QWidget):
         self.refresh()
 
     def _filters_changed(self, *_args: object, reset: bool = False) -> None:
+        if not reset:
+            self._focus_reference = None
         self._catalog_read.invalidate()
-        self._show_catalog()
+        self._reset_details()
         self._detail.clear()
         self._logs.clear()
         self._load_more_button.hide()
@@ -236,9 +256,10 @@ class JobCenterView(QWidget):
         if isinstance(result, Exception):
             self._rows.end_filter(failed=True)
             self._summary.setText(self.tr("Jobs could not be loaded."))
+            self._summary.show()
             self._table.setVisible(self._table.rowCount() > 0)
             if self._view.currentWidget() is self._detail_page:
-                self._detail.setPlainText(self._summary.text())
+                self._detail.setText(self._summary.text())
             self._refresh_timer.stop()
             report_exception(result)
             return
@@ -254,8 +275,10 @@ class JobCenterView(QWidget):
         previous_count = self._table.rowCount()
         selected = self._focus_reference or self._selected_reference()
         update = self._table.replace_jobs(jobs, selected, filtering=filtering)
-        if self._focus_reference is not None and update.kept_selection:
-            self._focus_reference = None
+        if self._focus_reference is not None and not update.kept_selection:
+            self._show_catalog()
+            return
+        if self._focus_reference is not None and self._view.currentWidget() is self._catalog:
             self._open_details()
         elif self._view.currentWidget() is self._detail_page:
             if update.kept_selection:
@@ -263,9 +286,11 @@ class JobCenterView(QWidget):
             else:
                 self._show_catalog()
         self._update_action_buttons()
-        active_count = sum(job.active for job in jobs)
-        failed_count = sum(job.status is JobStatus.FAILED for job in jobs)
+        filtered = bool(self._domain_filter.currentData() or self._status_filter.currentData() or self._search.text().strip())
+        self._summary.setVisible(filtered or not jobs)
         if jobs:
+            active_count = sum(job.active for job in jobs)
+            failed_count = sum(job.status is JobStatus.FAILED for job in jobs)
             self._summary.setText(
                 self.tr("%1 jobs, %2 active, %3 failed")
                 .replace("%1", str(len(jobs)))
@@ -273,7 +298,6 @@ class JobCenterView(QWidget):
                 .replace("%3", str(failed_count))
             )
         else:
-            filtered = bool(self._domain_filter.currentData() or self._status_filter.currentData() or self._search.text().strip())
             self._summary.setText(self.tr("No matching tasks.") if filtered else self.tr("No background tasks yet."))
         self._load_more_button.setVisible(has_more)
         if filtering:
@@ -326,6 +350,13 @@ class JobCenterView(QWidget):
         return job.thread_id if job is not None and job.thread_title else None
 
     def _show_catalog(self) -> None:
+        if self._focus_reference is not None:
+            self._focus_reference = None
+            self._filters_changed(reset=True)
+        else:
+            self._reset_details()
+
+    def _reset_details(self) -> None:
         self._details_read.invalidate()
         self._outputs_read.invalidate()
         self._shown_reference = None
@@ -367,16 +398,20 @@ class JobCenterView(QWidget):
             return
         changed_job = self._shown_reference != job.reference
         if changed_job:
+            self._detail_page.verticalScrollBar().setValue(0)
+            self._disclosure.setChecked(False)
+            self._log_error.clear()
             self._logs.clear()
             self._has_outputs = False
             self._outputs_read.invalidate()
         self._shown_reference = job.reference
-        ocr = job.kind == "ocr_preparation" or job.phase == "waiting_for_ocr" or bool(
-            job.error_code and job.error_code.startswith("knowledge_ocr_")
-        )
-        self._logs.setVisible(not ocr)
-        self._detail.setMaximumHeight(self._default_detail_height if ocr else 240)
-        self._detail.setHtml(job_description_html(job, label_color=COLORS.muted))
+        self._title.setText(job.target)
+        self._kind.setText(job_kind(job.kind))
+        self._detail.setText(job_outcome(job))
+        self._timing.setText(job_timing(job))
+        self._timing.setVisible(bool(self._timing.text()))
+        self._diagnostics.setText(job_diagnostics(job))
+        self._show_execution(self._disclosure.isChecked())
         self._details_read.invalidate()
         ml = self._ml_service
         if job.domain is JobDomain.ML and ml is not None:
@@ -391,13 +426,24 @@ class JobCenterView(QWidget):
                 ThreadScope(source), filters=OutputFilter(task_id=job.raw_reference), limit=1,
             )))
 
+    def _show_execution(self, expanded: bool) -> None:
+        self._disclosure.setIcon(chevron_icon(expanded=expanded))
+        self._diagnostics.setVisible(expanded)
+        job = self._selected_job()
+        has_logs = job is not None and job.domain is JobDomain.ML and self._ml_service is not None
+        self._log_error.setVisible(expanded and bool(self._log_error.text()))
+        self._logs.setVisible(expanded and has_logs)
+
     def set_thread_id(self, thread_id: int | None) -> None:
         if self._thread_id == thread_id:
             return
         self._thread_id = thread_id
         self._focus_reference = None
-        with QSignalBlocker(self._search):
+        with QSignalBlocker(self._domain_filter), QSignalBlocker(self._status_filter), QSignalBlocker(self._search):
             self._search.clear()
+            self._domain_filter.setCurrentIndex(0)
+            self._status_filter.setCurrentIndex(0)
+        self._filters.toggle.setChecked(False)
         self._refresh_context()
         self._filters_changed(reset=True)
 
@@ -406,7 +452,9 @@ class JobCenterView(QWidget):
         with QSignalBlocker(self._domain_filter), QSignalBlocker(self._status_filter), QSignalBlocker(self._search):
             self._domain_filter.setCurrentIndex(0)
             self._status_filter.setCurrentIndex(0)
-            self._search.setText(f"ml:{task_id}")
+            self._search.clear()
+        self._filters.toggle.setChecked(False)
+        self._refresh_context()
         self._filters_changed(reset=True)
 
     def _details_loaded(self, result: TaskLogs | Exception) -> None:
@@ -414,9 +462,12 @@ class JobCenterView(QWidget):
             return
         if isinstance(result, Exception):
             self._logs.clear()
-            self._detail.append(self.tr("Task logs could not be loaded."))
+            self._log_error.setText(self.tr("Task logs could not be loaded."))
+            self._log_error.setVisible(self._disclosure.isChecked())
             report_exception(result)
         else:
+            self._log_error.clear()
+            self._log_error.hide()
             self._logs.set_logs(result.logs)
         self._update_action_buttons()
 
@@ -459,15 +510,16 @@ class JobCenterView(QWidget):
         self._search.setPlaceholderText(self.tr("Search background tasks"))
         self._outputs_button.setText(self.tr("View results"))
         self._cancel_button.setText(self.tr("Cancel"))
-        self._refresh_button.setText(self.tr("Refresh"))
+        refresh_action(self._refresh_button, self.tr("Refresh"))
+        self._disclosure.setText(self.tr("Execution details"))
         self._back.setText(self.tr("Task list"))
         self._load_more_button.setText(self.tr("Load more"))
         self._refresh_context()
         self._update_action_buttons()
 
     def _refresh_context(self) -> None:
-        self._context.setText(self.tr("Application tasks"))
-        self._context.setVisible(self._thread_id is None and self._view.currentWidget() is self._catalog)
+        title = self.tr("Application tasks") if self._thread_id is None else self.tr("This analysis")
+        self._filters.set_context(title, browsing=self._view.currentWidget() is self._catalog)
 
     def _sync_view(self, _index: int) -> None:
         self._back.setVisible(self._view.currentWidget() is self._detail_page)
