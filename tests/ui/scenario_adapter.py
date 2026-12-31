@@ -7,9 +7,20 @@ the two responsibilities never race.
 
 from __future__ import annotations
 
-from scripts.ui_lab.contracts import ScenarioContext, ScenarioHandle, ScenarioSpec
-from scripts.ui_lab.driver import configure_scenario_application
+import os
+from pathlib import Path
+
+from scripts.ui_lab.contracts import ScenarioContext, ScenarioHandle, ScenarioSpec, ready_immediately
+from scripts.ui_lab.driver import configure_scenario_application, settle_scenario
 from scripts.ui_lab.registry import get_scenario
+
+
+def capture(widget, name: str) -> None:
+    if root := os.getenv("XENIX_CONSUMER_SCREENSHOTS"):
+        directory = Path(root)
+        directory.mkdir(parents=True, exist_ok=True)
+        settle_scenario(widget, ready_immediately)
+        assert widget.grab().save(str(directory / (name + ".png")))
 
 
 def attach_scenario(qapp, qtbot, scenario_id: str) -> tuple[ScenarioSpec, ScenarioHandle]:

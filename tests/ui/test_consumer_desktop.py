@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from threading import Event
 from uuid import UUID, uuid4
 
@@ -11,10 +9,9 @@ from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
-from scripts.ui_lab.contracts import ready_immediately
-from scripts.ui_lab.driver import settle_scenario
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from tests.support.ui_queries import find_control, find_controls
+from tests.ui.scenario_adapter import capture
 from xenix.consumer import AccountSession, ConsumerSession
 from xenix.consumer_study import ResponseStudy
 from xenix.consumer_api import models
@@ -41,14 +38,6 @@ class MemoryCredentials:
 
     def clear(self):
         self.current = None
-
-
-def capture(widget, name):
-    if root := os.getenv("XENIX_CONSUMER_SCREENSHOTS"):
-        directory = Path(root)
-        directory.mkdir(parents=True, exist_ok=True)
-        settle_scenario(widget, ready_immediately)
-        assert widget.grab().save(str(directory / (name + ".png")))
 
 
 @pytest.fixture
