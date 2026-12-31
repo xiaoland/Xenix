@@ -73,127 +73,112 @@
 <context>
     <name>Account</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="39"/>
-        <source>Share questions and answers?</source>
-        <translation>質問と回答を共有しますか？</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="40"/>
-        <source>To improve replies, share new questions, final answers and interactions for analysis and human review for 30 days. You can change this in Settings. Either choice lets you continue.</source>
-        <translation>回答の改善に向け、新しい質問、最終回答、操作を分析します。内容は 30 日間保存し、担当者が確認することがあります。拒否しても利用でき、設定でいつでも変更できます。</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="51"/>
-        <source>Could not save sharing preference on this device</source>
-        <translation>この端末に共有設定を保存できません</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="57"/>
+        <location filename="../ui/consumer_auth.py" line="32"/>
         <source>Device not recognized. Update Xenix or contact support.</source>
         <translation>端末を識別できません。Xenix を更新するか、サポートにご連絡ください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="58"/>
+        <location filename="../ui/consumer_auth.py" line="33"/>
         <source>This device is linked to another account. Contact support to unlink it.</source>
         <translation>この端末は別のアカウントに紐づいています。解除はサポートにご連絡ください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="59"/>
+        <location filename="../ui/consumer_auth.py" line="34"/>
         <source>New accounts cannot use this email domain. Use a phone number or another email.</source>
         <translation>このメールドメインでは新規登録できません。電話番号または別のメールアドレスをお使いください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="60"/>
+        <location filename="../ui/consumer_auth.py" line="35"/>
         <source>This account does not have access.</source>
         <translation>このアカウントにはアクセス権がありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="61"/>
+        <location filename="../ui/consumer_auth.py" line="36"/>
         <source>Check the information you entered.</source>
         <translation>入力内容を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="62"/>
+        <location filename="../ui/consumer_auth.py" line="37"/>
         <source>Verification failed. Check your code and try again.</source>
         <translation>認証に失敗しました。認証コードを確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="63"/>
+        <location filename="../ui/consumer_auth.py" line="38"/>
         <source>Verification expired. Request a new code or authorization.</source>
         <translation>認証の有効期限が切れました。認証コードを再取得するか、もう一度アクセスを許可してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="64"/>
+        <location filename="../ui/consumer_auth.py" line="39"/>
         <source>Your session has expired. Sign in again.</source>
         <translation>ログインの有効期限が切れました。もう一度ログインしてください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="65"/>
+        <location filename="../ui/consumer_auth.py" line="40"/>
         <source>This identity belongs to another account. Contact support if you need help.</source>
         <translation>このログイン情報は別のアカウントに登録されています。お困りの場合はサポートにお問い合わせください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="66"/>
+        <location filename="../ui/consumer_auth.py" line="41"/>
         <source>Keep at least one sign-in method.</source>
         <translation>ログイン方法を少なくとも1つ残してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="67"/>
+        <location filename="../ui/consumer_auth.py" line="42"/>
         <source>Verify your identity again to complete this action.</source>
         <translation>操作を完了するには、もう一度本人確認を行ってください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="68"/>
+        <location filename="../ui/consumer_auth.py" line="43"/>
         <source>WeChat authorization was denied.</source>
         <translation>WeChat でアクセスが拒否されました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="69"/>
+        <location filename="../ui/consumer_auth.py" line="44"/>
         <source>WeChat authorization was cancelled.</source>
         <translation>WeChat での認証がキャンセルされました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="70"/>
+        <location filename="../ui/consumer_auth.py" line="45"/>
         <source>Too many requests. Try again shortly.</source>
         <translation>リクエストが多すぎます。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="71"/>
+        <location filename="../ui/consumer_auth.py" line="46"/>
         <source>Could not send a code. Try again later.</source>
         <translation>認証コードを送信できませんでした。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="72"/>
+        <location filename="../ui/consumer_auth.py" line="47"/>
         <source>WeChat is unavailable. Try again later.</source>
         <translation>現在 WeChat を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="73"/>
+        <location filename="../ui/consumer_auth.py" line="48"/>
         <source>Connection failed. Check your network and try again.</source>
         <translation>接続に失敗しました。ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="74"/>
+        <location filename="../ui/consumer_auth.py" line="49"/>
         <source>The account service returned an invalid response.</source>
         <translation>アカウントサービスからの応答に誤りがあります。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="75"/>
+        <location filename="../ui/consumer_auth.py" line="50"/>
         <source>Record not found. Refresh and try again.</source>
         <translation>記録が見つかりません。表示を更新して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="76"/>
+        <location filename="../ui/consumer_auth.py" line="51"/>
         <source>The list changed. Refresh to see the latest records.</source>
         <translation>一覧が変更されました。表示を更新して最新の記録を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="77"/>
+        <location filename="../ui/consumer_auth.py" line="52"/>
         <source>The price or terms changed. Refresh and review the new offer before buying.</source>
         <translation>価格または利用条件が変更されました。表示を更新し、新しい内容を確認してから購入してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="78"/>
+        <location filename="../ui/consumer_auth.py" line="53"/>
         <source>Payment is unavailable. Try again later.</source>
         <translation>現在お支払いできません。しばらくしてから再度お試しください。</translation>
     </message>
@@ -202,42 +187,42 @@
         <translation type="vanished">現在 WeChat Pay を利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="79"/>
+        <location filename="../ui/consumer_auth.py" line="54"/>
         <source>The order changed. Refresh to check its status.</source>
         <translation>注文に変更がありました。表示を更新して注文状況を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="80"/>
+        <location filename="../ui/consumer_auth.py" line="55"/>
         <source>Order conflict. Check Orders before buying again.</source>
         <translation>注文が競合しています。再度購入する前に「注文」で現在の注文状況を確認してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="81"/>
+        <location filename="../ui/consumer_auth.py" line="56"/>
         <source>Could not keep you signed in on this device. Sign in again next time.</source>
         <translation>このデバイスでログイン状態を維持できませんでした。次回はもう一度ログインしてください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="82"/>
+        <location filename="../ui/consumer_auth.py" line="57"/>
         <source>Could not remove the saved sign-in information. Revoke this session on another device.</source>
         <translation>保存したログイン情報を削除できませんでした。別のデバイスからこのログインを取り消してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="83"/>
+        <location filename="../ui/consumer_auth.py" line="58"/>
         <source>Could not verify the saved session. Check the connection and retry.</source>
         <translation>保存したログイン情報を確認できませんでした。ネットワーク接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="84"/>
+        <location filename="../ui/consumer_auth.py" line="59"/>
         <source>Signed out locally. The server session may stay active until it expires. Revoke it on another signed-in device.</source>
         <translation>このパソコンからログアウトしました。サーバー上では有効期限までログイン状態が続く場合があります。ログイン済みの別のデバイスからこのログインを取り消せます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="85"/>
+        <location filename="../ui/consumer_auth.py" line="60"/>
         <source>Account service unavailable. Try again later.</source>
         <translation>現在アカウントサービスを利用できません。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="97"/>
+        <location filename="../ui/consumer_auth.py" line="72"/>
         <source>WeChat</source>
         <translation>WeChat</translation>
     </message>
@@ -1466,168 +1451,148 @@
 <context>
     <name>ConsumerAuth</name>
     <message>
-        <location filename="../ui/consumer_auth.py" line="267"/>
+        <location filename="../ui/consumer_auth.py" line="234"/>
         <source>Verify with</source>
         <translation>認証方法</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="269"/>
+        <location filename="../ui/consumer_auth.py" line="236"/>
         <source>Phone number or email</source>
         <translation>携帯電話番号またはメールアドレス</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="270"/>
+        <location filename="../ui/consumer_auth.py" line="237"/>
         <source>6-digit code</source>
         <translation>6桁の認証コード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="271"/>
+        <location filename="../ui/consumer_auth.py" line="238"/>
         <source>Old password</source>
         <translation>以前のパスワード</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="276"/>
+        <location filename="../ui/consumer_auth.py" line="243"/>
         <source>Stay signed in</source>
         <translation>ログイン状態を維持</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="277"/>
-        <source>Share questions, answers and interactions</source>
-        <translation>質問、回答の本文と操作を共有する</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="278"/>
-        <source>Used for analysis and human review for 30 days. Optional, change anytime in Settings.</source>
-        <translation>分析と担当者による確認のため 30 日間保存します。任意で、設定からいつでも解除できます。</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="279"/>
+        <location filename="../ui/consumer_auth.py" line="244"/>
         <source>Retry saved login</source>
         <translation>自動ログインを再試行</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="280"/>
+        <location filename="../ui/consumer_auth.py" line="245"/>
         <source>Remove saved login</source>
         <translation>保存したログイン情報を削除</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="297"/>
+        <location filename="../ui/consumer_auth.py" line="262"/>
         <source>WeChat authorization will open in your browser.</source>
         <translation>ブラウザーで WeChat の認証画面が開きます。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="305"/>
+        <location filename="../ui/consumer_auth.py" line="270"/>
         <source>Code sent to {recipient}</source>
         <translation>{recipient} に認証コードを送信しました。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Sign in with WeChat</source>
         <translation>WeChat でログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="281"/>
         <source>Link WeChat</source>
         <translation>WeChat と連携</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="318"/>
+        <location filename="../ui/consumer_auth.py" line="283"/>
         <source>Signing in…</source>
         <translation>ログイン中…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="320"/>
+        <location filename="../ui/consumer_auth.py" line="285"/>
         <source>Enter your old password</source>
         <translation>以前のアカウントのパスワードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="322"/>
+        <location filename="../ui/consumer_auth.py" line="287"/>
         <source>Verify your identity</source>
         <translation>本人確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="326"/>
+        <location filename="../ui/consumer_auth.py" line="291"/>
         <source>Enter verification code</source>
         <translation>認証コードを入力してください</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="328"/>
+        <location filename="../ui/consumer_auth.py" line="293"/>
         <source>Sign in to Xenix</source>
         <translation>Xenix にログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="330"/>
+        <location filename="../ui/consumer_auth.py" line="295"/>
         <source>Link a sign-in method</source>
         <translation>ログイン方法を追加</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="354"/>
-        <location filename="../ui/consumer_auth.py" line="362"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Sign in</source>
         <translation>ログイン</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="354"/>
+        <location filename="../ui/consumer_auth.py" line="316"/>
         <source>Back</source>
         <translation>戻る</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="358"/>
+        <location filename="../ui/consumer_auth.py" line="319"/>
         <source>Check authorization</source>
         <translation>認証状況を確認</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="360"/>
-        <source>Sign in and share</source>
-        <translation>ログインして共有に同意</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="362"/>
+        <location filename="../ui/consumer_auth.py" line="321"/>
         <source>Verify</source>
         <translation>認証</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="365"/>
-        <source>Authorize WeChat sign-in and share</source>
-        <translation>WeChat でログインして共有に同意</translation>
-    </message>
-    <message>
-        <location filename="../ui/consumer_auth.py" line="367"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Open WeChat authorization</source>
         <translation>WeChat の認証画面を開く</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="367"/>
+        <location filename="../ui/consumer_auth.py" line="323"/>
         <source>Send code</source>
         <translation>認証コードを送信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="383"/>
+        <location filename="../ui/consumer_auth.py" line="339"/>
         <source>Too many requests. Try again in {n}s.</source>
         <translation>リクエストが多すぎます。{n} 秒後にもう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="388"/>
+        <location filename="../ui/consumer_auth.py" line="344"/>
         <source>Code or password is incorrect.</source>
         <translation>認証コードまたはパスワードが正しくありません。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="390"/>
+        <location filename="../ui/consumer_auth.py" line="346"/>
         <source>Finish WeChat authorization in your browser.</source>
         <translation>ブラウザーで WeChat の認証を完了してください。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="392"/>
+        <location filename="../ui/consumer_auth.py" line="348"/>
         <source>Device code: {code}</source>
         <translation>端末番号 {code}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="398"/>
+        <location filename="../ui/consumer_auth.py" line="354"/>
         <source>Resend in {n}s</source>
         <translation>{n} 秒後に再送信</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_auth.py" line="398"/>
+        <location filename="../ui/consumer_auth.py" line="354"/>
         <source>Resend</source>
         <translation>再送信</translation>
     </message>
@@ -3549,7 +3514,7 @@ Trigger: %2</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../ui/settings/dialog.py" line="437"/>
+        <location filename="../ui/settings/dialog.py" line="439"/>
         <source>Unable to save the interactive answer preference</source>
         <translation>対話型の回答の設定を保存できませんでした</translation>
     </message>
@@ -3602,10 +3567,10 @@ Trigger: %2</source>
     </message>
     <message>
         <location filename="../ui/settings/dialog.py" line="303"/>
-        <location filename="../ui/settings/dialog.py" line="526"/>
-        <location filename="../ui/settings/dialog.py" line="535"/>
-        <location filename="../ui/settings/dialog.py" line="547"/>
-        <location filename="../ui/settings/dialog.py" line="577"/>
+        <location filename="../ui/settings/dialog.py" line="528"/>
+        <location filename="../ui/settings/dialog.py" line="537"/>
+        <location filename="../ui/settings/dialog.py" line="549"/>
+        <location filename="../ui/settings/dialog.py" line="579"/>
         <location filename="../ui/settings/provider.py" line="209"/>
         <location filename="../ui/settings/provider.py" line="233"/>
         <source>Settings</source>
@@ -3651,12 +3616,12 @@ Trigger: %2</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="456"/>
+        <location filename="../ui/settings/dialog.py" line="458"/>
         <source>Language Switch Failed</source>
         <translation>言語の切り替えに失敗</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="457"/>
+        <location filename="../ui/settings/dialog.py" line="459"/>
         <source>Unable to switch the application language.
 
 {details}</source>
@@ -3724,32 +3689,37 @@ Trigger: %2</source>
         <translation>音声</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="426"/>
+        <location filename="../ui/settings/dialog.py" line="417"/>
+        <source>Could not save sharing preference on this device</source>
+        <translation>この端末に共有設定を保存できません</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings/dialog.py" line="428"/>
         <source>Unable to save the conversation naming preference</source>
         <translation>会話の名前付け設定を保存できません</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="535"/>
+        <location filename="../ui/settings/dialog.py" line="537"/>
         <source>Select an embedding model to enable text vectors.</source>
         <translation>テキストベクトルを有効にするには、先にモデルを選択してください。</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="586"/>
+        <location filename="../ui/settings/dialog.py" line="588"/>
         <source>Rebuild text vectors?</source>
         <translation>テキストベクトルを再構築しますか？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="589"/>
+        <location filename="../ui/settings/dialog.py" line="591"/>
         <source>Semantic search needs text vectors compatible with these settings. Rebuild the vectors for the current Knowledge content now?</source>
         <translation>意味に基づく検索には、現在の設定に合ったテキストベクトルが必要です。ナレッジベースの内容から今すぐベクトルを再構築しますか？</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="594"/>
+        <location filename="../ui/settings/dialog.py" line="596"/>
         <source>Save and rebuild now</source>
         <translation>保存して今すぐ再構築</translation>
     </message>
     <message>
-        <location filename="../ui/settings/dialog.py" line="598"/>
+        <location filename="../ui/settings/dialog.py" line="600"/>
         <source>Save; rebuild later</source>
         <translation>保存して後で再構築</translation>
     </message>

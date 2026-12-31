@@ -79,6 +79,22 @@ try {
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
     }
+    await page.goto(site.resolvedUrls!.local[0]);
+    await page.locator("#download").getByRole("link", { name: "需要企业服务？" }).click();
+    await page.waitForURL("**/enterprise/");
+    await page.locator("main img").evaluate(image => (image as HTMLImageElement).decode());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Enterprise page overflow");
+    if (existsSync("dist/legal/index.html")) {
+      const contact = page.getByRole("link", { name: "咨询企业版" });
+      assert.match(await contact.getAttribute("href") ?? "", /^mailto:.+@.+/);
+    }
+    const file = "enterprise-" + viewport.width + ".png";
+    await page.screenshot({ path: output + "/" + file, fullPage: true });
+    captures.push({ file, path: "/enterprise/", viewport, media: [] });
+    await page.locator("main .shot").click();
+    await page.getByRole("dialog").getByRole("button", {name: "放大图片"}).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     if (existsSync("dist/legal/index.html")) {
       await page.goto(new URL("/legal/", site.resolvedUrls!.local[0]).href);
       const links = await page.locator(".directory a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")!));

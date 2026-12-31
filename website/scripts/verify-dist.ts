@@ -7,7 +7,7 @@ const { default: parseAPNG } = createRequire(import.meta.url)("apng-js") as type
 
 const html = readFileSync("dist/index.html", "utf8");
 const gallery = readFileSync("dist/gallery/index.html", "utf8");
-const pages = html + gallery;
+const pages = html + gallery + readFileSync("dist/enterprise/index.html", "utf8");
 const root = "dist/gallery/desktop";
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 if (process.env.GALLERY_REVISION && manifest.revision !== process.env.GALLERY_REVISION) {
@@ -23,7 +23,7 @@ for (const item of manifest.files) {
 const assets = [...pages.matchAll(/(?:src|srcset|href)="(\/(?:assets|images|examples|gallery)\/[^"]+)"/g)];
 if (!html.includes("Xenix") || !assets.length) throw new Error("Missing homepage content or assets");
 for (const [, url] of assets) {
-  if (url.startsWith("/gallery/") && !gallery.includes(url)) throw new Error("Homepage media missing from gallery: " + url);
+  if (url.startsWith("/gallery/") && !gallery.includes(url)) throw new Error("Site media missing from gallery: " + url);
   const file = path.join("dist", url);
   if (!existsSync(file) || !statSync(file).size) throw new Error(`Missing or empty asset: ${url}`);
 }

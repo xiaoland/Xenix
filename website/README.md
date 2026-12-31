@@ -1,6 +1,6 @@
 # Xenix Website
 
-官网只提供消费版。正式官网的 Windows 安装包指向发布目录下的 `consumer/Xenix-Setup.exe`。旧自托管和 Headless 变量不再生效。
+官网提供个人版下载。下载区的企业服务入口和消费版设置均指向独立的企业版页面，咨询邮件发送到构建时配置的 LEGAL_CONTACT。正式官网的 Windows 安装包指向发布目录下的 `consumer/Xenix-Setup.exe`。旧自托管和 Headless 变量不再生效。
 
 Mac 预览版使用 `XENIX_CONSUMER_MAC_PREVIEW_URL`，指向已验证的 `macos/consumer` 目录。正式版按架构优先，未配置的平台自动隐藏。详见 [Mac 分发](../docs/40-deployment/macos-distribution.md)。
 
@@ -19,7 +19,7 @@ The root path `/` is the public Xenix homepage.
 
 - 官网和桌面端按同一份环境清单分发。部署清单的 `website` 指定域名和 Worker，`previewDownloads` 指定三种消费版安装包的 OSS 位置。Consumer desktop preview CD 重新打包后更新这些固定地址，用户直接在对应环境的官网下载安装。正式站沿用 Native Release 发布的公开地址。
 - 部署环境需要 `LEGAL_PROVIDER`、`LEGAL_ADDRESS`、`LEGAL_CONTACT`。预演站显示内部预览提示和条款审阅稿。商品价格由客户端实时查询，官网与条款版本不携带价格。正式商用下载由单独的生效日期开关控制。
-- 设置 `XENIX_TARGET` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、协议及禁止索引标识。
+- 设置 `XENIX_TARGET` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、企业版、软件截图、协议及禁止索引标识。
 - 设计变量见 `src/variables.css`。可下载的门店月报见 `public/examples/store-sales.csv`，更改数据时同步更新对应的演示。
 
 ## 首页素材

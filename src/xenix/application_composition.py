@@ -146,6 +146,7 @@ def _managed_workbench(
         ConsumerLLMService,
         LocalWorkers,
     )
+    from .consumer_study import ResponseStudy
     from .ui.consumer_account import ConsumerAccountButton, ConsumerAccountDialog, require_chat
 
     lifetime.add_cleanup("consumer account", consumer_session.shutdown)
@@ -163,21 +164,10 @@ def _managed_workbench(
         dialog.exec()
         dialog.deleteLater()
 
-    from .consumer_study import ResponseStudy
-    from .ui.consumer_auth import confirm_sharing
-
-    study = consumer_session.study = ResponseStudy(consumer_session, paths.config)
-
-    def admit(owner: QWidget) -> bool:
-        if not require_chat(consumer_session, owner):
-            return False
-        if study.choice is None:
-            confirm_sharing(owner, study)
-        return True
-
     button = ConsumerAccountButton(consumer_session, show_account)
     return managed, WorkbenchAccount(
-        button, admit, study=study, turn_finished=button.refresh_balance,
+        button, lambda owner: require_chat(consumer_session, owner),
+        study=ResponseStudy(consumer_session, paths.config), turn_finished=button.refresh_balance,
         usage_tooltip=button.show_conversation_usage,
     )
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { previewNotice } from "./scripts/notice";
 import { galleryHtml } from "./scripts/gallery";
 import { downloadPaths } from "./src/lib/download";
@@ -16,20 +17,22 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [{ name: "gallery", transformIndexHtml: { order: "pre", handler: (html) => {
       const email = process.env.LEGAL_CONTACT;
-      const contact = email && /^[\w.+-]+@[\w.-]+$/.test(email) ? "mailto:" + email + "?subject=择析企业版咨询" : "";
+      const contact = email && /^[\w.+-]+@[\w.-]+$/.test(email)
+        ? '<a class="primary" href="mailto:' + email + '?subject=择析企业版咨询">咨询企业版</a><small>' + email + '</small>'
+        : "";
       return galleryHtml(html)
         .replace("<!-- preview-notice -->", previewNotice(deployment?.rehearsal))
-        .replace(/<a [^>]*data-enterprise>.*?<\/a>/, tag => contact ? tag.replace("/legal/#support", contact) : "");
+        .replace("<!-- screenshot-viewer -->", () => readFileSync("src/screenshot-viewer.html", "utf8"))
+        .replace("<!-- enterprise-contact -->", contact);
     } } }],
     define: {
       __INSTALLERS__: JSON.stringify(installersFor(deployment, process.env)),
-      __CLOUD_CLIENT__: deployment?.rehearsal || process.env.VITE_CONSUMER_LIVE === "true",
     },
     server: {
       proxy: { "/api": `http://127.0.0.1:${workerPort}` },
     },
     build: {
-      rollupOptions: { input: ["index.html", "gallery/index.html"] },
+      rollupOptions: { input: ["index.html", "gallery/index.html", "enterprise/index.html"] },
       outDir: "dist",
       emptyOutDir: true,
     },
