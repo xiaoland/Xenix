@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from collections.abc import Callable
 from datetime import UTC, datetime
 from math import ceil
@@ -24,6 +26,29 @@ from .design import style_button, style_input, style_text, new_combo
 from .icons import icon, wechat_icon
 from .motion import reveal
 from .semantic_identity import identify
+
+if TYPE_CHECKING:
+    from ..consumer_study import ResponseStudy
+
+
+def confirm_sharing(owner: QWidget, study: ResponseStudy) -> None:
+    """A previously saved login never saw the new choice on the sign-in screen."""
+    from .dialogs import confirm_action
+
+    share = confirm_action(
+        owner, QCoreApplication.translate("Account", "Share questions and answers?"),
+        QCoreApplication.translate("Account", "To improve replies, share new questions, final answers and interactions for analysis and human review for 30 days. You can change this in Settings. Either choice lets you continue."),
+    )
+    save_sharing(owner, study, share)
+
+
+def save_sharing(owner: QWidget, study: ResponseStudy, share: bool) -> None:
+    try:
+        study.select(share)
+    except OSError as exc:
+        from .dialogs import show_message
+
+        show_message("error", owner, QCoreApplication.translate("Account", "Could not save sharing preference on this device"), str(exc))
 
 
 def account_error(code: str) -> str:
@@ -138,6 +163,14 @@ class ConsumerAuth(QWidget):
         self.remember = identify(QCheckBox(), "account.remember")
         self.remember.setChecked(session.credentials is not None)
         layout.addWidget(self.remember)
+        self.share = identify(QCheckBox(), "account.share-responses")
+        self.share.setChecked(session.study is not None and session.study.choice is not False)
+        self.share_hint = QLabel()
+        self.share_hint.setWordWrap(True)
+        style_text(self.share_hint, "caption")
+        self.share.toggled.connect(self._sync)
+        layout.addWidget(self.share)
+        layout.addWidget(self.share_hint)
 
         self.send = identify(QPushButton(), "account.challenge")
         self.wechat = identify(QPushButton(), "account.wechat")
@@ -241,6 +274,8 @@ class ConsumerAuth(QWidget):
             editor.setPlaceholderText(name)
         set_notice(self.notice, purchase=False)
         self.remember.setText(self.tr("Stay signed in"))
+        self.share.setText(self.tr("Share questions, answers and interactions"))
+        self.share_hint.setText(self.tr("Used for analysis and human review for 30 days. Optional, change anytime in Settings."))
         self.retry.setText(self.tr("Retry saved login"))
         self.forget.setText(self.tr("Remove saved login"))
         self._sync()
@@ -309,18 +344,27 @@ class ConsumerAuth(QWidget):
         entering_code = waiting and not wechat and self._prompt != "legacy"
         self.code.setVisible(entering_code)
         self.resend.setVisible(entering_code)
+        sharing = login and self.session.study is not None and (entering_code or (wechat and not waiting))
+        self.share.setVisible(sharing)
+        self.share_hint.setVisible(sharing)
         self.remember.setVisible(login and self.session.credentials is not None and (entering_code or (wechat and not waiting)))
         self.retry.setVisible(self._error == "restore_failed")
         self.forget.setVisible(recovering)
         self.cancel.setVisible(not login or waiting or self._wechat or bool(self._prompt) or self._error == "credentials_clear_failed")
         self.cancel.setText(self.tr("Sign in") if recovering else self.tr("Back"))
         self.submit.setVisible(waiting)
+        sharing_login = sharing and self.share.isChecked()
         if wechat:
             self.submit.setText(self.tr("Check authorization"))
+        elif sharing_login:
+            self.submit.setText(self.tr("Sign in and share"))
         else:
             self.submit.setText(self.tr("Sign in") if login else self.tr("Verify"))
         self.send.setVisible(not (self.session.restoring or recovering or waiting))
-        self.send.setText(self.tr("Open WeChat authorization") if wechat else self.tr("Send code"))
+        if wechat and sharing_login:
+            self.send.setText(self.tr("Authorize WeChat sign-in and share"))
+        else:
+            self.send.setText(self.tr("Open WeChat authorization") if wechat else self.tr("Send code"))
         self._tick()
 
     def _tick(self) -> None:
@@ -329,7 +373,7 @@ class ConsumerAuth(QWidget):
             self._failed("challenge_expired")
             return
         busy = self._reply is not None or self.session.restoring
-        for control in (self.address, self.code, self.password, self.method, self.remember,
+        for control in (self.address, self.code, self.password, self.method, self.remember, self.share,
                         self.wechat, self.retry, self.forget):
             control.setEnabled(not busy)
         limited = max(0, ceil(self._retry_at - monotonic()))
@@ -439,6 +483,8 @@ class ConsumerAuth(QWidget):
                 self._poll.start(2000)
         elif result.status == "signed_in":
             self.stop()
+            if self.session.study is not None:
+                save_sharing(self, self.session.study, self.share.isChecked())
             self.session.verify_account(Credential(result.accountId, result.token), remember=self.remember.isChecked())
         elif result.status == "bound":
             self.on_done()

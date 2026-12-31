@@ -54,6 +54,7 @@ from .history import HistoryPanel
 from .motion import reveal
 
 if TYPE_CHECKING:
+    from ..consumer_study import ResponseStudy
     from ..consumer_gateway import ConsumerTurn
 
 
@@ -94,6 +95,7 @@ class ChatWorkspace(QObject):
         history_panel: HistoryPanel,
         thread_detail_view: ThreadDetailView,
         conversation_executor: SubmissionExecutor | None = None,
+        study: ResponseStudy | None = None,
         admit_chat: Callable[[], bool] | None = None,
         voice: VoiceServices | None = None,
         parent: QObject | None = None,
@@ -101,6 +103,14 @@ class ChatWorkspace(QObject):
         super().__init__(parent)
         self._agent_harness_service = services.session
         self._admit_chat = admit_chat
+        self._study = study
+        if study is not None:
+            thread_detail_view.timeline.answer_interacted.connect(
+                lambda event: study.action(self.conversation_thread_id, event, "interacted")
+            )
+            thread_detail_view.timeline.work_opened.connect(
+                lambda event: study.action(self.conversation_thread_id, event, "opened_work")
+            )
         self._onboarding_draft = False
         self._artifact_service = services.artifacts
         self._current_locale = services.current_locale
@@ -251,6 +261,9 @@ class ChatWorkspace(QObject):
             from ..consumer_gateway import ConsumerTurn
 
             entry.turn = ConsumerTurn(entry.input.thread_id)
+            if self._study:
+                self._study.begin(submission_id, entry.turn.trace_id, entry.input.thread_id,
+                                  entry.edit_message_id, queued=not entry.holding_draft)
         if lane is self._lane:
             if entry.holding_draft:
                 self._thread_detail_view.begin_composer_submission(entry.paths)
@@ -340,7 +353,8 @@ class ChatWorkspace(QObject):
         self._thread_detail_view.acknowledge_composer_submission()
 
     def _copy_message(self, message_id: int) -> None:
-        self._messages.copy(self.conversation_thread_id, message_id)
+        if self._messages.copy(self.conversation_thread_id, message_id) and self._study:
+            self._study.action(self.conversation_thread_id, message_id, "copied")
 
     def _edit_message(self, message_id: int) -> None:
         if self._admit_chat and not self._admit_chat():
@@ -384,6 +398,16 @@ class ChatWorkspace(QObject):
                 self.conversation_changed.emit(lane.controller.thread_id)
             self._render_active_event(event, update, entry)
 
+        if self._study:
+            if isinstance(event, TurnSnapshot):
+                if event.is_final:
+                    self._study.finish(
+                        submission_id, entry.input, event.chatbot_events, stopped=entry.stopped,
+                        visible=lane is self._lane and self._thread_detail_view.isVisible()
+                            and self._thread_detail_view.window().isActiveWindow(),
+                    )
+            elif not isinstance(event, AttachmentImportEvent):
+                self._study.activity(submission_id)
         if update.acknowledge_composer:
             entry.holding_draft = False
         if update.action is TurnAction.FINAL_SNAPSHOT:
@@ -427,6 +451,8 @@ class ChatWorkspace(QObject):
         recovery = lane.fail(submission_id, failure_text(failure), hosted=self._admit_chat is not None)
         if recovery is FailureRecovery.IGNORE:
             return
+        if self._study:
+            self._study.finish(submission_id, lane.active.input, [], failed=True, stopped=lane.active.stopped, visible=False)
         self._record_turn_outcome(lane, lane.active, failed=True)
         if lane is self._lane:
             self._thread_detail_view.hide_thinking_indicator()

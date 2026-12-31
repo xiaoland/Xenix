@@ -120,6 +120,15 @@ jobs:
         env:
           XENIX_CONSUMER_DOWNLOAD_URL: https://downloads.example.invalid/consumer/Xenix-Setup.exe
 
+      - name: Verify legal pages with sample public details only
+        run: bash ../.github/scripts/check_legal.sh
+        env:
+          XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_REHEARSAL_TARGET || '{}').name }}
+          VITE_LEGAL_EDITION: draft
+          LEGAL_PROVIDER: Example
+          LEGAL_ADDRESS: Example
+          LEGAL_CONTACT: support@example.invalid
+
       - name: 安装中文字体
         run: sudo apt-get install -y fonts-noto-cjk
       - name: 检查图库交互并截取桌面和手机页面
@@ -131,14 +140,6 @@ jobs:
           path: website/ui-captures
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Verify legal pages with sample public details only
-        run: bash ../.github/scripts/check_legal.sh
-        env:
-          VITE_LEGAL_EDITION: draft
-          LEGAL_PROVIDER: Example
-          LEGAL_ADDRESS: Example
-          LEGAL_CONTACT: support@example.invalid
 
       - name: Rehearse download with local D1
         run: pnpm run smoke:download

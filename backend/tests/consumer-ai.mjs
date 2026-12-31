@@ -10,6 +10,20 @@ export async function modelRequests({ call, fake, advance, sql, logins }) {
   const { token } = logins.signedIn
   await call('/v1/wallet', { token, ...sample('wallet', 'ok') })
   await call('/v1/wallet', { status: 401, code: 'session_invalid', ...sample('wallet', 'unauthorized') })
+  const event = {
+    eventId: randomUUID(), turnId: randomUUID(), elapsedMs: 2000, notice: 'c'.repeat(32), action: 'completed',
+    response: { prompt: '看看销量', answer: '周五最高', model: 'chat', format: 'text', tools: 1,
+      attachments: 1, visible: true, firstActivityMs: 120 },
+  }
+  const path = '/v1/response-events'
+  const eventRequest = { token, method: 'POST', body: event, status: 204 }
+  await call(path, { ...eventRequest, ...sample('responses', 'ok') })
+  await call(path, eventRequest)
+  await call(path, { ...eventRequest, body: { ...event, action: 'copied', eventId: randomUUID(), response: undefined } })
+  await call(path, { ...eventRequest, ...sample('responses', 'unauthorized'), token: undefined, status: 401, code: 'session_invalid' })
+  await call(path, { ...eventRequest, body: { ...event, action: 'other' }, status: 400, code: 'invalid_request' })
+  const actions = await sql('select action from response_events where "turnId" = $1 order by action', [event.turnId])
+  assert.deepEqual(actions.rows, [{ action: 'completed' }, { action: 'copied' }])
   const chatPath = '/v1/chat/completions'
   const embedPath = '/v1/embeddings'
   const aiPath = '/v1/ai/requests/'

@@ -5,6 +5,38 @@ from typing import Any, Literal, NotRequired
 
 from typing_extensions import TypedDict
 
+type FirstActivityMs = int
+
+
+class Response(TypedDict, closed=True):
+    prompt: str
+    answer: str
+    model: str
+    previousTurnId: NotRequired[str]
+    format: Literal['text', 'table', 'interactive', 'none']
+    tools: int
+    attachments: int
+    visible: bool
+    firstActivityMs: FirstActivityMs | None
+
+
+class ResponseEventRequest(TypedDict, closed=True):
+    eventId: str
+    turnId: str
+    elapsedMs: int
+    action: Literal[
+        'completed',
+        'stopped',
+        'failed',
+        'copied',
+        'follow_up',
+        'revised',
+        'interacted',
+        'opened_work',
+    ]
+    notice: str
+    response: NotRequired[Response]
+
 
 class IdentityEmail(TypedDict, closed=True):
     kind: Literal['email']

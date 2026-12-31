@@ -15,6 +15,7 @@ export const emailInput = (email, purpose = 'login') => ({
 export const chat = { model: 'chat', max_tokens: 4, messages: [{ role: 'user', content: markedText }] }
 export const embed = { model: 'embedding', input: markedText }
 const names = {
+  responses: 'POST /v1/response-events',
   health: 'GET /healthz', me: 'GET /v1/me', challenge: 'POST /v1/auth/challenges',
   verify: 'POST /v1/auth/challenges/{id}/verify', callback: 'GET /v1/auth/wechat/callback',
   identityList: 'GET /v1/me/identities', unlink: 'DELETE /v1/me/identities/{id}',

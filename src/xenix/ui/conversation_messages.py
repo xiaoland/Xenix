@@ -26,20 +26,21 @@ class ConversationMessages:
         self._thread_detail_view = view
         self._current_locale = current_locale
 
-    def copy(self, thread_id: int | None, message_id: int) -> None:
+    def copy(self, thread_id: int | None, message_id: int) -> bool:
         if thread_id is None:
-            return
+            return False
         try:
             draft = self._agent_harness_service.message_draft(thread_id, message_id)
         except XenixError as exc:
             self._thread_detail_view.show_operation_error(str(exc))
-            return
+            return False
         QGuiApplication.clipboard().setMimeData(message_clipboard(draft.text, draft.paths))
         bubble = self._thread_detail_view.timeline.message_bubbles_by_id.get(message_id)
         if bubble is not None:
             bubble.confirm_copy()
         if any(attachment.path is None for attachment in draft.attachments):
             self._thread_detail_view.show_operation_status(QCoreApplication.translate("ChatWorkspace", "Some attachment paths are unavailable."))
+        return True
 
     def edit(self, thread_id: int | None, message_id: int) -> Submission | None:
         if thread_id is None:

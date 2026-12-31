@@ -11,7 +11,7 @@ from .design import COLORS, style_text
 
 
 def _link(section: str, text: str) -> str:
-    url = escape(WEBSITE_URL.rstrip("/") + "/legal/#" + section)
+    url = escape(WEBSITE_URL.rstrip("/") + "/legal/" + ("#support" if section == "support" else section + "/"))
     return f'<a style="color:{COLORS.link}" href="{url}">{escape(text)}</a>'
 
 

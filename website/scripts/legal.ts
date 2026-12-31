@@ -2,40 +2,49 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readTarget } from "./target";
 import { requireEnv } from "./env";
+import { previewNotice } from "./notice";
 
 const edition = process.env.VITE_LEGAL_EDITION;
-if (process.env.VITE_CONSUMER_LIVE === "true" && !/^\d{4}-\d{2}-\d{2}$/.test(edition ?? "")) {
-  throw new Error("Commercial downloads require dated, approved terms.");
-}
+const dated = /^\d{4}-\d{2}-\d{2}$/.test(edition ?? "");
+if (process.env.VITE_CONSUMER_LIVE === "true" && !dated) throw new Error("Commercial downloads require dated, approved terms.");
+if (edition && !dated && edition !== "draft") throw new Error("Invalid terms edition");
+
+const summaries: Record<string, string> = {
+  terms: "服务范围、账号安全和数据使用",
+  credits: "购买、积分有效期和用量结算",
+  refund: "申请方式、退款金额和到账处理",
+  privacy: "信息收集、可选的体验分析和个人权利",
+  account: "注销前的订单、余额和本地数据处理",
+};
+const read = (file: string) => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
 if (edition) {
-  if (edition !== "draft" && !/^\d{4}-\d{2}-\d{2}$/.test(edition)) throw new Error("Invalid terms edition");
   const contact = requireEnv("LEGAL_CONTACT");
   if (!/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9.-]+\.[A-Za-z]{2,}$/.test(contact)) throw new Error("Invalid contact");
-  const template = readFileSync("legal/consumer.html", "utf8").replaceAll("\r\n", "\n");
   const target = process.env.XENIX_TARGET ? readTarget(process.env.XENIX_TARGET) : undefined;
-  const prices = target?.pricesFen;
   const scope = target?.purchaseScope;
-  if ((target || edition !== "draft") && (!scope || !prices || prices.length !== 3 ||
-      prices.some(n => !Number.isSafeInteger(n) || n <= 0))) throw new Error("Missing purchase terms");
-  const format = (fen?: number) => fen === undefined ? "以收银台为准" : "¥" + (fen / 100).toFixed(2);
-  const revision = createHash("sha256").update([template, prices?.join(","), scope].join("\n")).digest("hex").slice(0, 32);
-  const values: Record<string, string> = {
-    REVISION: revision,
-    SCOPE: scope === "environment" ? "本次付款会实际扣款，积分仅在当前环境使用，不会自动转入正式账号。" : "",
-    BASIC: format(prices?.[0]), STANDARD: format(prices?.[1]), PLUS: format(prices?.[2]),
-    HALF: format(prices ? Math.round(prices[1]! / 2) : undefined),
-    PROVIDER: requireEnv("LEGAL_PROVIDER"),
-    ADDRESS: requireEnv("LEGAL_ADDRESS"),
-    CONTACT: contact,
-    NOTICE: edition === "draft" ? "内部审阅稿，尚未生效" : "生效日期 " + edition,
+  if ((target || dated) && !scope) throw new Error("Missing purchase scope");
+  const source = read("legal/consumer.html");
+  const revision = createHash("sha256").update(source + "\n" + (scope ?? "")).digest("hex").slice(0, 32);
+  const pages = Array.from(source.matchAll(/<section id="(\w+)">\s*<h1>([^<]+)<\/h1>[\s\S]*?<\/section>/g),
+    ([body, id, title]) => ({ id, title, body: body.replace("@@SCOPE@@", scope === "environment"
+      ? "本次付款会实际扣款，积分仅在当前环境使用，不会自动转入正式账号。" : "") }));
+  const title = "条款目录";
+  const links = pages.map(p => `<a id="${p.id}" href="/legal/${p.id}/">${p.title}<span>${summaries[p.id]}</span></a>`);
+  const entries = [{ id: "", title, body: `<h1>${title}</h1><div class="directory">${links.join("")}</div>` }, ...pages];
+  const layout = read("legal/layout.html");
+  const common = {
+    STYLE: read("src/variables.css") + read("src/notice.css") + read("legal/style.css"),
+    PREVIEW: previewNotice(target?.rehearsal), REVISION: revision,
+    NOTICE: dated ? "生效日期 " + edition : "内部审阅稿，尚未生效",
+    PROVIDER: escape(requireEnv("LEGAL_PROVIDER")), ADDRESS: escape(requireEnv("LEGAL_ADDRESS")), CONTACT: contact,
   };
-  const text = template
-    .replace("@@TOKENS@@", readFileSync("src/variables.css", "utf8"))
-    .replace(/@@([A-Z]+)@@/g, (_, name) =>
-    values[name].replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"));
-  for (const id of ["terms", "credits", "refund", "privacy", "account"]) {
-    if (!text.includes('id="' + id + '"')) throw new Error("Missing policy section " + id);
+  for (const page of entries) {
+    const nav = entries.map(p => `<a href="/legal/${p.id ? p.id + "/" : ""}"${p === page ? ' aria-current="page"' : ""}>${p.title}</a>`);
+    const values: Record<string, string> = { ...common, NAV: nav.join(""), PAGE: page.body, TITLE: page.title };
+    const dir = "dist/legal/" + page.id;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(dir + "/index.html", layout.replace(/@@([A-Z]+)@@/g, (_, name) => values[name]));
   }
-  mkdirSync("dist/legal", { recursive: true });
-  writeFileSync("dist/legal/index.html", text);
 }

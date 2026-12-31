@@ -1,0 +1,9 @@
+.preview-notice {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center;
+  gap: .15rem 1rem; padding: .55rem 1rem; background: var(--ink); color: var(--paper);
+  font: .875rem/1.6 var(--font); text-align: center;
+}
+.preview-notice strong { color: #ffaf71; }
+@media (max-width: 460px) {
+  .preview-notice { font-size: .81rem; gap: .1rem .5rem; }
+}

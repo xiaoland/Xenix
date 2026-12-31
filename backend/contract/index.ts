@@ -381,7 +381,21 @@ function endpoint<const K extends Record<string, unknown>, const E extends reado
   return { ...spec, errors: [...errors, 'service_unavailable'] as const }
 }
 
+export const responseEventRequest = z.strictObject({
+  eventId: z.uuid(), turnId: z.uuid(), elapsedMs: z.int().nonnegative(),
+  action: z.enum(['completed', 'stopped', 'failed', 'copied', 'follow_up', 'revised', 'interacted', 'opened_work']),
+  notice: z.string().max(32),
+  response: z.strictObject({
+    prompt: z.string(), answer: z.string(), model: z.string(), previousTurnId: z.uuid().optional(),
+    format: z.enum(['text', 'table', 'interactive', 'none']),
+    tools: z.int().nonnegative(), attachments: z.int().nonnegative(),
+    visible: z.boolean(), firstActivityMs: z.int().nonnegative().nullable(),
+  }).optional(),
+})
+
 export const endpoints = {
+  'POST /v1/response-events': endpoint({ headers: auth, body: responseEventRequest, responses: noContent },
+    'session_invalid', 'invalid_request'),
   'GET /healthz': endpoint({ responses: ok(z.object({ status: z.literal('ok') })) }),
   'POST /v1/auth/challenges': endpoint({ headers: optionalAuth, body: challengeRequest, responses: { 201: challengeResponse } },
     'invalid_request', 'session_invalid', 'not_found', 'forbidden', 'registration_domain', 'device_required', 'rate_limited', 'delivery_unavailable', 'request_too_large'),

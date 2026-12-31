@@ -4,6 +4,10 @@ from . import inputs, models
 from ._request import EventStream as EventStream, Request as Request, encode_body, request, segment
 
 
+def record_response_event(*, body: inputs.ResponseEventRequest) -> Request[None]:
+    return request("POST", "/v1/response-events", {204: None}, body=body)
+
+
 def create_challenge(*, body: inputs.ChallengeRequest) -> Request[models.ChallengeResponse]:
     return request("POST", "/v1/auth/challenges", {201: models.ChallengeResponse}, body=body)
 

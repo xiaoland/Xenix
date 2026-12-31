@@ -1,3 +1,4 @@
+import { responseRecorder } from './response-events'
 import type Stripe from 'stripe'
 import { takeCall } from './budget'
 import { accountQueries } from './account-queries'
@@ -30,6 +31,7 @@ function services(db: Database, config: Config, options: Options) {
   const providers = createAuthProviders(config, clock)
   return {
     clock, config, billing, wechat,
+    recordResponse: responseRecorder(db, clock),
     health: () => checkDatabase(db),
     auth: authService({ db, config, providers, clock }),
     account: accountQueries(db, config, clock, Boolean(billing)),

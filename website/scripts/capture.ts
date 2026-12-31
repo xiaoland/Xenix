@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -78,6 +78,18 @@ try {
       await dialog.getByRole("button", {name: "查看全图"}).click();
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
+    }
+    if (existsSync("dist/legal/index.html")) {
+      await page.goto(new URL("/legal/", site.resolvedUrls!.local[0]).href);
+      const links = await page.locator(".directory a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")!));
+      for (const path of links) {
+        await page.goto(new URL(path, site.resolvedUrls!.local[0]).href);
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Overflow at " + path);
+        const file = "legal-" + path.split("/")[2] + "-" + viewport.width + ".png";
+        await page.screenshot({ path: output + "/" + file, fullPage: true });
+        captures.push({ file, path, viewport, media: [] });
+      }
     }
     assert.deepEqual(errors, []);
     await page.close();

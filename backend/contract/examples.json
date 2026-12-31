@@ -2768,5 +2768,63 @@
         "requestId": "83df66ad-6521-4f9b-937e-fe9b92532cd5"
       }
     }
+  },
+  "POST /v1/response-events": {
+    "ok": {
+      "request": {
+        "headers": {
+          "authorization": "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaY"
+        },
+        "body": {
+          "eventId": "ae9e0112-1306-49bf-b774-5dd9acf0ab95",
+          "turnId": "198bef0c-6c23-411e-b819-99457d0e2414",
+          "elapsedMs": 2000,
+          "notice": "cccccccccccccccccccccccccccccccc",
+          "action": "completed",
+          "response": {
+            "prompt": "看看销量",
+            "answer": "周五最高",
+            "model": "chat",
+            "format": "text",
+            "tools": 1,
+            "attachments": 1,
+            "visible": true,
+            "firstActivityMs": 120
+          }
+        }
+      },
+      "status": 204,
+      "contentType": null,
+      "body": null
+    },
+    "unauthorized": {
+      "request": {
+        "body": {
+          "eventId": "ae9e0112-1306-49bf-b774-5dd9acf0ab95",
+          "turnId": "198bef0c-6c23-411e-b819-99457d0e2414",
+          "elapsedMs": 2000,
+          "notice": "cccccccccccccccccccccccccccccccc",
+          "action": "completed",
+          "response": {
+            "prompt": "看看销量",
+            "answer": "周五最高",
+            "model": "chat",
+            "format": "text",
+            "tools": 1,
+            "attachments": 1,
+            "visible": true,
+            "firstActivityMs": 120
+          }
+        }
+      },
+      "status": 401,
+      "contentType": "application/problem+json",
+      "body": {
+        "type": "tag:xenix.cn,2026-12-30:problem/session_invalid",
+        "status": 401,
+        "title": "请重新登录",
+        "requestId": "6f3a558a-9857-4ee3-b5c7-8df2be904668"
+      }
+    }
   }
 }

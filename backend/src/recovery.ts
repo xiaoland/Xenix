@@ -1,6 +1,7 @@
 import { backgroundFailure, type TraceConfig } from './traces'
 import { costCollection } from './cost-job'
 import type { Config } from './config'
+import { expireResponses } from './response-events'
 import { pruneAuth } from './auth-store'
 import type { Commerce } from './commerce'
 import { recoverWallets } from './wallet'
@@ -32,6 +33,7 @@ export function startRecovery(commerce: Commerce, config: Config) {
   const { db, clock } = commerce
   const costs = costCollection(db, clock, config)
   const jobs = recoveryJobs({
+    responses: () => expireResponses(db, clock),
     wallet: () => recoverWallets(db, clock),
     sessions: () => pruneAuth(db, clock),
     payments: () => commerce.recover(),

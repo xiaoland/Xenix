@@ -88,6 +88,33 @@ SELECT day, provider, expected_cny, billed_cny,
        ARRAY(SELECT unnest(requested_models) EXCEPT SELECT unnest(reported_models) ORDER BY 1) AS unconfirmed_models
 FROM expected FULL JOIN billed USING (day, provider);
 
+-- Collapse repeat actions before grouping. A copy and a correction may coexist.
+CREATE OR REPLACE VIEW xenix_bi.response_patterns WITH (security_barrier = true) AS
+WITH turns AS (
+    SELECT "accountId", "turnId",
+        bool_or(action = 'copied') AS copied,
+        bool_or(action = 'interacted') AS interacted,
+        bool_or(action = 'opened_work') AS inspected,
+        bool_or(action = 'revised') AS revised,
+        bool_or(action = 'follow_up') AS continued,
+        min("elapsedMs") FILTER (WHERE action = 'copied') AS first_copy_ms
+    FROM public.response_events GROUP BY 1, 2
+)
+SELECT (e."createdAt" AT TIME ZONE 'Asia/Shanghai')::date AS day,
+       e.response->>'model' AS model, e.response->>'format' AS format, e.action AS outcome,
+       (e.response->>'visible')::boolean AS foreground,
+       CASE WHEN length(e.response->>'answer') < 200 THEN 'short'
+            WHEN length(e.response->>'answer') < 800 THEN 'medium' ELSE 'long' END AS length_band,
+       count(*) AS responses, count(DISTINCT e."accountId") AS accounts,
+       count(*) FILTER (WHERE copied) AS copied, count(*) FILTER (WHERE interacted) AS interacted,
+       count(*) FILTER (WHERE inspected) AS inspected, count(*) FILTER (WHERE continued) AS continued,
+       count(*) FILTER (WHERE revised) AS revised,
+       count(*) FILTER (WHERE copied AND revised) AS copied_and_revised,
+       percentile_disc(0.5) WITHIN GROUP (ORDER BY e."elapsedMs") AS median_duration_ms,
+       percentile_disc(0.5) WITHIN GROUP (ORDER BY first_copy_ms) AS median_copy_ms
+FROM public.response_events e JOIN turns USING ("accountId", "turnId")
+WHERE e.response IS NOT NULL GROUP BY 1, 2, 3, 4, 5, 6;
+
 -- Operators only. Includes top-ups, grants and unrelated spending. Not a project cost.
 CREATE OR REPLACE VIEW xenix_bi.provider_balances WITH (security_barrier = true) AS
 SELECT provider, period, currency, amount,
@@ -98,7 +125,7 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'xenixbi') THEN
     GRANT USAGE ON SCHEMA xenix_bi TO xenixbi;
-    GRANT SELECT ON xenix_bi.activation, xenix_bi.cashflow, xenix_bi.inference, xenix_bi.ai_reconciliation TO xenixbi;
+    GRANT SELECT ON xenix_bi.activation, xenix_bi.cashflow, xenix_bi.inference, xenix_bi.ai_reconciliation, xenix_bi.response_patterns TO xenixbi;
     REVOKE ALL ON xenix_bi.provider_balances FROM xenixbi;
   END IF;
 END $$;

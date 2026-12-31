@@ -38,9 +38,10 @@ for (const [, url, content] of gallery.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([
 }
 const legal = "dist/legal/index.html";
 if (process.env.VITE_LEGAL_EDITION) {
-  const page = readFileSync(legal, "utf8");
-  for (const [, id] of html.matchAll(/href="\/legal\/#([a-z]+)"/g)) {
-    if (!page.includes(`id="${id}"`)) throw new Error(`Missing legal target: ${id}`);
+  const index = readFileSync(legal, "utf8");
+  for (const [, url] of (html + index).matchAll(/href="(\/legal\/(?:[a-z]+\/)?)"/g)) {
+    const page = readFileSync("dist" + url + "index.html", "utf8");
+    if (!page.includes("<h1>") || page.includes("@@")) throw new Error("Invalid legal document: " + url);
   }
 } else if (existsSync(legal)) {
   throw new Error("No terms should be published without an edition");

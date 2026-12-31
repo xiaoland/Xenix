@@ -25,6 +25,7 @@ from .answer_widgets import AnswerTable, Figure, TrendPlot, display, plain
 class AnswerPanel(QWidget):
     """The live part of a message. It runs as soon as the message is shown, in new and old conversations alike."""
 
+    interacted = Signal()
     draft_requested = Signal(str)
     reply_requested = Signal(str, bool)
 
@@ -115,6 +116,7 @@ class AnswerPanel(QWidget):
     def _activate(self, action: int, value: int | str | None = None) -> None:
         if self.status != "ready" or self._body is None:
             return
+        self.interacted.emit()
         focused = QApplication.focusWidget()
         controls = self._body.controls
         self._focus = controls.index(focused) if focused in controls else None

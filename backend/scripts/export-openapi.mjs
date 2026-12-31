@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as contract from '../contract/index.ts'
 
 const operations = {
+  'POST /v1/response-events': 'record_response_event',
   'POST /v1/auth/challenges': 'create_challenge',
   'POST /v1/auth/challenges/{id}/verify': 'verify_challenge',
   'GET /v1/me': 'get_me',

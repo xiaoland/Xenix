@@ -33,6 +33,7 @@ from .ui.workbench_inspector import WorkbenchInspector
 from .ui.settings import SettingsEnvironment
 
 if TYPE_CHECKING:
+    from .consumer_study import ResponseStudy
     from .consumer import ConsumerSession
     from .services.storage.bootstrap import StorageContext
 
@@ -79,7 +80,7 @@ def build_workbench_window(
     voice = _voice_services(paths, runtime, consumer_session)
     windows = _feature_windows(
         runtime, SettingsEnvironment(paths, log_path, database_path(paths), translation_manager),
-        paddle_ocr_deployment, managed_models=managed is not None,
+        paddle_ocr_deployment, managed_models=managed is not None, study=account.study if account else None,
     )
     window = MainWindow(
         conversation=ConversationServices(
@@ -162,16 +163,28 @@ def _managed_workbench(
         dialog.exec()
         dialog.deleteLater()
 
+    from .consumer_study import ResponseStudy
+    from .ui.consumer_auth import confirm_sharing
+
+    study = consumer_session.study = ResponseStudy(consumer_session, paths.config)
+
+    def admit(owner: QWidget) -> bool:
+        if not require_chat(consumer_session, owner):
+            return False
+        if study.choice is None:
+            confirm_sharing(owner, study)
+        return True
+
     button = ConsumerAccountButton(consumer_session, show_account)
     return managed, WorkbenchAccount(
-        button, lambda owner: require_chat(consumer_session, owner), turn_finished=button.refresh_balance,
+        button, admit, study=study, turn_finished=button.refresh_balance,
         usage_tooltip=button.show_conversation_usage,
     )
 
 
 def _feature_windows(
     runtime: RuntimeServices, environment: SettingsEnvironment,
-    paddle_ocr_deployment: PaddleOcrDeploymentService | None, *, managed_models: bool,
+    paddle_ocr_deployment: PaddleOcrDeploymentService | None, *, managed_models: bool, study: ResponseStudy | None,
 ) -> WorkbenchWindows:
     workspace = runtime.workspace
     application = runtime.application
@@ -199,7 +212,7 @@ def _feature_windows(
             ai_settings_service=runtime.ai_settings,
             ml_worker_settings_service=runtime.ml_worker_settings,
             capabilities=SettingsCapabilities(
-                managed_models=managed_models,
+                managed_models=managed_models, study=study,
                 ocr_deployment=paddle_ocr_deployment,
                 knowledge_index=application.knowledge_index,
             ),

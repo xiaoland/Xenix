@@ -1,7 +1,7 @@
 import { observeHttp } from './instrumentation'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { checkoutRequest, conversationId, pageQuery } from '../contract'
+import { checkoutRequest, conversationId, pageQuery, responseEventRequest } from '../contract'
 import { createAuthRoutes } from './auth'
 import { BillingUnavailable } from './billing'
 import { InvalidWebhook } from './payments'
@@ -60,6 +60,12 @@ export function publicRoutes(api: Services, connectionInfo?: ConnectionInfo) {
   // /v1 下的私有路由共享同一个会话检查，支付通知在上方独立验签。
   const authenticated = new Hono<Env>()
   authenticated.use('*', authorize)
+  authenticated.post('/response-events', async c => {
+    const input = await body(c, responseEventRequest)
+    if (!input.success) return fail(c, 'invalid_request')
+    await api.recordResponse(c.get('account'), input.data)
+    return c.body(null, 204)
+  })
   authenticated.route('/', auth.privateRoutes)
   authenticated.route('/', createGateway(api.ledger, config, clock))
   accountRoutes(authenticated, api.account)

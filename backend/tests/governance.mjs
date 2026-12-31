@@ -70,6 +70,8 @@ export async function checkAnalytics({ sql }) {
   await sql(definition)
   await sql(definition)
   assert.equal((await sql('select coalesce(sum(inconsistent_debits),0) as mismatch from xenix_bi.ai_reconciliation')).rows[0].mismatch, 0)
+  const patterns = await sql('select sum(responses)::int as responses, sum(copied)::int as copied from xenix_bi.response_patterns')
+  assert.deepEqual(patterns.rows, [{ responses: 1, copied: 1 }])
   const result = await sql(`
     select (select sum(requests) from xenix_bi.inference) = (select count(*) from ai_requests) calls,
     (select sum(charged_credits) from xenix_bi.inference) = (select sum(charged) from ai_requests) billed,

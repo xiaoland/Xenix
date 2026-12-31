@@ -50,7 +50,7 @@ jobs:
     if: needs.versions.outputs.backend
     uses: ./.github/workflows/consumer-gateway-cd.yml
   analytics:
-    needs: versions
+    needs: [versions, api]
     if: needs.versions.outputs.backend
     uses: ./.github/workflows/consumer-analytics-cd.yml
   mail:

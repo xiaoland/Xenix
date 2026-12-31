@@ -7,6 +7,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM xenix, xenixbackfill, xenixbi;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM xenix, xenixbackfill, xenixbi;
 GRANT USAGE ON SCHEMA public TO xenix, xenixbackfill;
 
+GRANT SELECT, INSERT, DELETE ON response_events TO xenix;
 GRANT SELECT ON registration_policy TO xenix;
 GRANT SELECT, INSERT ON signup_claims TO xenix;
 GRANT SELECT, INSERT, UPDATE, DELETE ON auth_challenges, sessions, login_devices TO xenix;

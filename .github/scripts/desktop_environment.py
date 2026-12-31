@@ -10,10 +10,9 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def notice_revision(prices_fen, scope):
+def notice_revision(scope):
     template = (ROOT / "website/legal/consumer.html").read_text(encoding="utf-8")
-    prices = ",".join(map(str, prices_fen))
-    return hashlib.sha256(f"{template}\n{prices}\n{scope}".encode()).hexdigest()[:32]
+    return hashlib.sha256(f"{template}\n{scope}".encode()).hexdigest()[:32]
 
 
 def main():
@@ -27,7 +26,7 @@ def main():
     if "--release" in sys.argv and target["rehearsal"]:
         raise ValueError("A release requires a public deployment target")
     scope = target["purchaseScope"]
-    revision = notice_revision(target["pricesFen"], scope)
+    revision = notice_revision(scope)
 
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
         if "--preview" in sys.argv:
