@@ -8,6 +8,8 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from ui_screenshots import PAGE, comment, comparisons, gallery, visible_change
+
 REPO = os.environ["GITHUB_REPOSITORY"]
 ROOT = f"repos/{REPO}"
 BRANCH = "refs/heads/ui-previews"
@@ -24,7 +26,7 @@ SITE = (
     "website/vite.config.ts",
 )
 PATTERNS = {
-    "website": r"(?:home|gallery|enterprise|legal-[a-z]+)-[0-9]+\.png",
+    "website": PAGE.pattern,
     "gallery": r"[a-z0-9-]+\.png",
     "ui-artifacts": r"(?:scenarios/[^/]+/([\w.-]+)/actual|consumer/([\w.-]+))\.png",
 }
@@ -46,7 +48,7 @@ def screenshots(artifact, kind):
                 continue
             data = bundle.read(entry)
             if data.startswith(b"\x89PNG\r\n\x1a\n"):
-                name = match[match.lastindex] + ".png" if match.lastindex else entry.filename
+                name = match[match.lastindex] + ".png" if kind == "ui-artifacts" else entry.filename
                 yield name, data
 
 
@@ -73,13 +75,43 @@ def publish(images, run):
         commit = git("commit-tree", tree, *args, "-m", f"{run['name']} {run['head_sha']}")
         try:
             git("push", "origin", f"{commit}:{BRANCH}")
-            return f"https://raw.githubusercontent.com/{REPO}/{commit}"
+            return commit
         except subprocess.CalledProcessError:
             if attempt == 2 or git("ls-remote", "origin", BRANCH).split()[:1] == parent:
                 raise
 
 
-def section(run, native):
+def baseline(run, base):
+    # A different PR, or an earlier attempt on the same PR, is not a base-branch snapshot.
+    previews = api("commits?sha=ui-previews&per_page=100")
+    revisions = {}
+    for item in previews:
+        prefix, _, sha = item["commit"]["message"].rpartition(" ")
+        if prefix == run["name"]:
+            revisions.setdefault(sha, item["sha"])
+    for item in api(f"commits?sha={base}&per_page=100"):
+        sha = item["sha"]
+        if sha in revisions:
+            return sha, revisions[sha]
+    return None
+
+
+def changed_files(before, after, files, touched):
+    git("fetch", "--depth=1", "--no-tags", "--no-filter", "origin", before)
+    diff = git("diff", "--name-status", "--no-renames", before, after)
+    for line in diff.splitlines():
+        status, name = line.split("\t", 1)
+        if status == "M":
+            previous = subprocess.check_output(["git", "show", f"{before}:{name}"])
+            if not visible_change(previous, files[name]):
+                continue
+        elif ("site" if PAGE.fullmatch(name) else "desktop") not in touched:
+            # A newly supported capture format can expose older pages with no change in this PR.
+            continue
+        yield name, status
+
+
+def section(run, native, base, touched):
     files = {}
     links = []
     for artifact in api(f"actions/runs/{run['id']}/artifacts")["artifacts"]:
@@ -93,42 +125,23 @@ def section(run, native):
         files.update(screenshots(artifact, kind))
     if not files:
         raise RuntimeError("CI did not produce review screenshots")
-    origin = publish(files, run)
-
-    def image(name):
-        return f'<a href="{origin}/{name}"><img src="{origin}/{name}" alt="{name}" width="320"></a>'
-
-    title = "Windows 合并候选，场景截图" if native else "官网桌面与手机，Windows 客户端回放"
-    body = [f"### {title}", "，".join(links)]
-    groups = (
-        {"桌面场景": sorted(files)}
-        if native
-        else {
-            "首页、企业版与软件截图": sorted(f for f in files if f.startswith(("home-", "enterprise-", "gallery-"))),
-            "条款与隐私": sorted(f for f in files if f.startswith("legal-")),
-            "客户端录屏": sorted(f for f in files if f.endswith("-motion.png")),
-            "客户端截图": sorted(
-                f for f in files if not f.startswith(("home-", "enterprise-", "gallery-", "legal-")) and not f.endswith("-motion.png")
-            ),
-        }
-    )
-    # Show a preview in the conversation, keep full-page captures and the rest behind disclosures.
-    cover = (
-        ("chat.mixed-timeline.png", "jobs.session-and-global.png")
-        if native
-        else ("distribution-motion.png", "value-motion.png")
-    )
-    previews = [image(name) for name in cover if name in files]
-    if previews:
-        body.append(" ".join(previews))
-    for label, names in groups.items():
-        if names:
-            body.append(
-                f"<details><summary>{label}（{len(names)}）</summary>\n\n"
-                + "\n".join(map(image, names))
-                + "\n\n</details>"
-            )
-    return f"<!-- ui:{int(native)} -->\n" + "\n\n".join(body)
+    commit = publish(files, run)
+    root = f"https://raw.githubusercontent.com/{REPO}"
+    origin = f"{root}/{commit}"
+    title = "Windows 桌面" if native else "官网与客户端回放"
+    if previous := baseline(run, base):
+        sha, before = previous
+        changes = list(changed_files(before, commit, files, touched))
+        reference = f"[{sha[:8]}](https://github.com/{REPO}/commit/{sha})"
+        summary = f"**{title}**，对比 {reference}"
+        if changes:
+            summary += f"，{len(changes)} 项待查看\n\n" + comparisons(f"{root}/{before}", origin, changes, files)
+        else:
+            summary += "，未发现明显变化"
+    else:
+        summary = f"**{title}**，目标分支暂无可比截图，请查看下方全量预览。"
+    full = "\n\n".join([f"**{title}**，" + "，".join(links), gallery(origin, files, native)])
+    return summary, full
 
 
 def main():
@@ -144,21 +157,19 @@ def main():
         files = subprocess.check_output(
             ["gh", "api", "--paginate", f"{ROOT}/pulls/{number}/files", "--jq", ".[].filename"], text=True
         ).splitlines()
-        paths = DESKTOP if native else SITE + DESKTOP
-        if not any(f.startswith(paths) and not f.endswith(".md") for f in files):
+        touched = {
+            area for area, paths in (("desktop", DESKTOP), ("site", SITE))
+            if any(f.startswith(paths) and not f.endswith(".md") for f in files)
+        }
+        if not touched or (native and "desktop" not in touched):
             continue
-        block = section(run, native)
-        heading = f"{MARKER}\n## 界面审阅，提交 `{sha}`"
+        changes, full = section(run, native, pr["base"]["sha"], touched)
+        heading = f"{MARKER}\n## 界面审阅 [`{sha[:8]}`](https://github.com/{REPO}/commit/{sha})"
         comments = api(f"issues/{number}/comments?per_page=100")
         old = next(
             (c for c in comments if c["user"]["login"] == "github-actions[bot]" and c["body"].startswith(MARKER)), None
         )
-        sections = {}
-        if old and old["body"].startswith(heading):
-            for part in old["body"].split("\n\n<!-- ui:")[1:]:
-                sections[part.startswith("1")] = "<!-- ui:" + part
-        sections[native] = block
-        body = "\n\n".join([heading, *(sections[k] for k in sorted(sections))])
+        body = comment(heading, old["body"] if old else "", "native" if native else "web", changes, full)
         current = api(f"pulls/{number}")
         if current["state"] != "open" or current["head"]["sha"] != sha:
             continue

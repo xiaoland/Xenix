@@ -142,7 +142,11 @@ Coordinate concurrency with events/barriers and use `JobScheduler.wait_idle(time
 
 ## Qt Widget Lab
 
-界面变更的 PR 请写明希望审阅的界面状态。Website CI 和 Native CI 成功后，UI review 通过 github-actions[bot] 更新同一条 PR 评论。审阅时核对评论顶部的提交号、截图和录屏。截图由默认分支上的脚本从本次运行的产物中选取，单独存放在 ui-previews 分支。Website CI 的 `gallery-<PR head SHA>` 包含当前 Windows 客户端的会话回放和控件演示，`website-<PR head SHA>` 包含 1440 和 390 像素宽的页面。Native CI 的 `ui-artifacts-<merge SHA>` 含合并候选的场景截图和控件树。按相同案例、输入、平台及视口与上一版对照，人工检查排版和动作。未覆盖的变更请补对应的采集场景。自动化通过不代表视觉验收完成。
+界面变更的 PR 请写明希望审阅的界面状态。Website CI 和 Native CI 成功后，UI review 通过 github-actions[bot] 更新同一条 PR 评论。审阅时核对评论顶部的提交号、截图和录屏。先看「本次变化」的前后对照表，再按需展开「全部截图与录屏」。完整分组保留本次的全部画面，官网按页面并排展示不同宽度，点击缩略图查看原图。
+
+截图由默认分支上的脚本从本次运行的产物中选取，单独存放在 ui-previews 分支。Website CI 的 `gallery-<PR head SHA>` 包含当前 Windows 客户端的会话回放和控件演示，`website-<PR head SHA>` 包含 1440 和 390 像素宽的页面。Native CI 的 `ui-artifacts-<merge SHA>` 含合并候选的场景截图和控件树。按相同案例、输入、平台及视口与上一版对照，人工检查排版和动作。未覆盖的变更请补对应的采集场景。自动化通过不代表视觉验收完成。
+
+每个工作流独立查找目标分支历史中最近一次有截图的代码提交作为基准，跳过未合并的其他 PR 和本 PR 上次推送的预览。没有可比基准时只展示全量分组。同名图片按渲染结果比较，录屏逐帧检查。新增和移除的收录项按本次涉及的官网或桌面代码归组。时钟、光标等微小差异可能被忽略，文字和细节修改仍需检查对应原图。
 
 Use the Widget Lab for the shortest deterministic feedback loop around an admitted Qt Widgets state:
 
