@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 
 // One editorial selection for both pages. The desktop files are rendered by ui-record.
 const desktop = [
-  ["distribution", "客户群体分布", "从客户数量、城市和会员等级看到人均消费"],
-  ["results", "查看图表来源", "在对话旁逐一打开图表和来源数据"],
-  ["steps", "展开工作过程", "查看三次数据汇总和查询详情"],
+  ["distribution", "客户分群", "对比不同客群的人数和消费水平"],
+  ["dining", "销售去重", "修复错位表头，去掉 330 条重复记录，打开清洗后的堂食明细"],
+  ["reviews", "评论词云", "从 300 条模拟餐饮评论里看出顾客关心的话题"],
+  ["churn", "流失预测", "用留出的 1,409 位客户对比三个预测模型，查看训练和评估任务"],
 ] as const;
 const conversations = [
+  ["results", "查看图表来源", "在对话旁逐一打开图表和来源数据"],
+  ["steps", "展开工作过程", "查看三次数据汇总和查询详情"],
   ["value", "客户价值分析，模型原答", "逐步显示客户价值分析和三个建议追问"],
-  ["churn", "流失预测", "用留出的 1,409 位客户对比三个模型"],
   ["query", "核对计算步骤", "查看分组汇总使用的 SQL 和参数"],
 ] as const;
 const answers = [
@@ -17,9 +19,9 @@ const answers = [
   ["month", "点选区域，核对退款", "选中不同区域，查看退款编号和净回款变动原因"],
 ] as const;
 const panels = [
-  ["cities", "城市等级分布", "成果面板中的城市分布和数据来源"],
-  ["members", "会员等级分布", "成果面板中的会员分布和数据来源"],
-  ["spend", "人均消费", "各客户群体平均消费金额对比和数据来源"],
+  ["cleaned", "核对清洗结果", "在数据面板预览去重后的堂食销售明细"],
+  ["cities", "追溯图表来源", "在成果面板查看城市分布图所用的数据"],
+  ["training", "检查训练任务", "在后台任务面板查看客户流失模型的训练与评估状态"],
 ] as const;
 
 const groups = { desktop, conversations, answers, panels };
@@ -38,7 +40,7 @@ function render(group: Group, onHome: boolean, sizes: Map<string,string>) {
     const hidden = onHome && clip && i ? " hidden" : "";
     const selected = onHome && panel && !i ? " selected" : "";
     const link = `<a href="${href}" class="shot${selected}" data-label="${title}"${hidden}>${picture}${clip ? '<canvas hidden aria-hidden="true"></canvas>' : ""}</a>`;
-    if (onHome) return link;
+    if (onHome) return panel ? `<figure>${link}<figcaption>${title}</figcaption></figure>` : link;
     return `<figure class="sample-${group}" data-kind="${clip ? "motion" : "still"}">
       ${link}
       <figcaption><span>${title}</span><small>${clip ? "录屏" : "截图"}</small></figcaption>
@@ -49,6 +51,9 @@ function render(group: Group, onHome: boolean, sizes: Map<string,string>) {
 export function galleryHtml(html: string) {
   const { files }: { files: Capture[] } = JSON.parse(readFileSync("public/gallery/desktop/manifest.json", "utf8"));
   const sizes = new Map(files.map(({file, viewport: [w, h]}) => ["/gallery/desktop/" + file, `width="${w}" height="${h}"`]));
+  html = html.replace(/<!-- choices:(desktop|panels) -->/g, (_, key: "desktop" | "panels") =>
+    groups[key].map(([, title], index) =>
+      `<button type="button" aria-pressed="${index === 0}">${title}</button>`).join(""));
   return html.replace(/<!-- gallery:(desktop|answers|panels|all) -->/g, (_, key: Group | "all") =>
     key === "all" ? (["desktop","conversations","answers","panels"] as const).map(group => render(group, false, sizes)).join("\n") : render(key, true, sizes));
 }

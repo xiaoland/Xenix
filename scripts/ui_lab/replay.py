@@ -9,9 +9,13 @@ from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pandas as pd
+import polars as pl
+from pydantic import TypeAdapter
 
 from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.services.agent.chatbot_events import ChatbotEvent
+from xenix.services.analysis_graph.contracts import WordCloudSpec
+from xenix.services.analysis_graph.wordcloud import graph_wordcloud_dataset
 from xenix.services.analysis_graph.vegalite import graph_vegalite_dataset
 from xenix.services.artifact_service import ResolvedArtifact
 from xenix.services.audit_contracts import (
@@ -22,7 +26,10 @@ from xenix.services.audit_contracts import (
     AuditSummary,
     AuditScope,
     OutputFilter,
+    ThreadScope,
 )
+from xenix.services.dataset_contracts import RegisteredDatasetSummary
+from xenix.services.job_service import JobItem
 from xenix.services.storage.models import ArtifactKind
 from xenix.ui.chat_workspace import ConversationServices
 from xenix.ui.history import HarnessHistoryAdapter
@@ -40,23 +47,40 @@ class Replay:
         self.snapshots: dict[int, SimpleNamespace] = {}
         self.images: dict[int, ResolvedArtifact] = {}
         self.details: dict[str, AuditDetail] = {}
-        for name in ("segments", "churn"):
+        self.datasets: dict[int, RegisteredDatasetSummary] = {}
+        self.previews: dict[int, pl.DataFrame] = {}
+        self.jobs: dict[int, list[JobItem]] = {}
+        for name in ("segments", "dining", "reviews", "churn"):
             data = json.loads((INPUTS / f"{name}.json").read_text(encoding="utf-8"))
             tid = data["thread"]
+            if dataset := data.get("dataset"):
+                key = dataset["id"]
+                self.datasets[tid] = RegisteredDatasetSummary(key, dataset["name"], None, None)
+                self.previews[key] = pl.DataFrame(dataset["columns"])
+            if "jobs" in data:
+                self.jobs[tid] = TypeAdapter(list[JobItem]).validate_python(data["jobs"])
             events = []
             for index, row in enumerate(data["events"]):
                 if text := row.get("text"):
                     row["content_blocks"] = [{"type": "text", "text": text}]
-                events.append(
-                    ChatbotEvent(id=f"{tid}-{index}", sequence_index=index, source_message_ids=[index + 1], **row)
-                )
+                row.setdefault("source_message_ids", [index + 1])
+                events.append(ChatbotEvent(id=f"{tid}-{index}", sequence_index=index, **row))
             self.add_thread(tid, data["title"], events)
             for chart in data.get("charts", []):
                 key = chart["key"]
                 source = AuditInput.model_validate(chart["source"])
-                graph = graph_vegalite_dataset(
-                    paths, user_spec=chart["spec"], frame=pd.DataFrame(chart["rows"]), dataset_name=source.title
-                )
+                frame = pd.DataFrame(chart["rows"])
+                if chart.get("renderer") == "wordcloud":
+                    graph = graph_wordcloud_dataset(
+                        paths,
+                        user_spec=WordCloudSpec.model_validate(chart["spec"]),
+                        frame=frame,
+                        dataset_name=source.title,
+                    )
+                else:
+                    graph = graph_vegalite_dataset(
+                        paths, user_spec=chart["spec"], frame=frame, dataset_name=source.title
+                    )
                 title = chart["spec"]["title"]
                 self.images[key] = ResolvedArtifact(
                     artifact_id=key,
@@ -122,6 +146,16 @@ class Replay:
         option = SimpleNamespace(label=model_label, fq_model_key=model_label)
         models = SimpleNamespace(model_options=lambda: [option], default_fq_model_key=lambda: option.fq_model_key)
         artifacts = SimpleNamespace(resolve_uri=self.resolve_uri)
+        datasets = Mock(
+            list_workspace_datasets=lambda project_id, thread_id: (
+                [self.datasets[thread_id]] if thread_id in self.datasets else []
+            ),
+            resolve_dataset_source_presentation=lambda key: None,
+            preview_dataset=self.previews.__getitem__,
+        )
+        jobs = Mock(
+            list_jobs=lambda scope, **_: self.jobs.get(scope.thread_id, []) if isinstance(scope, ThreadScope) else []
+        )
         return MainWindow(
             conversation=ConversationServices(
                 session=session, models=models, artifacts=artifacts, link_router=Mock(), current_locale=lambda: "zh_CN"
@@ -132,8 +166,8 @@ class Replay:
                 inspector=lambda owner: WorkbenchInspector(
                     self,
                     artifacts,
-                    Mock(list_workspace_datasets=Mock(return_value=[])),
-                    lambda parent: JobCenterView(Mock(list_jobs=Mock(return_value=[])), parent=parent),
+                    datasets,
+                    lambda parent: JobCenterView(jobs, parent=parent),
                     owner,
                 ),
                 auxiliary=lambda owner: AuxiliaryWindowCoordinator(

@@ -13,7 +13,15 @@ ROOT = f"repos/{REPO}"
 BRANCH = "refs/heads/ui-previews"
 MARKER = "<!-- xenix-ui-review -->"
 DESKTOP = ("src/xenix/ui/", "src/xenix/resources/", "src/xenix/translations/", "scripts/ui_lab/", "tests/ui/")
-SITE = ("website/", "scripts/ui_lab/")
+SITE = (
+    "website/index.html",
+    "website/gallery/",
+    "website/public/",
+    "website/src/",
+    "website/scripts/",
+    "website/legal/",
+    "website/vite.config.ts",
+)
 PATTERNS = {
     "website": r"(?:home|gallery)-[0-9]+\.png",
     "gallery": r"[a-z0-9-]+\.png",
@@ -134,7 +142,8 @@ def main():
         files = subprocess.check_output(
             ["gh", "api", "--paginate", f"{ROOT}/pulls/{number}/files", "--jq", ".[].filename"], text=True
         ).splitlines()
-        if not any(f.startswith(DESKTOP if native else SITE + DESKTOP) for f in files):
+        paths = DESKTOP if native else SITE + DESKTOP
+        if not any(f.startswith(paths) and not f.endswith(".md") for f in files):
             continue
         block = section(run, native)
         heading = f"{MARKER}\n## 界面审阅，提交 `{sha}`"
