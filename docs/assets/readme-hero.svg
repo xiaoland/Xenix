@@ -20,7 +20,7 @@
   <g transform="translate(887 74)">
     <circle cx="142" cy="142" r="164" fill="none" stroke="#ed6609" stroke-opacity=".14"/>
     <circle cx="142" cy="142" r="132" fill="none" stroke="#ffffff" stroke-opacity=".06"/>
-    <g transform="translate(0 0) scale(.89)">
+    <g id="xenix-logo" transform="translate(0 0) scale(.89)">
       <rect x="251.891" y="29.5" width="56.4855" height="123.273" rx="17" transform="rotate(45 251.891 29.5)" fill="url(#accent)"/>
       <rect x="165.979" y="203.333" width="56.4855" height="123.273" rx="17" transform="rotate(-45 165.979 203.333)" fill="#70616a"/>
       <rect x="114.08" y="162.5" width="56.4855" height="123.273" rx="17" transform="rotate(45 114.08 162.5)" fill="#70616a"/>

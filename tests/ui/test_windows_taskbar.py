@@ -20,12 +20,12 @@ def _mark(window: QWidget, size: int, scale: float) -> str:
     return "light" if sum(strokes) / len(strokes) > 128 else "dark"
 
 
-def _preview(window: QLabel, theme: str, background: str) -> None:
+def _preview(window: QLabel, name: str, background: str, size: int = 64) -> None:
     window.setFixedSize(320, 104)
     window.setAlignment(Qt.AlignmentFlag.AlignCenter)
     window.setStyleSheet(f"background-color: {background}")
-    window.setPixmap(window.windowIcon().pixmap(64, 64))
-    capture(window, f"taskbar-icon-{theme}")
+    window.setPixmap(window.windowIcon().pixmap(size, size))
+    capture(window, name)
 
 
 def test_open_window_follows_taskbar_theme_without_recoloring_caption(qapp, qtbot, monkeypatch):
@@ -39,14 +39,16 @@ def test_open_window_follows_taskbar_theme_without_recoloring_caption(qapp, qtbo
         window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         window.show()
         assert _mark(window, 32, 1.0) == "dark"
-        _preview(window, "light", "#f3f3f3")
+        _preview(window, "taskbar-icon-light", "#f3f3f3")
         dark = True
         qapp.sendEvent(qapp.styleHints(), QEvent(QEvent.Type.ThemeChange))
         # A 200% caption and a 100% taskbar both request 32 physical pixels.
+        assert _mark(window, 16, 1.0) == "dark"
+        _preview(window, "window-caption", "#f3f3f3", size=16)
         assert _mark(window, 16, 2.0) == "dark"
         assert _mark(window, 32, 1.0) == "light"
         assert _mark(window, 32, 1.5) == "light"
-        _preview(window, "dark", "#202020")
+        _preview(window, "taskbar-icon-dark", "#202020")
         dark = False
         qapp.sendEvent(qapp.styleHints(), QEvent(QEvent.Type.ThemeChange))
         assert _mark(window, 32, 1.0) == "dark"

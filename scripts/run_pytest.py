@@ -74,7 +74,7 @@ def _testmon_environment(root: Path) -> str:
     digest = hashlib.sha256()
     for pattern in (
         "pyproject.toml", "pdm.lock", "release.toml", "xenix.spec", "native/knowledge_ocr/runtime.lock.json",
-        "src/xenix/translations/*.ts", "src/xenix/resources/*", "src/xenix/services/agent/skills/*/**/*",
+        "src/xenix/translations/*.ts", "src/xenix/resources/**/*", "src/xenix/services/agent/skills/*/**/*",
         "tests/**/fixtures/**/*",
     ):
         for path in sorted(root.glob(pattern)):

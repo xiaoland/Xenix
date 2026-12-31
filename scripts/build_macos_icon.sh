@@ -1,13 +1,15 @@
 #!/bin/sh
 # Rebuild the Mac icon from the shared vector mark with librsvg and iconutil.
 set -eu
-cd "$(dirname "$0")/../src/xenix/resources"
+cd "$(dirname "$0")/../src/xenix/resources/logo"
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
 icons="$work/Xenix.iconset"
 mkdir "$icons"
-mark=$(base64 < app-icon.svg | tr -d '\n')
 for points in 16 32 128 256 512; do
+    artwork=on-light.svg
+    if [ "$points" -eq 16 ]; then artwork=small/on-light.svg; fi
+    mark=$(base64 < "$artwork" | tr -d '\n')
     for scale in 1 2; do
         pixels=$((points * scale))
         suffix=""

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>择析 Xenix 标志</title>
+<style>
+  * { box-sizing: border-box }
+  body { max-width: 984px; padding: 0 24px; margin: 36px auto; color: #1c1c20; font: 14px/1.6 system-ui, sans-serif }
+  header, footer, section, .sizes { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap }
+  header { justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid #dedee1 }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -.5px }
+  h2 { font-size: 16px; margin: 28px 0 12px }
+  a { color: inherit; text-underline-offset: 4px }
+  figure { margin: 0; flex: 1; min-width: 132px }
+  figure > a, .sizes { display: flex; background: #f4f4f5; border-radius: 5px; align-items: center; justify-content: center }
+  figure > a { height: 164px }
+  figcaption { margin-top: 8px }
+  .dark { background: #202024 }
+  .sizes { flex: 1 1 300px; padding: 20px; gap: 10%; color: #68686e; font: 12px ui-monospace, monospace }
+  .sizes.dark { color: #bdbdc4 }
+  .sizes a { display: grid; grid-template-rows: 64px auto; place-items: center; gap: 8px; text-decoration: none }
+  footer { border-top: 1px solid #dedee1; margin-top: 28px; padding-top: 16px }
+  @media (max-width: 660px) { body { margin: 20px auto; padding: 0 16px } figure { flex-basis: 40%; min-width: 0 } figure > a { height: 128px } }
+</style>
+<header><h1>择析 Xenix</h1><a href="source/palette.json">品牌色板</a></header>
+<h2>标准标志</h2>
+<section>
+  <figure><a href="on-light.svg"><img src="on-light.svg" alt="浅底标志" width="96"></a><figcaption>浅色背景</figcaption></figure>
+  <figure><a class="dark" href="on-dark.svg"><img src="on-dark.svg" alt="深底标志" width="96"></a><figcaption>深色背景</figcaption></figure>
+  <figure><a href="mono-ink.svg"><img src="mono-ink.svg" alt="深墨标志" width="96"></a><figcaption>单色深墨</figcaption></figure>
+  <figure><a class="dark" href="mono-white.svg"><img src="mono-white.svg" alt="品牌白标志" width="96"></a><figcaption>单色品牌白</figcaption></figure>
+</section>
+<h2>实际显示尺寸</h2>
+<section>
+  <div class="sizes">
+    <a href="small/on-light.svg"><img src="small/on-light.svg" alt="" width="16">16 px</a>
+    <a href="small/on-light.svg"><img src="small/on-light.svg" alt="" width="24">24 px</a>
+    <a href="on-light.svg"><img src="on-light.svg" alt="" width="32">32 px</a>
+    <a href="on-light.svg"><img src="on-light.svg" alt="" width="64">64 px</a>
+  </div>
+  <div class="sizes dark">
+    <a href="small/on-dark.svg"><img src="small/on-dark.svg" alt="" width="16">16 px</a>
+    <a href="small/on-dark.svg"><img src="small/on-dark.svg" alt="" width="24">24 px</a>
+    <a href="on-dark.svg"><img src="on-dark.svg" alt="" width="32">32 px</a>
+    <a href="on-dark.svg"><img src="on-dark.svg" alt="" width="64">64 px</a>
+  </div>
+</section>
+<footer><a href="png/">透明 PNG</a><a href="Xenix.ico">Windows ICO</a><a href="Xenix.icns">macOS ICNS</a><a href="small/">小尺寸 SVG</a></footer>
+</html>

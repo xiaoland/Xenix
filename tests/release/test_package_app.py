@@ -76,8 +76,7 @@ def test_failed_freeze_keeps_release_settings_and_timestamps_out_of_source(tmp_p
     (tmp_path / "scripts").mkdir()
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.0.0"\n')
     (tmp_path / "release.toml").write_bytes((package_app.PROJECT_ROOT / "release.toml").read_bytes())
-    for name in ("logo.ico", "xenix.spec"):
-        (tmp_path / name).touch()
+    (tmp_path / "xenix.spec").touch()
     monkeypatch.setattr(package_app, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(sys, "platform", system)
     if system == "darwin":

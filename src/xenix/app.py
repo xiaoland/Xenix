@@ -94,8 +94,8 @@ def create_application() -> QApplication:
         WindowsTaskbarIcon(app)
     elif sys.platform != "darwin" or not getattr(sys, "frozen", False):
         # A packaged Mac app keeps its bundle icon in the Dock throughout startup.
-        icon_name = "Xenix.icns" if sys.platform == "darwin" else "logo.png"
-        app.setWindowIcon(QIcon(str(package_resource_path(icon_name))))
+        icon_name = "Xenix.icns" if sys.platform == "darwin" else "on-light.svg"
+        app.setWindowIcon(QIcon(str(package_resource_path("logo", icon_name))))
 
     return app
 
