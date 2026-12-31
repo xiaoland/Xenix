@@ -21,7 +21,7 @@ try {
     for (const [name, path] of [["home", "/"], ["gallery", "/gallery/"]]) {
       if (path === "/") await page.goto(site.resolvedUrls!.local[0]);
       else {
-        await page.getByRole("link", { name: "查看完整图库" }).click();
+        await page.getByRole("link", { name: "查看更多截图和录屏" }).click();
         await page.waitForURL("**/gallery/");
       }
       const media = await page.evaluate(async () => {
