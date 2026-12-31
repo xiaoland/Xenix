@@ -62,6 +62,8 @@ The bootstrap path performs process-global Python and C-extension imports on the
 
 On Windows, QApplication receives the design-system font family list before any windows are created. The application-level list keeps Microsoft YaHei UI available to the composer and rich-text documents, where Qt stylesheet inheritance can otherwise fall back to mixed CJK families. Verify the resolved glyph runs in the native window smoke.
 
+Windows 任务栏图标按系统配色切换。应用固定使用浅色主题，所以在 Qt 通知主题变化时重新读取系统配色。Qt 用同一个应用图标生成标题栏小图标和任务栏大图标，按逻辑尺寸区分两者，避免高分屏上标题栏图标变白。
+
 The user-message bubble uses separate custom painting in `UserMessageCard` and `UserMessageBody`. The card paints the design-system fill and radius, and the body draws the transparent text document. Keep both Qt widget backgrounds transparent since a `QFrame.StyledPanel`, `QTextBrowser`, or `QAbstractScrollArea` background stack can cover the card or text during Windows repaints. Verify the fill and text through the native resize smoke after changing this path.
 
 用户与助手的内嵌图片共用 `ArtifactPreviewDocument`；SVG 预览使用锁定图表依赖的 `svg_to_png` 文字引擎，避免 Qt SVG 对通用字体和样式的不同解析把图例挤出画布，原始文件保持不变。
