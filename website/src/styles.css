@@ -87,7 +87,8 @@ figcaption span { margin-right: auto; }
 .evidence { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.25rem, 2.5vw, 2.5rem); margin-block: 3.25rem 2.25rem; }
 .inspector .shot img { max-height: 32rem; object-fit: contain; background: #f7f7f9; }
 .answers .text-link { margin-top: 1.25rem; }
-.inspector .text-link { text-decoration: underline; text-underline-offset: .3em; }
+.enterprise-link { display: inline-block; margin-top: .6rem; padding-block: .55rem; }
+.enterprise-link, .inspector .text-link { text-decoration: underline; text-underline-offset: .3em; }
 .inspector .text-link { width: fit-content; margin-inline: auto; }
 @media (min-width: 941px) {
   .answers .subjects { flex-direction: column; margin-top: 2rem; }
@@ -225,11 +226,6 @@ details[open] summary::after { transform: rotate(180deg); }
   .inspector .subjects button { font-size: clamp(.82rem, 3.75vw, 1rem); }
 }
 
-.deployment dl { margin: 0 0 1.75rem; }
-.deployment dl div { display: grid; grid-template-columns: 5.5em 1fr; padding: 1rem 0; border-bottom: 1px solid var(--line); }
-.deployment dl div:first-child { padding-top: 0; }
-.deployment dt { font-weight: 600; }
-.deployment dd { margin: 0; color: var(--body); }
 @media (min-width: 681px) and (max-width: 880px) {
   .mast nav { gap: .9rem; }
   .mast .primary { display: none; }

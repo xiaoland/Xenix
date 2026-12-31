@@ -61,7 +61,7 @@ Xenix 是供业务人员分析表格数据的桌面工作台。工作区以白�
 
 接入新窗体时先在根控件应用主题，然后用输入、面板、表格、状态和语义按钮组合原生 Qt 布局。确认、提示、进度和单行文本输入使用应用内弹窗入口。调用方继续提供文案、是否为破坏性动作及业务结果。Qt 标准按钮和窗口内置操作跟随应用语言。工作器配置向导展示了表单、导航按钮与只读反馈窗口的组合。 [应用内弹窗](src/xenix/ui/dialogs.py) [工作器配置向导](src/xenix/ui/ssh_worker_setup_wizard.py)
 
-使用 `pdm run ui-lab -- design.foundations` 查看灰阶、按钮、输入和状态。用 Tab 检查焦点，悬停和按压查看按钮反馈。使用 `pdm run ui-lab -- design.conversation` 查看生产会话控件和合成事件，移除失败附件可检查原有发送状态。
+使用 `pdm run ui-lab -- design.conversation` 查看生产会话控件和合成事件，移除失败附件可检查原有发送状态。
 
 使用 `pdm run ui-lab -- design.confirmation` 检查危险动作的默认取消，使用 `pdm run ui-lab -- design.progress` 查看应用内进度窗口。
 

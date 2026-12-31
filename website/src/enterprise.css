@@ -1,0 +1,9 @@
+.intro h1 { font-size: clamp(2.4rem, 5vw, 4.8rem); }
+.intro small { margin-top: .75rem; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); padding-block: var(--section); margin-block: 0; }
+dt { font-size: var(--paragraph); font-weight: 650; }
+dd { margin: .7rem 0 0; color: var(--body); }
+@media (max-width: 760px) {
+  dl { grid-template-columns: 1fr; gap: 1.65rem; }
+  dd { margin-top: .35rem; }
+}

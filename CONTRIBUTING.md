@@ -148,7 +148,7 @@ Use the Widget Lab for the shortest deterministic feedback loop around an admitt
 
 - `pdm run ui-lab -- --list --json` discovers scenario IDs without starting Qt or any application service.
 - `pdm run ui-lab -- chat.empty` opens the searchable gallery at one scenario.
-- `pdm run ui-lab -- design.foundations` opens the [desktop design system](DESIGN.md) samples. `design.conversation` applies the same styles to the production conversation widgets using synthetic data.
+- `pdm run ui-lab -- design.conversation` applies the [desktop design system](DESIGN.md) to the production conversation widgets using synthetic data.
 - `pdm run ui-capture -- chat.mixed-timeline --output ui-artifacts/local` renders a fixed synthetic state and writes `manifest.json`, `tree.json`, and `actual.png`.
 - `pdm run ui-capture-all --output ui-artifacts/scenarios` captures every admitted scenario and writes `verification.json` after checking the batch, manifests, widget trees and decoded image dimensions on disk. Recheck saved evidence with `pdm run ui-capture-all --verify <run-dir>`. `--prune-runs` removes only historical Xenix capture run directories under the output root.
 - `--isolated` selects a unique fresh temp home for smoke and production runs; the real user home is never read, migrated, or written. Combine with `pdm run smoke` or `pdm run dev`.

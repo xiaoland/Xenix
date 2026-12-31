@@ -39,12 +39,6 @@ def _design_conversation(context: ScenarioContext) -> ScenarioHandle:
     return build_design_conversation(context)
 
 
-def _design_foundations(context: ScenarioContext) -> ScenarioHandle:
-    from .design_scenarios import build_design_foundations
-
-    return build_design_foundations(context)
-
-
 def _design_progress(context: ScenarioContext) -> ScenarioHandle:
     from .design_scenarios import build_design_progress
 
@@ -130,17 +124,6 @@ _AUDIT_SCENARIOS = tuple(
 
 _SCENARIOS = (
     *_AUDIT_SCENARIOS,
-    ScenarioSpec(
-        id="design.foundations",
-        title="Xenix 设计系统",
-        description="Logo 色彩、基础控件和任务状态。用 Tab 查看焦点样式。",
-        viewport_width=840,
-        viewport_height=580,
-        font_family="Microsoft YaHei",
-        font_point_size=10,
-        locale_name="zh_CN",
-        build=_design_foundations,
-    ),
     ScenarioSpec(
         id="design.conversation",
         title="Xenix 会话视觉样板",

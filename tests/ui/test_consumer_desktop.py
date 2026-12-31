@@ -11,6 +11,8 @@ from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
+from scripts.ui_lab.contracts import ready_immediately
+from scripts.ui_lab.driver import settle_scenario
 from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
 from tests.support.ui_queries import find_control, find_controls
 from xenix.consumer import AccountSession, ConsumerSession
@@ -45,20 +47,28 @@ def capture(widget, name):
     if root := os.getenv("XENIX_CONSUMER_SCREENSHOTS"):
         directory = Path(root)
         directory.mkdir(parents=True, exist_ok=True)
-        QApplication.processEvents()
+        settle_scenario(widget, ready_immediately)
         assert widget.grab().save(str(directory / (name + ".png")))
 
 
 @pytest.fixture
-def desktop(qapp, qtbot, app_paths):
+def chinese_ui(qapp, app_paths):
     translation = TranslationManager(qapp, app_paths)
+    previous = translation.current_locale()
     translation.set_locale("zh_CN", persist=False)
+    try:
+        yield translation
+    finally:
+        translation.set_locale(previous, persist=False)
+
+
+@pytest.fixture
+def desktop(qtbot, chinese_ui):
     owner = QWidget()
     qtbot.addWidget(owner)
     with loopback() as backend:
         store = MemoryCredentials()
         session = ConsumerSession(backend.url, store)
-        session.study = ResponseStudy(session, app_paths.config)
         dialog = ConsumerAccountDialog(session, owner)
         dialog.show()
         try:
@@ -66,7 +76,6 @@ def desktop(qapp, qtbot, app_paths):
         finally:
             dialog.close()
             session.shutdown()
-            translation.set_locale("en_US", persist=False)
 
 
 def instant(seconds):
@@ -81,13 +90,14 @@ def challenge(backend, kind="email"):
     return CHALLENGE + "/" + data["challengeId"] + "/verify"
 
 
-def sign_in(qtbot, backend, dialog):
+def sign_in(qtbot, backend, dialog, *, capture_code=False):
     auth = dialog.auth
     auth.address.setText("alice@example.com")
     path = challenge(backend)
     auth.send.click()
     qtbot.waitUntil(auth.code.isVisible)
-    capture(dialog, "sharing")
+    if capture_code:
+        capture(dialog, "sign-in-code")
     assert backend.calls[0].data == {"purpose": "login", "identity": {"kind": "email", "email": "alice@example.com"}}
     assert "authorization" not in backend.calls[0].headers
     backend.respond("POST", path, sample("POST " + VERIFY, "signed_in"))
@@ -351,7 +361,7 @@ def test_storefront_only_opens_the_matching_order(qtbot, desktop, monkeypatch, c
 def test_account_checkout_recovery_wallet_usage_and_offline_logout(qtbot, desktop, monkeypatch):
     backend, session, dialog, credentials = desktop
     capture(dialog, "login")
-    sign_in(qtbot, backend, dialog)
+    sign_in(qtbot, backend, dialog, capture_code=True)
     assert credentials.read().account_id == session.active.account.id
     assert "authorization" in backend.calls[-1].headers
     capture(dialog, "wallet")
@@ -584,7 +594,7 @@ def test_recovery_verifies_owner_and_discards_late_responses(qtbot):
         assert saved.current is None
 
 
-def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors(qapp, qtbot, app_paths):
+def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors(chinese_ui, qtbot, app_paths):
     ai = AISettingsService(app_paths)
     workers = LocalWorkers(app_paths)
     for path in (ai.settings_path, workers.settings_path):
@@ -596,7 +606,7 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
             app_paths,
             app_paths.logs / "xenix.log",
             app_paths.state / "xenix.db",
-            TranslationManager(qapp, app_paths),
+            chinese_ui,
         ),
         ai,
         workers,
@@ -604,8 +614,9 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     )
     qtbot.addWidget(dialog)
     dialog.show()
-    assert "/#enterprise" in dialog._enterprise.text()
+    assert "/enterprise/" in dialog._enterprise.text()
     assert dialog._share.isChecked()
+    capture(dialog, "settings")
     dialog._share.click()
     assert study.choice is False and ResponseStudy(study.session, app_paths.config).choice is False
     assert dialog._tabs.count() == 3
@@ -635,7 +646,6 @@ def test_consumer_preferences_ignore_self_hosted_files_and_do_not_create_editors
     assert (app_paths.config / AUTOMATIC_TITLES_OFF_FILE).exists()
     titles.click()
     assert not (app_paths.config / AUTOMATIC_TITLES_OFF_FILE).exists()
-    capture(dialog, "settings")
     dialog.shutdown()
 
 
@@ -867,15 +877,15 @@ def test_back_from_legacy_claim_clears_password_and_allows_one_time_sms_login(qt
     assert session.active and store.read() is None
 
 
-def test_answer_review_links_actions_and_stops_immediately_on_opt_out(qtbot, desktop):
+def test_answer_review_links_actions_and_stops_immediately_on_opt_out(qtbot, desktop, app_paths):
     from uuid import uuid4
 
     from xenix.services.agent.chatbot_events import ChatbotEvent
     from xenix.services.agent.contracts import SubmitUserTurnInput
 
     backend, session, dialog, _ = desktop
+    study = ResponseStudy(session, app_paths.config)
     sign_in(qtbot, backend, dialog)
-    study = session.study
     assert study.choice is True
     for _ in range(5):
         backend.respond("POST", "/v1/response-events", status=204)

@@ -41,11 +41,12 @@ class ResponseStudy:
         self.session = session
         service = sha256(session.api_url.encode()).hexdigest()[:16]
         self.path = config / f"share-responses-{service}"
-        self.choice: bool | None = None
         try:
-            if self.path.exists():
-                self.choice = self.path.read_text() == "yes"
+            self.choice = self.path.read_text() == "yes"
+        except FileNotFoundError:
+            self.choice = True
         except OSError:
+            self.choice = False
             _log.exception("Cannot read response sharing preference")
         self._running: dict[str, Turn] = {}
         self._latest: dict[int, Turn] = {}

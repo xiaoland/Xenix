@@ -205,7 +205,7 @@ class SettingsDialog(QDialog):
             preferences.addWidget(self._enterprise)
             if self._study is not None:
                 self._share = identify(QCheckBox(), "settings.general.share-responses")
-                self._share.setChecked(self._study.choice is not False)
+                self._share.setChecked(self._study.choice)
                 self._share.clicked.connect(self._change_sharing)
                 self._share_hint = QLabel()
                 self._share_hint.setWordWrap(True)
@@ -311,7 +311,7 @@ class SettingsDialog(QDialog):
             site = WEBSITE_URL.rstrip("/")
             enterprise = self.tr("Enterprise edition")
             self._enterprise.setText(self.tr("Use your own model provider and keys with the {link}.").format(
-                link=f'<a style="color:{COLORS.link}" href="{site}/#enterprise">{enterprise}</a>'
+                link=f'<a style="color:{COLORS.link}" href="{site}/enterprise/">{enterprise}</a>'
             ))
             if self._study is not None:
                 privacy = self.tr("Privacy notice")
@@ -409,10 +409,12 @@ class SettingsDialog(QDialog):
         self._language_selector.blockSignals(False)
 
     def _change_sharing(self, checked: bool) -> None:
-        from ..consumer_auth import save_sharing
-
-        if self._study is not None:
-            save_sharing(self, self._study, checked)
+        if self._study is None:
+            return
+        try:
+            self._study.select(checked)
+        except OSError as exc:
+            show_message("error", self, self.tr("Could not save sharing preference on this device"), str(exc))
 
     def _change_automatic_titles(self, checked: bool) -> None:
         try:

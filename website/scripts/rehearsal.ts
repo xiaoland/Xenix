@@ -29,14 +29,14 @@ async function verify() {
   for (let attempt = 0; attempt < 15; attempt++) {
     try {
       const policies = readdirSync("dist/legal", { withFileTypes: true }).filter(f => f.isDirectory());
-      for (const path of ["/", "/gallery/", "/legal/", ...policies.map(f => "/legal/" + f.name + "/")]) {
+      for (const path of ["/", "/gallery/", "/enterprise/", "/legal/", ...policies.map(f => "/legal/" + f.name + "/")]) {
         const response = await fetch(origin + path, { signal: AbortSignal.timeout(10000) });
         if (!response.ok || !response.headers.get("x-robots-tag")?.includes("noindex") ||
             await response.text() !== readFileSync(`dist${path}index.html`, "utf8")) {
           throw new Error(`Unexpected response from ${origin}${path}`);
         }
       }
-      console.log(`Checked ${origin}/, /gallery/ and /legal/`);
+      console.log(`Checked ${origin}/, /gallery/, /enterprise/ and /legal/`);
       return;
     } catch (error) {
       if (attempt === 14) throw error;
