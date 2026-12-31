@@ -7,7 +7,6 @@ function mountPlayer(figure: HTMLElement) {
   const slides = [...figure.querySelectorAll<HTMLAnchorElement>(".shot")];
   const canvases = slides.map((slide) => slide.querySelector("canvas")!);
   const button = figure.querySelector<HTMLButtonElement>(".playback")!;
-  const title = figure.querySelector<HTMLElement>(".slide-title");
   const choices = [...figure.querySelectorAll<HTMLButtonElement>(".subjects button")];
   const variant = figure.querySelector<HTMLSourceElement>("source[data-motion]");
   const narrow = variant && matchMedia(variant.media);
@@ -62,7 +61,6 @@ function mountPlayer(figure: HTMLElement) {
   function update() {
     button.setAttribute("aria-label", enabled ? "暂停轮播" : "播放轮播");
     button.classList.toggle("paused", !enabled);
-    title?.setAttribute("aria-live", enabled ? "off" : "polite");
     clearTimeout(advance);
     if (!shouldPlay()) player?.pause();
     else if (player?.ended) queueNext();
@@ -85,7 +83,6 @@ function mountPlayer(figure: HTMLElement) {
     const slide = slides[index];
     slide.hidden = false;
     const label = slide.dataset.label!;
-    if (title) title.textContent = label;
     choices.forEach((choice, i) => choice.setAttribute("aria-pressed", String(i === index)));
     slide.setAttribute("aria-label", `放大演示，${label}，第 ${index + 1} 段，共 ${slides.length} 段`);
     update();

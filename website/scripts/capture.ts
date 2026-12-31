@@ -47,6 +47,14 @@ try {
       const file = name + "-" + viewport.width + ".png";
       await page.screenshot({ path: output + "/" + file, fullPage: true, animations: "disabled" });
       captures.push({ file, path, viewport, media });
+      if (path === "/") {
+        for (const section of await page.locator(".gallery, .inspector").all()) {
+          for (const button of await section.locator(".subjects button:visible").all()) {
+            await button.click();
+            assert.equal(await section.locator(".shot:visible").getAttribute("data-label"), await button.innerText());
+          }
+        }
+      }
     }
     for (const [name, kind] of [["截图", "still"], ["录屏", "motion"]]) {
       await page.getByRole("button", { name, exact: true }).click();

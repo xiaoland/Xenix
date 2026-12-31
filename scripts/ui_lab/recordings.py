@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from xenix.config import get_app_paths
 from xenix.i18n import TranslationManager
 from xenix.ui.conversation.work_process import WorkProcess
+from xenix.ui.workbench_inspector import TASKS_TAB
 
 from .answer_recordings import SAMPLES, changes
 from .driver import configure_scenario_application, settle_scenario
@@ -135,7 +136,8 @@ def record(replay: Replay, album: Album) -> None:
     answer = timeline._event_widgets_by_id["633-6"]
     if answer.height() < timeline.height():
         raise RuntimeError("Expected the inline charts in the customer distribution conversation")
-    bar.setValue(answer.y() - 8)
+    # Frame the work process, first chart and its finding in one view.
+    bar.setValue(answer.y() - timeline.height() // 3)
     start = bar.value()
     frames = [(capture(window), 1250)]
     for step in range(1, 19):
@@ -152,9 +154,16 @@ def record(replay: Replay, album: Album) -> None:
     def ready() -> bool:
         return window._inspector.isVisible() and not window._inspector.loading
 
+    def save_panel(name: str, source: str) -> None:
+        window.resize(1300, 610)
+        settle_scenario(window, ready)
+        album.save(name, source, (capture(window._inspector), 0))
+        window.resize(1300, 844)
+        settle_scenario(window, ready)
+
     settle_scenario(window, ready, timeout_ms=5000)
     frames.append((capture(window), 1300))
-    for key, name in [(3303, "cities"), (3304, "members"), (3305, "spend")]:
+    for key in (3303, 3304, 3305):
         window._inspect_artifact(f"artifact://{key}")
         settle_scenario(window, ready, timeout_ms=5000)
         if not any(
@@ -163,11 +172,8 @@ def record(replay: Replay, album: Album) -> None:
         ):
             raise RuntimeError(f"Expected the result for {key}")
         frames.append((capture(window), 1550))
-        window.resize(1300, 610)
-        settle_scenario(window, ready)
-        album.save(name, "segments", (capture(window._inspector), 0))
-        window.resize(1300, 844)
-        settle_scenario(window, ready)
+        if key == 3303:
+            save_panel("cities", "segments")
     album.save("results", "segments", *frames)
     window._close_inspector()
 
@@ -191,8 +197,44 @@ def record(replay: Replay, album: Album) -> None:
     album.save("query", "segments", frames[-1])
     album.save("steps", "segments", *frames)
 
+    inspector = window._inspector
+    open_thread(656)
+    frames = [(capture(window), 1300)]
+    QTest.mouseClick(window._inspect_button, Qt.MouseButton.LeftButton)
+    inspector.show_data()
+    settle_scenario(window, ready)
+    frames.append((capture(window), 900))
+    inspector.open_dataset(305)
+    settle_scenario(window, ready)
+    bar.setValue(bar.maximum())
+    QTest.qWait(120)
+    frames.append((capture(window), 2300))
+    album.save("dining", "dining", *frames, poster_index=-1)
+    save_panel("cleaned", "dining")
+    window._close_inspector()
+
+    open_thread(624)
+    frames = [(capture(window), 1200)]
+    for step in range(1, 13):
+        bar.setValue(round(bar.maximum() * step / 12))
+        QTest.qWait(35)
+        frames.append((capture(window), 1800 if step == 12 else 80))
+    album.save("reviews", "reviews", *frames, poster_index=-1)
+
     open_thread(655)
-    album.save("churn", "churn", (capture(window), 0))
+    frames = [(capture(window), 1650)]
+    QTest.mouseClick(window._inspect_button, Qt.MouseButton.LeftButton)
+    inspector._tabs.setCurrentIndex(TASKS_TAB)
+    jobs = inspector._jobs_view._table
+    settle_scenario(window, lambda: ready() and jobs.isVisible() and jobs.rowCount() > 0)
+    jobs.scrollToBottom()
+    QTest.qWait(130)
+    frames.append((capture(window), 2100))
+    save_panel("training", "churn")
+    window._close_inspector()
+    QTest.qWait(200)
+    frames.append((capture(window), 1500))
+    album.save("churn", "churn", *frames)
     window.close()
 
 

@@ -24,9 +24,9 @@ The root path `/` is the public Xenix homepage.
 
 ## 首页素材
 
-首页和独立的 [界面图库](gallery/index.html) 从 [同一份目录](scripts/gallery.ts) 选用图片和录屏。Windows 上先在仓库根目录执行 `pdm run prepare` 和 `pdm run ui-record website/public/gallery/desktop`。在其他机器预览可以将对应提交的 `gallery-<SHA>` 解压到同一路径。截图和 APNG 不入库。
+首页和独立的 [界面图库](gallery/index.html) 从 [同一份目录](scripts/gallery.ts) 选用图片和录屏。Windows 上先在仓库根目录执行 `pdm run prepare` 和 `pdm run ui-record website/public/gallery/desktop`。在其他机器预览可以将对应提交的 `gallery-<SHA>` 解压到同一路径。截图和 APNG 不提交到源码分支。
 
-- [会话节选](../scripts/ui_lab/sessions) 取自开发版的客户分群和客户流失预测案例。UI Lab 使用当前代码离屏渲染 Qt 主窗口。原分群图已不可用，按保留的聚合结果和 Vega-Lite 规格重新生成图表，再由客户端展示。录屏按操作设置帧间隔，不代表真实推理耗时。
+- [会话节选](../scripts/ui_lab/sessions) 取自开发版的客户分群（633）、堂食销售清洗（656）、模拟餐饮评论（624）和流失预测（655）。UI Lab 使用当前客户端离屏渲染 Qt 主窗口。分群图和评论词云按保留的聚合结果和绘图参数重绘。清洗明细仅展示去重后前七行的菜品大类、销售方式和品项名称。预测任务展示三个模型的训练与评估记录。录屏按操作设置帧间隔，不代表真实推理耗时。
 - “客户价值分析”用 [开发版会话 598 的消息 1107 和原始附件](../scripts/ui_lab/sessions/value-input.json) 重新开一个对话。首轮只发原话和工作簿，第二轮是为演示添加的追问。录像只取第二轮最终答复的流式预览和最终呈现，跳过模型等待和工具执行。每个前缀记录发出时刻和长度，非前缀修订存原文。
 - 互动回答在真实的 AnswerPanel 上操作。预算和退款使用 [UI 示例](../tests/ui/fixtures/answers)，门店排名取自门店月报。窄版单独录制。每次采集输出 manifest.json，记录提交、平台、Qt、后端、案例、输入摘要、图片尺寸和文件摘要。
 - PR 和每次官网 CD 分别运行 Windows 采集，官网 CD 只接收本次运行的输出。构建后 `pnpm run verify:dist` 验证版本、输入、素材和 APNG。Website CI 额外用 Chrome 运行 `pnpm run capture`，也可以通过 CHROME_PATH 指定本地浏览器。
