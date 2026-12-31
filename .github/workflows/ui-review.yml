@@ -1,0 +1,30 @@
+name: UI review
+
+on:
+  workflow_run:
+    workflows: [Website CI, Native CI]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: ui-review-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    steps:
+      # Only the default branch owns the publisher. Never run code from the artifact or PR.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+      - name: 更新 PR 的界面审阅图
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ui_review.py
