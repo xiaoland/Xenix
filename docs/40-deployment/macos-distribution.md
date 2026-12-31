@@ -31,7 +31,7 @@ macOS 的 `--smoke-test` 默认使用 Qt 的 offscreen 平台，验证时不会�
 
 ## 应用图标
 
-修改共享标志 `src/xenix/resources/app-icon.svg` 后，在装有 librsvg 的 Mac 上运行 `scripts/build_macos_icon.sh`，同时提交生成的 `Xenix.icns`。常规打包直接使用这套十档图标。开发模式用 Qt 加载同一份 ICNS，安装版由 macOS 从应用包读取，避免启动后用通用 PNG 覆盖 Dock 图标。
+修改[共享标志](../../src/xenix/resources/logo/README.md)后，在装有 librsvg 和 Node.js 的 Mac 上运行 `node scripts/build_logo.mjs`，同时提交生成的 `Xenix.icns` 等导出。常规打包直接使用这套十档图标。开发模式用 Qt 加载同一份 ICNS，安装版由 macOS 从应用包读取，避免启动后用通用 PNG 覆盖 Dock 图标。
 
 ## 生成和验证安装镜像
 

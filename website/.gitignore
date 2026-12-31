@@ -10,4 +10,5 @@ dist/
 !.env.example
 
 /public/gallery/desktop/
+/public/images/xenix/app-icon*.svg
 /ui-captures/

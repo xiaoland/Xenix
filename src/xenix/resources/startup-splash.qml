@@ -36,7 +36,7 @@ Rectangle {
         y: 52
         width: 40
         height: 40
-        source: "app-icon-on-dark.svg"
+        source: "logo/on-dark.svg"
         sourceSize.width: 80
         sourceSize.height: 80
         fillMode: Image.PreserveAspectFit

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { previewNotice } from "./scripts/notice";
 import { galleryHtml } from "./scripts/gallery";
 import { downloadPaths } from "./src/lib/download";
@@ -7,6 +7,15 @@ import { installersFor, readTarget } from "./scripts/target";
 import { DEFAULT_WORKER_PORT, loadLocalDevVars, optionalEnv } from "./scripts/env";
 
 export default defineConfig(({ command }) => {
+  // Keep stable public URLs for the Vite pages and the separately rendered legal pages.
+  const logos = new URL("../src/xenix/resources/logo/", import.meta.url);
+  for (const [source, output] of [
+    ["on-light.svg", "app-icon.svg"],
+    ["small/on-light.svg", "app-icon-small.svg"],
+    ["small/on-dark.svg", "app-icon-small-on-dark.svg"],
+  ]) {
+    copyFileSync(new URL(source, logos), "public/images/xenix/" + output);
+  }
   if (command === "serve") {
     loadLocalDevVars(process.cwd(), ["WORKER_PORT", ...Object.keys(downloadPaths)]);
   }

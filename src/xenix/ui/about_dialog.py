@@ -53,7 +53,7 @@ class AboutDialog(QDialog):
         header = QHBoxLayout()
         header.setSpacing(12)
         brand = QLabel()
-        logo = QIcon(str(package_resource_path("app-icon.svg")))
+        logo = QIcon(str(package_resource_path("logo", "on-light.svg")))
         brand.setPixmap(logo.pixmap(QSize(52, 52), self.devicePixelRatioF()))
         header.addWidget(brand)
         product = QVBoxLayout()

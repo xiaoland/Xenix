@@ -13,6 +13,7 @@ macos = sys.platform == "darwin"
 project_root = Path.cwd()
 src_root = project_root / "src"
 scripts_root = project_root / "scripts"
+logo_root = src_root / "xenix" / "resources" / "logo"
 sys.path.insert(0, str(scripts_root))
 from vector_bundle import write_vector_bundle
 
@@ -61,6 +62,8 @@ def collect_xenix_worker_source():
         if not path.is_file():
             continue
         relative_path = path.relative_to(source_root)
+        if path.is_relative_to(logo_root):
+            continue
         if relative_path.parts[:3] == ("services", "agent", "skills") or relative_path == Path("headless.py"):
             continue
         if "__pycache__" in relative_path.parts or path.suffix == ".pyc":
@@ -162,9 +165,9 @@ def keep_in_app(entry):
     if not macos and root in {"lancedb", "pyarrow", "pyarrow.libs"}:
         vector_files[name] = Path(source)
         return False
-    # BUNDLE installs the Mac icon at the resource root.
-    if name == "xenix/resources/Xenix.icns":
-        return False
+    # The native installers consume ICO/ICNS separately. Only SVGs are used at runtime.
+    if name.startswith("xenix/resources/logo/"):
+        return name.endswith(".svg")
     if name.startswith("PySide6/translations/"):
         return name.endswith(("_en.qm", "_en_US.qm", "_zh.qm", "_zh_CN.qm", "_zh_TW.qm", "_ja.qm"))
     # Only JPEG/PNG are accepted by the image pipeline. Documents use PDFium.
@@ -201,7 +204,7 @@ exe = EXE(
     version=None if macos else str(project_root / "build" / "xenix-version-info.txt"),
     target_arch=platform.machine() if macos else None,
     codesign_identity=os.environ.get("XENIX_MAC_SIGN_IDENTITY") if macos else None,
-    icon=str(project_root / "logo.ico"),
+    icon=str(logo_root / "Xenix.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -215,7 +218,7 @@ if macos:
     app = BUNDLE(
         exe, a.binaries, a.datas,
         name=application["title"] + ".app",
-        icon=str(src_root / "xenix" / "resources" / "Xenix.icns"),
+        icon=str(logo_root / "Xenix.icns"),
         bundle_identifier=application["pack_id"],
         version=version,
         info_plist={

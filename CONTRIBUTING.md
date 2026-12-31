@@ -146,6 +146,8 @@ Coordinate concurrency with events/barriers and use `JobScheduler.wait_idle(time
 
 截图由默认分支上的脚本从本次运行的产物中选取，单独存放在 ui-previews 分支。Website CI 的 `gallery-<PR head SHA>` 包含当前 Windows 客户端的会话回放和控件演示，`website-<PR head SHA>` 包含 1440 和 390 像素宽的页面。Native CI 的 `ui-artifacts-<merge SHA>` 含合并候选的场景截图和控件树。按相同案例、输入、平台及视口与上一版对照，人工检查排版和动作。未覆盖的变更请补对应的采集场景。自动化通过不代表视觉验收完成。
 
+登录、商城、积分和窗口图标等场景在 pytest-qt 测试步骤中直接对当前控件调用 `tests.ui.scenario_adapter.capture`。UI Lab 的交互测试与批量采集共用场景定义，分别运行。官网 Playwright 在同一趟导航中检查交互并截图。桌面会话回放另行录制。行为断言失败会导致 CI 失败，画面差异用于提示人审。
+
 每个工作流独立查找目标分支历史中最近一次有截图的代码提交作为基准，跳过未合并的其他 PR 和本 PR 上次推送的预览。没有可比基准时只展示全量分组。同名图片按渲染结果比较，录屏逐帧检查。新增和移除的收录项按本次涉及的官网或桌面代码归组。时钟、光标等微小差异可能被忽略，文字和细节修改仍需检查对应原图。
 
 Use the Widget Lab for the shortest deterministic feedback loop around an admitted Qt Widgets state:

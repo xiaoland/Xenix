@@ -82,7 +82,7 @@ def main() -> int:
         "--packAuthors", app["authors"],
         "--channel", os.environ.get("XENIX_UPDATE_CHANNEL") or app["channel"],
         "--runtime", app["runtime"],
-        "--icon", str(root / "logo.ico"),
+        "--icon", str(root / "src" / "xenix" / "resources" / "logo" / "Xenix.ico"),
         "--outputDir", str(output),
     ]
     epoch = _resolve_build_epoch(root)

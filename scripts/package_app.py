@@ -220,7 +220,7 @@ def _stage_sources(project_root: Path, stage: Path) -> None:
     )
     for directory in ("src", "scripts"):
         shutil.copytree(project_root / directory, stage / directory, ignore=ignore)
-    for filename in ("pyproject.toml", "release.toml", "xenix.spec", "logo.ico"):
+    for filename in ("pyproject.toml", "release.toml", "xenix.spec"):
         shutil.copyfile(project_root / filename, stage / filename)
     subprocess.run([sys.executable, "-m", "scripts.prepare"], cwd=stage, check=True)
 

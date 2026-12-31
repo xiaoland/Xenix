@@ -103,7 +103,7 @@ class ConsumerAuth(QWidget):
         layout.setSpacing(12)
         heading = QHBoxLayout()
         self.brand = QLabel()
-        self._logo = QIcon(str(package_resource_path("app-icon.svg")))
+        self._logo = QIcon(str(package_resource_path("logo", "on-light.svg")))
         heading.addWidget(self.brand)
         self.title = QLabel()
         style_text(self.title, "title")

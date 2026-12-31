@@ -13,19 +13,20 @@ def _dark_taskbar() -> bool:
     return settings.value("SystemUsesLightTheme", 1) == 0
 
 
-class _DarkTaskbarIcon(QIconEngine):
-    def __init__(self, default: QIcon) -> None:
+class _WindowIcon(QIconEngine):
+    def __init__(self, artwork: str) -> None:
         super().__init__()
-        self._default = default
-        self._on_dark = QIcon(str(package_resource_path("app-icon-on-dark.svg")))
+        self._artwork = artwork
+        self._caption = QIcon(str(package_resource_path("logo", "small", "on-light.svg")))
+        self._taskbar = QIcon(str(package_resource_path("logo", artwork)))
 
-    def clone(self) -> "_DarkTaskbarIcon":
-        return _DarkTaskbarIcon(self._default)
+    def clone(self) -> "_WindowIcon":
+        return _WindowIcon(self._artwork)
 
     def _source(self, size: QSize) -> QIcon:
         # Qt requests the small caption icon and large taskbar icon in logical pixels.
         caption_size = QApplication.style().pixelMetric(QStyle.PixelMetric.PM_SmallIconSize)
-        return self._default if size.width() <= caption_size else self._on_dark
+        return self._caption if size.width() <= caption_size else self._taskbar
 
     def scaledPixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State, scale: float) -> QPixmap:
         return self._source(size).pixmap(size, scale, mode, state)
@@ -38,8 +39,8 @@ class WindowsTaskbarIcon(QObject):
     def __init__(self, app: QApplication) -> None:
         super().__init__(app)
         self._app = app
-        self._default = QIcon(str(package_resource_path("logo.png")))
-        self._dark = QIcon(_DarkTaskbarIcon(self._default))
+        self._default = QIcon(_WindowIcon("on-light.svg"))
+        self._dark = QIcon(_WindowIcon("on-dark.svg"))
         # Xenix forces a light app palette, so colorSchemeChanged can stay silent.
         app.styleHints().installEventFilter(self)
         self._refresh()
