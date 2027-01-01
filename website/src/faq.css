@@ -1,6 +1,9 @@
 .faq { padding-block: clamp(2rem, 4vw, 3.5rem) var(--section); }
 .faq h1 { max-width: 20em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.25; }
 .faq .lead { margin-top: 1rem; }
+.faq-opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 1.5rem clamp(2rem, 4vw, 4rem); }
+.faq-opening img { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) { .faq-opening { grid-template-columns: minmax(0, 1fr); } }
 .trail { display: flex; gap: .5rem; margin-bottom: 1.5rem; font-size: .94rem; }
 .trail a { color: var(--body); }
 .trail a + a::before { content: "/"; margin-right: .5rem; color: #9c9a94; }

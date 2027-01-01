@@ -100,6 +100,13 @@ figcaption span { margin-right: auto; }
 .advisers > p { margin-top: 0; }
 .advisers .text-link { margin-top: .75rem; }
 .advisers .primary { margin-top: 1.5rem; }
+/* Illustration beside a heading and its text. */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 2rem clamp(2rem, 6vw, 6rem); }
+.pair img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+.pair.reverse img { order: 1; }
+.pair h2 { margin-bottom: 1.25rem; }
+.pair .primary { margin-top: 1.5rem; }
+@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } .pair.reverse img { order: 0; } }
 #faq .more { display: inline-flex; margin-top: 2rem; }
 .questions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(2rem, 5vw, 5rem); margin-top: 2rem; }
 .qa { padding-block: 1.5rem; border-top: 1px solid var(--line); }
