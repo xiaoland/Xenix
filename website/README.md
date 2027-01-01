@@ -27,7 +27,7 @@ The root path `/` is the public Xenix homepage.
 - 页头、页脚、规范地址、分享卡片和结构化数据由 [site.ts](scripts/site.ts) 在构建时写入各页。标题和描述写在页面自己的 `<title>` 和 `description` 里。
 - 可见的问答使用 `<div class="qa">`，构建时同步生成 FAQ 结构化数据和 `llms.txt`。
 - [discovery.ts](scripts/discovery.ts) 按 `dist` 里的实际页面生成 `sitemap.xml`、`robots.txt` 和 `llms.txt`。预演站仍禁止索引。`404.html` 让不存在的地址返回 404，不再显示首页。
-- [专家顾问](experts/index.html)的阵容写在 [lineup.ts](experts/lineup.ts)，只填写本人同意公开的真实资料。名单为空时不显示这一段。学校和商学院的数据取自页面所列的官方简介，更新时一并核对。咨询入口在客户端，官网不收集咨询。
+- [专家顾问](experts/index.html)的阵容写在 [lineup.ts](experts/lineup.ts)，只填写本人同意公开的真实资料。名单为空时不显示这一段。商学院的数据取自页面所列的官方简介，更新时一并核对。咨询入口在客户端，官网不收集咨询。
 - [常见问题](faq/questions.ts)一问一页，按主题聚合，页面由 [faq.ts](scripts/faq.ts) 在构建时生成。问题用搜索联想里的真实问法，同一问题的其他问法写进 `also`，不另开页面。答案第一段直接回答，并作为搜索描述。
 - 分享图 `public/images/xenix/share.png` 由 [share.html](scripts/share.html) 按 1200×630 截取。
 
@@ -41,7 +41,7 @@ The root path `/` is the public Xenix homepage.
 - PR 和每次官网 CD 分别运行 Windows 采集，官网 CD 只接收本次运行的输出。构建后 `pnpm run verify:dist` 验证版本、输入、素材和 APNG。Website CI 额外用 Chrome 运行 `pnpm run capture`，也可以通过 CHROME_PATH 指定本地浏览器。
 - 应用以外的插图和指南仍在 `public/images/xenix/`。
 - `macos-first-open.png` 是官网和未公证 DMG 共用的 Mac 首次打开图解。真机截图和制作说明见 [Mac 分发](../docs/40-deployment/macos-distribution.md#未公证的-mac-消费版)。
-- `discover.avif`、`product.avif` 和 `business.avif` 为本页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。Vite 从[共享标志目录](../src/xenix/resources/logo/README.md)复制标准浅底稿用于页头，复制小尺寸浅底和深底稿用于网站图标。修改源稿后重新生成导出并重启开发服务。
+- `discover.avif`、`product.avif` 和 `business.avif` 为首页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。`judgment.avif`、`mentors.avif` 和 `inside.avif` 用于专家顾问，`questions.avif` 用于常见问题，风格一致。Vite 从[共享标志目录](../src/xenix/resources/logo/README.md)复制标准浅底稿用于页头，复制小尺寸浅底和深底稿用于网站图标。修改源稿后重新生成导出并重启开发服务。
 
 ## 独立版本
 

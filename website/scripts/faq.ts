@@ -65,8 +65,9 @@ function topicPage(id: TopicId) {
 
 function indexPage() {
   return shell("数据分析常见问题", "数据分析常见问题解答：Excel 表格整理、销售分析、复购率与流失率、库存周转、餐饮外卖和 AI 数据分析，每个问题都有可以照做的方法。", `
-      <h1>数据分析常见问题</h1>
-      <p class="lead">做生意会遇到的数据分析问题，这里有可以照做的方法。</p>
+      <div class="faq-opening"><div><h1>数据分析常见问题</h1>
+        <p class="lead">做生意会遇到的数据分析问题，这里有可以照做的方法。</p></div>
+        <img src="/images/xenix/questions.avif" width="1536" height="1024" alt="索引盒里抽高的一张卡片" /></div>
       ${topicIds.map((id) => `<section class="topic"><h2><a href="${topicPath(id)}">${topics[id].name}</a></h2>${list(questions.filter((entry) => entry.topics[0] === id))}</section>`).join("")}
       <section class="others"><h2>关于择析</h2><ul class="asked"><li><a href="/#faq">安装、计费和数据安全</a></li><li><a href="/experts/">专家顾问</a></li></ul></section>`);
 }
