@@ -9,6 +9,7 @@
   ],
   "chat": {
     "label": "DeepSeek-V4.1-Flash",
+    "display": { "icon": "deepseek", "priceLevel": 1, "description": "适合日常问数、整理数据和快速对比。" },
     "model": "deepseek-v4.1-flash-1214",
     "pool": [
       { "model": "deepseek-flash", "baseUrlFile": "provider-deepseek-baseUrl", "apiKeyFile": "provider-deepseek-apiKey" }
@@ -24,6 +25,7 @@
   "alternatives": [
     {
       "label": "Qwen4-Max",
+      "display": { "icon": "qwen", "priceLevel": 4, "description": "适合结合多份数据，分析变化背后的原因。" },
       "model": "qwen4-max",
       "limits": { "context": 1000000, "input": 983616, "output": 262144 },
       "baseUrlFile": "model-base",

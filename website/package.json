@@ -11,7 +11,7 @@
     "dev": "vite --host 127.0.0.1",
     "capture": "tsx scripts/capture.ts",
     "dev:worker": "tsx scripts/run-worker.ts dev",
-    "build": "vite build && tsx scripts/legal.ts",
+    "build": "vite build && tsx scripts/legal.ts && tsx scripts/discovery.ts",
     "build:worker": "tsx scripts/run-worker.ts dry-run",
     "check": "tsc --noEmit && tsx --test scripts/download.test.ts && pnpm run build && pnpm run verify:dist && pnpm run build:worker",
     "smoke:download": "tsx scripts/smoke-download.ts",

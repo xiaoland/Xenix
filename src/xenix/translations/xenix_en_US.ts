@@ -472,26 +472,26 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="246"/>
         <location filename="../ui/conversation/composer.py" line="247"/>
+        <location filename="../ui/conversation/composer.py" line="248"/>
         <source>Message Xenix</source>
         <translation>Message Xenix</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="249"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <source>Add files…</source>
         <translation>Add files…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="250"/>
+        <location filename="../ui/conversation/composer.py" line="251"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <source>Select registered data</source>
         <translation>Select registered data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="143"/>
-        <location filename="../ui/conversation/composer.py" line="290"/>
-        <location filename="../ui/conversation/composer.py" line="574"/>
+        <location filename="../ui/conversation/composer.py" line="144"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
+        <location filename="../ui/conversation/composer.py" line="576"/>
         <source>Attach files</source>
         <translation>Attach files</translation>
     </message>
@@ -500,103 +500,103 @@
         <translation type="vanished">Select data</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="251"/>
+        <location filename="../ui/conversation/composer.py" line="252"/>
         <source>Project for this analysis</source>
         <translation>Project for this analysis</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer_models.py" line="29"/>
+        <location filename="../ui/conversation/composer_models.py" line="38"/>
         <source>Model for the next turn</source>
         <translation>Model for the next turn</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="254"/>
         <source>Continue</source>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="254"/>
-        <location filename="../ui/conversation/composer.py" line="464"/>
+        <location filename="../ui/conversation/composer.py" line="255"/>
+        <location filename="../ui/conversation/composer.py" line="466"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="468"/>
+        <location filename="../ui/conversation/composer.py" line="470"/>
         <source>Steer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="256"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Drop files to attach</source>
         <translation>Drop files to attach</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="256"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Release here to add them to the next message</source>
         <translation>Release here to add them to the next message</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="267"/>
+        <location filename="../ui/conversation/composer.py" line="268"/>
         <source>No project</source>
         <translation>No project</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="290"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
         <source>Attachments</source>
         <translation>Attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="330"/>
+        <location filename="../ui/conversation/composer.py" line="331"/>
         <source>Voice input</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="332"/>
+        <location filename="../ui/conversation/composer.py" line="333"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>Speak instead of typing. Press {shortcut}, or hold it while you talk.</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="399"/>
+        <location filename="../ui/conversation/composer.py" line="400"/>
         <source>Add to voice dictionary</source>
         <translation>Add to voice dictionary</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="465"/>
+        <location filename="../ui/conversation/composer.py" line="467"/>
         <source>Stop the answer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="469"/>
+        <location filename="../ui/conversation/composer.py" line="471"/>
         <source>queue it instead</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="469"/>
+        <location filename="../ui/conversation/composer.py" line="471"/>
         <source>steer with it instead</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="470"/>
+        <location filename="../ui/conversation/composer.py" line="472"/>
         <source>{send}, or {alternate} to {other}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="474"/>
+        <location filename="../ui/conversation/composer.py" line="476"/>
         <source>Send</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="468"/>
+        <location filename="../ui/conversation/composer.py" line="470"/>
         <source>Queue message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="484"/>
+        <location filename="../ui/conversation/composer.py" line="486"/>
         <source>Preparing attachments</source>
         <translation>Preparing attachments</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="576"/>
+        <location filename="../ui/conversation/composer.py" line="578"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>Data files (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -708,6 +708,15 @@
     </message>
 </context>
 <context>
+    <name>ComposerModels</name>
+    <message>
+        <location filename="../ui/conversation/composer_models.py" line="42"/>
+        <location filename="../ui/conversation/composer_models.py" line="71"/>
+        <source>More</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ConnectionRetryItem</name>
     <message>
         <location filename="../ui/conversation/widgets/items.py" line="250"/>
@@ -811,22 +820,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="127"/>
+        <location filename="../ui/consumer_account.py" line="135"/>
         <source>{credits} credits</source>
         <translation type="unfinished">{credits} credits</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="133"/>
+        <location filename="../ui/consumer_account.py" line="141"/>
         <source>Signing in…</source>
         <translation>Signing in…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="135"/>
+        <location filename="../ui/consumer_account.py" line="143"/>
         <source>My account</source>
         <translation>My account</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="137"/>
+        <location filename="../ui/consumer_account.py" line="145"/>
         <source>Sign in</source>
         <translation>Sign in</translation>
     </message>
@@ -834,40 +843,40 @@
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="277"/>
-        <location filename="../ui/consumer_account.py" line="447"/>
+        <location filename="../ui/consumer_account.py" line="285"/>
+        <location filename="../ui/consumer_account.py" line="455"/>
         <source>Xenix account</source>
         <translation>Xenix account</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="278"/>
+        <location filename="../ui/consumer_account.py" line="286"/>
         <source>Refresh</source>
         <translation>Refresh</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="440"/>
+        <location filename="../ui/consumer_account.py" line="448"/>
         <source>Round to two decimals</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="440"/>
+        <location filename="../ui/consumer_account.py" line="448"/>
         <source>Show all decimals</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="451"/>
+        <location filename="../ui/consumer_account.py" line="459"/>
         <source>Credit store</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="454"/>
+        <location filename="../ui/consumer_account.py" line="462"/>
         <location filename="../ui/consumer_account_shop.py" line="226"/>
         <source>Credit validity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="464"/>
-        <location filename="../ui/consumer_account.py" line="587"/>
+        <location filename="../ui/consumer_account.py" line="472"/>
+        <location filename="../ui/consumer_account.py" line="595"/>
         <source>Checkout</source>
         <translation type="unfinished"></translation>
     </message>
@@ -880,13 +889,13 @@
         <translation type="vanished">Balance</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="451"/>
+        <location filename="../ui/consumer_account.py" line="459"/>
         <location filename="../ui/consumer_account_ledger.py" line="58"/>
         <source>Orders</source>
         <translation>Orders</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="451"/>
+        <location filename="../ui/consumer_account.py" line="459"/>
         <location filename="../ui/consumer_account_ledger.py" line="57"/>
         <source>Usage</source>
         <translation>Usage</translation>
@@ -896,7 +905,7 @@
         <translation type="vanished">Security</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="325"/>
+        <location filename="../ui/consumer_account.py" line="333"/>
         <source>Loading…</source>
         <translation>Loading…</translation>
     </message>
@@ -905,12 +914,12 @@
         <translation type="vanished">Account ID   {id}</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="470"/>
+        <location filename="../ui/consumer_account.py" line="478"/>
         <source>Load more</source>
         <translation>Load more</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="572"/>
+        <location filename="../ui/consumer_account.py" line="580"/>
         <source>Closing this order cannot cancel a Jinshuju payment. Do not pay again if you already paid.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -941,8 +950,8 @@
         <translation type="vanished">Xenix AI is unavailable. Refresh to check again.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="453"/>
-        <location filename="../ui/consumer_account.py" line="473"/>
+        <location filename="../ui/consumer_account.py" line="461"/>
+        <location filename="../ui/consumer_account.py" line="481"/>
         <source>Credit history</source>
         <translation>Credit history</translation>
     </message>
@@ -1346,12 +1355,12 @@
         <translation type="vanished">View order</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="571"/>
+        <location filename="../ui/consumer_account.py" line="579"/>
         <source>Cancel this order?</source>
         <translation>Cancel this order?</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="573"/>
+        <location filename="../ui/consumer_account.py" line="581"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>The final status will reflect any payment already received.</translation>
     </message>
@@ -1418,12 +1427,12 @@
         <translation type="vanished">All orders</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="598"/>
+        <location filename="../ui/consumer_account.py" line="606"/>
         <source>Cancel order</source>
         <translation>Cancel order</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="452"/>
+        <location filename="../ui/consumer_account.py" line="460"/>
         <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>Sign-in methods</translation>
@@ -1458,20 +1467,20 @@
         <translation>Verify to unlink {identity}.</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="453"/>
+        <location filename="../ui/consumer_account.py" line="461"/>
         <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>Signed-in sessions</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="279"/>
+        <location filename="../ui/consumer_account.py" line="287"/>
         <source>Back</source>
         <translation>Back</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="280"/>
-        <location filename="../ui/consumer_account.py" line="449"/>
-        <location filename="../ui/consumer_account.py" line="452"/>
+        <location filename="../ui/consumer_account.py" line="288"/>
+        <location filename="../ui/consumer_account.py" line="457"/>
+        <location filename="../ui/consumer_account.py" line="460"/>
         <source>Account and security</source>
         <translation>Account and security</translation>
     </message>
@@ -1521,7 +1530,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="583"/>
+        <location filename="../ui/consumer_account.py" line="591"/>
         <source>Order details</source>
         <translation>Order details</translation>
     </message>
@@ -1530,7 +1539,7 @@
         <translation type="vanished">Pay later</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="600"/>
+        <location filename="../ui/consumer_account.py" line="608"/>
         <source>View orders</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1545,12 +1554,12 @@
         <translation>Done</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="617"/>
+        <location filename="../ui/consumer_account.py" line="625"/>
         <source>Sign out?</source>
         <translation>Sign out?</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="617"/>
+        <location filename="../ui/consumer_account.py" line="625"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>Your local workspace and history will stay on this computer.</translation>
     </message>
@@ -3915,6 +3924,24 @@ Trigger: %2</translation>
     <message>
         <location filename="../ui/conversation/queue_panel.py" line="98"/>
         <source>Resume queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ModelCatalog</name>
+    <message>
+        <location filename="../ui/conversation/model_menu.py" line="22"/>
+        <source>{name}, price level {level} of 5</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/model_menu.py" line="115"/>
+        <source>All models</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/model_menu.py" line="116"/>
+        <source>More coins mean a higher relative price.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6416,8 +6443,8 @@ State file: {state_path}</translation>
 <context>
     <name>_OperationNotificationBar</name>
     <message>
-        <location filename="../ui/chatbot.py" line="86"/>
         <location filename="../ui/chatbot.py" line="87"/>
+        <location filename="../ui/chatbot.py" line="88"/>
         <source>Close</source>
         <translation>Close</translation>
     </message>

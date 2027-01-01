@@ -55,6 +55,7 @@ jobs:
           LEGAL_PROVIDER: ${{ vars.LEGAL_PROVIDER }}
           LEGAL_ADDRESS: ${{ vars.LEGAL_ADDRESS }}
           LEGAL_CONTACT: ${{ vars.LEGAL_CONTACT }}
+          XENIX_ANALYTICS_URL: ${{ vars.XENIX_ANALYTICS_URL }}
         run: pnpm exec tsx scripts/rehearsal.ts build
       - name: Deploy static site and verify both pages
         working-directory: website

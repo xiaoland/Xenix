@@ -96,6 +96,16 @@ type ChatModel = Annotated[
 ]
 
 
+class ChatModelOption(BaseModel):
+    model_config = ConfigDict(
+        extra='ignore',
+    )
+    label: Annotated[str, Field(max_length=160, pattern='^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')]
+    priceLevel: Annotated[int, Field(ge=1, le=5)]
+    description: Annotated[str, Field(min_length=1)]
+    icon: Annotated[str, Field(max_length=160, pattern='^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')]
+
+
 type EmbeddingDimensions = Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
@@ -399,6 +409,7 @@ class MeResponse(BaseModel):
     billingPortal: bool
     entitlements: Entitlements
     chatModels: list[ChatModel] | None = None
+    chatModelOptions: list[ChatModelOption] | None = None
     chat: bool
     embeddingDimensions: EmbeddingDimensions | None
     embeddingProfile: str | None

@@ -94,6 +94,7 @@ jobs:
         run: pnpm run build && pnpm run verify:dist
         env:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          XENIX_ANALYTICS_URL: ${{ vars.XENIX_ANALYTICS_URL }}
           VITE_CONSUMER_LIVE: 'true'
           XENIX_TARGET: ${{ fromJSON(vars.CONSUMER_RELEASE_TARGET).name }}
           VITE_LEGAL_EDITION: ${{ vars.VITE_LEGAL_EDITION }}

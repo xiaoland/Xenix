@@ -21,7 +21,7 @@ supports, and what uncertainty remains.
 
 三种形态复用同一套分析运行时。桌面版共用工作台。下面的完整功能范围以自部署版为基线。构建和部署入口见 [Product Editions](../40-deployment/product-editions.md)。
 
-启动页用一句话说明产品定位：懂生意的数据智能体（The data agent for your business）。
+桌面产品在简体中文中称「择析」，繁体中文中称「擇析」，其他语言用 Xenix。启动页的定位是「懂生意的数据智能体」（The data agent for your business）。自部署版在启动页、「关于」和新建分析页的产品名旁标注「企业版」，消费版不显示该标识。
 
 ## Claims and Evaluation
 
@@ -40,22 +40,20 @@ supports, and what uncertainty remains.
 
 ## Capabilities and Workflows
 
-The desktop opens to the new-analysis page; while there are no analyses yet, that page is 「开始使用」 (Getting Started). The sidebar groups saved analyses by project and lists independent analyses separately. Start from the global action and choose a project in the composer, or start from a project group to use that project immediately. The conversation and its data and results header appear on first send. Search finds projects and analysis titles. Project overviews remain available for reopening the latest analysis, browsing source data, and reviewing project results.
+消费版和企业版共用以下工作方式。打开应用进入新建分析页，还没有分析时进入「开始使用」。首次发送后出现会话标题和「数据与成果」入口。用户可以从侧栏查找、重新打开或整理分析。
 
-- Pinned analyses lead the sidebar, analyses the user dragged keep their place, and the rest follow creation time, newest first. Replies and renames never move an analysis.
 - An analysis whose reply finishes or fails while it is not open shows an unread dot until the user opens it; the mark survives a restart.
 - An analysis whose latest reply failed shows an error icon, which outranks the unread dot, until a later reply succeeds. A reply the user stopped is not a failure.
 - An analysis that is still answering or has queued messages shows a working mark, which outranks both.
 - A failed reply caused by a common provider condition (key rejected or revoked, usage exhausted, rate limit, missing model, unreachable or failing service, conversation too long) is explained in plain words with the next step; the raw provider text goes only to the log.
-- An output without an Agent explanation shows no explanation section rather than a note about its absence.
-- A long analysis keeps going in both editions: Xenix has the conversation's own model summarise the older part and sends that summary with the recent turns, while the timeline keeps every message and marks the point with one quiet line. Self-deployed users can state each chat model's context window in Settings; Xenix AI reports its own.
+- 长会话需要压缩上下文时，当前会话的模型概括较早的消息，后续请求携带该摘要和近期消息。时间线保留全部原文并标记压缩位置。自部署版可在设置中填写各对话模型的上下文窗口，消费版由服务提供该值。
 
 1. Start or reopen an analysis and attach a local CSV or Excel file, or select data already registered in the analysis scope. Selected inputs appear above the composer. Reusing a registered dataset keeps its original identity and provenance.
 2. Ask Xenix to inspect, combine, clean, prepare, summarize, or visualize the
    registered data.
 3. When useful, define data roles and train, tune, or apply a reusable analyzer.
-4. 从会话打开成果，在可收起的「数据与成果」栏查看支持的预览、Agent 解读和打开原件的入口。来源数据直接显示，展开「执行记录与历史解读」可查执行参数、原始记录及历史解读。成果列表默认显示本会话生成的成果，打开搜索和筛选可查看本会话引用的历史成果。
-5. In the self-deployed edition, configure a supported LLM provider with your own credentials before using chat. Choose the model for the next assistant response without changing sampling already in progress. 在消费版中，登录即可在服务与额度可用时使用 Xenix AI。
+4. 打开会话的[数据与成果](#数据与成果)栏，核对来源和解读，查看后台任务或打开原件。
+5. 用户可以为下一轮回答选择模型，已发出的请求不受影响。企业版由用户配置模型和提供商凭据，消费版从 Xenix AI 提供的模型中选择。
 6. Open the Knowledge Workspace, select or drop TXT, DOC/DOCX, PPT/PPTX, RTF, EPUB, ODT/ODP, PDF,
    JPEG, or PNG material, and let the Agent apply relevant saved knowledge through
    source-linked lookup.
@@ -68,7 +66,50 @@ The desktop opens to the new-analysis page; while there are no analyses yet, tha
    running job. Knowledge work resumes after a restart; model training is not
    automatically resumed.
 
+### 项目和会话
+
+- 可从「新建分析」选择项目，或从项目直接开始分析。点击「项目」进入总览，点击项目名查看其会话、数据和成果，也可重新打开最近的分析。
+- 查找同时匹配项目名和分析标题，支持方向键选择和 Esc 退出。缩小查找范围时，已选项仍然匹配就保留选择。
+- 会话可以拖动排序，拖入「已置顶」即置顶，拖进项目即移入。置顶会话排在最前，手动排序保留，其余按创建时间从新到旧排列。回复和改名都不改变顺序。没有项目时，独立会话列在「对话」下，有项目后列在「无项目」下。
+- 右键菜单始终提供「移动到项目」，也可在其中创建项目并直接移入。移出项目后会话恢复独立。移动保留草稿、历史输入和成果的访问权，已登记数据的归属不变，之后新发送的文件登记到目标项目。
+- 项目的「数据」汇集登记在该项目下的数据和项目会话附加、生成或引用的数据。项目成果按生成该成果的会话当前所属项目汇总。
+
+### 会话输入与语音
+
+- 空闲时主操作为发送。回答进行中，草稿为空时可以停止，有草稿时可以排队追问或引导当前回答。默认排队，可在设置中切换。发送键和备用键默认分别为 Enter 和 Ctrl+Enter，回答进行中备用键执行另一种方式。
+- 可从任意一条用户消息开始编辑并重发。若会移除后续记录，先请求确认。将消息复制到输入框时恢复正文和原有附件引用，供用户编辑后再发送。
+- 语音只写入草稿，绝不自动发送。点击麦克风或按一下快捷键开始，再按一次结束，也可按住快捷键说话、松开结束。默认快捷键为 Ctrl+M，macOS 同样用 Control 键。录音中显示实时转写并锁定编辑，Esc 放弃此次录音、恢复原草稿。切换会话后，识别结果仍回到原会话。
+- 可在设置中选择麦克风。未选择或所选设备断开时用系统默认设备。转写连接中断时继续录音，结束后重新识别整段。重试失败则将录音保留在内存中，供用户重试或放弃。
+- 语音词典可在设置中编辑，也可从输入框右键菜单添加选中的词。每次识别都带上词典及附件、项目、数据和列的名称，按词典修正拉丁字母的大小写和空格。
+- 语音输入只在桌面版提供。自部署版可选提供商和识别模型，消费版使用托管识别服务，两版都能编辑词典。
+
+### 工作过程与消息导航
+
+连续的工具调用组成一段工作过程。每步标题根据工具类型和执行状态选用预设文案，步骤数和失败数按实际记录统计。Agent 无需另写步骤说明，展示工作过程不额外调用模型。
+
+用户可以展开每一步核对调用参数、结果或错误。连续多步全部成功后默认折叠，执行中、失败或取消时默认展开。用户手动选择的展开状态和阅读位置在回答更新及结束时保留。
+
+消息大纲按时间顺序列出用户提问，标出当前问题和提问时间。选择问题可直接跳到原消息，包括尚未加载的历史。向上翻阅历史时，新内容到达不会把用户拉回底部。跳转按钮回到底部并恢复跟随最新内容，只有会话空闲且已在底部时才跳到最近一次提问的末尾。
+
+### 数据与成果
+
+在「数据与成果」中查看当前分析的成果、数据和任务。项目总览的右栏只显示项目数据和成果，侧栏的「后台任务」提供应用级总览。左右侧栏宽度可调整，收起右栏再打开时保留本窗口内的宽度。
+
+成果列表默认显示本会话生成的成果，可筛选本会话引用的历史成果。详情列出已保存的解读、计算方法、预览、来源数据和原件。没有解读时省略该项，仍可查看已有的方法和限制。有多个文件时可选择原件。展开「执行记录与历史解读」可查执行参数、原始记录及过往解读。
+
+同一范围内筛选成果或任务时，旧记录在等待期间仍可见但不可操作。切换会话或项目时立即移除上一范围的内容。
+
+后台任务可查看状态、时间、失败原因和执行日志。选择「查看成果」可打开单项成果，或列出该任务的多项成果。成果也能回到对应任务，退出任务详情后恢复该范围的任务列表。
+
+### 桌面命令与操作反馈
+
+- macOS 原生应用菜单提供「关于」「检查更新」和「设置」，另有文件、编辑、窗口和帮助菜单。Windows 主窗口直接支持快捷键。打开设置用 `⌘+,`（macOS）或 `Ctrl+,`（Windows），查找用 `⌘+K` 或 `Ctrl+K`。
+- 确认破坏性操作时默认选中取消，避免无意间按回车执行。
+- 读取失败时保留仍然适用的内容，允许就地重试，依赖新数据的操作暂不可用。
+
 ## 开始使用
+
+每次新建分析都提供四个起步建议。选择建议只把可编辑的提问填入输入框，用户确认发送后才开始分析。
 
 我们的用户大多没有数据分析经验，也不该被假设会主动探索。是否进入「开始使用」只看这是不是第一个会话：还没有任何分析时，新建分析页照常显示欢迎语和推荐操作，输入框里预填一句示范提问，例如「我开了家餐馆，帮我看看哪些菜经常被一起点，适合做成套餐？」，每隔几秒以打字机效果换成下一句。
 用户直接发送就能出发，这一条会话按引导方式进行；之后的新建分析都是普通会话，输入框为空。一旦打字、点击输入框、选推荐操作或发送，轮换立即停止，发出去的总是完整的一句；直接打字或用输入法输入会替换掉示范提问。
@@ -112,18 +153,28 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
 
 ## 消费版规则与范围
 
-- 首发使用手机号或邮箱验证码公开注册与登录，无需邀请码。同一账号可绑定多种已验证身份。钱包、订单和套餐权益随账号在不同设备的客户端间同步，工作区留在当前设备。
-- 托管 AI 功能需要登录、网络和可用积分。Xenix AI 提供可选的托管模型。服务统一管理模型和连接，用户无需选择提供商、填写密钥或调整模型参数。用于调用的对话内容经网关实时转发，Xenix 托管网关不留存内容。
-- 积分按免费、购买和订阅来源发放，可设到期时间。余额反映当前可用额度，扣减优先使用最先到期的积分。用户可查看积分来源、到期和实际使用记录。
+- 首发使用手机号或邮箱验证码公开注册与登录，无需邀请码。新注册邮箱按运营设置的完整域名开放，已有邮箱身份仍能登录。开启设备绑定时，同一台设备只能注册、登录一个账号，换账号可请客服解绑。一个账号可用多台设备，解绑不重发赠额。同一账号可绑定多种已验证身份。钱包、订单和套餐权益随账号在不同设备的客户端间同步，工作区留在当前设备。
+- 托管 AI 功能需要登录、网络和可用积分。会话中直接显示可用的模型名称，不加提供商前缀。连接由服务统一管理，用户无需选择提供商或填写密钥，客户端不提供推理强度调节。用于调用的对话内容经网关实时转发，Xenix 托管网关不留存内容。
+- 积分按免费、购买和订阅来源发放，可设到期时间。余额反映当前可用额度，扣减优先使用最先到期的积分。余额大于零才可发起新的收费请求，已准入的请求按实际结算可扣成负数。后续入账先抵欠。用户可查看每批积分来源、到期数量与使用记录。默认显示两位小数，可在「我的积分」查看完整精度。悬停消息的 Token 统计可查看整个会话累计实扣，保留完整精度。
 - 答案已经生成时直接显示。费用尚未确认时，用量明细显示「结算中」，用户无需重新生成。确认由平台发版导致服务中断且未完成时，补偿该次实际扣除的积分，明细保留原扣费与补偿。
 - 侧栏底部账号项的右侧显示当前可用积分。登录、关闭账号窗口和每轮回答结束时刷新，读取失败时保留上次的数字。
-- 新对话默认由 Xenix AI 起一个简短的名字。用户可在设置的「通用」页关闭，之后新对话以第一条消息命名。
+- 新对话默认由 Xenix AI 起一个简短的名字。用户可在设置的「通用」页关闭，之后新对话以第一条消息命名。自动命名和语音转写各自计费，关闭自动命名后不产生新的命名请求。
 - 首发在客户端购买积分包，使用微信支付扫码。商城显示积分数和价格。积分包的有效期在收款表单、购买条款和购买后的订单详情中展示，以该笔订单的商品报价为准。支付由后端确认后履约，订单页反映支付、发放与退款进度。如开放定期套餐，到期由用户手动续购，首发无自动扣款。
 - 离线或退出后仍可打开本地工作区，也可运行无需托管 AI 的功能。系统在需要 OCR 时自动准备组件，通过后台任务呈现进度和失败，准备完成后可在本机离线运行 OCR。
 
+### 回答体验与反馈
+
+消费版默认开启回答分享，用户可在设置中关闭。登录及首次分析不另弹问卷。开启期间新提交的提问、回答正文与后续操作用于判断回答是否帮用户完成任务。关闭后停止关联，重新开启不补传之前的对话。
+复制、改写、追问和查看过程都可能有多种原因。结合实际任务与后续结果判断，不能把某一个动作直接解释成好评或差评。采集范围见[桌面契约](../20-prd-tdd/consumer-desktop-boundary.md#回答体验分析)。
+
+### 消费版模型选择
+
+用户能快速选到自己常用的模型，也能在发送前比较相对价格。快捷列表优先显示个人最常用的三个模型，不足三个时按服务端推荐顺序补齐。目录少于三款时只列实际可选项。「更多」始终排在最后，打开完整列表，展示每款模型的图标和用途。两处都在模型名下用一至五枚硬币表示相对价格。选中前三名以外的模型后，输入框仍显示本次选择，排名变化不切换当前模型。
+
+常用顺序按账号已成功完成的对话轮数降序排列。同一轮对同一模型的多次工具调用只算一次，自动命名、语音和未完成的请求不计。次数相同按服务端推荐顺序排列。
+
 ## Rules and Scope of the Self-Deployed Edition
 
-- Choose a project when starting an analysis, or move a saved conversation to a different project from the sidebar. Removing it from a project returns it to independent analyses. Moving keeps the conversation, draft, and access to its past inputs and results. Files already registered keep their existing data ownership. Files sent after the move are registered in the conversation's destination project.
 - Xenix serves one local operator. Roles, tenancy, and concurrent-user coordination are out of scope.
 - Xenix does not mutate or delete user-selected source files. Cleaning,
   preparation, and transformation create derived registered data.
@@ -133,22 +184,7 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
   SSH workers provide execution and cache capacity only.
 - External LLM-provider APIs are adapters, not a Xenix-owned remote backend.
 - AI settings manage provider connections and their chat, embedding, and speech recognition model lists. Conversation settings select chat models for the default response, title, and turn guard. Knowledge settings select an embedding model for text vectors.
-- 自部署版对外称「企业版」。启动页、「关于」和新建分析页的产品名旁显示一个低调的「企业版」标识，消费版不显示。
-- While a conversation runs, the composer accepts queued follow-ups and steering messages. The message queue sits above the composer.
-- The composer has one action button: Send when idle; while a conversation runs, Stop when the draft is empty, otherwise the user's chosen way to send (queue by default, or steer).
-- Settings choose that way; Send (Enter) follows it, and a second shortcut (Ctrl+Enter) sends the other way.
-- Voice input writes words into the composer while the user is still talking and never sends them. Words that may still change appear in grey, and the draft is locked until the recording ends. Clicking the microphone or tapping its shortcut starts a recording that a second tap finishes, and holding the shortcut records until release. The default shortcut is Ctrl+M, using the Control key on macOS as well. Escape discards the recording and restores the draft. Settings lets users of both desktop editions choose a microphone. It follows the system default until they do, and whenever the chosen one is disconnected. A connection lost mid-sentence does not interrupt the user, and the whole recording is recognized again when they finish. If that fails too, the recording stays in memory until the user retries or discards it. Text returns to the conversation where it was spoken, even after the user moves to another one.
-- The voice dictionary holds names and terms the user wants written exactly. It accompanies each recording together with names of attachments, the project, datasets, and columns, and corrects the case and spacing of Latin terms in the result. Users edit it in Settings or add selected composer text from the context menu.
-- 语音输入属于桌面界面，headless 运行时不提供。自部署版在设置中选择提供商和语音识别模型。消费版固定使用 Xenix 托管的识别服务，不显示模型和提供商选项，词典始终可以编辑。
-- Message actions appear as icons below the bubble's right edge. User messages can be edited and resent from any position. A confirmation is required when the edit removes later conversation records. Copying a message into the Xenix composer restores its text and original attachment references as a draft.
-- MVP exposes one global Knowledge Library. Its internal identity permits future
-  multiple-library instances, but no library-management UI is promised.
-- Knowledge import preserves the selected source and canonical content locally.
-  Local OCR is installed explicitly through the Knowledge Workspace and supports
-  standalone JPEG/PNG sources and scanned PDF pages. Documents and
-  presentations use a bounded local Rust parser adapted into the canonical
-  Docling content IR. Retrieval preserves heading hierarchy and bounded
-  sentence-aware overlap. VLM and Markdown imports are outside MVP.
+- 首版提供一个全局知识库，导入后在本机保留所选源文件的副本和解析内容，检索结果可追溯到原文。自部署版从知识库手动安装本地 OCR，支持独立的 JPEG、PNG 图片和扫描版 PDF。首版不提供多知识库管理、视觉语言模型识别或 Markdown 导入。解析和检索约定见[知识库契约](../20-prd-tdd/knowledge-base-boundary.md)。
 - Browser-first operation, an always-on Xenix server, and hosted product authority
   are out of scope.
 - Trial builds may enforce a build-time expiry and direct the user to a purchase or
@@ -170,10 +206,8 @@ Agent 每次请求都知道用户本地的当天日期（只到日，不含时�
 - **Knowledge Unit**: a bounded, source-located passage derived from the current
   canonical document and used as the atomic retrieval result.
 - **消费账号**：用户在客户端访问积分、订单与权益的身份主体。登录身份是用户验证并绑定到该账号的邮箱、手机号或微信。
-- **Xenix AI**：消费版的单一托管模型名称。相关 AI 能力由 Xenix 统一提供。
+- **Xenix AI** 是消费版托管 AI 服务的名称，涵盖多种可选的对话模型。
 - **AI 积分**：消费账号使用 Xenix AI 的计量额度。钱包显示可用额度、来源和到期情况，账本保留发放、消耗和收回记录。
 - **积分包**：付款确认后发放一批购买积分的一次性商品。
 - **定期套餐**：提供固定服务期内的订阅积分和权益的商品，可手动续购。
 - **订单**：记录一次购买确定的价格和条款，以及支付、履约与退款进度。权益表示账号在有效期内可用的能力。
-
-「数据与成果」栏的「成果」和「后台任务」跟随当前会话。侧栏「后台任务」打开应用级总览。后台任务呈现执行状态、日志与取消能力。「查看成果」打开对应的单项成果，或按任务筛选多个成果。成果详情也可回到对应任务。训练工具消息使用通用的工具结果详情。

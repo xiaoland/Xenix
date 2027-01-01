@@ -45,7 +45,7 @@ for v in .venv .venv-intel; do
 done
 ```
 
-消费版改用 `scripts/package_app.py --edition consumer` 和 `"dist/macos-$arch/Xenix Consumer.app"`。构建前设置 `XENIX_CONSUMER_API_URL` 为已部署服务的 HTTPS 地址。缺省地址 `http://127.0.0.1:8788` 仅用于本地联调，安装后不能用环境变量更换服务。两个版本有各自的应用标识和数据目录。
+消费版改用 `scripts/package_app.py --edition consumer` 和 `"dist/macos-$arch/Xenix Consumer.app"`。构建前按[消费版目标清单](product-editions.md#预演自动更新)同时注入业务、网关和官网地址。缺省地址 `http://127.0.0.1:8788` 仅用于本地联调，安装后不能用环境变量更换服务。两个版本有各自的应用标识和数据目录。
 
 `package_dmg.py` 从主程序读取架构，检查应用签名，在临时数据目录中启动两次并验证离线检索、文档导入、表格处理和模型训练。验证通过后，它在应用旁生成含「应用程序」快捷方式的压缩 DMG 并检验镜像。挂载后将应用拖入「应用程序」，首次打开时检查启动画面和主窗口，再用 ⌘K 搜索、⌘, 打开设置。
 
@@ -61,8 +61,8 @@ done
 
 图解取自 macOS 15 的访达、系统拦截提示和隐私与安全性设置。替换图片时只截取相关窗口，检查不含账户和设备信息，再在仓库根目录用 `rsvg-convert -z 2 scripts/macos-first-open.svg -o website/public/images/xenix/macos-first-open.png` 更新共用图片。
 
-1. 在受保护的 `native-release` 环境中配置 `XENIX_CONSUMER_API_URL`、`RELEASES_OSS_PUBLIC_URL`、OSS 凭据、`XENIX_SPARKLE_PUBLIC_KEY` 和 Secret `XENIX_SPARKLE_PRIVATE_KEY`。密钥生成和备份见下节。禁止使用日常 CI 的一次性密钥。仅在验证分发链路且线上账号服务未开放时，可使用 [本地 API 预览配置](windows-distribution.md#本地-api-预览)。
-2. 设置仓库变量 `XENIX_MAC_PREVIEW_ENABLED=true`。同时启用 `XENIX_MAC_RELEASE_ENABLED` 时只执行正式发布。两个架构都要通过原生测试、打包冒烟和离线重启。
+1. 在受保护的 `native-release` 环境中配置 `RELEASES_OSS_PUBLIC_URL`、OSS 凭据、`XENIX_SPARKLE_PUBLIC_KEY` 和 Secret `XENIX_SPARKLE_PRIVATE_KEY`。密钥生成和备份见下节。禁止使用日常 CI 的一次性密钥。此处描述正式渠道的未公证包，业务地址由 `CONSUMER_RELEASE_TARGET` 选择。内部试用走[预演自动更新](product-editions.md#预演自动更新)。
+2. 消费版正式发布需同时开启 `CONSUMER_PRODUCTION_READY` 和 `XENIX_CONSUMER_RELEASE_ENABLED`。未公证包另设仓库变量 `XENIX_MAC_PREVIEW_ENABLED=true`。同时启用 `XENIX_MAC_RELEASE_ENABLED` 时只执行正式发布。两个架构都要通过原生测试、打包冒烟和离线重启。
 3. [发布脚本](../../scripts/publish_macos.py) 的 `--preview` 只接受两个消费版镜像。它只读挂载并验证应用标识、签名、版本、架构、更新源和内置公钥，签署并校验 DMG 和 appcast，验证已有更新源的签名后依次发布不可变镜像、下载别名、更新源。挂载使用系统默认临时目录，避免将 `TMPDIR` 指向拒绝挂载的外置卷。已公证的更新源不能被预览包覆盖。
 4. 使用作业摘要中的 `XENIX_CONSUMER_MAC_PREVIEW_URL` 配置网站，指向 `RELEASES_OSS_PUBLIC_URL` 下的 `macos/consumer` 目录。部署网站后，后续升级沿用同一地址。设备按自己的架构获取 `<arch>/appcast.xml`。
 5. 取得 Developer ID 后，沿用原有 Sparkle 密钥、Bundle ID 和源地址，以更高版本发布公证包。验证预览版能升级后，启用正式下载地址并移除网站预览变量，关闭预览发布开关。
@@ -82,7 +82,7 @@ done
 | 类型 | 配置 |
 | --- | --- |
 | 变量 | `XENIX_MAC_SIGN_IDENTITY` 为完整的 Developer ID Application 身份，`XENIX_SPARKLE_PUBLIC_KEY` 为更新公钥 |
-| 变量 | `XENIX_CONSUMER_API_URL`、`RELEASES_OSS_PUBLIC_URL` 使用生产 HTTPS 地址，后者映射 OSS 的 `published/` |
+| 变量 | `CONSUMER_RELEASE_TARGET` 选择正式目标，`RELEASES_OSS_PUBLIC_URL` 使用映射 OSS `published/` 的 HTTPS 地址 |
 | 变量 | `OSS_ENDPOINT`、`OSS_BUCKET`、`XENIX_TRIAL_LOCK_DAYS`、`XENIX_TRIAL_PURCHASE_URL` |
 | Secret | `MAC_CERT_P12_BASE64` 为含私钥的证书包的 Base64，`MAC_CERT_PASSWORD` 为导出密码 |
 | Secret | App Store Connect 团队 API 密钥的 `MAC_NOTARY_KEY_BASE64`（.p8 的 Base64）、`MAC_NOTARY_KEY_ID`、`MAC_NOTARY_ISSUER` |

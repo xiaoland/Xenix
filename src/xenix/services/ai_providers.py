@@ -77,7 +77,14 @@ class AIModelRef(BaseModel):
     model_key: str
 
 
+class ModelDisplay(BaseModel):
+    price_level: int
+    description: str
+    icon: str
+
+
 class AIModelOption(AIModelRef):
+    display: ModelDisplay | None = None
     fq_model_key: str
     label: str
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPaintEvent, QPalette
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPaintEvent, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -118,12 +118,12 @@ class _WheelNeedsFocus(QObject):
         return True
 
 
-def _text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = None) -> QFont:
+def text_font(font: QFont, role: TextRole, *, weight: QFont.Weight | None = None) -> QFont:
     if sys.platform == "win32":
         font.setFamilies([WINDOWS_UI_FAMILY, WINDOWS_CJK_FAMILY])
     points, default_weight = _TYPE[role]
     # Cocoa maps one point to one logical pixel. Match the 96 dpi design grid.
-    font.setPointSizeF(points * 96 / 72 if sys.platform == "darwin" else points)
+    font.setPointSizeF(points * 96 / 72 if QGuiApplication.platformName() == "cocoa" else points)
     font.setWeight(default_weight if weight is None else weight)
     return font
 
@@ -153,7 +153,7 @@ def configure_application_theme(app: QApplication) -> None:
     """Theme every window once, so popups, menus and dialogs share it."""
     if sys.platform == "win32":
         # Keep Windows fallback families available to style sheets and text documents.
-        app.setFont(_text_font(app.font(), "body"))
+        app.setFont(text_font(app.font(), "body"))
     # One Qt style on every platform: the palette and the few style sheets below then look the same
     # on Windows and macOS, instead of mixing each platform's controls with Xenix's flat ones.
     app.setStyle(QStyleFactory.create("Fusion"))
@@ -254,7 +254,7 @@ def _application_style_sheet() -> str:
 
 def apply_theme(root: QWidget, *, background: str = COLORS.canvas) -> None:
     """Apply a surface color and body typography to a widget subtree."""
-    root.setFont(_text_font(root.font(), "body"))
+    root.setFont(text_font(root.font(), "body"))
     palette = root.palette()
     palette.setColor(QPalette.ColorRole.Window, QColor(background))
     root.setPalette(palette)
@@ -262,7 +262,7 @@ def apply_theme(root: QWidget, *, background: str = COLORS.canvas) -> None:
 
 
 def style_text(widget: QWidget, role: TextRole = "body") -> None:
-    widget.setFont(_text_font(widget.font(), role))
+    widget.setFont(text_font(widget.font(), role))
     palette = widget.palette()
     palette.setColor(QPalette.ColorRole.WindowText, QColor(COLORS.muted if role == "caption" else COLORS.ink))
     widget.setPalette(palette)
@@ -298,7 +298,7 @@ def style_button(
     hover = colors.hover if interaction_fill else colors.background
     pressed = colors.pressed if interaction_fill else colors.background
     padding = GEOMETRY.micro_gap if compact else GEOMETRY.content_gap
-    button.setFont(_text_font(button.font(), "body", weight=QFont.Weight.Normal))
+    button.setFont(text_font(button.font(), "body", weight=QFont.Weight.Normal))
     if not compact:
         button.setMinimumHeight(max(button.minimumHeight(), GEOMETRY.control_height))
         button.setIconSize(QSize(GEOMETRY.icon_size, GEOMETRY.icon_size))

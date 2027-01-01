@@ -107,3 +107,33 @@ export async function checkInstalledSchema({ sql }) {
       and a.attnum > 0 and not a.attisdropped`)
   assert.deepEqual(rows.map(({ relation, field, required }) => [relation, field, required]).sort(), expected.sort())
 }
+
+// Replay a settled ledger row on a closed billing day without changing its postings.
+export async function checkReconciliation({ sql }) {
+  await sql('begin')
+  try {
+    const selected = await sql(`update ai_requests set provider='bailian', "providerCost"=0.012,
+      "acceptedAt"='2020-01-01 16:00:00+00', model='fixture'
+      where id=(select id from ai_requests where "billingBasis"='metered' and state='settled'
+        and "gatewayCharge" > 0 limit 1) returning id`)
+    const { id } = selected.rows[0]
+    const difference = async () => (await sql(`select difference_cny from xenix_bi.ai_reconciliation
+      where provider='bailian' and day='2020-01-02'`)).rows[0].difference_cny
+    const snapshot = (scope, models) => sql(`insert into ai_cost_snapshots
+      (provider, scope, period, currency, amount, models, "observedAt")
+      values ('bailian', $1, '2020-01-01 16:00:00+00', 'CNY', 0.015, $2, now())
+      on conflict (provider, scope, period, currency) do update set models=excluded.models`, [scope, models])
+    await snapshot('account', null)
+    assert.equal(await difference(), null, '账户余额不能替代密钥账单')
+    await snapshot('api_key', ['other'])
+    assert.equal(await difference(), null, '供应商未确认该模型')
+    await snapshot('api_key', ['fixture'])
+    assert.equal(await difference(), 0.003)
+    await sql('update ai_requests set "gatewayCharge"=0 where id=$1', [id])
+    assert.equal(await difference(), null, '网关回执与账本冲突')
+    await sql(`update ai_requests set "gatewayCharge"=charged, "billingBasis"='estimated' where id=$1`, [id])
+    assert.equal(await difference(), null, '估算扣费仍待核对')
+  } finally {
+    await sql('rollback')
+  }
+}

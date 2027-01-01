@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readTarget } from "./target";
 import { requireEnv } from "./env";
 import { previewNotice } from "./notice";
+import { analytics, analyticsTag, origin } from "./site";
 
 const edition = process.env.VITE_LEGAL_EDITION;
 const dated = /^\d{4}-\d{2}-\d{2}$/.test(edition ?? "");
@@ -26,10 +27,12 @@ if (edition) {
   const scope = target?.purchaseScope;
   if ((target || dated) && !scope) throw new Error("Missing purchase scope");
   const source = read("legal/consumer.html");
-  const revision = createHash("sha256").update(source + "\n" + (scope ?? "")).digest("hex").slice(0, 32);
+  const visits = analytics()
+    ? "<li>官网使用自行部署在 Cloudflare 上的开源统计工具 Counterscale，统计访问的页面、来源网站、国家或地区、浏览器和设备类型，以及下载、咨询等按钮的点击，用于改进官网。统计不使用 Cookie，不保存 IP 地址，也不与择析账号关联。浏览器开启「请勿跟踪」后不再统计。</li>" : "";
+  const revision = createHash("sha256").update(source + "\n" + (scope ?? "") + (visits ? "\n" + visits : "")).digest("hex").slice(0, 32);
   const pages = Array.from(source.matchAll(/<section id="(\w+)">\s*<h1>([^<]+)<\/h1>[\s\S]*?<\/section>/g),
     ([body, id, title]) => ({ id, title, body: body.replace("@@SCOPE@@", scope === "environment"
-      ? "本次付款会实际扣款，积分仅在当前环境使用，不会自动转入正式账号。" : "") }));
+      ? "本次付款会实际扣款，积分仅在当前环境使用，不会自动转入正式账号。" : "").replace("@@VISITS@@", visits) }));
   const title = "条款目录";
   const links = pages.map(p => `<a id="${p.id}" href="/legal/${p.id}/">${p.title}<span>${summaries[p.id]}</span></a>`);
   const entries = [{ id: "", title, body: `<h1>${title}</h1><div class="directory">${links.join("")}</div>` }, ...pages];
@@ -42,7 +45,9 @@ if (edition) {
   };
   for (const page of entries) {
     const nav = entries.map(p => `<a href="/legal/${p.id ? p.id + "/" : ""}"${p === page ? ' aria-current="page"' : ""}>${p.title}</a>`);
-    const values: Record<string, string> = { ...common, NAV: nav.join(""), PAGE: page.body, TITLE: page.title };
+    const values: Record<string, string> = { ...common, NAV: nav.join(""), PAGE: page.body, TITLE: page.title,
+      DESCRIPTION: page.id ? "择析 Xenix " + page.title + "，说明" + summaries[page.id] + "。" : "择析 Xenix 的服务条款、隐私说明、购买须知、退款政策和账号注销说明。",
+      URL: `${origin}/legal/${page.id && page.id + "/"}`, ANALYTICS: analyticsTag() };
     const dir = "dist/legal/" + page.id;
     mkdirSync(dir, { recursive: true });
     writeFileSync(dir + "/index.html", layout.replace(/@@([A-Z]+)@@/g, (_, name) => values[name]));

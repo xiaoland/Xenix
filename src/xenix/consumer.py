@@ -68,7 +68,7 @@ class GatewayCredentials:
     refreshed: models.GatewayAccess | None = field(default=None, repr=False)
 
 
-@dataclass(frozen=True)
+@dataclass
 class AccountSession:
     account: models.MeResponse = field(repr=False)
     token: str = field(repr=False)
@@ -93,6 +93,7 @@ class ConsumerSession(QObject):
 
     changed = Signal()
     wallet_updated = Signal(float)
+    models_changed = Signal()
     signed_out = Signal()
     invalidated = Signal(str)
 
@@ -205,6 +206,15 @@ class ConsumerSession(QObject):
 
         reply.finished.connect(finished)
         return reply
+
+    def update_profile(self, me: models.MeResponse) -> None:
+        active = self.active
+        if not active or active.account.id != me.id:
+            return
+        previous = active.account
+        active.account = me
+        if previous.chatModels != me.chatModels or previous.chatModelOptions != me.chatModelOptions:
+            self.models_changed.emit()
 
     def restore(self) -> None:
         if self.credentials is None or self.restoring or self.active:

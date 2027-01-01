@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
-import { meResponse } from '../contract'
+import { chatModelOption, meResponse } from '../contract'
 import { verifiedEmail, type Account } from './accounts'
 import { planSummary } from './order-store'
 import type { Config } from './config'
@@ -9,7 +9,11 @@ import { issueGatewayAccess } from './gateway-identity'
 import type { Clock } from './clock'
 import { walletBalance } from './wallet'
 import { currentRate } from './wallet-store'
-import { paymentProfiles as listProfiles } from './account-store'
+import { completedChatTurns, paymentProfiles as listProfiles } from './account-store'
+
+const modelCatalog = meResponse.pick({
+  chatModels: true, chatContextWindow: true, transcription: true, title: true,
+}).extend({ choices: z.array(chatModelOption.extend({ model: z.string() })).optional() })
 
 export type ModelAvailability = Pick<Config,
   'LEDGER_SERVICE_SECRET' | 'GATEWAY_SIGNING_KEY' | 'GATEWAY_CATALOG_FILE' | 'AUTH_PUBLIC_ORIGIN' |
@@ -32,16 +36,19 @@ export async function profile(db: Database, config: ModelAvailability, clock: Cl
   const catalog = split && config.GATEWAY_CATALOG_FILE
     ? JSON.parse(await readFile(config.GATEWAY_CATALOG_FILE, 'utf8')) : undefined
   // Older gateway revisions published a list of labels without the context window.
-  const models = meResponse.pick({ chatModels: true, chatContextWindow: true, transcription: true, title: true }).parse(
-    Array.isArray(catalog) ? { chatModels: catalog } : catalog ?? {},
-  )
+  const models = modelCatalog.parse(Array.isArray(catalog) ? { chatModels: catalog } : catalog ?? {})
+  const usage = models.choices?.length ? await completedChatTurns(db, id) : new Map<string, number>()
+  // Stable sort keeps the published recommendation order on ties. Never change the default route.
+  const chatModelOptions = models.choices
+    ?.sort((a, b) => (usage.get(b.model) ?? 0) - (usage.get(a.model) ?? 0))
+    .map(({ model: _internal, ...option }) => option)
   return {
     id, email: email ?? null, credits: balance.available, gatewayAccess,
     subscription: paymentProfiles.find(({ status }) => ['active', 'trialing'].includes(status))?.status ?? null,
     billing: billingEnabled, billingPortal: billingEnabled && paymentProfiles.length > 0,
     entitlements: { byok: false }, planPeriods,
     chat: Boolean(chatRate),
-    chatModels: models.chatModels, transcription: models.transcription, title: models.title,
+    chatModels: models.chatModels, chatModelOptions, transcription: models.transcription, title: models.title,
     chatContextWindow: chatRate ? models.chatContextWindow ?? config.CHAT_CONTEXT_WINDOW : undefined,
     embeddingDimensions: embeddingRate ? config.EMBEDDING_DIMENSIONS! : null,
     embeddingProfile: embeddingRate ? config.EMBEDDING_PROFILE! : null,

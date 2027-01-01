@@ -1,4 +1,4 @@
-# 深圳消费版 staging
+# 消费版部署与恢复
 
 2026 年 12 月 27 日部署。预演可用真实邮箱和手机号注册，预发布商城已开启真实微信收款。尚未创建生产环境。预发布账号和购买权益不会自动迁入生产。参见[上线前需要验证的业务后果](../../docs/40-deployment/consumer-readiness.md)。
 
@@ -7,6 +7,19 @@
 | [业务健康检查](https://xenix-stg.hadream.ltd/healthz) | ECS 上的 Nginx、Hono、PostgreSQL 17。登录、账户、商品及用量 |
 | [网关健康检查](https://xenix-stg-ai.hadream.ltd/healthz) | 深圳 FC 的独立 HTTPS 域名。桌面直接发送对话、工具请求、命名、实时语音与向量输入 |
 | `infra\consumer\run-consumer.cmd` | 先指定 XENIX_TARGET，再从 Windows 开发机源码启动。工作区为仓库的 `.runtime\<目标名>`，默认经目标 API 的 `/telemetry` 导出运行信号 |
+
+## 按变更选择入口
+
+| 需要改变什么 | 操作入口 | 另外核对 |
+| --- | --- | --- |
+| 新建环境 | [基础资源与私有状态](#状态密钥与证书)，[首次初始化](#首次初始化) | 每个目标单独准备身份、域名、报价和渠道，初始数据不随 CD 重放 |
+| 修改程序、数据库结构或 FC 规格 | [服务自动发布](#消费版服务自动发布)，[在服版本](#核对实际在服版本) | 应用、别名、分析视图分别确认，回填与迁移分开 |
+| 改模型、密钥、路由或费率 | [在线调整](#在线调整模型和价格) | 当前配置版本与历史请求计价快照 |
+| 改注册政策、赠额或商品 | [新注册策略](#新注册策略)，[业务管理](../../backend/README.md#运营与恢复)，[查单](jinshuju/README.md) | 新报价和表单对应，原订单按原快照履约 |
+| 处理告警与账差 | [故障通知](#连续归档与业务故障通知)，[排障](#排障与运营)，[分析口径](../../analytics/README.md) | 查请求、订单和账本，整账号余额不能定责到单笔 |
+| 更换主机或重建服务 | [备份](#单盘迁移与备份)，[恢复](#灾难恢复与配置重建) | 数据、密钥、在线配置、查单会话和监控分别恢复 |
+
+管理命令在仓库根目录执行。每次换目标用新终端，先导出 `XENIX_TARGET`，再执行 `. infra/consumer/ops/env.sh`。已经导出的 `XENIX_DEPLOY_STATE` 和 `XENIX_DEPLOY_TOOLS` 会覆盖按目标推导的路径。执行写操作前核对 `$R`、`$tools` 与目标域名。
 
 ### 桌面自动化
 
@@ -45,10 +58,11 @@
 
 ### 在线调整模型和价格
 
-默认路由为 [DeepSeek-V4.1-Flash](https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash)，另提供 [Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)。桌面对普通对话发送 `reasoning_effort=high`，不显示调节控件。网关不强制覆写该值。旧客户端仍可发送 `chat` 走默认路由。目录文件仅含允许的展示名，账号服务通过 `GET /v1/me` 返回。先发布目录和密文，再首次启用业务服务的 `GATEWAY_CATALOG_FILE`。
+默认路由为 [DeepSeek-V4.1-Flash](https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash)，另提供 [Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)。桌面对普通对话发送 `reasoning_effort=high`，不显示调节控件。网关不强制覆写该值。旧客户端仍可发送 `chat` 走默认路由。目录文件包含展示信息和用于关联账本的模型标识。账号服务通过 `GET /v1/me` 返回排序后的展示信息，内部标识不下发。先发布目录和密文，再首次启用业务服务的 `GATEWAY_CATALOG_FILE`。
 
 - `chat` 为默认路由，`alternatives` 为其他可见模型。模型目录由运行时配置下发，桌面只允许选已公布的名称。兼容新名称的客户端须先更新。DeepSeek 主线路为北京百炼，备用线路为 DeepSeek 官方。相同费率的等价线路按 `pool` 顺序切换。主线路明确返回 429 时可重试一次，暂停该线路 8 秒。连接中断或响应丢失不会重发模型请求。
 - `title` 使用 Qwen Flash，非流式，关闭思考，独立计费用量，不在对话模型列表中显示。输入超过 128,000 和 256,000 Token 时按各自价格档位计算。语音 `transcription` 使用 qwen-audio-3.0-asr-flash-streaming，按服务端返回的累计时长计算，每秒 0.00033 元，默认倍率下每秒 0.003960 积分。明确结束却无可用秒数时退回预扣。
+- 目录推荐顺序是 `chat` 后接 `alternatives` 的配置顺序。每条可选路由的 `display` 配置用途 `description`、客户端图标名 `icon` 和相对价位 `priceLevel`（整数 1 至 5）。新增品牌可在 `src/xenix/resources/models` 增加 SVG 并注册图标，未识别的图标使用通用图形。调价时复核相对价位，实际扣费仅使用网关费率。排名按账号和计费模型归并，旧记录没有轮次标识时按请求计数。
 - `limits` 来自百炼模型文档。两款模型上下文均为 1,000,000。DeepSeek 输入最多 1,000,000，输出最多 393,216。Qwen4-Max 在思考模式下输入最多 983,616，输出最多 262,144。输入与输出合计须满足上下文窗口。[text-embedding-v4](https://help.aliyun.com/zh/model-studio/embedding) 每批最多 10 条，每条 8,192 Token。路由、价格、限制和账号接口的模型目录一起发布。
 - 单次请求不指定输出长度时，网关不添加输出长度参数。上游按真实分词判定输入长度。网关使用本地 o200k_base 估算文字输入或按一秒语音发起预扣。按可用余额并发准入。模型最大预算仅作回执校验。FC 自行扩缩，`reservedConcurrency` 配置值不能直接当作 QPS。业务超时 600 秒，函数超时与桌面连接读取超时 620 秒。FC 同步请求体最多 32 MiB，缓冲式 JSON 最多 32 MiB，流式按单条事件限制 1 Mi 字符，不再累计整个流的长度。长输出仍可能受连接和执行时间限制。
 - DeepSeek 忙时为北京时间工作日周一至周五 09:00–12:00、14:00–18:00，周末和法定节假日按闲时计算。按自然周和 `holidays` 判断，按请求入场时间固定单价。2027 年法定节假日已列入配置，上游公布特殊定价或下一年日历后更新。北京百炼控制台 Qwen4-Max 每百万 Token 的输入、隐式缓存命中和输出单价分别为 10、0.5、30 元。
@@ -61,10 +75,11 @@
 "$py" -B infra/consumer/ops/runtime_config.py
 ```
 
-- 模型、上游地址文件和 API 密钥文件通过各自路由配置。普通地址和密钥引用 `$R/private/` 下的文件，新增线路用 `provider-名称-baseUrl` 和 `provider-名称-apiKey`。DeepSeek 密钥引用 `~/.local/state/xenix/providers/deepseek/xenix-staging`。更换供应商密钥后通过 `host.py` 更新后端查询凭据，更新路由和价格无需重发网关。改变向量维度或语义还需更新向量配置标识并重新建索引。
+- 模型、上游地址文件和 API 密钥文件通过各自路由配置。普通地址和密钥引用 `$R/private/` 下的文件，新增线路用 `provider-名称-baseUrl` 和 `provider-名称-apiKey`。DeepSeek 密钥引用 `~/.local/state/xenix/providers/deepseek/<目标的 providerKey>`。更换供应商密钥后通过 `host.py` 更新后端查询凭据，更新路由和价格无需重发网关。改变向量维度或语义还需更新向量配置标识并重新建索引。
 - `input`、`cached`、`output` 以人民币元每百万 Token 计价。按上游返回的实际输入、缓存命中与输出分项定价，再乘账户分组倍率和每元 10 积分。统一舍入到百万分之一积分。倍率属于网关，`assignments` 将账号 UUID 映射到 `groups` 的组名，未匹配时用 default。默认倍率为 1.2。使用每次请求的原价格结算。有有效文本或向量输出但缺少用量时单列估算结算。明确失败退回预扣。网关异常退出且没有结算决定时只保留原预扣额。
 - `prechargeMultiplier` 只影响预扣，默认 1，和默认商业倍率 1.2 独立。`trustAboveCredits` 按积分配置，0 表示关闭免预扣。大于 0 时，可用余额超过门槛且能覆盖预扣的账号免预扣，正常完成仍按用量计费。相关规则见[钱包与账本](../../docs/20-prd-tdd/consumer-wallet-ledger.md)。
-- 初始发布要有本地校验模块 `backend/dist/services/gateway-pricing.mjs`。脚本先校验配置，再加密并原子替换 VPC 内的密文文件。FC 仅持解密密钥和 JWT 公钥等运行凭据，按请求刷新，最多缓存 10 秒。刷新失败会阻断新推理，避免按旧渠道或旧费率继续服务。回退时用原配置和原凭据重新发布。更新配置后，新请求切换到新进程，在途请求保留原快照。日常 CI 部署不重发配置。只有显式执行灾难恢复时才会重发仓库中的配置，恢复前需核对运行中的配置版本。
+- 初始发布要有本地校验模块 `backend/dist/services/gateway-pricing.mjs`。脚本先校验配置，再加密并原子替换 VPC 内的密文文件。FC 仅持解密密钥和 JWT 公钥等运行凭据，按请求刷新，最多缓存 10 秒。刷新失败会阻断新推理，避免按旧渠道或旧费率继续服务。回退时用原配置和原凭据重新发布。更新配置后，新请求切换到新进程，在途请求保留原快照。日常 CD 不重发配置。
+- `gateway.sealed` 与 `chat-models.json` 依次替换，每个文件分别原子更新。若中途失败，桌面目录和网关可能不一致。保存每次发布使用的配置输入、凭据版本和返回的 revision，特别是用 `--config` 指定的文件。恢复时重发完整配置，等待缓存刷新，再核对 `/v1/me` 的目录、一次新请求的实际线路与扣费。重发会生成新 revision。
 - 已实测同一测试账号的 6 个向量 Token 在倍率 1、2、1 下分别扣 0.000030、0.000060、0.000030 积分。函数部署时间和代码校验值均不变。旧版业务费率只用于本地单进程兼容和历史账务，不参与分离网关的新请求。
 
 ### 阿里云资源与权限
@@ -77,6 +92,8 @@
 - [费用中心](https://billing-cost.console.aliyun.com/finance/tags)的成本标签与资源标签分别生效。12 月 30 日已在新版费用中心确认 `Project`、`Environment`、`Component` 均为已启用、已绑定。名称区分大小写，现有小写标签保留。新账单需按实例 ID 抽查，旧账不因转组自动改写。短信和模型等共享服务按发送记录、密钥账单及用量单独归集。不能用整账号余额差额计算项目成本。
 
 ### 成本与余额核对
+
+[定价研究](../../analytics/pricing.md)中的试用额度、倍率和盈亏情景用于评估方案。核查实际成本时，从运营策略取赠额和商品报价，从已结算请求取历史计价快照，从供应商账单取实际支出。启动清单仅表示首次写入的计划。
 
 现有消费后端进程启动时采集一次，后续在每小时第 7 分钟由原后台循环触发。查询与钱包、订单恢复并行。无需另发制品、增加端口或部署额外的服务。管理机无需在线。
 
@@ -146,7 +163,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 基建初始化或相关配置变更时先应用目标 Terraform，再运行 `"$py" infra/consumer/ops/install_operations.py`，依赖为 Ubuntu 24.04 x86_64 与 PostgreSQL 17。
 首次启用归档会在无在途订单及推理时重启数据库，单独安排窗口。
 每日北京时间 03:00 执行 pg_basebackup，压缩的基础备份和 WAL 通过实例角色、内网 HTTPS 写入私有交付桶的 recovery/，启用服务端加密，保留期及切段间隔由 operations 配置。
-从 OSS 列出 recovery/base/ 中的 UTC 时间戳，在健康主机空闲时用 postgres 身份运行 `bash /opt/xenix/ops/verify-restore.sh <时间戳>`，仅回放到私有套接字上的临时数据库，核对五张表和实付关联后删除副本。
+从 OSS 列出 recovery/base/ 中的 UTC 时间戳，在健康主机空闲时用 postgres 身份运行 `bash /opt/xenix/ops/verify-restore.sh <时间戳>`，[演练脚本](host/operations/verify-restore.sh)在源库先取五表摘要，再创建还原点并请求切换 WAL，只在临时数据库回放，核对摘要和履约关联数量后删除副本。两步之间有写入会造成摘要差异，先核对写入窗口与归档完成时间。它依赖可用的源库，不能用于源机丢失后的直接恢复。
 实际灾难恢复在替代主机上解包已完成的基础备份，使用相同的 restore_command 回放可用 WAL，按最后恢复时点对照外部交易后再开放写入。禁止用演练脚本覆盖在线实例。
 五分钟是有写入时的切段目标，上传失败或延迟会扩大窗口。归档失败要及时恢复写入并检查 pg_wal 空间，不删除待上传文件。
 每分钟将本地 OTLP 摘要送往同项目的后端 SLS 库，检查查单授权、异常扣费、归档、日志投递、费用和余额。短信按北京时间累计发送尝试，独立于验证码过期清理及是否配置发送上限。余额只统计最近三小时的账户采样。监控脚本随 API CD 更新和回退。
@@ -166,7 +183,7 @@ pg_restore --list "$R/restore-test/xenix.dump"
 | 模型转发、实时语音、FC 规格与运行时层 | [网关 CD](../../.github/workflows/consumer-gateway-cd.yml) 用 [deploy_gateway.py](ops/deploy_gateway.py) 发布新版本，校验路由和别名后切换。 | 只恢复本次变更涉及的 FC 别名。 |
 | 聚合视图和 BI 授权 | [分析 CD](../../.github/workflows/consumer-analytics-cd.yml) 用 [deploy_analytics.py](ops/deploy_analytics.py) 核对 SQL 摘要，独立云助手命令与 API 安装共用主机文件锁。 | SQL 事务失败时不写确认摘要。通过新提交更正视图，不重启服务。 |
 
-预演按候选提交调度，正式发布由版本 PR 合并触发。API 和网关各自比较线上响应头 `X-Xenix-Revision` 指向的源码与目标提交，不要求两端构建号相同。变更范围见[发布输入](ops/service_inputs.py)和[运行时依赖清单](../../backend/services.json)。共用契约可能影响两端。CI 按打包后的实际依赖检测遗漏。分析视图单独使用 SQL 摘要。需要新列的视图先发布兼容的结构扩展，再更新视图。锁只解决并发写入，无法保证两个工作流的先后顺序。
+预演按候选提交调度，正式发布由版本 PR 合并触发。API 和网关各自比较线上响应头 `X-Xenix-Revision` 指向的源码与目标提交，不要求两端构建号相同。变更范围见[发布输入](ops/service_inputs.py)和[运行时依赖清单](../../backend/services.json)。共用契约可能影响两端。CI 按打包后的实际依赖检测遗漏。分析视图单独使用 SQL 摘要。需要新列的视图先发布兼容的结构扩展，再更新视图。预演编排等待 API 交付成功才调度分析 CD。单独执行时，由操作人核对前置迁移。主机文件锁只能排除并发写入。
 
 仓库变量 `CONSUMER_REHEARSAL_TARGET`、`CONSUMER_RELEASE_TARGET` 分别保存对应清单的 `jq -c '{name,githubEnvironment}'` 输出。预演来自 develop → main PR。服务正式发布要求启用 `CONSUMER_PRODUCTION_READY` 并合并更新后端版本的 Version PR。只修改清单不会开启正式发布。
 
@@ -183,7 +200,24 @@ GitHub Environment 限定目标分支。每个 CD 在构建完成后通过 OIDC 
 | 别名被第三方修改 | 保留记录并停止。核对域名、别名与版本后再恢复。不要手工删除记录解锁。 |
 | 迁移已提交 | 已运行的结构迁移保持不变。先核对旧应用与新结构的兼容性，通过追加迁移修复。 |
 
-重跑同一提交只需重跑失败的 CD 作业。已有更新提交则从最新目标分支启动 CD。不要在日志或工单里粘贴签名 URL 或访问凭据。
+重跑同一提交时先检查挂起记录和失败组件。已有更新提交时，使用新候选的晋级流程，避免把旧组件部署到新候选上。不要在日志或工单里粘贴签名 URL 或访问凭据。
+
+### 核对实际在服版本
+
+在包含部署历史的检出中加载上面的目标环境，比较当前提交和两个实际入口。下列命令只读线上健康响应和 Git 历史。
+
+```bash
+git rev-parse HEAD
+PYTHONPATH=infra/consumer/ops "$py" -B - <<'PY'
+from service_inputs import changed, revision
+from target import api, gateway, name
+for service, origin in (("api", api), ("gateway", gateway)):
+    live = revision(origin)
+    print(service, origin, live, "需核对部署差异" if changed(service, live, name=name) else "发布输入一致")
+PY
+```
+
+常规 CD 返回提交号前 16 位。首次安装可能返回包摘要，本地缺少对应提交时也会提示差异。发布输入一致仍要另查在线价格、授权、分析 SQL 和客户端渠道。FC 还需区分函数版本、域名绑定的别名和请求使用的路由配置版本。
 
 ### FC 运行时与版本
 
@@ -235,7 +269,11 @@ Hono 路由使用 `@hono/otel`，OpenTelemetry SDK 传播 W3C 上下文。API �
 
 ## 灾难恢复与配置重建
 
-日常发布无需管理机。重建已有 staging 环境中的服务、凭据和路由时，先核对 Terraform 输出、运行配置、数据库备份及已验证的 `develop` 提交。使用该提交的干净检出和成功运行 ID。
+日常发布无需管理机。先区分故障范围。仅代码或别名异常按[组件发布记录](#消费版服务自动发布)恢复。仅费率或上游错误按[在线调整](#在线调整模型和价格)重发。以下流程用于重建**已有基础设施**上的服务。
+
+1. 有数据损失时，先暂停新写入与新收款，记录最后成功的归档、订单与外部收款时间，保留故障现场。按[连续归档](#连续归档与业务故障通知)在独立目录恢复基础备份并连续回放 WAL。核对账号、订单、积分批次、流水和 AI 请求，逐笔复核恢复点之后的外部付款，避免漏发或重发。恢复到旧时间点也会带回已清理的记录，复核历史清理和正文保留期后再开放查询。
+2. 核对 Terraform 输出、主机解封密钥、凭据、备份和最后一次在线配置。确认私网、系统盘 PostgreSQL 17、FC 函数、域名和别名已恢复。缺失基础设施先按[首次初始化](#首次初始化)准备依赖，已有业务库不重做首发种子。
+3. `RUN_ID` 取本仓库 [Consumer Backend CI](../../.github/workflows/consumer-backend-ci.yml) 的成功运行。要求目标清单 `branch`、运行的 `head_sha` 和对应的干净检出匹配，且 `Consumer backend checks` 作业成功。仅跑桌面旅程的运行不适用。
 
 在仓库根目录先用 `export XENIX_TARGET=staging` 指定本次操作的目标，再执行 `. infra/consumer/ops/env.sh`。私钥、证书、备份和 Terraform 状态保存在 `XENIX_DEPLOY_STATE`，默认位于用户主目录的 `.local/state/xenix/terraform/<目标名>`。Node、lego、虚拟环境、uv 缓存和构建临时文件在 `XENIX_DEPLOY_TOOLS`。macOS 外置工作盘默认使用该卷下的 `.dev-cache/xenix/<目标名>`，其他位置需显式指定工具路径。管理机需要已登录的阿里云 CLI。首次准备 Python 依赖时执行 `uv venv "$tools/venv" --python 3.12`，再执行 `uv pip install --python "$py" -r infra/consumer/ops/requirements.txt`。当前管理机已准备好。
 
@@ -243,7 +281,11 @@ Hono 路由使用 `@hono/otel`，OpenTelemetry SDK 传播 W3C 上下文。API �
 "$py" -B infra/consumer/ops/recover.py "$RUN_ID"
 ```
 
-先核验 CI 的提交和结论，导出干净的 Git 源码并本地重建。默认仅校验构建结果、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。确认需要恢复时才追加 `--provision`，会重新安装应用、FC、密钥与运行配置。模型实测另行执行。该命令不还原数据库和支付浏览器登录态。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
+[recover.py](ops/recover.py) 默认从提交导出源码并本地重建，检查构建结果、私网、路由、系统盘上的 PostgreSQL 和本地恢复材料。主机采用本地 peer 认证，迁移用户为 xenixowner，运行用户为 xenix。
+
+**追加 `--provision` 会改写在线配置。** 它按顺序执行主机准备、`runtime_config.py`、`host.py` 和 `gateway.py`。使用该提交的默认 `gateway.json` 和当前私有凭据，无法自动恢复另行发布的 `--config`。若线上另有配置，在恢复流量前重发对应版本。主机安装还会执行迁移并重启服务。
+
+恢复命令不还原数据库或商户登录。恢复流量前分别核对在服版本、分析视图和授权、[常驻查单](jinshuju/README.md#交付与恢复)、归档、遥测与告警心跳。复查一次完整请求的路由、用量和账本。`/healthz` 正常只能说明相应入口通过健康检查。
 
 ## 状态、密钥与证书
 
@@ -251,7 +293,7 @@ Hono 路由使用 `@hono/otel`，OpenTelemetry SDK 传播 W3C 上下文。API �
 - 管理机运行 `"$py" infra/consumer/ops/plan.py` 可只读复核两组 Terraform。脚本按项目分别读取阿里云 CLI 和已有 DNS 凭据，返回码 0 表示无变化，2 表示需要复核。该检查不覆盖 FC 配置。
 - 两组本地 Terraform 状态及输入位于管理机 `$R/{cloud,dns}/`。在对应目录带上云身份，使用 `terraform init -backend-config="$R/cloud/backend.hcl"`、`terraform plan -var-file="$R/cloud/inputs.tfvars.json"`。DNS 目录相应替换 cloud 为 dns。不要在没有原状态的工作区直接 apply。变更后将 `terraform output -json` 写入受限的 `$R/cloud/outputs.json`。
 - `$R/private/` 只允许管理用户访问，包括服务密钥、验证码解密私钥、恢复凭据、ACME。本机恢复工具存放在 `$tools/runtime/`，网关二进制由私有层提供。主机持有归档解封私钥。禁止将秘密写进 Terraform、Git、终端日志或云助手命令。首次安装需有位于根文件系统的 PostgreSQL 17 主集群、Nginx、Node 22.22.3、Python cryptography 和主机独立 RSA 解封密钥。
-- 两域名共用证书，首张有效期到 2027 年 3 月 27 日。尚未自动续期。管理机临时加载有权限的腾讯云 DNS 凭据后运行下述命令。签发后用 `ops/host.py` 与 `ops/certificate.py` 分别更新主机和 FC，并复查两域名证书。续期前确保制品与当前部署一致。
+- 两域名共用证书，首张有效期到 2027 年 3 月 27 日。尚未自动续期。管理机临时加载有权限的腾讯云 DNS 凭据后运行下述命令。签发后用 `ops/host.py` 与 `ops/certificate.py` 分别更新主机和 FC，并复查两域名证书。`host.py` 会连同后端包、环境和迁移一起安装，`certificate.py` 会写 FC 域名配置。续期前确保制品与当前部署一致，续期后复核路由仍指向预期别名。
 
 ```bash
 "$tools/runtime/lego" run --account-id xenix-staging --path "$R/private/tls" \
@@ -311,7 +353,11 @@ JSON
 
 以下操作由运维人员在新环境单独执行。日常 CD 只运行迁移和应用更新，不运行这些脚本，也不改写运营策略。
 
+**开通前置条件**。Terraform 的覆盖范围见[状态、密钥与证书](#状态密钥与证书)。新环境仍需准备 FC 函数、私网、HTTPS 域名与版本路由。[bootstrap_alias.py](ops/bootstrap_alias.py) 只接管已有函数的单条 `LATEST` 路由或检查已用的目标别名。准备邮件域名、Worker 和 `SERVICE_KEY`，核实短信权限和预算。按目标配置 GitHub 环境和部署身份，准备 JWT 密钥对、网关配置加解密和账本服务凭据。构建时在 `backend/` 执行 `pnpm install --frozen-lockfile` 和 `node scripts/bundle.mjs`，然后回到仓库根目录。
+
 1. 核对 `XENIX_TARGET`，从仓库根目录加载 `. infra/consumer/ops/env.sh`。先准备证书、密钥、Nginx、Node、系统盘上的 PostgreSQL 17 和后端构建。运行 `"$py" infra/consumer/ops/remote.py < infra/consumer/host/prepare.sh`，创建系统用户、数据库与角色。此时已有模型目录所需的 xenix 用户组。再运行 `"$py" infra/consumer/ops/runtime_config.py` 下发路由、上游凭据和价格快照。
 2. 执行 `"$py" infra/consumer/ops/host.py`，用加密包首次安装证书、配置与服务。主机健康后再初始化业务。
 3. 执行 `"$py" infra/consumer/ops/initialize.py` 预览域名名单、每设备单账号、首赠 100 积分与三档报价。价格来自目标清单的 `pricesFen`，有效期来自[每个商品](initial-products.json)。仅在首次开通时加 `--apply`。注册策略只插入缺失行。管理 API 按目标、项目、版本生成幂等键，相同输入可重试。调整存量策略和商品使用运行时管理流程。
-4. 对照输出的三个报价 ID，按 `quoteId` 与 `form` 逐一绑定私有配置 `private/jinshuju.json` 的 `offers`。核对表单金额、有效期和查看权限后再开启 `acceptNew` 并用主机配置流程下发。不要复制其他环境的报价 ID。
+4. 对照输出的三个报价 ID，按 `quoteId` 与 `form` 逐一绑定私有配置 `private/jinshuju.json` 的 `offers`。用主机配置流程下发绑定，核对表单金额和有效期，保持 `acceptNew=false`。不要复制其他环境的报价 ID。
+5. 用 `ops/gateway.py` 核对并发布首个网关版本，检查 HTTPS 别名路由。按[查单手册](jinshuju/README.md#交付与恢复)安装读单程序、核对表单权限和常驻会话，再通过主机配置开启 `acceptNew`。
+6. 主机初始化还要安装 [Collector](ops/collector.py)（传入脚本固定摘要对应的归档）、[归档与监控任务](ops/install_operations.py)和[云监控规则](ops/monitor_rules.py)。安排数据库重启窗口。迁移后单独发布分析视图和授权。按[上线清单](../../docs/40-deployment/consumer-readiness.md)验证业务、观测与恢复。

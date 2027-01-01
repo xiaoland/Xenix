@@ -16,6 +16,8 @@
 
 在主机执行 `runuser -u xenixbi -- psql -X -d xenix -c 'TABLE xenix_bi.cashflow'` 即可独立查询。接入外部 BI 时沿用视图授权。视图清单和授权由[分析 SQL](consumer.sql)定义，通过[分析 CD](../.github/workflows/consumer-analytics-cd.yml)按摘要独立发布。依赖新列时先部署结构扩展，再更新视图。
 
+变更 SQL 后用[后端测试](../backend/README.md#本地联调)在临时 PostgreSQL 执行真实查询。[对账样例](../backend/tests/governance.mjs)覆盖账期、模型范围、估算及扣费冲突，[逐轮复核样例](../backend/tests/response-analysis.mjs)覆盖多次计费、跨账号同号、乱序动作和正文过期。[权限检查](../backend/tests/privileges.mjs)分别用报表身份读取聚合视图、尝试访问业务原表。
+
 ## 用户拿到回答后做了什么
 
 先按同一任务、模型、回答形式、前台状态看趋势，再抽取具体回答。一次分析可能多次调用模型，按账号和轮次一起关联，不能用请求数当作回答数。模型在界面上的选择与真实计价模型可能不同。[逐轮复核 SQL](response-review.sql) 保留后者、已扣积分、行为顺序和下一问。用现有数据库操作身份按需执行，普通报表不读正文。没有账本记录时费用留空。

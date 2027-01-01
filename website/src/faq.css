@@ -1,0 +1,52 @@
+.faq { padding-block: clamp(2rem, 4vw, 3.5rem) var(--section); }
+.faq h1 { max-width: 20em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.25; }
+.faq .lead { margin-top: 1rem; }
+.faq-opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 1.5rem clamp(2rem, 4vw, 4rem); }
+.faq-opening img { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) { .faq-opening { grid-template-columns: minmax(0, 1fr); } }
+.trail { display: flex; gap: .5rem; margin-bottom: 1.5rem; font-size: .94rem; }
+.trail a { color: var(--body); }
+.trail a + a::before { content: "/"; margin-right: .5rem; color: #9c9a94; }
+.trail a:hover, .asked a:hover { text-decoration: underline; text-underline-offset: .3em; }
+.faq:has(article) { display: grid; grid-template-columns: minmax(0, 44rem) minmax(0, 18rem); column-gap: clamp(3rem, 8vw, 8rem); }
+.faq:has(article) .trail { grid-column: 1 / -1; }
+
+.answer { margin-top: 1.75rem; }
+.answer :is(ul, ol) { margin: 1.1rem 0; padding-left: 1.35rem; }
+.answer li { padding-left: .25rem; font-size: var(--paragraph); line-height: 1.8; color: var(--body); }
+.answer li + li { margin-top: .5rem; }
+.answer strong { color: var(--ink); font-weight: 650; }
+.answer h2 { margin: 2.25rem 0 .75rem; font-size: 1.35rem; }
+.answer code { padding: .1em .35em; border-radius: 4px; background: var(--wash); font-size: .92em; overflow-wrap: anywhere; }
+.answer table { width: 100%; margin: 1.5rem 0; border-collapse: collapse; line-height: 1.6; }
+.answer :is(th, td) { padding: .7rem .75rem .7rem 0; border-bottom: 1px solid var(--line); text-align: left; }
+.ask { margin-top: 3rem; padding: 1.75rem; background: var(--wash); border-radius: var(--frame-radius); }
+.ask h2 { font-size: 1.35rem; }
+.ask p { margin-top: .75rem; }
+.ask blockquote { margin: .5rem 0 1.5rem; font-size: 1.125rem; font-weight: 500; line-height: 1.7; }
+
+.faq aside h2 { margin: 0 0 .75rem; font-size: 1rem; }
+.faq aside > :is(ul, p) { margin: 0 0 2rem; padding: 0; list-style: none; }
+.faq aside li { padding-block: .35rem; line-height: 1.6; color: var(--body); }
+.tags { display: flex; flex-wrap: wrap; gap: .6rem; }
+.faq .tags a { text-decoration: none; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: var(--radius); font-size: .94rem; line-height: 1.4; }
+.faq .tags a:hover { background: var(--wash); }
+
+.scene { max-width: 42rem; margin-top: 1.25rem; }
+.scene a { text-decoration: underline; text-underline-offset: .3em; }
+.asked { margin: 0; padding: 0; list-style: none; }
+.scene + .asked { margin-top: 2.5rem; }
+:is(.scene + .asked, .topic .asked, .others .asked) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 5vw, 5rem); }
+:is(.scene + .asked, .topic .asked, .others .asked) a { display: block; padding-block: .95rem; border-bottom: 1px solid var(--line); font-size: var(--paragraph); line-height: 1.5; }
+.topic, .others { margin-top: clamp(2.5rem, 4vw, 3.5rem); }
+.topic h2, .others h2 { margin-bottom: .5rem; font-size: 1.5rem; }
+.others .tags { margin-top: 1rem; }
+@media (max-width: 940px) {
+  .faq:has(article) { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .faq aside { margin-top: 3rem; }
+}
+@media (max-width: 560px) {
+  :is(.scene + .asked, .topic .asked, .others .asked) { grid-template-columns: minmax(0, 1fr); }
+  .ask { padding: 1.25rem; }
+  .answer table { font-size: .9rem; }
+}

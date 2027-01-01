@@ -1,3 +1,4 @@
+export { completedChatTurns } from '../src/account-store'
 export { reviewAccount } from '../src/account-review'
 export { reviewStore } from '../src/store-review'
 export { errorInfo, recordEvent, gatewayEvent } from '../src/traces'
@@ -21,3 +22,4 @@ export { recoveryJobs } from '../src/recovery'
 export { testDatabase } from '../scripts/test-database'
 
 export { observeHttp } from '../src/instrumentation'
+export { expireResponses } from '../src/response-events'

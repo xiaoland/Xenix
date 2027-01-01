@@ -1,7 +1,6 @@
-.album-head, .album-title { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; }
-.album-head { height: clamp(4.25rem, 7vw, 5.5rem); border-bottom: 1px solid var(--line); }
-.album-title { margin: clamp(2rem, 4.8vw, 4.5rem) 0 2rem; flex-wrap: wrap; }
-.album-title h1 { font-size: clamp(2rem, 4vw, 3.5rem); }
+.album { margin-bottom: var(--section); }
+.album-title { margin: clamp(2rem, 4vw, 3.5rem) 0 2rem; }
+.album-title h1 { margin-bottom: 1.25rem; }
 .album-title button { min-height: 44px; padding-inline: 1.15rem; border-radius: var(--radius); }
 .album-title button:hover { background: var(--wash); }
 .album-title button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
@@ -10,6 +9,7 @@
 .album :is(.sample-answers, .sample-panels) { grid-column: span 2; }
 .album .shot img { box-shadow: none; border-radius: var(--radius); border-color: var(--line); }
 .album .shot:hover img { border-color: var(--ink); }
+.album figcaption span { margin-right: .75rem; }
 .album figcaption { color: var(--ink); margin-top: .75rem; font-size: 1.04rem; font-weight: 600; }
 .album small { font-weight: 400; display: flex; align-items: center; gap: .2rem; }
 .album [data-kind=motion] small::before { content: ""; width: 1.1rem; height: 1.1rem; background: currentColor; mask: url("./icons/play_arrow.svg") center/contain; }
@@ -17,6 +17,6 @@
 @media (max-width: 760px) {
   .album { grid-template-columns: minmax(0, 1fr); }
   .album figure, .album :is(.sample-answers, .sample-panels) { grid-column: 1; }
-  .album-title { align-items: flex-start; flex-direction: column; margin-bottom: 1.25rem; }
+  .album-title { margin-bottom: 1.25rem; }
   .sample-answers img { max-height: 65vh; object-fit: contain; }
 }

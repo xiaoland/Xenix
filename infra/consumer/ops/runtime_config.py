@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shlex
 from pathlib import Path
 
 from delivery import command, priv
@@ -23,7 +24,7 @@ cd /opt/xenix
 umask 077
 tmp=$(mktemp .gateway.XXXXXX)
 trap 'rm -f -- "$tmp" "$tmp.catalog"' EXIT
-printf '%s' '{catalog}' > "$tmp.catalog"
+printf '%s' {shlex.quote(catalog)} > "$tmp.catalog"
 chown root:xenix "$tmp.catalog"
 chmod 640 "$tmp.catalog"
 printf '%s' '{blob}' > "$tmp"

@@ -12,7 +12,7 @@ type Rehearsal = {
   };
 };
 
-type Target = (Rehearsal | { rehearsal: false }) & {
+type Target = (Rehearsal | { rehearsal: false; website?: { host: string } }) & {
   purchaseScope?: "environment" | "account";
 };
 

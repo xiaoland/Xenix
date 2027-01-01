@@ -1,4 +1,5 @@
-import { checkAnalytics, checkBackfill, checkBudgets, checkHistory, checkInstalledSchema } from './governance.mjs'
+import { responseAnalysis } from './response-analysis.mjs'
+import { checkAnalytics, checkReconciliation, checkBackfill, checkBudgets, checkHistory, checkInstalledSchema } from './governance.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { challengeSource, loadConfig, planUpstream, pnvsSms } from '../dist/test-support.js'
@@ -175,6 +176,8 @@ test('消费后端通过隔离 PostgreSQL、真实 HTTP 与本地上游验收', 
   await t.test('预扣即时入账、差额退款、免预扣与网关掉线后幂等恢复', () => hostedPrecharge(fixture))
   await t.test('托管网关只为有效输出估算，支持合并用量帧和明确失败退款', () => hostedEstimates(fixture))
   await t.test('独立分析视图聚合与业务账本一致，不包含用户与交易标识', () => checkAnalytics(fixture))
+  await t.test('仅用口径一致的已结束账期计算差额，余额、缺失和异常不可当作已对平', () => checkReconciliation(fixture))
+  await t.test('复核每轮回答的多次扣费与后续行为，跨账号不串联，清理正文保留账本', () => responseAnalysis(fixture))
   await t.test('生产双重禁用和样例覆盖', () => productionContracts(fixture))
   await t.test('构建入口启动后自动恢复超期预占并清理过期会话', () => runtimeRecovery(fixture, restart))
 })

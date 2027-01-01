@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { modelLabel } from '../contract'
 import type { Usage } from './wallet'
+export { chatModelOption } from '../contract'
 
 // Rates are yuan per million tokens. One credit is one tenth of a yuan.
 const price = z.number().min(0).max(10_000).multipleOf(0.000001)

@@ -433,127 +433,127 @@
 <context>
     <name>ChatComposer</name>
     <message>
-        <location filename="../ui/conversation/composer.py" line="246"/>
         <location filename="../ui/conversation/composer.py" line="247"/>
+        <location filename="../ui/conversation/composer.py" line="248"/>
         <source>Message Xenix</source>
         <translation>傳送訊息給擇析</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="249"/>
+        <location filename="../ui/conversation/composer.py" line="250"/>
         <source>Add files…</source>
         <translation>新增檔案…</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="250"/>
+        <location filename="../ui/conversation/composer.py" line="251"/>
         <location filename="../ui/workbench_inspector.py" line="165"/>
         <source>Select registered data</source>
         <translation>選取現有資料</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="251"/>
+        <location filename="../ui/conversation/composer.py" line="252"/>
         <source>Project for this analysis</source>
         <translation>這項分析所屬的專案</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer_models.py" line="29"/>
+        <location filename="../ui/conversation/composer_models.py" line="38"/>
         <source>Model for the next turn</source>
         <translation>下一輪使用的模型</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="253"/>
+        <location filename="../ui/conversation/composer.py" line="254"/>
         <source>Continue</source>
         <translation>繼續</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="254"/>
-        <location filename="../ui/conversation/composer.py" line="464"/>
+        <location filename="../ui/conversation/composer.py" line="255"/>
+        <location filename="../ui/conversation/composer.py" line="466"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="468"/>
+        <location filename="../ui/conversation/composer.py" line="470"/>
         <source>Steer</source>
         <translation>插話</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="256"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Drop files to attach</source>
         <translation>拖放檔案以新增附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="256"/>
+        <location filename="../ui/conversation/composer.py" line="257"/>
         <source>Release here to add them to the next message</source>
         <translation>在這裡放開滑鼠，將檔案附加到下一則訊息</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="267"/>
+        <location filename="../ui/conversation/composer.py" line="268"/>
         <source>No project</source>
         <translation>無專案</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="290"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="143"/>
-        <location filename="../ui/conversation/composer.py" line="290"/>
-        <location filename="../ui/conversation/composer.py" line="574"/>
+        <location filename="../ui/conversation/composer.py" line="144"/>
+        <location filename="../ui/conversation/composer.py" line="291"/>
+        <location filename="../ui/conversation/composer.py" line="576"/>
         <source>Attach files</source>
         <translation>附加檔案</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="330"/>
+        <location filename="../ui/conversation/composer.py" line="331"/>
         <source>Voice input</source>
         <translation>語音輸入</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="332"/>
+        <location filename="../ui/conversation/composer.py" line="333"/>
         <source>Speak instead of typing. Press {shortcut}, or hold it while you talk.</source>
         <translation>不用打字，直接說。按一下 {shortcut} 開始，或按住說話</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="399"/>
+        <location filename="../ui/conversation/composer.py" line="400"/>
         <source>Add to voice dictionary</source>
         <translation>加入語音詞典</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="465"/>
+        <location filename="../ui/conversation/composer.py" line="467"/>
         <source>Stop the answer</source>
         <translation>停止回答</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="468"/>
+        <location filename="../ui/conversation/composer.py" line="470"/>
         <source>Queue message</source>
         <translation>加入佇列</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="469"/>
+        <location filename="../ui/conversation/composer.py" line="471"/>
         <source>queue it instead</source>
         <translation>改為加入佇列</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="469"/>
+        <location filename="../ui/conversation/composer.py" line="471"/>
         <source>steer with it instead</source>
         <translation>改為插話</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="470"/>
+        <location filename="../ui/conversation/composer.py" line="472"/>
         <source>{send}, or {alternate} to {other}</source>
         <translation>{send}；按 {alternate} {other}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="474"/>
+        <location filename="../ui/conversation/composer.py" line="476"/>
         <source>Send</source>
         <translation>傳送</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="484"/>
+        <location filename="../ui/conversation/composer.py" line="486"/>
         <source>Preparing attachments</source>
         <translation>正在準備附件</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/composer.py" line="576"/>
+        <location filename="../ui/conversation/composer.py" line="578"/>
         <source>Data files (*.csv *.xlsx *.xls)</source>
         <translation>資料檔 (*.csv *.xlsx *.xls)</translation>
     </message>
@@ -664,6 +664,15 @@
     </message>
 </context>
 <context>
+    <name>ComposerModels</name>
+    <message>
+        <location filename="../ui/conversation/composer_models.py" line="42"/>
+        <location filename="../ui/conversation/composer_models.py" line="71"/>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+</context>
+<context>
     <name>ConnectionRetryItem</name>
     <message>
         <location filename="../ui/conversation/widgets/items.py" line="250"/>
@@ -767,22 +776,22 @@
         <translation>暫時無法查詢對話消耗</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="127"/>
+        <location filename="../ui/consumer_account.py" line="135"/>
         <source>{credits} credits</source>
         <translation>{credits} 點</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="133"/>
+        <location filename="../ui/consumer_account.py" line="141"/>
         <source>Signing in…</source>
         <translation>正在登入…</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="135"/>
+        <location filename="../ui/consumer_account.py" line="143"/>
         <source>My account</source>
         <translation>我的帳號</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="137"/>
+        <location filename="../ui/consumer_account.py" line="145"/>
         <source>Sign in</source>
         <translation>登入</translation>
     </message>
@@ -790,30 +799,30 @@
 <context>
     <name>ConsumerAccountDialog</name>
     <message>
-        <location filename="../ui/consumer_account.py" line="277"/>
-        <location filename="../ui/consumer_account.py" line="447"/>
+        <location filename="../ui/consumer_account.py" line="285"/>
+        <location filename="../ui/consumer_account.py" line="455"/>
         <source>Xenix account</source>
         <translation>擇析帳號</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="278"/>
+        <location filename="../ui/consumer_account.py" line="286"/>
         <source>Refresh</source>
         <translation>重新整理</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="279"/>
+        <location filename="../ui/consumer_account.py" line="287"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="280"/>
-        <location filename="../ui/consumer_account.py" line="449"/>
-        <location filename="../ui/consumer_account.py" line="452"/>
+        <location filename="../ui/consumer_account.py" line="288"/>
+        <location filename="../ui/consumer_account.py" line="457"/>
+        <location filename="../ui/consumer_account.py" line="460"/>
         <source>Account and security</source>
         <translation>帳號與安全性</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="325"/>
+        <location filename="../ui/consumer_account.py" line="333"/>
         <source>Loading…</source>
         <translation>正在載入…</translation>
     </message>
@@ -823,64 +832,64 @@
         <translation>購買點數</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="440"/>
+        <location filename="../ui/consumer_account.py" line="448"/>
         <source>Round to two decimals</source>
         <translation>保留兩位小數</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="440"/>
+        <location filename="../ui/consumer_account.py" line="448"/>
         <source>Show all decimals</source>
         <translation>展開所有小數位</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="451"/>
+        <location filename="../ui/consumer_account.py" line="459"/>
         <location filename="../ui/consumer_account_ledger.py" line="58"/>
         <source>Orders</source>
         <translation>訂單</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="451"/>
+        <location filename="../ui/consumer_account.py" line="459"/>
         <location filename="../ui/consumer_account_ledger.py" line="57"/>
         <source>Usage</source>
         <translation>用量</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="451"/>
+        <location filename="../ui/consumer_account.py" line="459"/>
         <source>Credit store</source>
         <translation>積分商城</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="452"/>
+        <location filename="../ui/consumer_account.py" line="460"/>
         <location filename="../ui/consumer_account_security.py" line="26"/>
         <source>Sign-in methods</source>
         <translation>登入方式</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="453"/>
+        <location filename="../ui/consumer_account.py" line="461"/>
         <location filename="../ui/consumer_account_security.py" line="27"/>
         <source>Signed-in sessions</source>
         <translation>已登入的裝置</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="453"/>
-        <location filename="../ui/consumer_account.py" line="473"/>
+        <location filename="../ui/consumer_account.py" line="461"/>
+        <location filename="../ui/consumer_account.py" line="481"/>
         <source>Credit history</source>
         <translation>點數明細</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="454"/>
+        <location filename="../ui/consumer_account.py" line="462"/>
         <location filename="../ui/consumer_account_shop.py" line="226"/>
         <source>Credit validity</source>
         <translation>積分有效期限</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="464"/>
-        <location filename="../ui/consumer_account.py" line="587"/>
+        <location filename="../ui/consumer_account.py" line="472"/>
+        <location filename="../ui/consumer_account.py" line="595"/>
         <source>Checkout</source>
         <translation>收銀台</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="470"/>
+        <location filename="../ui/consumer_account.py" line="478"/>
         <source>Load more</source>
         <translation>載入更多</translation>
     </message>
@@ -1220,12 +1229,12 @@
         <translation type="vanished">請於 {time} 前付款。確認付款後，點數會自動入帳。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="571"/>
+        <location filename="../ui/consumer_account.py" line="579"/>
         <source>Cancel this order?</source>
         <translation>要取消這筆訂單嗎？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="573"/>
+        <location filename="../ui/consumer_account.py" line="581"/>
         <source>The final status will reflect any payment already received.</source>
         <translation>如果您已付款，訂單的最終狀態將以實際收款結果為準。</translation>
     </message>
@@ -1244,12 +1253,12 @@
         <translation>麵包多支援微信支付和支付寶</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="572"/>
+        <location filename="../ui/consumer_account.py" line="580"/>
         <source>Closing this order cannot cancel a Jinshuju payment. Do not pay again if you already paid.</source>
         <translation>關閉訂單不會撤銷金數據的付款。如已付款，請勿重複付款。</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="583"/>
+        <location filename="../ui/consumer_account.py" line="591"/>
         <source>Order details</source>
         <translation>訂單詳細資料</translation>
     </message>
@@ -1299,7 +1308,7 @@
         <translation>請在 {time} 前用微信掃碼</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="598"/>
+        <location filename="../ui/consumer_account.py" line="606"/>
         <source>Cancel order</source>
         <translation>取消訂單</translation>
     </message>
@@ -1308,7 +1317,7 @@
         <translation type="vanished">稍後付款</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="600"/>
+        <location filename="../ui/consumer_account.py" line="608"/>
         <source>View orders</source>
         <translation>查看訂單</translation>
     </message>
@@ -1354,12 +1363,12 @@
         <translation>完成</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="617"/>
+        <location filename="../ui/consumer_account.py" line="625"/>
         <source>Sign out?</source>
         <translation>要登出目前的帳號嗎？</translation>
     </message>
     <message>
-        <location filename="../ui/consumer_account.py" line="617"/>
+        <location filename="../ui/consumer_account.py" line="625"/>
         <source>Your local workspace and history will stay on this computer.</source>
         <translation>本機工作區和歷程記錄會保留在這台電腦上。</translation>
     </message>
@@ -2921,6 +2930,24 @@ Trigger: %2</source>
         <location filename="../ui/conversation/queue_panel.py" line="98"/>
         <source>Resume queue</source>
         <translation>繼續傳送佇列中的訊息</translation>
+    </message>
+</context>
+<context>
+    <name>ModelCatalog</name>
+    <message>
+        <location filename="../ui/conversation/model_menu.py" line="22"/>
+        <source>{name}, price level {level} of 5</source>
+        <translation>{name}，相對價格五級中的第 {level} 級</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/model_menu.py" line="115"/>
+        <source>All models</source>
+        <translation>所有模型</translation>
+    </message>
+    <message>
+        <location filename="../ui/conversation/model_menu.py" line="116"/>
+        <source>More coins mean a higher relative price.</source>
+        <translation>硬幣越多，相對價格越高。</translation>
     </message>
 </context>
 <context>
@@ -5094,8 +5121,8 @@ State file: {state_path}</source>
 <context>
     <name>_OperationNotificationBar</name>
     <message>
-        <location filename="../ui/chatbot.py" line="86"/>
         <location filename="../ui/chatbot.py" line="87"/>
+        <location filename="../ui/chatbot.py" line="88"/>
         <source>Close</source>
         <translation>關閉</translation>
     </message>

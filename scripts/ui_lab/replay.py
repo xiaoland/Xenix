@@ -14,6 +14,7 @@ from pydantic import TypeAdapter
 
 from xenix.config import ensure_app_dirs, get_app_paths
 from xenix.services.agent.chatbot_events import ChatbotEvent
+from xenix.services.ai_providers import AIModelOption, fq_model_key
 from xenix.services.analysis_graph.contracts import WordCloudSpec
 from xenix.services.analysis_graph.wordcloud import graph_wordcloud_dataset
 from xenix.services.analysis_graph.vegalite import graph_vegalite_dataset
@@ -143,7 +144,10 @@ class Replay:
             get_thread_snapshot=self.snapshots.__getitem__,
             project_chatbot_events=lambda snapshot: snapshot.events,
         )
-        option = SimpleNamespace(label=model_label, fq_model_key=model_label)
+        option = AIModelOption(
+            provider_key="xenix-cloud", model_key=model_label,
+            label=model_label, fq_model_key=fq_model_key("xenix-cloud", model_label),
+        )
         models = SimpleNamespace(model_options=lambda: [option], default_fq_model_key=lambda: option.fq_model_key)
         artifacts = SimpleNamespace(resolve_uri=self.resolve_uri)
         datasets = Mock(

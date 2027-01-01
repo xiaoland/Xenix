@@ -21,7 +21,7 @@ try {
     for (const [name, path] of [["home", "/"], ["gallery", "/gallery/"]]) {
       if (path === "/") await page.goto(site.resolvedUrls!.local[0]);
       else {
-        await page.getByRole("link", { name: "查看更多截图和录屏" }).click();
+        await page.locator('main a[href="/gallery/"]').click();
         await page.waitForURL("**/gallery/");
       }
       const media = await page.evaluate(async () => {
@@ -48,53 +48,60 @@ try {
       await page.screenshot({ path: output + "/" + file, fullPage: true, animations: "disabled" });
       captures.push({ file, path, viewport, media });
       if (path === "/") {
-        for (const section of await page.locator(".gallery, .inspector").all()) {
-          for (const button of await section.locator(".subjects button:visible").all()) {
+        for (const section of await page.locator("main section:has(.subjects:visible)").all()) {
+          const seen = new Set<string>();
+          for (const button of await section.locator(".subjects").getByRole("button").all()) {
             await button.click();
-            assert.equal(await section.locator(".shot:visible").getAttribute("data-label"), await button.innerText());
+            const view = await section.locator(".shot:visible img").evaluate(async image => {
+              const active = image as HTMLImageElement;
+              await active.decode();
+              return active.currentSrc;
+            });
+            assert(!seen.has(view), "Choosing a different example did not change the visible media");
+            seen.add(view);
           }
         }
       }
     }
-    for (const [name, kind] of [["截图", "still"], ["录屏", "motion"]]) {
-      await page.getByRole("button", { name, exact: true }).click();
-      const visible = page.locator("figure:visible");
+    for (const kind of ["still", "motion"]) {
+      await page.locator(`[data-filter="${kind}"]`).click();
+      const visible = page.locator("[data-kind]:visible");
       assert((await visible.count()) > 0);
       assert(await visible.evaluateAll((items, value) => items.every(item => item.dataset.kind === value), kind));
       await visible.first().getByRole("link").click();
       const dialog = page.getByRole("dialog");
       if (kind === "motion") {
-        await dialog.getByRole("button", {name: "播放录屏"}).click();
+        const playback = dialog.locator(".playback");
+        await playback.click();
         await dialog.locator("canvas").waitFor({ state: "visible", timeout: 8000 });
         const first = await dialog.locator("canvas").evaluate(node => (node as HTMLCanvasElement).toDataURL());
         await page.waitForFunction(previous => {
           const frame = document.querySelector<HTMLCanvasElement>("dialog canvas")!;
           return frame.toDataURL() !== previous;
         }, first, { polling: 200, timeout: 8000 });
-        await dialog.getByRole("button", {name: "暂停录屏"}).click();
+        await playback.click();
+      } else {
+        await dialog.locator("img:visible").evaluate(image => (image as HTMLImageElement).decode());
       }
-      await dialog.getByRole("button", {name: "放大图片"}).click();
-      assert(await dialog.locator(".magnify").getAttribute("aria-pressed") === "true");
-      await dialog.getByRole("button", {name: "查看全图"}).click();
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
     }
     await page.goto(site.resolvedUrls!.local[0]);
-    await page.locator("#download").getByRole("link", { name: "需要企业服务？" }).click();
+    await page.locator('#download a[href="/enterprise/"]').click();
     await page.waitForURL("**/enterprise/");
-    await page.locator("main img").evaluate(image => (image as HTMLImageElement).decode());
+    await page.locator("main img").evaluateAll(images =>
+      Promise.all(images.map(image => (image as HTMLImageElement).decode())));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Enterprise page overflow");
-    if (existsSync("dist/legal/index.html")) {
-      const contact = page.getByRole("link", { name: "咨询企业版" });
-      assert.match(await contact.getAttribute("href") ?? "", /^mailto:.+@.+/);
-    }
     const file = "enterprise-" + viewport.width + ".png";
     await page.screenshot({ path: output + "/" + file, fullPage: true });
     captures.push({ file, path: "/enterprise/", viewport, media: [] });
-    await page.locator("main .shot").click();
-    await page.getByRole("dialog").getByRole("button", {name: "放大图片"}).click();
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    const response = await page.goto(new URL("/experts/", site.resolvedUrls!.local[0]).href);
+    assert(response?.ok(), "Experts page did not load");
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Experts page overflow");
+    const experts = "experts-" + viewport.width + ".png";
+    await page.screenshot({ path: output + "/" + experts, fullPage: true });
+    captures.push({ file: experts, path: "/experts/", viewport, media: [] });
     if (existsSync("dist/legal/index.html")) {
       await page.goto(new URL("/legal/", site.resolvedUrls!.local[0]).href);
       const links = await page.locator(".directory a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")!));

@@ -36,8 +36,9 @@ desktop: patch
 
 | 触发条件 | 检查与交付 |
 | --- | --- |
+| 直接推送 develop | 无独立的 CI、CD 或版本更新。若已有 develop → main PR，按更新后的 PR 运行。 |
 | PR → develop | 桌面、后端与官网 CI，Mac 检查按路径触发。 |
-| develop → main PR | CI、[独立端到端流程](infra/consumer/README.md#桌面自动化)、[预演交付](.github/workflows/staging.yml)。各 CD 在 develop 上核对候选 SHA 并独立构建，三端及服务成功后再切换预演官网。确认 Native CI、Consumer backend checks 和 Staging delivery 通过后合并。 |
+| develop → main PR | CI、[独立端到端流程](infra/consumer/README.md#桌面自动化)、[预演交付](.github/workflows/staging.yml)。各 CD 在 develop 上核对候选 SHA 并独立构建。API、网关、邮件和桌面分别交付，API 成功后再发布分析视图，全部成功后切换预演官网。桌面端到端测试用临时服务独立运行。确认 Native CI、Consumer backend checks 和 Staging delivery 通过后合并。 |
 | main 更新 | 按当前 main 重新计算 Version PR，也可在 main 手动刷新。 |
 | 更新 Version PR | 运行 PR 检查，确认版本提交直接基于当前 main。无需再次部署预演。 |
 | 合并 Version PR | [回写 develop](.github/workflows/sync-release.yml)。已启用 `CONSUMER_PRODUCTION_READY` 时按组件版本变化[发布](.github/workflows/production.yml)。同时发版时先发布服务，再打桌面标签，官网等待桌面分发成功。单独发官网无需等待桌面。 |
@@ -150,11 +151,15 @@ Coordinate concurrency with events/barriers and use `JobScheduler.wait_idle(time
 
 每个工作流独立查找目标分支历史中最近一次有截图的代码提交作为基准，跳过未合并的其他 PR 和本 PR 上次推送的预览。没有可比基准时只展示全量分组。同名图片按渲染结果比较，录屏逐帧检查。新增和移除的收录项按本次涉及的官网或桌面代码归组。时钟、光标等微小差异可能被忽略，文字和细节修改仍需检查对应原图。
 
+按[桌面设计系统](DESIGN.md)在真实窗口和固定场景中核对操作层级、文字、密度、边界和焦点。按改动涉及的状态检查首次进入、切换、返回、空列表、有数据、处理中和失败。Windows 上用常规宽度和窄窗检查 100% 与 150% 缩放下的字形与可达性。单个控件还要检查悬停、按下、禁用和键盘焦点。
+
 Use the Widget Lab for the shortest deterministic feedback loop around an admitted Qt Widgets state:
 
 - `pdm run ui-lab -- --list --json` discovers scenario IDs without starting Qt or any application service.
 - `pdm run ui-lab -- chat.empty` opens the searchable gallery at one scenario.
-- `pdm run ui-lab -- design.conversation` applies the [desktop design system](DESIGN.md) to the production conversation widgets using synthetic data.
+- `pdm run ui-lab -- design.conversation` 用合成事件展示实际会话控件，移除失败附件后检查发送状态。
+- `pdm run ui-lab -- design.confirmation` 检查破坏性操作的确认框，核对 Enter 和 Esc 的默认行为。
+- `pdm run ui-lab -- design.progress` 查看应用内更新进度窗口。
 - `pdm run ui-capture -- chat.mixed-timeline --output ui-artifacts/local` renders a fixed synthetic state and writes `manifest.json`, `tree.json`, and `actual.png`.
 - `pdm run ui-capture-all --output ui-artifacts/scenarios` captures every admitted scenario and writes `verification.json` after checking the batch, manifests, widget trees and decoded image dimensions on disk. Recheck saved evidence with `pdm run ui-capture-all --verify <run-dir>`. `--prune-runs` removes only historical Xenix capture run directories under the output root.
 - `--isolated` selects a unique fresh temp home for smoke and production runs; the real user home is never read, migrated, or written. Combine with `pdm run smoke` or `pdm run dev`.
@@ -168,7 +173,9 @@ Scenarios live in `scripts/ui_lab/` and import production widgets without import
 
 The capture driver applies the scenario's render identity (style, font, locale) before the scenario builds its widgets. Tests and the gallery follow the same order so that font metrics, translator, and style hints are always resolved before widget construction.
 
-On Windows/offscreen the lab registers the installed Segoe UI faces into the current Qt process when necessary; it never installs or downloads fonts. A missing/mismatched text font rejects capture. Manifests record both the requested font and `QFontInfo`'s resolved font, so icon-font fallback cannot masquerade as a stable render environment. Keep screenshot baselines capture-only until this resolved identity is stable on CI.
+On Windows/offscreen the lab registers the installed Segoe UI faces, including Semibold, into the current Qt process when necessary; it never installs or downloads fonts. A missing/mismatched text font rejects capture. Manifests record both the requested font and `QFontInfo`'s resolved font, so icon-font fallback cannot masquerade as a stable render environment. Keep screenshot baselines capture-only until this resolved identity is stable on CI.
+
+For an undecorated model name, `tests/support/readability.py` compares the first rendered line with the same text drawn locally. It checks the minimum body text footprint and compares ink coverage with regular and semibold headings. Crop out adjacent icons and selection marks. Small or crowded type produces a review warning only. Inspect the actual capture for legibility, especially for other scripts or backgrounds.
 
 When adapting a scenario to pytest-qt, let `qtbot` own widget deletion and use `before_close_func` for the scenario's cleanup. Do not also call the handle's `close()` (which schedules deletion) on a registered widget.
 

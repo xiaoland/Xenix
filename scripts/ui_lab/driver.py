@@ -48,7 +48,7 @@ def _ensure_scenario_font(family: str) -> None:
     ):
         fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
         faces = (
-            ("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf")
+            ("segoeui.ttf", "seguisb.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf")
             if family == WINDOWS_UI_FAMILY
             else ("msyh.ttc", "msyhbd.ttc", "msyhl.ttc")
         )

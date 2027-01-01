@@ -14,13 +14,19 @@ directory = Path(__file__).resolve().parents[1]
 
 def prepare(config, load, key):
     routes = [config["chat"], *config.get("alternatives", [])]
-    labels = [route["label"] for route in routes if route.get("label")]
+    choices = []
+    for route in routes:
+        if "label" in route:
+            display = route.pop("display")
+            choices.append({"label": route["label"], "model": route["model"], "icon": display["icon"],
+                            "priceLevel": display["priceLevel"], "description": display["description"]})
     for route in [*routes, config["embedding"], *(config[k] for k in ("transcription", "title") if k in config) ]:
         resolve(route, load)
         for source in route.get("pool", []):
             resolve(source, load)
     config["revision"] = uuid.uuid4().hex
-    catalog = {"chatModels": labels, "chatContextWindow": min(route["limits"]["context"] for route in routes)}
+    catalog = {"chatModels": [choice["label"] for choice in choices], "choices": choices,
+               "chatContextWindow": min(route["limits"]["context"] for route in routes)}
     catalog.update(transcription="transcription" in config, title="title" in config)
     if "limits" not in config["embedding"]:
         raise ValueError("Missing embedding limits")
@@ -39,12 +45,14 @@ def resolve(route, load):
 
 def seal(config, catalog, key):
     raw = json.dumps(config, separators=(",", ":"), allow_nan=False).encode()
-    check = """import { runtimeConfig } from './dist/services/gateway-pricing.mjs'
+    check = """import { chatModelOption, runtimeConfig } from './dist/services/gateway-pricing.mjs'
 import { readFileSync } from 'node:fs'
-if (!runtimeConfig.safeParse(JSON.parse(readFileSync(0, 'utf8'))).success) process.exit(2)
+const { config, choices } = JSON.parse(readFileSync(0, 'utf8'))
+if (!runtimeConfig.safeParse(config).success || !chatModelOption.array().safeParse(choices).success) process.exit(2)
 """
     result = subprocess.run(
-        ["node", "--input-type=module", "-e", check], cwd=directory.parents[1] / "backend", input=raw
+        ["node", "--input-type=module", "-e", check], cwd=directory.parents[1] / "backend",
+        input=json.dumps(dict(config=config, choices=catalog['choices'])).encode(),
     )
     if result.returncode:
         raise ValueError("Invalid gateway policy or missing validation bundle")

@@ -107,12 +107,16 @@ export const identitiesResponse = z.object({ identities: z.array(identityRespons
 export const sessionsResponse = z.object({ sessions: z.array(z.object({
   id, createdAt: instant, expiresAt: instant, current: z.boolean(),
 })) })
+export const chatModelOption = z.object({
+  label: modelLabel, priceLevel: z.int().min(1).max(5), description: z.string().trim().min(1), icon: modelLabel,
+})
 export const meResponse = z.object({
   gatewayAccess: z.object({ jwt: z.string().min(1).max(2048), expiresAt: units }).optional(),
   id, email: z.string().nullable(), credits: creditBalance, subscription: z.string().nullable(),
   billing: z.boolean(), billingPortal: z.boolean(),
   entitlements: z.object({ byok: z.literal(false) }),
   chatModels: z.array(modelLabel).optional(),
+  chatModelOptions: z.array(chatModelOption).optional(),
   chat: z.boolean(), embeddingDimensions: units.nullable(), embeddingProfile: z.string().nullable(),
   // Absent until the gateway serves realtime transcription. The desktop shows voice input only when true.
   transcription: z.boolean().optional(), title: z.boolean().optional(),

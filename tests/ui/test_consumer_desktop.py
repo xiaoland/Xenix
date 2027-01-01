@@ -9,20 +9,25 @@ from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
-from tests.support.consumer_http import CHALLENGE, VERIFY, loopback, sample
+from tests.support.consumer_http import CHALLENGE, CHAT, VERIFY, loopback, sample
+from tests.support.readability import review_name
 from tests.support.ui_queries import find_control, find_controls
 from tests.ui.scenario_adapter import capture
 from xenix.consumer import AccountSession, ConsumerSession
 from xenix.consumer_study import ResponseStudy
 from xenix.consumer_api import models
 from xenix.consumer_credentials import Credential
-from xenix.consumer_gateway import LocalWorkers
+from xenix.consumer_gateway import ConsumerLLMService, LocalWorkers
 from xenix.edition import AUTOMATIC_TITLES_OFF_FILE
 from xenix.i18n import TranslationManager
 from xenix.services.ai_settings import AISettingsService
+from xenix.services.llm import ProviderMessage
 from xenix.services.transcription import VOCABULARY_FILE, VoiceVocabulary
 from xenix.ui.consumer_account import DEVICES, ENTRIES, METHODS, ORDERS, SECURITY, STORE, USAGE, VALIDITY, WALLET, ConsumerAccountButton, ConsumerAccountDialog
 from xenix.ui.consumer_account_widgets import _credits
+from xenix.ui.chatbot import ThreadDetailView
+from xenix.ui.conversation.model_menu import ModelCatalog, PRICE
+from xenix.ui.conversation_model_selection import ConversationModelSelection
 from xenix.ui.conversation.shortcuts import SHORTCUT_SETTINGS_FILE, ConversationShortcuts
 from xenix.ui.settings import SettingsCapabilities, SettingsDialog, SettingsEnvironment, SettingsTab
 
@@ -913,3 +918,94 @@ def test_answer_review_links_actions_and_stops_immediately_on_opt_out(qtbot, des
     assert response["tools"] == 1 and response["firstActivityMs"] is not None
     assert response["answer"] == "增长了" and response["prompt"] == request.text
     assert "private" not in str(calls) and "earlier" not in str(calls)
+
+
+@pytest.fixture
+def model_gateway():
+    with loopback() as gateway:
+        yield gateway
+
+
+def test_consumer_model_selection(qtbot, chinese_ui, model_gateway):
+    choices = [
+        dict(label="DeepSeek-V4.1-Flash", priceLevel=1, icon="deepseek", description="适合日常问数、整理数据和快速对比。"),
+        dict(label="Qwen4-Max", priceLevel=4, icon="qwen", description="适合结合多份数据，分析变化背后的原因。"),
+        dict(label="Model-C", priceLevel=2, icon="generic", description="快速整理资料。"),
+        dict(label="Model-D", priceLevel=5, icon="generic", description="深入分析复杂问题。"),
+    ]
+    session = ConsumerSession(model_gateway.url)
+    profile = models.MeResponse.model_validate(sample("GET /v1/me") | {
+        "chatModels": [c["label"] for c in choices[:2]], "chatModelOptions": choices[:2],
+    })
+    session.active = AccountSession(profile, "z" * 43)
+    view = ThreadDetailView()
+    qtbot.addWidget(view)
+    view.resize(760, 460)
+    view.show()
+    service = ConsumerLLMService(session)
+    selection = ConversationModelSelection(None, service, view)
+    selection.refresh(None, True)
+    picker = view.composer.model_picker
+    picked = []
+    view.model_selected.connect(picked.append)
+
+    def open_menu():
+        picker.showPopup()
+        menu = picker.view()
+        qtbot.waitUntil(menu.isVisible)
+        return menu
+
+    def choose_more():
+        menu = picker.view()
+        point = menu.visualRect(menu.model().index(picker.count() - 1, 0)).center()
+        qtbot.mouseClick(menu.viewport(), Qt.MouseButton.LeftButton, pos=point)
+        qtbot.waitUntil(lambda: isinstance(QApplication.activeModalWidget(), ModelCatalog))
+        return QApplication.activeModalWidget()
+
+    menu = open_menu()
+    assert [picker.itemText(i) for i in range(picker.count())] == ["DeepSeek-V4.1-Flash", "Qwen4-Max", "更多"]
+    assert [picker.itemData(i, PRICE) for i in (0, 1)] == [1, 4]
+
+    def check_name(row):
+        index = menu.model().index(row, 0)
+        review_name(menu.viewport().grab(menu.visualRect(index)).toImage(), index.data())
+
+    check_name(1)
+    capture(menu.window(), "model-quick")
+    dialog = choose_more()
+    assert dialog.listing.count() == 2
+    assert not dialog.listing.item(0).icon().isNull()
+    capture(dialog, "model-catalog")
+    qtbot.keyClick(dialog, Qt.Key.Key_Escape)
+    assert not picked and picker.currentData() == service.default_fq_model_key()
+    menu = open_menu()
+    qtbot.mouseClick(menu.viewport(), Qt.MouseButton.LeftButton, pos=menu.visualRect(menu.model().index(1, 0)).center())
+    assert picked == ["xenix-cloud/Qwen4-Max"]
+    session.models_changed.connect(lambda: selection.refresh(None, True))
+    session.update_profile(models.MeResponse.model_validate(sample("GET /v1/me") | {
+        "chatModels": [c["label"] for c in choices], "chatModelOptions": [choices[1], choices[2], choices[0], choices[3]],
+    }))
+    assert picker.currentText() == "Qwen4-Max"
+    menu = open_menu()
+    visible = [picker.itemText(i) for i in range(picker.count()) if not menu.isRowHidden(i)]
+    assert visible == ["Qwen4-Max", "Model-C", "DeepSeek-V4.1-Flash", "更多"]
+    check_name(2)
+    assert service.default_fq_model_key() == "xenix-cloud/DeepSeek-V4.1-Flash"
+    dialog = choose_more()
+    target = dialog.listing.item(1)
+    qtbot.mouseClick(dialog.listing.viewport(), Qt.MouseButton.LeftButton,
+                     pos=dialog.listing.visualItemRect(target).center())
+    assert picked == ["xenix-cloud/Qwen4-Max", "xenix-cloud/Model-C"]
+    assert view.selected_fq_model_key() == "xenix-cloud/Model-C"
+    open_menu()
+    dialog = choose_more()
+    target = dialog.listing.item(3)
+    qtbot.mouseClick(dialog.listing.viewport(), Qt.MouseButton.LeftButton,
+                     pos=dialog.listing.visualItemRect(target).center())
+    assert picked[-1] == "xenix-cloud/Model-D"
+    assert picker.currentText() == "Model-D"
+    model_gateway.respond("POST", CHAT, sample("POST " + CHAT, "json"))
+    service.complete(fq_model_key=view.selected_fq_model_key(),
+                     messages=[ProviderMessage(role="user", content="hello")], tools=[])
+    assert model_gateway.calls[0].data["model"] == "Model-D"
+    session.shutdown()

@@ -15,7 +15,7 @@
 
 [应用装配](src/app.ts)建立服务，[HTTP 路由](src/routes.ts)处理协议、身份上下文和响应。业务数据访问从服务层开始，统一使用 Drizzle ORM。查询和写入可以直接留在负责事务的服务内。多处复用或有独立含义的查询再提取，例如[可用积分批次的顺序](src/wallet-store.ts)。PostgreSQL 事务咨询锁由[数据库模块](src/db.ts)统一封装。
 
-`pnpm check` 检查类型、未使用的符号、迁移及实际打包依赖。`pnpm test` 检查路由对 ORM 的直接依赖，并用 PostgreSQL 和 HTTP 验证业务行为。
+`pnpm check` 检查类型、未使用的符号、迁移及实际打包依赖。`pnpm test` 用 PostgreSQL 和 HTTP 验证业务行为。[路由检查](tests/boundaries.test.mjs)在导入 Hono 的源文件中检查数据库导入和调用签名，能识别经服务对象暴露的 Drizzle 或 pg 方法。服务返回业务结果，避免将连接或查询构造器暴露给路由。
 
 ## 本地联调
 
@@ -54,7 +54,7 @@ Invoke-RestMethod -Method Post -Uri "$origin/v1/payments/webhooks/wechat" -Heade
 常规服务的 `ADMIN_ACTOR` 和 `ADMIN_TOKEN` 必须同时配置，不配则关闭运营访问。`/v1/admin/*` 只接受独立的 `Authorization: Bearer <ADMIN_TOKEN>`。每次写入需要随机 UUID `Idempotency-Key` 和正文中的 `reason`，同一操作重试复用原键和参数。参数及状态码见 [样例](contract/examples.json)。
 
 - `PUT /v1/admin/catalog/products/{id}` 设置商品名称与上下架。类型、套餐族固定。`POST /v1/admin/catalog/products/{id}/quotes`、`POST /v1/admin/model-rates` 和 `POST /v1/admin/credit-grant-policies` 发布不可覆盖的版本，以 UTC 生效时间选择最新版本。套餐须指定正数 `validDays`，同族从上一期末顺延。
-- `POST /v1/admin/orders/{id}/refunds` 仅接受原订单完整可撤回且未过期的全额退款，套餐只能撤回同族末期。渠道未知时保持冻结。成功冲正，确认失败时按原到期时间解冻。重放原键可查原退款单的最新结果。
+- `POST /v1/admin/orders/{id}/refunds` 不适用于金数据和面包多。该接口仅接受原订单完整可撤回且未过期的全额退款，套餐只能撤回同族末期。渠道未知时保持冻结。成功冲正，确认失败时按原到期时间解冻。重放原键可查原退款单的最新结果。
 - `POST /v1/admin/reconciliation` 提交 `channel`、UTC 日期 `date` 和 `reason`，核对交易、退款、批次及套餐期。`GET /v1/admin/reconciliation` 分页读取差异。对已核验的账单漏处理项调用 `POST /v1/admin/reconciliation/{id}/retry`，冲突终态、外部退款或缺少证据的项目保持 `open` 等待人工复核。`GET /v1/admin/audit` 查看操作记录。
 - 人工核准后调用 `POST /v1/admin/account-merges`，并出方先证明 `merge_into` 并指向保留账号，保留方证明 `accept_merge` 并指向并出账号。提交 `sourceId`、`targetId`、`sourceProof`、`targetProof`、`confirmed:true` 和 `reason`。只迁移身份，作废来源剩余免费额度并撤销双方会话。已有订单、旧 Stripe 结账或订阅、非免费批次及在途预占转人工处理。
 
@@ -106,11 +106,11 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 ### 金数据小金商户（仅自动到账，默认关闭）
 
 - 一个固定报价只绑定一张独立收款表单，关闭自选金额、优惠、运费及多件购买。按[金数据商品说明](https://help.jinshuju.net/next/articles/product/)逐一核准业务类目与商品价格。表单链接的扩展属性 `x_field_1` 只传随机订单号的紧凑格式，用户可编辑，不能据此授信。
-- 在后端设置 `JINSHUJU_MERCHANT`、`JINSHUJU_OFFERS`。使用[主动查单](../infra/consumer/jinshuju/README.md)时设置 `JINSHUJU_POLLING=true`，须先配置对应商户、表单和查单服务。另一种模式是设置专用 `JINSHUJU_PAID_WEBHOOK_KEY`，两者互斥。报价与表单写作 `报价UUID:表单Token,报价UUID:表单Token`。单档可沿用原来的 `JINSHUJU_FORM` 和 `JINSHUJU_QUOTE_ID`，两种配置互斥。为整单退款保留运营身份。初次接入保持 `JINSHUJU_ACCEPT_NEW=false`。
+- 在后端设置 `JINSHUJU_MERCHANT`、`JINSHUJU_OFFERS`。使用[主动查单](../infra/consumer/jinshuju/README.md)时设置 `JINSHUJU_POLLING=true`，须先配置对应商户、表单和查单服务。另一种模式是设置专用 `JINSHUJU_PAID_WEBHOOK_KEY`，两者互斥。报价与表单写作 `报价UUID:表单Token,报价UUID:表单Token`。单档可沿用原来的 `JINSHUJU_FORM` 和 `JINSHUJU_QUOTE_ID`，两种配置互斥。为审核退款保留运营身份。初次接入保持 `JINSHUJU_ACCEPT_NEW=false`。
 - 仅在通知模式下配置[有数据支付 → 已支付](https://help.jinshuju.net/next/articles/Reminder/)的专用 Webhook 规则。不要把同一地址提供给普通数据新增、修改、超时或退款规则。私有地址使用 HTTPS 路径 `/v1/payments/webhooks/jinshuju/paid?key=<独立随机值>`，密钥至少使用 32 个安全随机字节的 URL 安全编码，禁止保存到 Git、日志、前端或截图。Nginx 限制[金数据推送出口](https://open.jinshuju.net/webhook/data_format/)，替换请求头并去掉查询串，服务仅监听回环。这里的信任依据是专用推送规则、来源和密钥。普通表单数据本身无法证明已支付。
 - 主动查单在深圳 staging 验证了微信实付和自动发放。以下通知模式只在隔离环境模拟过官方字段。上线前必须用商户账号验证套餐具备这项触发器、真实回调的来源、订单关联、`total_price` 单位及 `serial_number` 在同一表单内的唯一性。覆盖未支付、已支付、重复投递和异常场景。无法获得可靠的已支付事件时保持关闭。不得把通用表单通知当作成功付款。
 - 同一表单和序号只记一次，使用 `表单Token-序号` 作为事件引用。主动查单保存真实微信交易号，通知模式用事件引用作为交易号。原始表单和客户输入不入库。可信通知经过金额、表单与订单绑定检查，在同一事务中完成事件记录和积分发放。客户端自动刷新。停新单后保留通知配置以处理晚付款，并在平台关闭外部收款表单。已支付的异常冲突保留差异记录。没有人工确认发放命令。
-- 整批未消费的退款仍使用 `freeze-refund` 和 `confirm-refund`。冻结成功后通过原渠道退款，收到实际终态后记录结果。命令不会划转资金。
+- 金数据积分包可以[按订单退回未消费余额](../infra/consumer/jinshuju/README.md#按订单退回未消费余额)。用原实付金额发起 `freeze-refund`，向渠道退回命令返回的 `refundAmount` 分。取得终态后以实际应退金额执行 `confirm-refund`。命令本身不会划转资金。
 
 ## 发布前数据变更
 
@@ -126,4 +126,4 @@ Apply `pnpm db:migrate` as a release operation, then run `pnpm start`. The migra
 
 ## 验证码与渠道预算
 
-短信选择 `SMS_PROVIDER=pnvs`，由部署清单提供独立的角色、签名、模板、HTTPS 地址和每日预算，邮箱选择 `EMAIL_PROVIDER=worker` 并配置邮件服务地址和凭据。两种方式可同时启用。注册只需一次有效验证码。预演清单可以限制收件人，正式清单不配置测试邮箱和受控号码。真实 PNVS 重发间隔与上游一致为 60 秒。短信、面包多查单以北京时间按天在数据库原子抢占，超时也计入。将对应额度设为 0 可停发或暂停查单。普通面包多额度需给其他业务留余量，查单不可用时保留订单，不推断已付款或退款。
+短信选择 `SMS_PROVIDER=pnvs`，由部署清单提供独立的角色、签名、模板、HTTPS 地址和每日预算，邮箱选择 `EMAIL_PROVIDER=worker` 并配置邮件服务地址和凭据。两种方式可同时启用。注册只需一次有效验证码。[新注册策略](../infra/consumer/README.md#新注册策略)控制邮箱域名和设备绑定。可选的 `AUTH_ALLOWLIST` 控制整账号访问，独立自动化使用自己的临时服务和收件箱。真实 PNVS 重发间隔与上游一致为 60 秒。短信、面包多查单以北京时间按天在数据库原子抢占，超时也计入。将对应额度设为 0 可停发或暂停查单。普通面包多额度需给其他业务留余量，查单不可用时保留订单，不推断已付款或退款。
