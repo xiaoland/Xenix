@@ -36,8 +36,9 @@ desktop: patch
 
 | 触发条件 | 检查与交付 |
 | --- | --- |
+| 直接推送 develop | 无独立的 CI、CD 或版本更新。若已有 develop → main PR，按更新后的 PR 运行。 |
 | PR → develop | 桌面、后端与官网 CI，Mac 检查按路径触发。 |
-| develop → main PR | CI、[独立端到端流程](infra/consumer/README.md#桌面自动化)、[预演交付](.github/workflows/staging.yml)。各 CD 在 develop 上核对候选 SHA 并独立构建，三端及服务成功后再切换预演官网。确认 Native CI、Consumer backend checks 和 Staging delivery 通过后合并。 |
+| develop → main PR | CI、[独立端到端流程](infra/consumer/README.md#桌面自动化)、[预演交付](.github/workflows/staging.yml)。各 CD 在 develop 上核对候选 SHA 并独立构建。API、网关、邮件和桌面分别交付，API 成功后再发布分析视图，全部成功后切换预演官网。桌面端到端测试用临时服务独立运行。确认 Native CI、Consumer backend checks 和 Staging delivery 通过后合并。 |
 | main 更新 | 按当前 main 重新计算 Version PR，也可在 main 手动刷新。 |
 | 更新 Version PR | 运行 PR 检查，确认版本提交直接基于当前 main。无需再次部署预演。 |
 | 合并 Version PR | [回写 develop](.github/workflows/sync-release.yml)。已启用 `CONSUMER_PRODUCTION_READY` 时按组件版本变化[发布](.github/workflows/production.yml)。同时发版时先发布服务，再打桌面标签，官网等待桌面分发成功。单独发官网无需等待桌面。 |

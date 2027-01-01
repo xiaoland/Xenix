@@ -10,7 +10,7 @@ Packaging reports the exact Windows Setup size and warns at 300,000,000 bytes fo
 
 ## 发行版隔离与官网切换
 
-默认发布保留自托管版的更新路径。为仓库设置 `XENIX_CONSUMER_RELEASE_ENABLED=true` 后，同一标签独立构建和验证消费版。在 `native-release` 环境中配置生产 HTTPS 地址 `XENIX_CONSUMER_API_URL`，`RELEASES_OSS_PUBLIC_URL` 指向 OSS 的 `published` 目录，末尾不带斜杠。自托管版打包步骤独享试用配置。
+默认发布保留自托管版的更新路径。`CONSUMER_PRODUCTION_READY` 和 `XENIX_CONSUMER_RELEASE_ENABLED` 同时为 `true` 时，同一标签独立构建和验证消费版。服务地址来自 `CONSUMER_RELEASE_TARGET` 选中的[目标清单](#消费版服务地址)，`RELEASES_OSS_PUBLIC_URL` 指向 OSS 的 `published` 目录，末尾不带斜杠。自托管版打包步骤独享试用配置。
 
 消费版安装 ID 和更新渠道取自 [release.toml](../../release.toml)，默认数据目录为 `%LOCALAPPDATA%\XenixConsumer`。下文中的自托管版发布步骤对消费版也适用，所有对象均在 `published/consumer/` 下，包括安装包、OCR 和向量组件、清单、历史副本与 `releases.win-x64-consumer-stable.json`。发布和清理命令使用 `--edition consumer`。禁止用自托管版的安装包替代消费版或切换已安装客户端的渠道。
 

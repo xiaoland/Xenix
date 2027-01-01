@@ -44,7 +44,7 @@ The root path `/` is the public Xenix homepage.
 
 ## 独立版本
 
-官网的版本来源是 `website/package.json`。提交 `website` 变更片段后，Knope 在 Version PR 中计算官网版本并更新 `website/CHANGELOG.md`。进入 develop 和 main 的 PR 运行官网 CI，develop 到 main 的 PR 触发独立预演 CD。正式站仅在 main 上官网版本变化且官网 CI 通过时由自己的 CD 构建和发布。单独调整依赖、桌面端或消费后端发版均不会连带发版官网。
+官网的版本来源是 `website/package.json`。提交 `website` 变更片段后，Knope 在 Version PR 中计算官网版本并更新 `website/CHANGELOG.md`。进入 develop 和 main 的 PR 运行官网 CI，develop 到 main 的 PR 触发独立预演 CD。[正式发布](../.github/workflows/production.yml)由 Version PR 合并触发，开启正式发布开关且官网版本变化时，由官网 CD 自行构建和发布。单独调整依赖、桌面端或消费后端发版均不会连带发版官网。
 
 ## Required Runtime Configuration
 
@@ -110,7 +110,7 @@ pnpm run smoke:download
 
 [Website CI](../.github/workflows/website-ci.yml) 在 develop 进入 main 的 PR 上比较生成输入。计算范围见 [stream_case.py](../scripts/ui_lab/stream_case.py)，包含 Agent 和工具、LLM、系统提示、GenUI 协议、采集代码、默认模型 ID、消息和 Excel 内容。只改 Qt、官网或录制动作时，不为图库调用模型。普通分支的 PR 也用库中已核对的 fixture。
 
-生成输入变化时，CI 在 develop 的指定提交上用自动化专用百炼凭据运行桌面 Agent。需要主动更新供应商同名模型时可以手动运行 Website CI，选择 develop 并填写当前完整提交号。从 `model-review-<SHA>` 查看候选画面。读取 `model-stream-<SHA>` 中的 value-stream.json，核对原话、两轮回答、实际 Token 用量和工作簿计算结果。确认画面和交互后将这份 JSON 提交到 scripts/ui_lab/sessions。后续 PR 和 CD 用同一份已核对的输入各自录制。CD 不取 CI 的截图或候选回答。
+生成输入变化时，CI 在 develop 的指定提交上用自动化专用百炼凭据运行桌面 Agent。需要主动更新供应商同名模型时可以手动运行 Website CI，选择 develop 并填写当前完整提交号。从 `model-review-<SHA>` 查看候选画面。读取 `model-stream-<SHA>` 中的 value-stream.json，核对原话、两轮回答、实际 Token 用量和工作簿计算结果。先从原始工作簿独立计算关键指标，核对筛选范围、分母、单位及比较基准。再逐项对照回答、图表和交互后的数值。画面能播放仍可能给出错误结论。候选不符时保留上次核准的回放，记录输入、模型和差异，不手改模型回答。确认结果、画面和交互后将这份 JSON 提交到 scripts/ui_lab/sessions。后续 PR 和 CD 用同一份已核对的输入各自录制。CD 不取 CI 的截图或候选回答。
 
 审阅时先看 manifest 的 revision 确认录制提交。模型回放的 origin 另列 generationRevision、run、model 和 generationKey。current 为 false 表示作为演示的历史输出尚未更新到当前生成逻辑，不能据此判断新模型的行为。图表、交互和数值还需看实际画面。
 

@@ -1,6 +1,11 @@
 # Deployment Operations
 
-消费版变更及上线决策可查看[商业上线清单与实测缺口](consumer-readiness.md)。
+消费版按操作查阅，避免把历史实测当作本次发布结果。
+
+- [发布触发与版本管理](../../CONTRIBUTING.md)，[客户端构建目标与更新渠道](product-editions.md#预演自动更新)
+- [部署与恢复，按变更选择入口](../../infra/consumer/README.md#按变更选择入口)，[核对实际在服版本](../../infra/consumer/README.md#核对实际在服版本)
+- [查单、补发与退款](../../infra/consumer/jinshuju/README.md)，[分析视图与账务核对](../../analytics/README.md)
+- [商业上线清单与实测缺口](consumer-readiness.md)
 
 Use this layer when runtime or release operations fail, or when an action can destroy local state. Route by trigger:
 

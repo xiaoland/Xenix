@@ -42,16 +42,18 @@
 "$py" -B infra/consumer/ops/remote.py < infra/consumer/ops/jsj_health.sh
 ```
 
-告警记录在 ECS 的系统日志。用 `journalctl -t xenix-checkout` 和 `journalctl -u xenix-jsj-viewer -u xenix-jsj@settle` 分别检查暂停标志与失败原因，未接通站外消息。查单暂停不会自动停掉外部收款，恢复后应核对故障区间所有收款。
+告警记录在 ECS 的系统日志。用 `journalctl -t xenix-checkout` 和 `journalctl -u xenix-jsj-viewer -u xenix-jsj@settle` 分别检查暂停标志与失败原因。[主机监控](../README.md#连续归档与业务故障通知)对外上报 Reader 与心跳。先区分查单失败、缺少最近完成记录、授权暂停、单表退避和监控本身中断。不要因一条告警就反复登录。查单暂停不会自动停掉外部收款，恢复后应核对故障区间所有收款。
 
 ## 交付与恢复
 
-预发布机使用 Chrome 官方稳定版的 Linux x64 包，按上游 Packages 校验后解包。浏览器沙箱使用 Ubuntu 的 Chrome 配置。运行目录 `/opt/xenix-jsj-qa-1228` 中的 `browser/node_modules` 安装 playwright-core 1.66.1，`runtime-libs` 单独解包 Ubuntu 浏览器、字体及临时登录所需的依赖。登录期间才运行虚拟显示和仅本机可访问的屏幕共享。会话目录 `/var/lib/private/xenix-jsj-view` 只供该服务访问。
+预发布机使用 Chrome 官方稳定版的 Linux x64 包，按上游 Packages 校验后解包。浏览器沙箱使用 Ubuntu 的 Chrome 配置。目标清单 `readerDir` 指定的运行目录 中的 `browser/node_modules` 安装 playwright-core 1.66.1，`runtime-libs` 单独解包 Ubuntu 浏览器、字体及临时登录所需的依赖。登录期间才运行虚拟显示和仅本机可访问的屏幕共享。会话目录 `/var/lib/private/xenix-jsj-view` 只供该服务访问。
 
-在 Windows 的 backend 目录运行 `node scripts/bundle.mjs` 后，把 `dist/services/jinshuju-reader.mjs` 复制到管理机同一工作树的对应目录。管理机执行 `"$py" infra/consumer/ops/install_reader.py <商户标识> <表单标识> [其他表单标识...]` 可单独更新已准备好浏览器环境的 worker。先停止 timer，确保没有正在运行的查单或登录任务。更新不启用 timer、不创建订单、不改变商户设置。
+已安装的查单程序随 [API CD](../README.md#消费版服务自动发布)更新。日常更新保留会话。变更表单时须同时核对业务端 `private/jinshuju.json` 的报价映射、主机 `backend.env` 和查单端 `/etc/xenix/jsj-trial.env` 的商户与表单集合。未结订单仍需查旧表单。
+
+首次安装或单独修复时，在同一提交的 `backend/` 中运行 `node scripts/bundle.mjs`，确认管理机有 `dist/services/jinshuju-reader.mjs`。管理机执行 `"$py" infra/consumer/ops/install_reader.py <商户标识> <表单标识> [其他表单标识...]` 可单独更新已准备好浏览器环境的 worker。先停止 timer，确保没有正在运行的查单或登录任务。更新不启用 timer、不创建订单、不改变商户设置。
 
 1. 只在登录失效时重建临时私密连接。先停定时任务与常驻浏览器，再使用独立的只读账号在金数据官网完成登录。平台要求额外验证时经官方流程处理。不得传递商户 Cookie、短信验证码或共享浏览器调试端口。
-2. 执行 `systemctl start xenix-jsj@verify`。应看到验证笔数大于零且没有等待项。失败时先看 `journalctl -u xenix-jsj-viewer -u xenix-jsj@verify`。
+2. 执行 `systemctl start xenix-jsj@verify`。已有实付时对照历史履约笔数和等待项。空表只能核对登录、表单访问及读取结果，不能证明首次到账。首次实付后还要核对交易号、订单和唯一的积分批次。失败时先看 `journalctl -u xenix-jsj-viewer -u xenix-jsj@verify`。
 3. 执行 `systemctl enable --now xenix-jsj.timer`。运行状态与上一次结果通过 `systemctl status xenix-jsj.timer xenix-jsj@settle.service` 查看。
 4. 停用时先关表单新收款，核对待处理订单，再执行 `systemctl disable --now xenix-jsj.timer`，待本轮结束后执行 `systemctl stop xenix-jsj-viewer.socket xenix-jsj-viewer.service`。此操作不清理凭据，长期停用时应撤销协作授权并清除独立浏览器配置。
 

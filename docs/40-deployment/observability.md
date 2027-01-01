@@ -11,6 +11,15 @@ shared span boundary. Agent Harness benchmark reports use the same operation and
 conversation attribute vocabulary, allowing a benchmark failure to be compared
 with production traces without coupling benchmark code to an exporter.
 
+## 消费版问题从哪里查
+
+| 现象 | 第一份证据 | 如何交叉验证 |
+| --- | --- | --- |
+| 登录或请求报错 | 客户端[问题详情](../../backend/contract/README.md)中的 `requestId` 或登录挑战号 | [服务排障](../../infra/consumer/README.md#排障与运营)按 ID 查两端 SLS，再看失败阶段和上游错误。只有本机日志时先核对版本、时区和网络。 |
+| 语音没有文字 | 检查采音、连接升级、首段音频、上游事件与结束状态 | 升级前看 HTTP 拒绝信息，升级后看 WebSocket 错误和累计秒数。握手成功不能证明收到转写或完成结算。 |
+| 已扣款但余额不符 | 订单编号、渠道交易号、最后查单状态 | [查单与复核](../../infra/consumer/jinshuju/README.md#查单与复核)确认履约和购买积分批次，另查抵欠、退款、过期和同期用量。订单创建成功不能证明到账。 |
+| 一轮回答消耗异常 | 区分整个会话、单轮与单笔请求 | [逐轮复核](../../analytics/README.md#用户拿到回答后做了什么)按账号和轮次查已分享的样本，再按请求核对账本。未分享或正文过期仍可查计量。 |
+
 ## Local Evidence
 
 Xenix writes JSON Lines to `logs/xenix.log` under the active runtime home. The file rotates at approximately 1 MB and retains three backups. Logs may contain local paths and diagnostic context; handle them as sensitive support evidence.
@@ -65,12 +74,7 @@ artifact paths, render identity, geometry, and file sizes; it does not add widge
 text or user values. GitHub uploads only this allowlisted directory with
 `if: always()` and retains it for 14 days.
 
-The scenario images are capture-only evidence. No expected image or pixel diff
-is authoritative yet. Promote a baseline only after repeated Native CI runs have
-the same Windows runner, Python/PySide/Qt, Fusion style, Segoe UI font, locale,
-DPI/DPR, and viewport identity and a reviewer has accepted the state. At that
-point the baseline-update and comparison command must be added explicitly; do
-not copy a local image into source and silently make it blocking.
+[PR 截图审阅](../../CONTRIBUTING.md#qt-widget-lab)会自动对比同场景图片与录屏。目标分支的历史画面用于定位变化，不能据此判断产品应该长什么样。行为由交互测试断言，外观由审阅人对照需求确认。
 
 ## OTLP Enablement
 
