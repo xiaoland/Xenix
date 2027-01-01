@@ -1,7 +1,7 @@
 import { lineup, type Adviser } from "../experts/lineup";
 import { escapeHtml } from "./site";
 
-const gap: Adviser = { name: "专家姓名", institution: "所在大学", title: "职称", fields: "研究领域", credentials: ["代表成果或项目经历"] };
+const gap: Adviser = { name: "专家姓名", institution: "任职院校", title: "职称", fields: "研究领域", credentials: ["代表成果或项目经历"] };
 
 export function advisers(rehearsal = false) {
   const waiting = !lineup.length;
