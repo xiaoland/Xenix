@@ -41,7 +41,7 @@ The root path `/` is the public Xenix homepage.
 - PR 和每次官网 CD 分别运行 Windows 采集，官网 CD 只接收本次运行的输出。构建后 `pnpm run verify:dist` 验证版本、输入、素材和 APNG。Website CI 额外用 Chrome 运行 `pnpm run capture`，也可以通过 CHROME_PATH 指定本地浏览器。
 - 应用以外的插图和指南仍在 `public/images/xenix/`。
 - `macos-first-open.png` 是官网和未公证 DMG 共用的 Mac 首次打开图解。真机截图和制作说明见 [Mac 分发](../docs/40-deployment/macos-distribution.md#未公证的-mac-消费版)。
-- `discover.avif`、`product.avif` 和 `business.avif` 为首页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。`judgment.avif`、`mentors.avif` 和 `inside.avif` 用于专家顾问，`questions.avif` 用于常见问题，风格一致。`gdufs-library.avif` 裁切自 Wikimedia Commons 的[广外图书馆](https://commons.wikimedia.org/wiki/File:广外图书馆.jpg)（lovelybaby，CC BY-SA 4.0），使用时须保留页面上的署名，裁切后的图片沿用同一许可。Vite 从[共享标志目录](../src/xenix/resources/logo/README.md)复制标准浅底稿用于页头，复制小尺寸浅底和深底稿用于网站图标。修改源稿后重新生成导出并重启开发服务。
+- `discover.avif`、`product.avif` 和 `business.avif` 为首页单独生成的纸艺插图，分别对应了解世界、数据即产品、数据驱动业务。`judgment.avif`、`mentors.avif` 和 `inside.avif` 用于专家顾问，`branch.avif`、`promotion.avif`、`commission.avif`、`stock.avif` 用于专家页的四项研究，`questions.avif` 用于常见问题，风格一致。`gdufs-library.avif` 裁切自 Wikimedia Commons 的[广外图书馆](https://commons.wikimedia.org/wiki/File:广外图书馆.jpg)（lovelybaby，CC BY-SA 4.0），使用时须保留页面上的署名，裁切后的图片沿用同一许可。Vite 从[共享标志目录](../src/xenix/resources/logo/README.md)复制标准浅底稿用于页头，复制小尺寸浅底和深底稿用于网站图标。修改源稿后重新生成导出并重启开发服务。
 
 ## 独立版本
 
