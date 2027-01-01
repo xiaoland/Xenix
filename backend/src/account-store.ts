@@ -1,6 +1,18 @@
-import { and, desc, eq, isNotNull, lt, or, sql } from 'drizzle-orm'
+import { and, countDistinct, desc, eq, isNotNull, lt, or, sql } from 'drizzle-orm'
 import type { Database } from './db'
 import { aiRequests, creditLots, ledger, subscriptions } from './schema'
+
+export async function completedChatTurns(db: Database, accountId: string) {
+  // A tool loop can bill several requests for one user turn. Older requests may lack a turn ID.
+  const rows = await db.select({
+    model: aiRequests.model,
+    turns: countDistinct(sql`coalesce(${aiRequests.turnId}, ${aiRequests.id})`),
+  }).from(aiRequests).where(and(
+    eq(aiRequests.accountId, accountId), eq(aiRequests.operation, 'chat'),
+    eq(aiRequests.state, 'settled'), eq(aiRequests.outcome, 'completed'),
+  )).groupBy(aiRequests.model)
+  return new Map(rows.map(r => [r.model, r.turns]))
+}
 
 export function ledgerPage(db: Database, accountId: string, limit: number, before: bigint | undefined) {
   return db.select({

@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...services.ai_providers import ModelDisplay
 from ...services.transcription import MAX_TERM_LENGTH
 from ..design import COLORS, GEOMETRY, style_button, style_panel, new_combo, fit_combo
 from ..icons import attach_file_icon, icon, spinner_icon
@@ -433,8 +434,9 @@ class ChatComposer(QWidget):
         options: list[tuple[str, str]],
         *,
         selected_fq_model_key: str | None = None,
+        details: dict[str, ModelDisplay] | None = None,
     ) -> None:
-        if self._models.set_options(options, selected_fq_model_key):
+        if self._models.set_options(options, selected_fq_model_key, details):
             self._sync_composer_controls_enabled()
             self._layout_draft_controls()
 

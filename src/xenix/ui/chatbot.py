@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..services.ai_providers import ModelDisplay
 from .conversation.composer import ChatComposer
 from .conversation.draft_welcome import DraftStarters, DraftWelcome
 from .conversation.example_requests import ExampleRequestRotator
@@ -280,10 +281,11 @@ class ThreadDetailView(QWidget):
         options: list[tuple[str, str]],
         *,
         selected_fq_model_key: str | None = None,
+        details: dict[str, ModelDisplay] | None = None,
     ) -> None:
         self.composer.set_model_options(
             options,
-            selected_fq_model_key=selected_fq_model_key,
+            selected_fq_model_key=selected_fq_model_key, details=details,
         )
 
     def set_selected_fq_model_key(self, fq_model_key: str | None) -> bool:

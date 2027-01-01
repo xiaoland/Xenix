@@ -1,3 +1,4 @@
+export { completedChatTurns } from '../src/account-store'
 export { reviewAccount } from '../src/account-review'
 export { reviewStore } from '../src/store-review'
 export { errorInfo, recordEvent, gatewayEvent } from '../src/traces'

@@ -56,7 +56,7 @@
 ### 安装与升级
 
 - 已完成。后端、网关、分析视图、官网与桌面各自通过 CD 交付。官网与桌面共用目标环境的下载清单。[桌面 CD](https://github.com/xiaoland/Xenix/actions/runs/52739427661) 分平台构建并校验公开文件，Windows 的向量和 OCR 组件先于主安装包发布。
-- 预演版 `1.6.6-preview.25.1` 已发布三端。Windows 实测从 preview.23.1 升至 preview.25.1，Apple 芯片 Mac 从 preview.23.1 升至 preview.24.1。两个 Mac 架构的 preview.25.1 更新清单签名已验证。Intel Mac 尚未真机启动和升级。
+- 预演版 `1.6.6-preview.25.1` 已发布三端。Windows 实测从 preview.23.1 升至 preview.25.1，Apple 芯片 Mac 从 preview.23.1 升至 preview.24.1。两个 Mac 架构的 preview.25.1 更新清单签名已验证。Intel Mac 真机安装升级留作长期覆盖，不作为上线前置条件。
 - 旧版回退只验证过两份 1.6.5 安装包，Windows 和 Apple 芯片 Mac 的工作区数据库与样例文件完整。跨版本降级尚未验证。Windows 真机首次下载向量组件、PDF 导入和向量检索已通过。OCR 组件已校验公开文件，真机这次未单独激活 OCR。
 
 [部署与排障](../../infra/consumer/README.md)，[查单和退款](../../infra/consumer/jinshuju/README.md)，[钱包与账本](../20-prd-tdd/consumer-wallet-ledger.md)，[经营分析](../../analytics/README.md)

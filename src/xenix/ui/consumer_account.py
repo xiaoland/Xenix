@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QToolTip, QVBoxLayout, QWidget,
 )
 
-from ..consumer import AccountSession, ConsumerSession
+from ..consumer import ConsumerSession
 from ..consumer_api import models
 from ..consumer_api import operations as api
 from .consumer_account_widgets import (
@@ -94,7 +94,11 @@ class ConsumerAccountButton(QPushButton):
             self._wallet_stale = True
             return
         self._wallet_stale = False
-        self._wallet_reply = self._session.send(api.get_wallet(), self._wallet_received, self._wallet_failed)
+        # One read after a turn updates both the balance and the ranked model list.
+        if self._session.active.account.chatModelOptions:
+            self._wallet_reply = self._session.send(api.get_me(), self._wallet_received, self._wallet_failed)
+        else:
+            self._wallet_reply = self._session.send(api.get_wallet(), self._wallet_received, self._wallet_failed)
 
     def _open(self, open_account: Callable[[QWidget], None]) -> None:
         open_account(self.window())
@@ -107,12 +111,16 @@ class ConsumerAccountButton(QPushButton):
         self._available = available
         self._render_balance()
 
-    def _wallet_received(self, wallet: models.WalletResponse) -> None:
+    def _wallet_received(self, wallet: models.WalletResponse | models.MeResponse) -> None:
         self._wallet_reply = None
         if self._wallet_stale:
             self.refresh_balance()
         elif self._session.active is not None:
-            self._show_available(wallet.available)
+            if isinstance(wallet, models.MeResponse):
+                self._session.update_profile(wallet)
+                self._show_available(wallet.credits)
+            else:
+                self._show_available(wallet.available)
 
     def _wallet_failed(self, _message: str) -> None:
         # The account window reports wallet problems; the sidebar keeps the last known balance.
@@ -375,7 +383,7 @@ class ConsumerAccountDialog(QDialog):
             if not active or active.account.id != me.id:
                 self.session.clear("session_invalid")
                 return
-            self.session.active = AccountSession(me, active.token)
+            self.session.update_profile(me)
             self._request(api.get_wallet(), wallet)
 
         def wallet(result: models.WalletResponse) -> None:

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import {
@@ -111,6 +114,25 @@ export async function splitLedger({ db, clock, login, databaseUrl, call, sql }) 
   assert.equal(receipt.state, 'settled')
   assert.equal(receipt.charged, 0.036)
   assert.deepEqual(await call(usagePath, { token }), { charged: receipt.charged, pending: false, since: pending.since })
+  const dir = await mkdtemp(join(tmpdir(), 'model-catalog-'))
+  try {
+    const file = join(dir, 'models.json')
+    const choices = [
+      { label: 'First', model: 'unused', icon: 'quick', priceLevel: 1, description: '快速核对' },
+      { label: 'Second', model: 'unused-2', icon: 'fast', priceLevel: 2, description: '整理数据' },
+      { label: 'Third', model: premium.model, icon: 'pro', priceLevel: 5, description: '深入分析' },
+    ]
+    const chatModels = choices.map(c => c.label)
+    await writeFile(file, JSON.stringify({ chatModels, choices }))
+    const consumer = createApp(db, { ...config, GATEWAY_CATALOG_FILE: file }, { clock })
+    const result = await consumer.request('/v1/me', { headers: { authorization: 'Bearer ' + token } })
+    assert.equal(result.status, 200)
+    const me = await result.json()
+    assert.deepEqual(me.chatModels, chatModels)
+    assert.deepEqual(me.chatModelOptions, [choices[2], choices[0], choices[1]].map(({ model, ...display }) => display))
+  } finally {
+    await rm(dir, { recursive: true })
+  }
   // No remote write endpoint remains, even with a valid ledger credential.
   assert.equal((await post('/cost-snapshot', {})).status, 404)
   const period = clock()

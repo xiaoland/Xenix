@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { expireResponses, finish, grantCredits, recordUsage, reserve } from '../dist/test-support.js'
+import { completedChatTurns, expireResponses, finish, grantCredits, recordUsage, reserve } from '../dist/test-support.js'
 
 export async function responseAnalysis({ call, login, db, clock, sql }) {
   const { token, accountId } = await login('response-study@example.com')
@@ -35,6 +35,9 @@ export async function responseAnalysis({ call, login, db, clock, sql }) {
     await recordUsage(db, request, { inputTokens: cost * 100000, outputTokens: 0 }, false, clock, cost)
     await finish(db, request, clock)
   }
+
+  assert.equal((await completedChatTurns(db, accountId)).get(tariff.model), 1)
+  assert.equal((await completedChatTurns(db, other.accountId)).size, 0)
 
   const { rows } = await sql(await readFile(new URL('../../analytics/response-review.sql', import.meta.url), 'utf8'))
   const answers = rows.filter(row => row.turnId === turnId)

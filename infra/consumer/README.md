@@ -58,10 +58,11 @@
 
 ### 在线调整模型和价格
 
-默认路由为 [DeepSeek-V4.1-Flash](https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash)，另提供 [Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)。桌面对普通对话发送 `reasoning_effort=high`，不显示调节控件。网关不强制覆写该值。旧客户端仍可发送 `chat` 走默认路由。目录文件仅含允许的展示名，账号服务通过 `GET /v1/me` 返回。先发布目录和密文，再首次启用业务服务的 `GATEWAY_CATALOG_FILE`。
+默认路由为 [DeepSeek-V4.1-Flash](https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash)，另提供 [Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)。桌面对普通对话发送 `reasoning_effort=high`，不显示调节控件。网关不强制覆写该值。旧客户端仍可发送 `chat` 走默认路由。目录文件包含展示信息和用于关联账本的模型标识。账号服务通过 `GET /v1/me` 返回排序后的展示信息，内部标识不下发。先发布目录和密文，再首次启用业务服务的 `GATEWAY_CATALOG_FILE`。
 
 - `chat` 为默认路由，`alternatives` 为其他可见模型。模型目录由运行时配置下发，桌面只允许选已公布的名称。兼容新名称的客户端须先更新。DeepSeek 主线路为北京百炼，备用线路为 DeepSeek 官方。相同费率的等价线路按 `pool` 顺序切换。主线路明确返回 429 时可重试一次，暂停该线路 8 秒。连接中断或响应丢失不会重发模型请求。
 - `title` 使用 Qwen Flash，非流式，关闭思考，独立计费用量，不在对话模型列表中显示。输入超过 128,000 和 256,000 Token 时按各自价格档位计算。语音 `transcription` 使用 qwen-audio-3.0-asr-flash-streaming，按服务端返回的累计时长计算，每秒 0.00033 元，默认倍率下每秒 0.003960 积分。明确结束却无可用秒数时退回预扣。
+- 目录推荐顺序是 `chat` 后接 `alternatives` 的配置顺序。每条可选路由的 `display` 配置用途 `description`、客户端图标名 `icon` 和相对价位 `priceLevel`（整数 1 至 5）。新增品牌可在 `src/xenix/resources/models` 增加 SVG 并注册图标，未识别的图标使用通用图形。调价时复核相对价位，实际扣费仅使用网关费率。排名按账号和计费模型归并，旧记录没有轮次标识时按请求计数。
 - `limits` 来自百炼模型文档。两款模型上下文均为 1,000,000。DeepSeek 输入最多 1,000,000，输出最多 393,216。Qwen4-Max 在思考模式下输入最多 983,616，输出最多 262,144。输入与输出合计须满足上下文窗口。[text-embedding-v4](https://help.aliyun.com/zh/model-studio/embedding) 每批最多 10 条，每条 8,192 Token。路由、价格、限制和账号接口的模型目录一起发布。
 - 单次请求不指定输出长度时，网关不添加输出长度参数。上游按真实分词判定输入长度。网关使用本地 o200k_base 估算文字输入或按一秒语音发起预扣。按可用余额并发准入。模型最大预算仅作回执校验。FC 自行扩缩，`reservedConcurrency` 配置值不能直接当作 QPS。业务超时 600 秒，函数超时与桌面连接读取超时 620 秒。FC 同步请求体最多 32 MiB，缓冲式 JSON 最多 32 MiB，流式按单条事件限制 1 Mi 字符，不再累计整个流的长度。长输出仍可能受连接和执行时间限制。
 - DeepSeek 忙时为北京时间工作日周一至周五 09:00–12:00、14:00–18:00，周末和法定节假日按闲时计算。按自然周和 `holidays` 判断，按请求入场时间固定单价。2027 年法定节假日已列入配置，上游公布特殊定价或下一年日历后更新。北京百炼控制台 Qwen4-Max 每百万 Token 的输入、隐式缓存命中和输出单价分别为 10、0.5、30 元。

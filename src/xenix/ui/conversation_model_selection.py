@@ -13,7 +13,9 @@ class ConversationModelSelection:
         self._thread_detail_view = view
 
     def refresh(self, thread_id: int | None, idle: bool) -> None:
-        options = [(option.fq_model_key, option.label) for option in self._llm_service.model_options()]
+        models = self._llm_service.model_options()
+        options = [(option.fq_model_key, option.label) for option in models]
+        details = {m.fq_model_key: m.display for m in models if m.display}
         selected: str | None = None
         if thread_id is not None and idle:
             try:
@@ -27,7 +29,7 @@ class ConversationModelSelection:
             selected = self._thread_detail_view.selected_fq_model_key() or None
         if not any(key == selected for key, _ in options):
             selected = self._llm_service.default_fq_model_key()
-        self._thread_detail_view.set_model_options(options, selected_fq_model_key=selected)
+        self._thread_detail_view.set_model_options(options, selected_fq_model_key=selected, details=details)
 
     def from_snapshot(self, snapshot: ConversationSnapshot) -> None:
         if not self._thread_detail_view.set_selected_fq_model_key(snapshot.thread.selected_fq_model_key):
