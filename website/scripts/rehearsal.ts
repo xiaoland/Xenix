@@ -20,7 +20,7 @@ async function build() {
   writeFileSync(config, JSON.stringify({
     name: website.worker, compatibility_date: "2026-03-01", workers_dev: false, preview_urls: false,
     routes: [{ pattern: website.host, custom_domain: true }],
-    assets: { directory: "../dist" },
+    assets: { directory: "../dist", not_found_handling: "404-page" },
   }));
   runWrangler(["deploy", "--dry-run", "--config", config]);
 }
@@ -29,14 +29,14 @@ async function verify() {
   for (let attempt = 0; attempt < 15; attempt++) {
     try {
       const policies = readdirSync("dist/legal", { withFileTypes: true }).filter(f => f.isDirectory());
-      for (const path of ["/", "/gallery/", "/enterprise/", "/legal/", ...policies.map(f => "/legal/" + f.name + "/")]) {
+      for (const path of ["/", "/gallery/", "/enterprise/", "/experts/", "/legal/", ...policies.map(f => "/legal/" + f.name + "/")]) {
         const response = await fetch(origin + path, { signal: AbortSignal.timeout(10000) });
         if (!response.ok || !response.headers.get("x-robots-tag")?.includes("noindex") ||
             await response.text() !== readFileSync(`dist${path}index.html`, "utf8")) {
           throw new Error(`Unexpected response from ${origin}${path}`);
         }
       }
-      console.log(`Checked ${origin}/, /gallery/, /enterprise/ and /legal/`);
+      console.log(`Checked ${origin}/, /gallery/, /enterprise/, /experts/ and /legal/`);
       return;
     } catch (error) {
       if (attempt === 14) throw error;

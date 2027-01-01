@@ -7,14 +7,14 @@
   --accent: #ed6609;
   --focus: #a84000;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --title: clamp(2.7rem, 5.35vw, 5.1rem);
-  --heading: clamp(1.95rem, 3.25vw, 3rem);
-  --paragraph: clamp(1rem, 1.32vw, 1.2rem);
+  --title: clamp(2.4rem, 4.2vw, 3.75rem);
+  --heading: clamp(1.6rem, 2.4vw, 2.25rem);
+  --paragraph: clamp(1rem, 1.2vw, 1.1rem);
   --measure: 78rem;
   --gutter: clamp(1.25rem, 5.8vw, 6rem);
-  --section: clamp(4rem, 8.3vw, 8rem);
+  --section: clamp(3.5rem, 6.4vw, 6rem);
   --gap: clamp(2rem, 6vw, 6.5rem);
   --radius: 4px;
   --frame-radius: 8px;
-  --shadow: 0 24px 60px -16px #3726092e, 0 3px 12px #3726090a;
+  --shadow: 0 1px 2px #1b1b1e0d, 0 8px 24px -12px #1b1b1e1f;
 }
