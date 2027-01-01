@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 
 from ...resources import package_resource_path
 from ...services.ai_providers import ModelDisplay
-from ..design import COLORS, GEOMETRY, apply_theme, style_text
+from ..design import COLORS, GEOMETRY, apply_theme, style_text, text_font
 from ..icons import icon
 from ..semantic_identity import identify
 
@@ -57,18 +57,17 @@ class ModelRows(QStyledItemDelegate):
             left += 40
         width = rect.right() - left - 34
         text = str(index.data())
-        font = QFont(option.font)
-        font.setWeight(QFont.Weight.DemiBold)
-        painter.setFont(font)
+        name = text_font(QFont(option.font), "heading", weight=QFont.Weight.Normal)
+        painter.setFont(name)
         painter.setPen(QColor(COLORS.ink))
         painter.drawText(QRect(left, y, width, 20), Qt.AlignmentFlag.AlignVCenter,
-                         QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, width))
+                         QFontMetrics(name).elidedText(text, Qt.TextElideMode.ElideRight, width))
         if level := index.data(PRICE):
             for i in range(level):
                 self._coin.paint(painter, QRect(left + 17 * i, y + 21, 15, 15))
         if description := index.data(DESCRIPTION):
-            painter.setPen(QColor(COLORS.muted))
             painter.setFont(option.font)
+            painter.setPen(QColor(COLORS.muted))
             painter.drawText(QRect(left, y + 39, width, 20), Qt.AlignmentFlag.AlignVCenter,
                              option.fontMetrics.elidedText(description, Qt.TextElideMode.ElideRight, width))
         if index.data(CURRENT) or not level:

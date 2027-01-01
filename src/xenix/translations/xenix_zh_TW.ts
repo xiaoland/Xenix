@@ -2940,12 +2940,12 @@ Trigger: %2</source>
         <translation>{name}，相對價格五級中的第 {level} 級</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/model_menu.py" line="116"/>
+        <location filename="../ui/conversation/model_menu.py" line="115"/>
         <source>All models</source>
         <translation>所有模型</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/model_menu.py" line="117"/>
+        <location filename="../ui/conversation/model_menu.py" line="116"/>
         <source>More coins mean a higher relative price.</source>
         <translation>硬幣越多，相對價格越高。</translation>
     </message>

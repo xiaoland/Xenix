@@ -10,6 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
 from tests.support.consumer_http import CHALLENGE, CHAT, VERIFY, loopback, sample
+from tests.support.readability import assert_readable_name
 from tests.support.ui_queries import find_control, find_controls
 from tests.ui.scenario_adapter import capture
 from xenix.consumer import AccountSession, ConsumerSession
@@ -964,6 +965,12 @@ def test_consumer_model_selection(qtbot, chinese_ui, model_gateway):
     menu = open_menu()
     assert [picker.itemText(i) for i in range(picker.count())] == ["DeepSeek-V4.1-Flash", "Qwen4-Max", "更多"]
     assert [picker.itemData(i, PRICE) for i in (0, 1)] == [1, 4]
+
+    def check_name(row):
+        index = menu.model().index(row, 0)
+        assert_readable_name(menu.viewport().grab(menu.visualRect(index)).toImage(), index.data())
+
+    check_name(1)
     capture(menu.window(), "model-quick")
     dialog = choose_more()
     assert dialog.listing.count() == 2
@@ -982,6 +989,7 @@ def test_consumer_model_selection(qtbot, chinese_ui, model_gateway):
     menu = open_menu()
     visible = [picker.itemText(i) for i in range(picker.count()) if not menu.isRowHidden(i)]
     assert visible == ["Qwen4-Max", "Model-C", "DeepSeek-V4.1-Flash", "更多"]
+    check_name(2)
     assert service.default_fq_model_key() == "xenix-cloud/DeepSeek-V4.1-Flash"
     dialog = choose_more()
     target = dialog.listing.item(1)

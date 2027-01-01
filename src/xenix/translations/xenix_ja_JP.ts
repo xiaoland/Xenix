@@ -2940,12 +2940,12 @@ Trigger: %2</source>
         <translation>{name}、相対価格は5段階中{level}</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/model_menu.py" line="116"/>
+        <location filename="../ui/conversation/model_menu.py" line="115"/>
         <source>All models</source>
         <translation>すべてのモデル</translation>
     </message>
     <message>
-        <location filename="../ui/conversation/model_menu.py" line="117"/>
+        <location filename="../ui/conversation/model_menu.py" line="116"/>
         <source>More coins mean a higher relative price.</source>
         <translation>コインの数が多いほど相対価格が高くなります。</translation>
     </message>

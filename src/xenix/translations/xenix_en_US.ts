@@ -3935,12 +3935,12 @@ Trigger: %2</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/model_menu.py" line="116"/>
+        <location filename="../ui/conversation/model_menu.py" line="115"/>
         <source>All models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ui/conversation/model_menu.py" line="117"/>
+        <location filename="../ui/conversation/model_menu.py" line="116"/>
         <source>More coins mean a higher relative price.</source>
         <translation type="unfinished"></translation>
     </message>
