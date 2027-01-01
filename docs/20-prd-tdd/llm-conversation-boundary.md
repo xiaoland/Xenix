@@ -60,6 +60,7 @@ Tool modules.
 - Chatbot UI submits intent and renders Chatbot Events. It neither accesses a
   conversation repository nor infers protocol state from storage rows or raw
   Tool payloads.
+- [工作过程](../10-prd/README.md#工作过程与消息导航)沿用工具调用和结果的事件投影。Agent Harness 将工具名、状态、参数和已有结果或错误投影到同一工具事件，桌面端负责本地化和折叠。展示文案不写回会话历史，也不作为后续模型输入。
 - Desktop conversation coordination keeps a process-local input queue per Thread and dispatches one submission at a time. Ordinary submissions wait until the active Harness submission settles. Steering submissions are presented ahead of ordinary follow-ups and ask Harness to yield at its next complete exchange boundary. Queued messages stay outside the canonical transcript and can be removed or restored to the composer before dispatch.
 - Stop suspends automatic dispatch and keeps queued messages available. Resuming the queue or submitting another message restarts dispatch. A history edit receives priority for confirmation and dispatch after the active submission settles.
 - Expected failures from local UI commands such as opening a link use transient operation feedback outside the timeline. Internal exception presentation is owned by [Unit TDD](../30-unit-tdd/application-composition.md#error-reporting). A terminal Harness submission failure uses a dismissible notification outside the timeline that remains until the next submission or Thread selection, while failures already represented by Chatbot Events, including connection retries and Tool failures, remain visible in the conversation UI.

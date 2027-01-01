@@ -150,11 +150,15 @@ Coordinate concurrency with events/barriers and use `JobScheduler.wait_idle(time
 
 每个工作流独立查找目标分支历史中最近一次有截图的代码提交作为基准，跳过未合并的其他 PR 和本 PR 上次推送的预览。没有可比基准时只展示全量分组。同名图片按渲染结果比较，录屏逐帧检查。新增和移除的收录项按本次涉及的官网或桌面代码归组。时钟、光标等微小差异可能被忽略，文字和细节修改仍需检查对应原图。
 
+按[桌面设计系统](DESIGN.md)在真实窗口和固定场景中核对操作层级、文字、密度、边界和焦点。按改动涉及的状态检查首次进入、切换、返回、空列表、有数据、处理中和失败。Windows 上用常规宽度和窄窗检查 100% 与 150% 缩放下的字形与可达性。单个控件还要检查悬停、按下、禁用和键盘焦点。
+
 Use the Widget Lab for the shortest deterministic feedback loop around an admitted Qt Widgets state:
 
 - `pdm run ui-lab -- --list --json` discovers scenario IDs without starting Qt or any application service.
 - `pdm run ui-lab -- chat.empty` opens the searchable gallery at one scenario.
-- `pdm run ui-lab -- design.conversation` applies the [desktop design system](DESIGN.md) to the production conversation widgets using synthetic data.
+- `pdm run ui-lab -- design.conversation` 用合成事件展示实际会话控件，移除失败附件后检查发送状态。
+- `pdm run ui-lab -- design.confirmation` 检查破坏性操作的确认框，核对 Enter 和 Esc 的默认行为。
+- `pdm run ui-lab -- design.progress` 查看应用内更新进度窗口。
 - `pdm run ui-capture -- chat.mixed-timeline --output ui-artifacts/local` renders a fixed synthetic state and writes `manifest.json`, `tree.json`, and `actual.png`.
 - `pdm run ui-capture-all --output ui-artifacts/scenarios` captures every admitted scenario and writes `verification.json` after checking the batch, manifests, widget trees and decoded image dimensions on disk. Recheck saved evidence with `pdm run ui-capture-all --verify <run-dir>`. `--prune-runs` removes only historical Xenix capture run directories under the output root.
 - `--isolated` selects a unique fresh temp home for smoke and production runs; the real user home is never read, migrated, or written. Combine with `pdm run smoke` or `pdm run dev`.

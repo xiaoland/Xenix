@@ -5,6 +5,8 @@ Durable project knowledge. Root [`AGENTS.md`](../AGENTS.md) owns repository entr
 ## Durable Owners
 
 - [Product requirements and vocabulary](10-prd/README.md)
+- [桌面视觉与交互反馈](../DESIGN.md)
+- [界面预览与验收](../CONTRIBUTING.md#qt-widget-lab)
 - [Cross-unit technical contracts and ADRs](20-prd-tdd/README.md)
 - [Application composition, error reporting, data cleaning, and LLM Conversation / Agent Harness unit design](30-unit-tdd/README.md)
 - [Trigger-routed packaging, runtime, observability, migration, and recovery](40-deployment/README.md)

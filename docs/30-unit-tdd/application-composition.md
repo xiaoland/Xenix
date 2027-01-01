@@ -60,6 +60,10 @@ ChatWorkspace decides each settled turn's sidebar marks because only it knows wh
 
 The bootstrap path performs process-global Python and C-extension imports on the application thread because importing them concurrently with PySide has caused native aborts. Keep the splash as a top-level `QQuickView` and keep its continuous motion in Qt Quick `Animator` types so the scene-graph render thread can present frames while the application thread is blocked. Do not replace it with a `QWidget` timer, a regular QML animation, or `QQuickWidget`; those all depend on the application thread. Stage text may continue to update at bootstrap boundaries.
 
+[Qt 样式入口](../../src/xenix/ui/design.py) 在创建控件前为应用配置 Fusion、调色板和字体。新窗体在根控件应用主题，控件按角色选择共享样式。样式只作用于指定的控件或子树，页面仍负责信号、可访问标识和业务状态。输入法、选区、粘贴和快捷键沿用 Qt 控件行为。
+
+确认、提示、进度和单行输入使用[应用内弹窗](../../src/xenix/ui/dialogs.py)。调用方提供文案和操作是否有破坏性，并处理返回结果。标准按钮和窗口动作跟随当前应用语言。组合示例见[工作器配置向导](../../src/xenix/ui/ssh_worker_setup_wizard.py)。
+
 On Windows, QApplication receives the design-system font family list before any windows are created. The application-level list keeps Microsoft YaHei UI available to the composer and rich-text documents, where Qt stylesheet inheritance can otherwise fall back to mixed CJK families. Verify the resolved glyph runs in the native window smoke.
 
 Windows 任务栏图标按系统配色切换。应用固定使用浅色主题，所以在 Qt 通知主题变化时重新读取系统配色。Qt 用同一个应用图标生成标题栏小图标和任务栏大图标，按逻辑尺寸区分两者，避免高分屏上标题栏图标变白。
