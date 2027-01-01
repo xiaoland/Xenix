@@ -27,6 +27,8 @@ export async function checkPrivileges(sql) {
     }
     await sql('set role xenixbi')
     await sql('select * from xenix_bi.activation limit 0')
+    await sql('select * from xenix_bi.response_patterns limit 0')
+    await assert.rejects(sql('select * from public.response_events'), { code: '42501' })
     await assert.rejects(sql('select * from xenix_bi.provider_balances'), { code: '42501' })
     await assert.rejects(sql('select * from public.accounts'), { code: '42501' })
     await sql('set role xenixbackfill')
