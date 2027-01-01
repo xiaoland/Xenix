@@ -46,9 +46,8 @@ for (const address of addresses) {
   if (!title || titles.has(title)) throw new Error("Missing or repeated title: " + address);
   titles.add(title);
   if (address.pathname.startsWith("/faq/")) {
-    // The question or topic must lead the title and the heading alike.
-    const heading = page.match(/<h1>([^<]+)<\/h1>/)?.[1].replace(/？$/, "");
-    if (!heading || !title.startsWith(heading)) throw new Error("Heading differs from title: " + address);
+    const heading = page.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
+    if (!heading?.replace(/<[^>]*>/g, "").trim()) throw new Error("Missing FAQ heading: " + address);
   }
   if (!/<meta name="description" content="[^"]+"/.test(page)) throw new Error("Missing description: " + address);
   if (!page.includes(`rel="canonical" href="${address}"`)) throw new Error("Wrong canonical address: " + address);

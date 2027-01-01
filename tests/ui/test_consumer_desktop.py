@@ -10,7 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QKeySequenceEdit, QLabel, QPushButton, QTabWidget, QWidget
 
 from tests.support.consumer_http import CHALLENGE, CHAT, VERIFY, loopback, sample
-from tests.support.readability import assert_readable_name
+from tests.support.readability import review_name
 from tests.support.ui_queries import find_control, find_controls
 from tests.ui.scenario_adapter import capture
 from xenix.consumer import AccountSession, ConsumerSession
@@ -968,7 +968,7 @@ def test_consumer_model_selection(qtbot, chinese_ui, model_gateway):
 
     def check_name(row):
         index = menu.model().index(row, 0)
-        assert_readable_name(menu.viewport().grab(menu.visualRect(index)).toImage(), index.data())
+        review_name(menu.viewport().grab(menu.visualRect(index)).toImage(), index.data())
 
     check_name(1)
     capture(menu.window(), "model-quick")

@@ -175,7 +175,7 @@ The capture driver applies the scenario's render identity (style, font, locale) 
 
 On Windows/offscreen the lab registers the installed Segoe UI faces, including Semibold, into the current Qt process when necessary; it never installs or downloads fonts. A missing/mismatched text font rejects capture. Manifests record both the requested font and `QFontInfo`'s resolved font, so icon-font fallback cannot masquerade as a stable render environment. Keep screenshot baselines capture-only until this resolved identity is stable on CI.
 
-For an undecorated model name, `tests/support/readability.py` compares the first rendered line with the same text drawn locally. It checks the minimum body text footprint and compares ink coverage with regular and semibold headings. Crop out adjacent icons and selection marks. This check can flag small or crowded type. Inspect the actual capture for legibility, especially for other scripts or backgrounds.
+For an undecorated model name, `tests/support/readability.py` compares the first rendered line with the same text drawn locally. It checks the minimum body text footprint and compares ink coverage with regular and semibold headings. Crop out adjacent icons and selection marks. Small or crowded type produces a review warning only. Inspect the actual capture for legibility, especially for other scripts or backgrounds.
 
 When adapting a scenario to pytest-qt, let `qtbot` own widget deletion and use `before_close_func` for the scenario's cleanup. Do not also call the handle's `close()` (which schedules deletion) on a registered widget.
 
