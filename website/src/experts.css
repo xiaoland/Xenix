@@ -3,12 +3,23 @@
 .opening p { max-width: 42rem; }
 main > section:not(.band):not(.opening), main > .band > .wrap { padding-block: var(--section); }
 
+.backing { max-width: 42rem; margin-top: 1rem; }
+.institution { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem clamp(2rem, 6vw, 6rem); margin-top: clamp(2.5rem, 4vw, 3.5rem); padding-top: 2rem; border-top: 1px solid var(--ink); }
+.institution h3 { margin: 0; font-size: 1.5rem; line-height: 1.4; }
+.institution p { margin-top: .75rem; }
+.institution dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; margin: 0; }
+.institution dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.institution dd { margin: 0; color: var(--ink); font-size: clamp(1.9rem, 3vw, 2.6rem); line-height: 1.2; font-weight: 650; }
+.institution dt { margin-top: .4rem; font-weight: 400; color: var(--body); line-height: 1.6; }
+.source { margin-top: 3rem; font-size: .94rem; }
+.source a { text-decoration: underline; text-underline-offset: .3em; }
+@media (max-width: 760px) { .institution { grid-template-columns: minmax(0, 1fr); } }
+
 .lineup { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3rem clamp(1.5rem, 3vw, 3rem); margin: 2rem 0 0; padding: 0; list-style: none; }
-.lineup :is(img, .portrait) { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--frame-radius); background: #e7e5df; }
+.lineup img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--frame-radius); background: #e7e5df; }
 .lineup h3 { margin: 1.25rem 0 .25rem; font-size: 1.35rem; font-weight: 650; }
 .lineup p { margin: 0; font-size: 1rem; line-height: 1.7; }
 .lineup .post { color: var(--ink); font-weight: 500; }
 .lineup ul { margin: .5rem 0 0; padding: 0; list-style: none; font-size: .94rem; line-height: 1.7; color: var(--body); }
-.waiting { margin-top: .75rem; }
 @media (max-width: 940px) { .lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .lineup { gap: 2rem 1rem; } .lineup h3 { font-size: 1.15rem; } }

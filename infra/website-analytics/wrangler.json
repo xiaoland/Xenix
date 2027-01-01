@@ -31,7 +31,7 @@
   ],
   "vars": {
     "CF_AUTH_ENABLED": "true",
-    "CF_STORAGE_ENABLED": "false"
+    "CF_STORAGE_ENABLED": "true"
   },
   "triggers": {
     "crons": [
