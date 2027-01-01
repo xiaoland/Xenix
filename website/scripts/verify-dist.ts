@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { deployment } from "./site";
 
 const { default: parseAPNG } = createRequire(import.meta.url)("apng-js") as typeof import("apng-js");
 
@@ -59,9 +58,6 @@ for (const file of readdirSync("dist", { recursive: true, encoding: "utf8" })) {
   if (file.endsWith(".html") && /<!-- (?:head|header|footer|gallery|choices|lineup|enterprise-)/.test(readFileSync(path.join("dist", file), "utf8"))) {
     throw new Error("Unfilled placeholder in " + file);
   }
-}
-if (!deployment?.rehearsal && readFileSync("dist/experts/index.html", "utf8").includes("waiting")) {
-  throw new Error("Placeholder advisers in a public build");
 }
 const legal = "dist/legal/index.html";
 if (process.env.VITE_LEGAL_EDITION) {

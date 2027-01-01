@@ -34,7 +34,7 @@ export default defineConfig(({ command }) => {
         .replace("<!-- preview-notice -->", previewNotice(deployment?.rehearsal))
         .replace("<!-- screenshot-viewer -->", () => readFileSync("src/screenshot-viewer.html", "utf8"))
         .replace("<!-- enterprise-contact -->", () => consultation("企业版", "咨询企业版"))
-        .replace("<!-- lineup -->", () => advisers(deployment?.rehearsal));
+        .replace("<!-- lineup -->", () => advisers());
     } } }],
     define: {
       __INSTALLERS__: JSON.stringify(installersFor(deployment, process.env)),

@@ -15,7 +15,7 @@
 | `CF_JWT_SECRET` | 看板登录状态签名 |
 | `CF_BEARER_TOKEN` | 看板读取数据，只需 Account Analytics 的读取权限，在 Cloudflare 控制台创建 |
 
-没有 `CF_BEARER_TOKEN` 时照常采集，但看板读不到数据。Analytics Engine 只保留 90 天。写入该密钥后，将 `CF_STORAGE_ENABLED` 改为 `true` 再部署，每日汇总会长期存入 R2。
+看板依赖 `CF_BEARER_TOKEN` 读取数据。Analytics Engine 只保留 90 天，`CF_STORAGE_ENABLED` 为 `true` 时每日汇总会长期存入 R2。
 
 官网按 GitHub 环境变量 `XENIX_ANALYTICS_URL` 启用统计，值为服务地址，不带路径。未设置时不加载脚本，隐私说明也不出现对应条目。
 
