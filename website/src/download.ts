@@ -19,11 +19,11 @@ function addOpeningGuide(note: HTMLElement) {
   note.appendChild(link);
 }
 
-function link(edition: Edition, target: DownloadTarget) {
+function link(edition: Edition, target: DownloadTarget, place: "hero" | "header" | "picker" | "section") {
   const anchor = document.createElement("a");
   anchor.href = target.url;
   anchor.download = "";
-  anchor.dataset.edition = edition;
+  Object.assign(anchor.dataset, { edition, track: "download", trackEdition: edition, trackPlace: place });
   anchor.textContent = names[edition];
   return anchor;
 }
@@ -37,7 +37,7 @@ function installerList(copyLinks: boolean) {
     const target = __INSTALLERS__[edition];
     if (!target) continue;
     const row = document.createElement("div");
-    const anchor = link(edition, target);
+    const anchor = link(edition, target, copyLinks ? "picker" : "section");
     if (target.preview) {
       const badge = document.createElement("small");
       badge.textContent = edition === "consumer-macos-arm64" ? "macOS 14+" : "macOS 15+";
@@ -84,7 +84,7 @@ export async function mountDownloads() {
   const target = edition && __INSTALLERS__[edition];
   if (!edition || !target) return;
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-download]")) {
-    const anchor = link(edition, target);
+    const anchor = link(edition, target, button.closest("header") ? "header" : "hero");
     anchor.className = button.className;
     anchor.textContent = button.closest("header") ? "下载择析" : edition === "consumer" ? "下载 Windows 版" : "下载 Mac 版";
     anchor.title = names[edition] + (target.preview ? "预览版" : "");

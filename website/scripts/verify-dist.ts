@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -7,7 +7,7 @@ const { default: parseAPNG } = createRequire(import.meta.url)("apng-js") as type
 
 const html = readFileSync("dist/index.html", "utf8");
 const gallery = readFileSync("dist/gallery/index.html", "utf8");
-const pages = html + gallery + readFileSync("dist/enterprise/index.html", "utf8");
+const pages = html + gallery + readFileSync("dist/enterprise/index.html", "utf8") + readFileSync("dist/experts/index.html", "utf8");
 const root = "dist/gallery/desktop";
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 if (process.env.GALLERY_REVISION && manifest.revision !== process.env.GALLERY_REVISION) {
@@ -34,6 +34,24 @@ for (const [, url, content] of gallery.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([
     const bytes = readFileSync(path.join("dist", source));
     const recording = parseAPNG(Uint8Array.from(bytes).buffer);
     if (recording instanceof Error || recording.frames.length < 2) throw new Error(`Expected an animated recording: ${source}`);
+  }
+}
+const sitemap = readFileSync("dist/sitemap.xml", "utf8");
+const addresses = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => new URL(address));
+if (!addresses.some(({ pathname }) => pathname === "/experts/")) throw new Error("Incomplete sitemap");
+const titles = new Set<string>();
+for (const address of addresses) {
+  const page = readFileSync("dist" + address.pathname + "index.html", "utf8");
+  const title = page.match(/<title>([^<]+)</)?.[1];
+  if (!title || titles.has(title)) throw new Error("Missing or repeated title: " + address);
+  titles.add(title);
+  if (!/<meta name="description" content="[^"]+"/.test(page)) throw new Error("Missing description: " + address);
+  if (!page.includes(`rel="canonical" href="${address}"`)) throw new Error("Wrong canonical address: " + address);
+  for (const [, data] of page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(data);
+}
+for (const file of readdirSync("dist", { recursive: true, encoding: "utf8" })) {
+  if (file.endsWith(".html") && /<!-- (?:head|header|footer|gallery|choices|expert-|enterprise-)/.test(readFileSync(path.join("dist", file), "utf8"))) {
+    throw new Error("Unfilled placeholder in " + file);
   }
 }
 const legal = "dist/legal/index.html";

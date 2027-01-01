@@ -22,6 +22,14 @@ The root path `/` is the public Xenix homepage.
 - 设置 `XENIX_TARGET` 后，`pnpm exec tsx scripts/rehearsal.ts build` 构建官网和条款、验证静态资源并执行 Wrangler dry run。只有 deploy 步骤拿 Cloudflare 凭证。发布后核对公网首页、企业版、软件截图、协议及禁止索引标识。
 - 设计变量见 `src/variables.css`。可下载的门店月报见 `public/examples/store-sales.csv`，更改数据时同步更新对应的演示。
 
+## 页面与搜索
+
+- 页头、页脚、规范地址、分享卡片和结构化数据由 [site.ts](scripts/site.ts) 在构建时写入各页。标题和描述写在页面自己的 `<title>` 和 `description` 里。
+- 可见的问答使用 `<div class="qa">`，构建时同步生成 FAQ 结构化数据和 `llms.txt`。
+- [discovery.ts](scripts/discovery.ts) 按 `dist` 里的实际页面生成 `sitemap.xml`、`robots.txt` 和 `llms.txt`。预演站仍禁止索引。`404.html` 让不存在的地址返回 404，不再显示首页。
+- [专家顾问](experts/index.html)介绍付费咨询，咨询邮件同样发送到 LEGAL_CONTACT。页面示例表取自客户分群会话的模拟数据。
+- 分享图 `public/images/xenix/share.png` 由 [share.html](scripts/share.html) 按 1200×630 截取。
+
 ## 首页素材
 
 首页和独立的 [软件截图](gallery/index.html) 从 [同一份目录](scripts/gallery.ts) 选用图片和录屏。Windows 上先在仓库根目录执行 `pdm run prepare` 和 `pdm run ui-record website/public/gallery/desktop`。在其他机器预览可以将对应提交的 `gallery-<SHA>` 解压到同一路径。截图和 APNG 不提交到源码分支。
@@ -73,7 +81,8 @@ Production GitHub Actions secrets:
 
 Optional variables:
 
-- `VITE_SITE_URL`: public site origin used by future metadata expansion.
+- `VITE_SITE_URL`: public site origin for canonical addresses and the sitemap. A deployment target with `website.host` takes precedence.
+- `XENIX_ANALYTICS_URL` and `XENIX_ANALYTICS_SITE_ID`: enable [Umami](../infra/website-analytics/README.md). Set both or neither.
 - `XENIX_PREVIEW_WORKER_PREFIX`: preview Worker prefix. Defaults to `xenix-website`.
 - `XENIX_WORKER_ZONE_NAME`: Cloudflare zone name for the Worker route when Wrangler cannot infer it.
 

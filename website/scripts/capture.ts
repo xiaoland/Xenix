@@ -80,7 +80,7 @@ try {
       await dialog.waitFor({ state: "hidden" });
     }
     await page.goto(site.resolvedUrls!.local[0]);
-    await page.locator("#download").getByRole("link", { name: "需要企业服务？" }).click();
+    await page.locator("#download").getByRole("link", { name: "择析企业版" }).click();
     await page.waitForURL("**/enterprise/");
     await page.locator("main img").evaluate(image => (image as HTMLImageElement).decode());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Enterprise page overflow");
@@ -95,6 +95,15 @@ try {
     await page.getByRole("dialog").getByRole("button", {name: "放大图片"}).click();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.goto(new URL("/experts/", site.resolvedUrls!.local[0]).href);
+    await page.getByRole("heading", { level: 1, name: "专家顾问" }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Experts page overflow");
+    if (existsSync("dist/legal/index.html")) {
+      assert.match(await page.getByRole("link", { name: "预约咨询" }).first().getAttribute("href") ?? "", /^mailto:.+@.+/);
+    }
+    const experts = "experts-" + viewport.width + ".png";
+    await page.screenshot({ path: output + "/" + experts, fullPage: true });
+    captures.push({ file: experts, path: "/experts/", viewport, media: [] });
     if (existsSync("dist/legal/index.html")) {
       await page.goto(new URL("/legal/", site.resolvedUrls!.local[0]).href);
       const links = await page.locator(".directory a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")!));

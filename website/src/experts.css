@@ -1,0 +1,41 @@
+.opening { display: grid; grid-template-columns: 5fr 6fr; align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3rem, 5vw, 5rem) var(--section); }
+.opening .lead { margin-top: 1rem; font-size: clamp(1.125rem, 1.6vw, 1.45rem); line-height: 1.5; font-weight: 500; color: var(--ink); }
+main > section:not(.band):not(.opening), main > .band > .wrap { padding-block: var(--section); }
+
+/* A result table read by an expert: numbers in the table point to the notes below it. */
+.reading { border: 1px solid var(--line); border-radius: var(--frame-radius); box-shadow: var(--shadow); overflow: hidden; }
+.reading table { width: 100%; border-collapse: collapse; font-size: .94rem; font-variant-numeric: tabular-nums; }
+.reading caption, .reading h2 { padding: 0; text-align: left; font-size: 1rem; line-height: 1.5; letter-spacing: 0; font-weight: 650; }
+.reading caption { padding: 1.25rem 1.5rem .75rem; }
+.reading :is(th, td) { padding: .6rem .5rem; text-align: right; font-weight: 400; border-top: 1px solid var(--line); white-space: nowrap; }
+.reading thead th { color: var(--body); font-size: .86rem; }
+.reading :is(th, td):first-child { padding-left: 1.5rem; text-align: left; }
+.reading :is(th, td):last-child { padding-right: 1.5rem; }
+.reading .noted :is(th, td) { font-weight: 650; }
+.reading sup { margin-left: .2rem; color: var(--focus); font-size: .75em; line-height: 0; }
+.notes { padding: 1.25rem 1.5rem; background: var(--wash); border-top: 1px solid var(--line); }
+.notes ol { margin: .6rem 0 0; padding-left: 1.2rem; }
+.notes li { padding-left: .2rem; line-height: 1.75; }
+.notes li + li { margin-top: .5rem; }
+.notes li::marker { color: var(--focus); font-weight: 650; }
+.reading figcaption { margin: 0; padding: .75rem 1.5rem; border-top: 1px solid var(--line); font-size: .86rem; }
+
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 3vw, 3rem); margin: 2rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { counter-increment: step; }
+.steps h3 { margin: 0 0 .5rem; font-size: var(--paragraph); font-weight: 650; }
+.steps h3::before { content: counter(step) ". "; }
+.steps p { font-size: 1rem; line-height: 1.8; }
+@media (max-width: 940px) {
+  .opening { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .reading table { font-size: .84rem; }
+  .reading tbody th { white-space: normal; }
+  .reading thead th { font-size: .78rem; }
+  .reading :is(th, td) { padding-inline: .25rem; }
+  .reading :is(th, td):first-child { padding-left: 1rem; }
+  .reading :is(th, td):last-child { padding-right: 1rem; }
+  .reading caption, .notes, .reading figcaption { padding-inline: 1rem; }
+}
