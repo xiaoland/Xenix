@@ -1,20 +1,14 @@
-declare global {
-  interface Window { umami?: { track(name: string, data?: Record<string, string>): unknown } }
-}
-
 /**
- * Reports clicks on [data-track] with its data-track-* details. Umami's own data-umami-event holds back
- * the link until its request settles, which could stall a download, so these clicks are never intercepted.
+ * Counterscale counts pages only. Clicks on [data-track] are recorded as pages of a separate site, "<host>-clicks",
+ * so they never add to the real visits. Links are not intercepted, so a slow service cannot hold back a download.
  */
 export function trackClicks() {
   document.addEventListener("click", (event) => {
     const source = (event.target as Element).closest<HTMLElement>("[data-track]");
-    if (!source) return;
-    const { track, ...rest } = source.dataset;
-    const details = Object.entries(rest).filter(([key]) => key.startsWith("track"))
-      .map(([key, value]) => [key.slice(5).toLowerCase(), value!]);
-    try {
-      void Promise.resolve(window.umami?.track(track!, Object.fromEntries(details))).catch(() => {});
-    } catch { /* Statistics must not affect the page. */ }
+    const script = document.querySelector<HTMLScriptElement>("#counterscale-script");
+    if (!source || !script) return;
+    const details = Object.entries(source.dataset).filter(([key]) => key.startsWith("track")).map(([, value]) => value);
+    const query = new URLSearchParams({ sid: script.dataset.siteId + "-clicks", h: location.hostname, p: "/" + details.join("/"), r: location.pathname, ht: "1" });
+    void fetch(new URL("collect", script.src) + "?" + query, { mode: "no-cors", keepalive: true }).catch(() => {});
   }, { capture: true });
 }

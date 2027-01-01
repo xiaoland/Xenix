@@ -1,5 +1,6 @@
 import { readTarget } from "./target";
 import { optionalEnv } from "./env";
+import { faqEntry } from "./faq";
 
 const name = optionalEnv("XENIX_TARGET");
 export const deployment = name ? readTarget(name) : undefined;
@@ -19,21 +20,19 @@ export const summary = {
   description: (html: string) => html.match(/<meta name="description" content="([^"]*)"/)![1],
 };
 
-/** Umami is optional. A deployment either sets both values or publishes no tracker at all. */
+/** Visits are counted only where a deployment names its statistics service. */
 export function analytics() {
   const url = optionalEnv("XENIX_ANALYTICS_URL");
-  const site = optionalEnv("XENIX_ANALYTICS_SITE_ID");
-  if (!url && !site) return;
-  if (!url || !/^https:\/\/[^\s"<>]+\.js$/.test(url) || !site || !/^[0-9a-f-]{36}$/.test(site)) {
-    throw new Error("XENIX_ANALYTICS_URL and XENIX_ANALYTICS_SITE_ID must be set together");
-  }
-  return { url, site };
+  if (!url) return;
+  if (!/^https:\/\/[\w.-]+$/.test(url)) throw new Error("XENIX_ANALYTICS_URL must be an https origin");
+  return { url, site: new URL(origin).hostname };
 }
 
+/** Counterscale ignores Do Not Track, so the check happens before its script is requested. */
 export function analyticsTag() {
   const config = analytics();
   return config
-    ? `<script defer src="${config.url}" data-website-id="${config.site}" data-domains="${new URL(origin).hostname}" data-do-not-track="true"></script>`
+    ? `<script>if(navigator.doNotTrack!=="1"){const s=document.createElement("script");s.id="counterscale-script";s.dataset.siteId="${config.site}";s.src="${config.url}/tracker.js";s.async=true;document.head.append(s)}</script>`
     : "";
 }
 
@@ -63,6 +62,7 @@ export function structuredData(html: string, path: string) {
     ...(provider && { brand: { "@type": "Brand", name: "择析 Xenix" } }),
     url: origin + "/", logo: origin + "/images/xenix/app-icon.svg", ...(contact && { email: contact }) };
   const graph: object[] = [organization];
+  const faq = faqEntry(path);
   if (path === "/") {
     graph.push(
       { "@type": "WebSite", "@id": origin + "/#website", name: "择析 Xenix", alternateName: ["择析", "Xenix"], url: origin + "/", inLanguage: "zh-CN" },
@@ -71,7 +71,8 @@ export function structuredData(html: string, path: string) {
         image: origin + "/gallery/desktop/distribution.png", publisher: { "@id": organization["@id"] } },
     );
   } else {
-    const crumbs: Crumb[] = [{ name: "择析 Xenix", path: "/" }, { name: plainText(html.match(/<h1[^>]*>([^<]+)/)![1]), path }];
+    const crumbs: Crumb[] = [{ name: "择析 Xenix", path: "/" },
+      ...(path.startsWith("/faq/") && path !== "/faq/" ? [{ name: "常见问题", path: "/faq/" }] : []), ...(faq ? [faq.parent] : []), { name: plainText(html.match(/<h1[^>]*>([^<]+)/)![1]), path }];
     graph.push({ "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, index) =>
       ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: origin + crumb.path })) });
   }
@@ -79,7 +80,7 @@ export function structuredData(html: string, path: string) {
     graph.push({ "@type": "Service", name: "择析专家顾问", serviceType: "数据分析咨询", description, url: origin + path,
       provider: { "@id": organization["@id"] } });
   }
-  const questions = questionsIn(html);
+  const questions = faq ? [faq] : questionsIn(html);
   if (questions.length) {
     graph.push({ "@type": "FAQPage", mainEntity: questions.map(({ question, answer }) =>
       ({ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } })) });
@@ -93,9 +94,9 @@ export function questionsIn(html: string) {
     .map(([, question, answer]) => ({ question, answer: plainText(answer) }));
 }
 
-const sections = [["/#work", "功能"], ["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/gallery/", "软件截图"], ["/#faq", "常见问题"]];
+const sections = [["/#work", "功能"], ["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/gallery/", "软件截图"], ["/faq/", "常见问题"]];
 export function header(path: string) {
-  const links = sections.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`);
+  const links = sections.map(([href, label]) => `<a href="${href}"${path.startsWith(href) ? ' aria-current="page"' : ""}>${label}</a>`);
   const download = path === "/"
     ? '<button type="button" class="primary small" data-choose data-download aria-haspopup="dialog">下载择析</button>'
     : '<a class="primary small" href="/#download">下载择析</a>';
@@ -111,7 +112,7 @@ export function header(path: string) {
 export function footer() {
   const groups: [string, string[][]][] = [
     ["产品", [["/#work", "功能"], ["/gallery/", "软件截图"], ["/#download", "下载"]]],
-    ["服务", [["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/#faq", "常见问题"]]],
+    ["服务", [["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/faq/", "常见问题"]]],
   ];
   if (legal) groups.push(
     ["购买与账号", [["/legal/credits/", "购买须知"], ["/legal/refund/", "退款政策"], ["/legal/account/", "账号注销"]]],

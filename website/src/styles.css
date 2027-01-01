@@ -90,8 +90,8 @@ figcaption span { margin-right: auto; }
 .evidence { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.25rem, 2.5vw, 2.5rem); margin-block: 2.5rem 1.5rem; }
 .inspector .shot img { max-height: 32rem; object-fit: contain; background: #f7f7f9; }
 .answers .text-link { margin-top: 1.25rem; }
-:is(.inspector, .advisers) .text-link, :is(main p, .qa) a { text-decoration: underline; text-underline-offset: .3em; text-decoration-color: #9c9a94; }
-:is(.inspector, .advisers) .text-link { text-decoration-color: currentColor; }
+:is(.inspector, .advisers, #faq) .text-link, :is(main p, .qa) a { text-decoration: underline; text-underline-offset: .3em; text-decoration-color: #9c9a94; }
+:is(.inspector, .advisers, #faq) .text-link { text-decoration-color: currentColor; }
 
 /* Text sections shared by every page: one heading, then content from the same left edge. */
 .advisers, #faq > .wrap, #download { padding-block: var(--section); }
@@ -99,6 +99,8 @@ figcaption span { margin-right: auto; }
 .advisers p { max-width: 42rem; }
 .advisers > p { margin-top: 0; }
 .advisers .text-link { margin-top: .75rem; }
+.advisers .primary { margin-top: 1.5rem; }
+#faq .more { display: inline-flex; margin-top: 2rem; }
 .questions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(2rem, 5vw, 5rem); margin-top: 2rem; }
 .qa { padding-block: 1.5rem; border-top: 1px solid var(--line); }
 .qa h3 { margin: 0 0 .5rem; font-size: 1.1rem; line-height: 1.5; font-weight: 650; }
