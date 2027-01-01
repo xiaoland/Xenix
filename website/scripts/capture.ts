@@ -98,12 +98,12 @@ try {
     await page.goto(new URL("/experts/", site.resolvedUrls!.local[0]).href);
     await page.getByRole("heading", { level: 1, name: "专家顾问" }).waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Experts page overflow");
-    if (existsSync("dist/legal/index.html")) {
-      assert.match(await page.getByRole("link", { name: "预约咨询" }).first().getAttribute("href") ?? "", /^mailto:.+@.+/);
-    }
     const experts = "experts-" + viewport.width + ".png";
     await page.screenshot({ path: output + "/" + experts, fullPage: true });
     captures.push({ file: experts, path: "/experts/", viewport, media: [] });
+    await page.locator("main").getByRole("link", { name: "下载择析" }).click();
+    await page.waitForURL("**/#download");
+    await page.locator("#download").waitFor({ state: "visible" });
     if (existsSync("dist/legal/index.html")) {
       await page.goto(new URL("/legal/", site.resolvedUrls!.local[0]).href);
       const links = await page.locator(".directory a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")!));
