@@ -1,0 +1,15 @@
+{
+  "name": "xenix-website-analytics",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.1",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@counterscale/server": "3.4.1"
+  },
+  "devDependencies": {
+    "wrangler": "4.107.0"
+  }
+}

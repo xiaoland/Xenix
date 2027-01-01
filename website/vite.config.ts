@@ -1,6 +1,8 @@
 import { copyFileSync, readFileSync } from "node:fs";
 import { previewNotice } from "./scripts/notice";
 import { galleryHtml } from "./scripts/gallery";
+import { faqInputs, faqPages } from "./scripts/faq";
+import { advisers } from "./scripts/lineup";
 import { downloadPaths } from "./src/lib/download";
 import { defineConfig } from "vite";
 import { installersFor } from "./scripts/target";
@@ -22,7 +24,7 @@ export default defineConfig(({ command }) => {
   }
   const workerPort = optionalEnv("WORKER_PORT") ?? DEFAULT_WORKER_PORT;
   return {
-    plugins: [{ name: "gallery", transformIndexHtml: { order: "pre", handler: (html, { path: file }) => {
+    plugins: [faqPages(), { name: "gallery", transformIndexHtml: { order: "pre", handler: (html, { path: file }) => {
       const path = file.replace(/index\.html$/, "");
       const missing = path === "/404.html";
       return showLegalLinks(galleryHtml(html))
@@ -32,7 +34,7 @@ export default defineConfig(({ command }) => {
         .replace("<!-- preview-notice -->", previewNotice(deployment?.rehearsal))
         .replace("<!-- screenshot-viewer -->", () => readFileSync("src/screenshot-viewer.html", "utf8"))
         .replace("<!-- enterprise-contact -->", () => consultation("企业版", "咨询企业版"))
-        .replaceAll("<!-- expert-contact -->", () => consultation("专家顾问", "预约咨询"));
+        .replace("<!-- lineup -->", () => advisers(deployment?.rehearsal));
     } } }],
     define: {
       __INSTALLERS__: JSON.stringify(installersFor(deployment, process.env)),
@@ -41,7 +43,7 @@ export default defineConfig(({ command }) => {
       proxy: { "/api": `http://127.0.0.1:${workerPort}` },
     },
     build: {
-      rollupOptions: { input: ["index.html", "gallery/index.html", "enterprise/index.html", "experts/index.html", "404.html"] },
+      rollupOptions: { input: ["index.html", "gallery/index.html", "enterprise/index.html", "experts/index.html", "404.html", ...faqInputs] },
       outDir: "dist",
       emptyOutDir: true,
     },

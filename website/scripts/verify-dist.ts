@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { deployment } from "./site";
 
 const { default: parseAPNG } = createRequire(import.meta.url)("apng-js") as typeof import("apng-js");
 
@@ -38,21 +39,29 @@ for (const [, url, content] of gallery.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([
 }
 const sitemap = readFileSync("dist/sitemap.xml", "utf8");
 const addresses = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => new URL(address));
-if (!addresses.some(({ pathname }) => pathname === "/experts/")) throw new Error("Incomplete sitemap");
+if (!["/experts/", "/faq/"].every((url) => addresses.some(({ pathname }) => pathname === url))) throw new Error("Incomplete sitemap");
 const titles = new Set<string>();
 for (const address of addresses) {
   const page = readFileSync("dist" + address.pathname + "index.html", "utf8");
   const title = page.match(/<title>([^<]+)</)?.[1];
   if (!title || titles.has(title)) throw new Error("Missing or repeated title: " + address);
   titles.add(title);
+  if (address.pathname.startsWith("/faq/")) {
+    // The question or topic must lead the title and the heading alike.
+    const heading = page.match(/<h1>([^<]+)<\/h1>/)?.[1].replace(/？$/, "");
+    if (!heading || !title.startsWith(heading)) throw new Error("Heading differs from title: " + address);
+  }
   if (!/<meta name="description" content="[^"]+"/.test(page)) throw new Error("Missing description: " + address);
   if (!page.includes(`rel="canonical" href="${address}"`)) throw new Error("Wrong canonical address: " + address);
   for (const [, data] of page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(data);
 }
 for (const file of readdirSync("dist", { recursive: true, encoding: "utf8" })) {
-  if (file.endsWith(".html") && /<!-- (?:head|header|footer|gallery|choices|expert-|enterprise-)/.test(readFileSync(path.join("dist", file), "utf8"))) {
+  if (file.endsWith(".html") && /<!-- (?:head|header|footer|gallery|choices|lineup|enterprise-)/.test(readFileSync(path.join("dist", file), "utf8"))) {
     throw new Error("Unfilled placeholder in " + file);
   }
+}
+if (!deployment?.rehearsal && readFileSync("dist/experts/index.html", "utf8").includes("waiting")) {
+  throw new Error("Placeholder advisers in a public build");
 }
 const legal = "dist/legal/index.html";
 if (process.env.VITE_LEGAL_EDITION) {

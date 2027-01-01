@@ -28,7 +28,7 @@ if (edition) {
   if ((target || dated) && !scope) throw new Error("Missing purchase scope");
   const source = read("legal/consumer.html");
   const visits = analytics()
-    ? "<li>官网使用自行部署的开源统计工具 Umami，统计访问的页面、来源网站、大致地区、语言、浏览器和设备类型，以及下载、咨询等按钮的点击，用于改进官网。统计不使用 Cookie，不保存 IP 地址，也不与择析账号关联。浏览器开启「请勿跟踪」后不再统计。</li>" : "";
+    ? "<li>官网使用自行部署在 Cloudflare 上的开源统计工具 Counterscale，统计访问的页面、来源网站、国家或地区、浏览器和设备类型，以及下载、咨询等按钮的点击，用于改进官网。统计不使用 Cookie，不保存 IP 地址，也不与择析账号关联。浏览器开启「请勿跟踪」后不再统计。</li>" : "";
   const revision = createHash("sha256").update(source + "\n" + (scope ?? "") + (visits ? "\n" + visits : "")).digest("hex").slice(0, 32);
   const pages = Array.from(source.matchAll(/<section id="(\w+)">\s*<h1>([^<]+)<\/h1>[\s\S]*?<\/section>/g),
     ([body, id, title]) => ({ id, title, body: body.replace("@@SCOPE@@", scope === "environment"
