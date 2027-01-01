@@ -30,7 +30,7 @@ web
 
 ## Brand Commitments
 
-中文品牌名为择析，产品名 Xenix。使用桌面图标和紧凑圆角。正文直接说清工作和结果，少用口号，分句优先使用逗号。
+中文品牌名为择析，产品名 Xenix。使用桌面图标和紧凑圆角。文案参考 Apple、Tesla、Samsung、Adobe 的中文官网：标题简短笃定，先讲用户得到什么，说明紧随其后，用词正式自然。不写无法证实的承诺。
 
 ## Evidence on Hand
 

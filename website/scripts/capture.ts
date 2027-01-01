@@ -80,7 +80,7 @@ try {
       await dialog.waitFor({ state: "hidden" });
     }
     await page.goto(site.resolvedUrls!.local[0]);
-    await page.locator("#download").getByRole("link", { name: "择析企业版" }).click();
+    await page.locator("#download").getByRole("link", { name: "进一步了解企业版" }).click();
     await page.waitForURL("**/enterprise/");
     await page.locator("main img").evaluate(image => (image as HTMLImageElement).decode());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Enterprise page overflow");

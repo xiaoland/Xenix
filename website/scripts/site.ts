@@ -93,7 +93,7 @@ export function questionsIn(html: string) {
     .map(([, question, answer]) => ({ question, answer: plainText(answer) }));
 }
 
-const sections = [["/#work", "能做什么"], ["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/gallery/", "软件截图"], ["/#faq", "常见问题"]];
+const sections = [["/#work", "功能"], ["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/gallery/", "软件截图"], ["/#faq", "常见问题"]];
 export function header(path: string) {
   const links = sections.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`);
   const download = path === "/"
@@ -110,7 +110,7 @@ export function header(path: string) {
 
 export function footer() {
   const groups: [string, string[][]][] = [
-    ["产品", [["/#work", "能做什么"], ["/gallery/", "软件截图"], ["/#download", "下载"]]],
+    ["产品", [["/#work", "功能"], ["/gallery/", "软件截图"], ["/#download", "下载"]]],
     ["服务", [["/experts/", "专家顾问"], ["/enterprise/", "企业版"], ["/#faq", "常见问题"]]],
   ];
   if (legal) groups.push(
